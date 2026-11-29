@@ -177,6 +177,7 @@ class FemSchemaTreeVM : System.ComponentModel.INotifyPropertyChanged
     /// <summary>Перечитать имя схемы в дереве.</summary>
     public void RefreshTag() => PropertyChanged?.Invoke(this, new(nameof(Tag)));
 
+    internal CoordinateGridsNode GridsSubNode { get; }
     internal FemNodesSubNode    NodesSubNode    { get; }
     internal FemElementsSubNode ElementsSubNode { get; }
     internal FemBoundarySubNode BoundarySubNode { get; }
@@ -203,6 +204,7 @@ class FemSchemaTreeVM : System.ComponentModel.INotifyPropertyChanged
         Schema = schema;
         _db    = db;
 
+        GridsSubNode    = new CoordinateGridsNode(db, schema);
         NodesSubNode    = new FemNodesSubNode(this);
         ElementsSubNode = new FemElementsSubNode(this);
         BoundarySubNode = new FemBoundarySubNode(schema);
@@ -217,6 +219,7 @@ class FemSchemaTreeVM : System.ComponentModel.INotifyPropertyChanged
 
         SubNodes =
         [
+            GridsSubNode,
             NodesSubNode,
             ElementsSubNode,
             BoundarySubNode,

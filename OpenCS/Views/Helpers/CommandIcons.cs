@@ -199,6 +199,12 @@ public static class CommandIcons
         ["RunFemCheck"] = "CmdIcon_Run",
         ["FemCheckDelete"] = "CmdIcon_Delete",
         ["FemCheckDeleteAll"] = "CmdIcon_DeleteAll",
+
+        // Сетки осей
+        ["GridNew"] = "CmdIcon_Add",
+        ["GridEdit"] = "CmdIcon_Edit",
+        ["GridDuplicate"] = "CmdIcon_Duplicate",
+        ["GridDelete"] = "CmdIcon_Delete",
     };
 
     /// <summary>Ставит иконку пункту по ключу его строки; ключ без иконки пропускается.</summary>

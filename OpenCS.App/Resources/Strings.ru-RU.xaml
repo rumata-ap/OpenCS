@@ -1,4 +1,4 @@
-﻿<ResourceDictionary
+<ResourceDictionary
       xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
       xmlns:system="clr-namespace:System;assembly=mscorlib">
@@ -8187,4 +8187,36 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="Diag_fragment_mask_selfcheck_residual">Самопроверка узловых сил КЭ, {0}: в узле {1} невязка {2:0.##E+0} при допуске {3:0.##E+0}</system:String>
     <system:String x:Key="Diag_fragment_mask_nodal_unassigned">{0}: силы ступеньки без разреза кромки на своей грани — |ΣF| = {1:0.###} кН не вошли в маски.</system:String>
     <system:String x:Key="Diag_fragment_mask_link_forces">Связи узлов через ступеньку разреза учтены узловыми силами из равновесия узлов родителя, групп связей {0} ({1}), наибольшая |ΣF| группы {2:0.###} кН.</system:String>
+    <system:String x:Key="GridsNode">Сетки осей</system:String>
+    <system:String x:Key="GridNew">Создать…</system:String>
+    <system:String x:Key="GridEdit">Изменить…</system:String>
+    <system:String x:Key="GridDuplicate">Дублировать</system:String>
+    <system:String x:Key="GridDelete">Удалить</system:String>
+    <system:String x:Key="GridDefaultName">Сетка</system:String>
+    <system:String x:Key="GridDeleteConfirm">Удалить сетку «{0}»?</system:String>
+    <system:String x:Key="GridDialogTitle">Сетка осей</system:String>
+    <system:String x:Key="GridName">Название</system:String>
+    <system:String x:Key="GridTabAxes">Оси</system:String>
+    <system:String x:Key="GridTabLevels">Отметки</system:String>
+    <system:String x:Key="GridTabPosition">Положение</system:String>
+    <system:String x:Key="GridStepsX">Шаги вдоль X, м</system:String>
+    <system:String x:Key="GridStepsY">Шаги вдоль Y, м</system:String>
+    <system:String x:Key="GridStepsHint">Через «;», повтор — «число*шаг»: 6; 3*7,2; 4,5</system:String>
+    <system:String x:Key="GridSwapLabels">Поменять местами цифры и буквы</system:String>
+    <system:String x:Key="GridBuild">Построить</system:String>
+    <system:String x:Key="GridColName">Обозначение</system:String>
+    <system:String x:Key="GridLevelsHint">Высота отсчитывается от Z0. Пустое обозначение заменяется подписью высоты (+3,300).</system:String>
+    <system:String x:Key="GridRotation">Поворот, °</system:String>
+    <system:String x:Key="GridPositionHint">Начало сетки в координатах владельца; поворот в плане против часовой стрелки.</system:String>
+    <system:String x:Key="GridRebuildConfirm">Таблица осей правилась вручную. Построить заново по шагам и потерять правки?</system:String>
+    <system:String x:Key="GridErr_steps">Не разобран шаг «{0}»</system:String>
+    <system:String x:Key="GridErr_steps_empty">Задайте шаги</system:String>
+    <system:String x:Key="GridErr_name_empty">Не задано название сетки</system:String>
+    <system:String x:Key="GridErr_name_duplicate">Сетка с таким названием уже есть</system:String>
+    <system:String x:Key="GridErr_axis_name_empty">Есть ось без обозначения</system:String>
+    <system:String x:Key="GridErr_axis_name_duplicate">Повторяются обозначения осей</system:String>
+    <system:String x:Key="GridErr_axis_zero_length">Есть ось нулевой длины</system:String>
+    <system:String x:Key="GridErr_level_name_empty">Есть отметка без обозначения</system:String>
+    <system:String x:Key="GridErr_level_name_duplicate">Повторяются обозначения отметок</system:String>
+    <system:String x:Key="GridErr_value_invalid">Недопустимое числовое значение</system:String>
 </ResourceDictionary>

@@ -4708,6 +4708,7 @@ namespace OpenCS
 
       void BuildFemRootNodes()
       {
+         ProjectGrids    = new ViewModels.CoordinateGridsNode(db, null);
          femSchemasGroup = new ViewModels.FemSchemasGroupNode(FemSchemas, db, ForceSets);
          femChecksRoot   = new ViewModels.FemChecksRootNode(FemChecks);
          FemRootNodes.Clear();

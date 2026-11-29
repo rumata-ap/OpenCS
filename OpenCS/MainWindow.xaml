@@ -13,6 +13,7 @@
         xmlns:col="clr-namespace:System.Collections;assembly=mscorlib"
         xmlns:vm="clr-namespace:OpenCS.ViewModels"
         xmlns:fem="clr-namespace:CScore.Fem;assembly=CScore"
+        xmlns:grids="clr-namespace:CScore.Grids;assembly=CScore"
         mc:Ignorable="d"
         Title="{Binding ProjectTitle}" WindowStartupLocation="CenterScreen" Height="850" Width="1500" MinWidth="1000" MinHeight="640"
         Icon="/Images/OpenCS.ico"
@@ -83,6 +84,29 @@
               </StackPanel>
            </HierarchicalDataTemplate>
        </ResourceDictionary>
+      <!-- Сетки осей: шаблоны общие для дерева проекта и дерева МКЭ; меню собирает CoordinateGridMenus. -->
+      <DataTemplate DataType="{x:Type grids:CoordinateGrid}">
+         <StackPanel Orientation="Horizontal" Margin="2" Background="Transparent"
+                     ContextMenuOpening="CoordinateGridItem_ContextMenuOpening"
+                     MouseLeftButtonDown="CoordinateGridItem_MouseLeftButtonDown">
+            <StackPanel.ContextMenu>
+               <ContextMenu/>
+            </StackPanel.ContextMenu>
+            <TextBlock Text="{Binding Name}"/>
+         </StackPanel>
+      </DataTemplate>
+      <HierarchicalDataTemplate DataType="{x:Type vm:CoordinateGridsNode}" ItemsSource="{Binding Grids}">
+         <StackPanel Orientation="Horizontal" Margin="2" Background="Transparent"
+                     ContextMenuOpening="CoordinateGridItem_ContextMenuOpening">
+            <StackPanel.ContextMenu>
+               <ContextMenu/>
+            </StackPanel.ContextMenu>
+            <Path Data="M3,0 V16 M11,0 V16 M0,4 H14 M0,12 H14" Stroke="#2563EB" StrokeThickness="1.2"
+                  Width="16" Height="16" Margin="0,0,4,0"/>
+            <TextBlock Text="{DynamicResource GridsNode}"/>
+            <TextBlock Text="{Binding Count, StringFormat=' ({0})'}" Foreground="Gray"/>
+         </StackPanel>
+      </HierarchicalDataTemplate>
     </Window.Resources>
 
    <Grid x:Name="masterGrid" ShowGridLines="False">
@@ -437,6 +461,23 @@
 
                    </TreeViewItem>
 
+               </TreeViewItem>
+
+               <!-- Сетки осей проекта -->
+               <TreeViewItem x:Name="gridsNode" ItemsSource="{Binding ProjectGrids.Grids}" IsExpanded="True">
+                  <TreeViewItem.Header>
+                     <StackPanel Orientation="Horizontal" Margin="2" Background="Transparent"
+                                 DataContext="{Binding ProjectGrids}"
+                                 ContextMenuOpening="CoordinateGridItem_ContextMenuOpening">
+                        <StackPanel.ContextMenu>
+                           <ContextMenu/>
+                        </StackPanel.ContextMenu>
+                        <Path Data="M5,0 V24 M17,0 V24 M0,6 H22 M0,18 H22" Stroke="#2563EB" StrokeThickness="1.6"
+                              Width="22" Height="24"/>
+                        <TextBlock Text="{DynamicResource GridsNode}" Margin="5,0,0,0" FontWeight="Bold"
+                                   VerticalAlignment="Center"/>
+                     </StackPanel>
+                  </TreeViewItem.Header>
                </TreeViewItem>
 
                <TreeViewItem x:Name="materialNode" IsExpanded="True">
