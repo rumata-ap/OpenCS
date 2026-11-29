@@ -56,8 +56,9 @@ public static class GridVisualBuilder
             if (grid.Levels.Count > 0)
             {
                 // Шкала — за левым нижним углом габарита осей: не ложится на колонны в начале сетки и на кружки
-                // концов осей.
-                double gap = grid.Axes.Count > 0 ? extent / 12 : 0;
+                // концов осей. Зазор — с запасом на подпись: с какой стороны шкалы она окажется на экране, зависит
+                // от камеры (при виде с обратной стороны — со стороны сетки), а кружки стоят в 1 м от угла.
+                double gap = grid.Axes.Count > 0 ? Math.Max(extent / 6, 3) : 0;
                 double x = (grid.Axes.Count > 0 ? grid.Axes.Min(a => Math.Min(a.X1, a.X2)) : 0) - gap;
                 double y = (grid.Axes.Count > 0 ? grid.Axes.Min(a => Math.Min(a.Y1, a.Y2)) : 0) - gap;
                 double bottom = Math.Min(z, grid.Levels.Min(l => l.Z)), top = Math.Max(z, grid.Levels.Max(l => l.Z));
