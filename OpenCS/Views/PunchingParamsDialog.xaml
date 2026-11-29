@@ -124,7 +124,9 @@
                      <TextBlock DockPanel.Dock="Left" Text="{DynamicResource PunchingJointChoice}" Style="{StaticResource Lbl}"/>
                      <Button DockPanel.Dock="Right" Content="{DynamicResource PunchingEditJoint}" Click="EditJoint_Click" Padding="10,2"
                              Visibility="{Binding GeometryReadOnly, Converter={StaticResource BoolToVisibility}}"/>
-                     <ComboBox ItemsSource="{Binding JointChoices}" SelectedItem="{Binding SelectedJoint}"/>
+                     <!-- Только чтение из VM: выбор пользователя применяет JointCombo_SelectionChanged (вопрос, откат при «Нет»). -->
+                     <ComboBox x:Name="JointCombo" ItemsSource="{Binding JointChoices}" SelectedItem="{Binding SelectedJoint, Mode=OneWay}"
+                               SelectionChanged="JointCombo_SelectionChanged"/>
                   </DockPanel>
                </StackPanel>
             </Border>

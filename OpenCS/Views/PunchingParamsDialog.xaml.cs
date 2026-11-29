@@ -59,6 +59,25 @@ public partial class PunchingParamsDialog : Window
                 joints: joints, grids: grids, newJointId: newJoint);
     }
 
+    bool _syncingJointCombo;
+
+    /// <summary>
+    /// Выбор в списке узлов: применяется после закрытия выпадающего списка (вопрос — модальный); если VM выбор не приняла
+    /// («Нет»), список возвращается к её значению. SetCurrentValue не снимает привязку OneWay.
+    /// </summary>
+    void JointCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_syncingJointCombo || JointCombo.SelectedItem is not JointChoice choice || choice == _vm.SelectedJoint) return;
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (choice != _vm.SelectedJoint) _vm.SelectedJoint = choice;
+            if (Equals(JointCombo.SelectedItem, _vm.SelectedJoint)) return;
+            _syncingJointCombo = true;
+            try { JointCombo.SetCurrentValue(System.Windows.Controls.Primitives.Selector.SelectedItemProperty, _vm.SelectedJoint); }
+            finally { _syncingJointCombo = false; }
+        }, System.Windows.Threading.DispatcherPriority.Input);
+    }
+
     /// <summary>«Изменить узел…»: окно узла, затем новые разделы узла в форме задачи.</summary>
     void EditJoint_Click(object sender, RoutedEventArgs e)
     {
