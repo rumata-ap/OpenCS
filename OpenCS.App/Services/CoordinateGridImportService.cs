@@ -12,7 +12,10 @@ public static class CoordinateGridImportService
     /// <summary>Все сетки проекта, кроме узла-получателя; проектные первыми.</summary>
     public static List<GridImportSource> Sources(DatabaseService db, int? targetOwner, string projectName)
     {
-        var schemas = db.FemSchemas.ToDictionary(s => s.Id, s => s.Tag);
+        // Одноимённые схемы различаются номером, иначе группы в списке не отличить.
+        var all = db.FemSchemas.ToList();
+        var repeated = all.GroupBy(s => s.Tag).Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet();
+        var schemas = all.ToDictionary(s => s.Id, s => repeated.Contains(s.Tag) ? $"{s.Tag} [{s.Id}]" : s.Tag);
         return [.. db.GetAllCoordinateGrids()
             .Where(g => g.OwnerSchemaId != targetOwner)
             .Where(g => g.OwnerSchemaId is not { } id || schemas.ContainsKey(id))

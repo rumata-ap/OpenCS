@@ -45,7 +45,50 @@ public static class GridBuilder
     static List<double> Positions(IReadOnlyList<double> steps)
     {
         var p = new List<double> { 0 };
-        foreach (var s in steps) p.Add(p[^1] + s);
+        foreach (var s in steps) p.Add(Snap(p[^1] + s));
         return p;
+    }
+
+    /// <summary>Округление координаты до микрона: без «27,599999999» от сложения шагов и перевода единиц.</summary>
+    public static double Snap(double v)
+    {
+        double r = Math.Round(v, 6);
+        return r == 0 ? 0 : r;   // без «-0»
+    }
+
+    /// <summary>
+    /// Шаги вдоль X и Y по осям ортогональной сетки (оси x = const дают шаги X): «3*6; 7,2». Пустая строка —
+    /// в направлении нет осей или оси не ортогональны.
+    /// </summary>
+    public static (string X, string Y) StepsOf(IReadOnlyList<GridAxis> axes)
+    {
+        const double tol = 1e-6;
+        var xs = new List<double>();
+        var ys = new List<double>();
+        foreach (var a in axes)
+        {
+            if (Math.Abs(a.X1 - a.X2) < tol) xs.Add(a.X1);
+            else if (Math.Abs(a.Y1 - a.Y2) < tol) ys.Add(a.Y1);
+            else return ("", "");
+        }
+        return (Format(xs), Format(ys));
+
+        static string Format(List<double> positions)
+        {
+            var p = positions.Order().ToList();
+            var steps = new List<double>();
+            for (int i = 1; i < p.Count; i++)
+                if (p[i] - p[i - 1] > tol) steps.Add(Snap(p[i] - p[i - 1]));
+            var parts = new List<string>();
+            for (int i = 0; i < steps.Count;)
+            {
+                int n = 1;
+                while (i + n < steps.Count && Math.Abs(steps[i + n] - steps[i]) < tol) n++;
+                string v = steps[i].ToString("0.######", CultureInfo.InvariantCulture).Replace('.', ',');
+                parts.Add(n > 1 ? $"{n}*{v}" : v);
+                i += n;
+            }
+            return string.Join("; ", parts);
+        }
     }
 }

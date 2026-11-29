@@ -100,8 +100,9 @@
             <StackPanel.ContextMenu>
                <ContextMenu/>
             </StackPanel.ContextMenu>
-            <Path Data="M3,0 V16 M11,0 V16 M0,4 H14 M0,12 H14" Stroke="#2563EB" StrokeThickness="1.2"
-                  Width="16" Height="16" Margin="0,0,4,0"/>
+            <!-- Размер как у значка «Огнестойкость»: 14×14 с полями, иначе узел смотрится крупнее соседних. -->
+            <Path Data="M5,1 V15 M11,1 V15 M1,5 H15 M1,11 H15" Stroke="#2563EB" StrokeThickness="1.6"
+                  Width="13" Height="13" Stretch="Uniform" VerticalAlignment="Center" Margin="1,0,5,0"/>
             <TextBlock Text="{DynamicResource GridsNode}"/>
             <TextBlock Text="{Binding Count, StringFormat=' ({0})'}" Foreground="Gray"/>
          </StackPanel>

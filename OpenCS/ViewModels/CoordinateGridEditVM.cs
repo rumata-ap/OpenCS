@@ -31,7 +31,19 @@ public sealed class GridLevelRow : ViewModelBase
     public Guid Id { get; set; } = Guid.NewGuid();
     /// <summary>Пустое имя — подпись по высоте.</summary>
     public string Name { get => _name; set { _name = value ?? ""; OnPropertyChanged(); } }
-    public double Z { get => _z; set { _z = value; OnPropertyChanged(); } }
+
+    /// <summary>Пустая или автоматическая подпись следует за высотой; заданная вручную остаётся.</summary>
+    public double Z
+    {
+        get => _z;
+        set
+        {
+            bool auto = string.IsNullOrWhiteSpace(_name) || _name.Trim() == GridNaming.Level(_z);
+            _z = value;
+            OnPropertyChanged();
+            if (auto) Name = GridNaming.Level(value);
+        }
+    }
 }
 
 /// <summary>Мастер сетки осей: правит копию, источник не меняется.</summary>
@@ -56,8 +68,10 @@ public sealed class CoordinateGridEditVM : ViewModelBase
         Levels.CollectionChanged += Rows_CollectionChanged;
         _building = true;
         foreach (var a in source.Axes) Axes.Add(GridAxisRow.From(a));
-        foreach (var l in source.Levels) Levels.Add(new GridLevelRow { Id = l.Id, Name = l.Name, Z = l.Z });
+        foreach (var l in source.Levels) Levels.Add(new GridLevelRow { Id = l.Id, Z = l.Z, Name = l.Name });
         _building = false;
+        // Шаги в сетке не хранятся — восстанавливаются по осям.
+        if (source.Axes.Count > 0) (_stepsX, _stepsY) = GridBuilder.StepsOf(source.Axes);
     }
 
     /// <summary>Изменился состав или положение осей — перерисовать план.</summary>

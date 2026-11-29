@@ -50,7 +50,11 @@ public static class GridMerge
             {
                 var p = map(a.X1, a.Y1);
                 var q = map(a.X2, a.Y2);
-                var moved = a with { X1 = p.X, Y1 = p.Y, X2 = q.X, Y2 = q.Y };
+                var moved = a with
+                {
+                    X1 = GridBuilder.Snap(p.X), Y1 = GridBuilder.Snap(p.Y),
+                    X2 = GridBuilder.Snap(q.X), Y2 = GridBuilder.Snap(q.Y),
+                };
                 int i = r.Axes.FindIndex(x => x.Name == a.Name);
                 if (i < 0) r.Axes.Add(moved); else r.Axes[i] = moved with { Id = r.Axes[i].Id };
             }

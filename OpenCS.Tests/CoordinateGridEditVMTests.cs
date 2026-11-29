@@ -47,4 +47,26 @@ public class CoordinateGridEditVMTests
         var grid = vm.ToGrid()!;
         Assert.Equal("+3,300", Assert.Single(grid.Levels).Name);
     }
+
+    [Fact]
+    public void Open_RestoresStepsFromAxes()
+    {
+        var grid = new CoordinateGrid { Name = "К1", Axes = GridBuilder.Orthogonal([7.2, 7.2, 6], [6]) };
+        var vm = new CoordinateGridEditVM(grid, []);
+        Assert.Equal("2*7,2; 6", vm.StepsX);
+        Assert.Equal("6", vm.StepsY);
+    }
+
+    [Fact]
+    public void LevelRow_AutoNameFollowsZ_ManualNameStays()
+    {
+        var row = new GridLevelRow();
+        row.Z = 0;
+        Assert.Equal("0,000", row.Name);
+        row.Z = 3.3;
+        Assert.Equal("+3,300", row.Name);
+        row.Name = "Перекрытие";
+        row.Z = 6.6;
+        Assert.Equal("Перекрытие", row.Name);
+    }
 }

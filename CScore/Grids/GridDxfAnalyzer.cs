@@ -212,7 +212,7 @@ public static partial class GridDxfAnalyzer
         grid.RotationDeg = Clean(theta * 180 / Math.PI);
         grid.Axes = [.. digits.Concat(letters).Concat(lines.Except(digits).Except(letters)).Select(l => l.ToAxis())];
 
-        static double Clean(double v) => Math.Abs(v) < 1e-9 ? 0 : v;
+        static double Clean(double v) => GridBuilder.Snap(v);
     }
 
     static int Number(string name)
@@ -245,7 +245,7 @@ public static partial class GridDxfAnalyzer
         {
             var text = t.Text.Trim();
             if (text.Length == 0) continue;
-            double z = t.Z * options.MetersPerUnit;
+            double z = GridBuilder.Snap(t.Z * options.MetersPerUnit);
             int i = found.FindIndex(f => Math.Abs(f.Z - z) <= Tolerance);
             if (i < 0) found.Add((z, text));
             else if (found[i].Text != text) issues.Add(new("level_name_conflict", $"{found[i].Text}, {text}"));

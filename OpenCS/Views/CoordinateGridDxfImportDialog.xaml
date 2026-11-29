@@ -8,7 +8,10 @@
    <Window.Resources>
       <BooleanToVisibilityConverter x:Key="BoolVis"/>
       <DataTemplate x:Key="Layer">
-         <CheckBox Content="{Binding Name}" IsChecked="{Binding IsChecked}"/>
+         <!-- TextBlock, а не строка: подчёркивание в имени слоя («КР_Оси») иначе принимается за клавишу доступа. -->
+         <CheckBox IsChecked="{Binding IsChecked}">
+            <TextBlock Text="{Binding Name}"/>
+         </CheckBox>
       </DataTemplate>
    </Window.Resources>
    <DockPanel Margin="10">
