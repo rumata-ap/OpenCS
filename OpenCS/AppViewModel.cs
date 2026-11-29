@@ -1746,8 +1746,28 @@ namespace OpenCS
            InitializeCommands();
         }
 
-      static string GetTempDbPath() =>
-         Path.Combine(Path.GetTempPath(), "opencs_new.db");
+      /// <summary>
+      /// Временная база нового проекта — своя у каждого процесса: общий файл пересоздавался вторым
+      /// экземпляром под первым («attempt to write a readonly database»). Файлы завершённых процессов удаляются.
+      /// </summary>
+      static string GetTempDbPath()
+      {
+         string dir = Path.GetTempPath();
+         foreach (var f in Directory.EnumerateFiles(dir, "opencs_new_*.db"))
+         {
+            var tail = Path.GetFileNameWithoutExtension(f)["opencs_new_".Length..];
+            if (!int.TryParse(tail, out int pid) || pid == Environment.ProcessId || IsRunning(pid)) continue;
+            try { File.Delete(f); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+         }
+         return Path.Combine(dir, $"opencs_new_{Environment.ProcessId}.db");
+
+         static bool IsRunning(int pid)
+         {
+            try { using var p = System.Diagnostics.Process.GetProcessById(pid); return !p.HasExited; }
+            catch (ArgumentException) { return false; }
+            catch (InvalidOperationException) { return false; }
+         }
+      }
 
       /// <summary>
       /// Сбрасывает базу данных до пустого состояния (новый проект).
