@@ -121,6 +121,7 @@ sealed partial class CliApp
         DescribeGeometryOptions();
         DescribeTaskOptions();
         DescribeModelOptions();
+        DescribeGridOptions();
         var listSections = new Command("sections", Loc.S("CliCmdListSections")) { _project };
         var listFire = new Command("fire", Loc.S("CliCmdListFire")) { _project };
         listFire.SetAction((p, ct) => Handle(p, ct, ListFireSectionsAsync));
@@ -134,13 +135,15 @@ sealed partial class CliApp
         var list = new Command("list", Loc.S("CliCmdList"))
         {
             listTasks, listChecks, listAnalyses, listResults, listSections, listFire, listSchemas, listForceSets, listMaterials,
-            ListProfilesCommand()
+            ListProfilesCommand(), ListGridsCommand()
         };
-        var add = new Command("add", Loc.S("CliCmdAdd")) { AddSteelSectionCommand(), AddTasksCommand() };
+        var add = new Command("add", Loc.S("CliCmdAdd")) { AddSteelSectionCommand(), AddTasksCommand(), AddGridCommand() };
+        var copy = new Command("copy", Loc.S("CliCmdCopy")) { CopyGridCommand() };
+        var delete = new Command("delete", Loc.S("CliCmdDelete")) { DeleteGridCommand() };
         var import = new Command("import", Loc.S("CliCmdImport"))
         {
             ImportForcesCommand(), ImportSchemaCommand(), ImportBoundaryCommand(), ImportLoadsCommand(), ImportContoursCommand(),
-            ImportCirclesCommand()
+            ImportCirclesCommand(), ImportGridDxfCommand()
         };
         var convert = new Command("convert", Loc.S("CliCmdConvert")) { ConvertBlocksCommand() };
         var split = new Command("split", Loc.S("CliCmdSplit")) { SplitForcesCommand() };
@@ -167,7 +170,7 @@ sealed partial class CliApp
 
         return new RootCommand(Loc.S("CliRootDescription"))
         {
-            _lang, _json, _quiet, NewCommand(), add, import, convert, split, combine, FragmentCommand(), ApplyCommand(), SchemaCommand(), info, list, run,
+            _lang, _json, _quiet, NewCommand(), add, copy, delete, import, convert, split, combine, FragmentCommand(), ApplyCommand(), SchemaCommand(), info, list, run,
             export, tools
         };
     }
