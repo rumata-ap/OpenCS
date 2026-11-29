@@ -309,6 +309,34 @@ public sealed class PunchingParamsVMTests
         Assert.Equal(600, vm.F, 9);                          // усилия задачи остаются
     }
 
+    /// <summary>«Нет» в вопросе: возврат выбора списку — после выхода из сеттера; повторный выбор во время вопроса не обрабатывается.</summary>
+    [Fact]
+    public void SwitchToJoint_Declined_RevertIsDeferred_AndReentryIgnored()
+    {
+        var vm = new PunchingParamsVM(Task(Gosha().ToJson()), [], [], null, joints: [Joint5()]);
+        var deferred = new List<Action>();
+        vm.DeferUi = deferred.Add;
+        int asked = 0;
+        vm.Confirm = _ =>
+        {
+            asked++;
+            vm.SelectedJoint = vm.JointChoices[1];   // список повторно пишет выбор, пока открыт вопрос
+            return false;
+        };
+        var changed = new List<string?>();
+        vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        vm.SelectedJoint = vm.JointChoices[1];
+
+        Assert.Equal(1, asked);
+        Assert.Null(vm.SelectedJoint.Id);
+        Assert.True(vm.GeometryEditable);
+        Assert.DoesNotContain(nameof(PunchingParamsVM.SelectedJoint), changed);   // не во время записи привязки
+        Assert.Single(deferred).Invoke();
+        Assert.Contains(nameof(PunchingParamsVM.SelectedJoint), changed);
+        Assert.Contains(nameof(PunchingParamsVM.GeometryEditable), changed);
+    }
+
     [Fact]
     public void NewTaskForJoint_StartsWithJoint_ReloadAndMissing()
     {

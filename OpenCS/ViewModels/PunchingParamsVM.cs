@@ -115,6 +115,11 @@ public sealed class PunchingParamsVM : ViewModelBase
     /// <summary>Вопрос «Да / Нет» (замена встроенных параметров данными узла). Заменяется окном и тестами.</summary>
     public Func<string, bool> Confirm { get; set; } = _ => true;
 
+    /// <summary>Действие после выхода из текущей записи привязки; окно ставит отложенный вызов диспетчера, тесты — сразу.</summary>
+    public Action<Action> DeferUi { get; set; } = a => a();
+
+    bool _confirmingJoint;
+
     /// <summary>«Свои параметры» и узлы проекта.</summary>
     public IReadOnlyList<JointChoice> JointChoices { get; private set; } = [];
 
@@ -139,14 +144,29 @@ public sealed class PunchingParamsVM : ViewModelBase
         get => _selectedJoint;
         set
         {
-            if (value is null || value == _selectedJoint) return;
+            if (value is null || value == _selectedJoint || _confirmingJoint) return;
             if (value.Id is { } id)
             {
                 var joint = _joints.First(j => j.Id == id);
-                if (_selectedJoint.Id is null && !Confirm(string.Format(Loc.S("PunchingUseJointConfirm", "Встроенные параметры будут заменены данными узла «{0}». Продолжить?"), value.Title)))
+                if (_selectedJoint.Id is null)
                 {
-                    OnPropertyChanged();   // вернуть прежний выбор в списке
-                    return;
+                    bool yes;
+                    // Модальный вопрос качает сообщения: повторный вызов из списка во время него игнорируется.
+                    _confirmingJoint = true;
+                    try { yes = Confirm(string.Format(Loc.S("PunchingUseJointConfirm", "Встроенные параметры будут заменены данными узла «{0}». Продолжить?"), value.Title)); }
+                    finally { _confirmingJoint = false; }
+                    if (!yes)
+                    {
+                        // WPF не перечитывает свойство, уведомление о котором пришло во время записи из привязки:
+                        // список вернётся на прежний выбор только после выхода из сеттера.
+                        DeferUi(() =>
+                        {
+                            OnPropertyChanged(nameof(SelectedJoint));
+                            OnPropertyChanged(nameof(GeometryReadOnly));
+                            OnPropertyChanged(nameof(GeometryEditable));
+                        });
+                        return;
+                    }
                 }
                 _selectedJoint = value;
                 LoadFrom(joint.Geometry.ApplyTo(ToParams()));

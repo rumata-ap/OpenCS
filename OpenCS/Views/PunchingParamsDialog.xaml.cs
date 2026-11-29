@@ -40,6 +40,7 @@ public partial class PunchingParamsDialog : Window
         _task = task;
         _vm = vm;
         vm.Confirm = text => MessageBox.Show(this, text, Title, MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
+        vm.DeferUi = action => Dispatcher.BeginInvoke(action, System.Windows.Threading.DispatcherPriority.ContextIdle);
         DataContext = vm;
         Title = $"{Title} — {task.Tag}";
     }
