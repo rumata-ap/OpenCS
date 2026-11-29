@@ -629,6 +629,7 @@ namespace OpenCS.Utilites
                schema.Id = (int)(long)cmd.ExecuteScalar()!;
             }
             WriteStoreyFragmentContentCore(parentId, schema, draft);
+            CopyCoordinateGridsCore(parentId, schema.Id);
             tx.Commit();
          }
          catch { tx.Rollback(); throw; }

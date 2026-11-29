@@ -33,7 +33,7 @@ namespace OpenCS.Utilites
          WriteIndented = false
       };
 
-      const int CurrentSchemaVersion = 103;
+      const int CurrentSchemaVersion = 104;
 
       /// <summary>
       /// Шаги миграции схемы: ключ — версия БД ДО шага, значение — переход к версии «ключ + 1».
@@ -123,6 +123,7 @@ namespace OpenCS.Utilites
          [100] = MigrateV101,
          [101] = MigrateV102,
          [102] = MigrateV103,
+         [103] = MigrateV104,
       };
 
       /// <summary>Текущая версия схемы БД.</summary>
@@ -826,6 +827,7 @@ namespace OpenCS.Utilites
          MigrateV99();
          MigrateV100();
          MigrateV101();
+         MigrateV104();
          MigrateV50();
 
          // Для новых БД сразу выставляем текущую версию, чтобы Migrate() не гнал старые миграции
@@ -4783,6 +4785,7 @@ namespace OpenCS.Utilites
             }
             using var cmd = _connection.CreateCommand();
             cmd.CommandText = """
+               DELETE FROM coordinate_grids      WHERE owner_schema_id=@id;
                DELETE FROM fem_checks            WHERE schema_id=@id;
                DELETE FROM fem_analyses           WHERE schema_id=@id;
                DELETE FROM fem_load_definitions   WHERE schema_id=@id;
@@ -6557,6 +6560,7 @@ namespace OpenCS.Utilites
             ReplaceFemLineSupportsCore(newSchemaId, lineSupports.Select(x => x.Clone()).ToList());
             CopyFemFieldsCore(fields, paramOverrides, newSchemaId, newGroupIdByOld);
             CopyFemImperfectionsCore(imperfections, newSchemaId, newLoadCaseIdByOld);
+            CopyCoordinateGridsCore(sourceSchemaId, newSchemaId);
 
             using (var definitionCmd = _connection.CreateCommand())
             {
@@ -6814,6 +6818,7 @@ namespace OpenCS.Utilites
                schema.Id = (int)(long)command.ExecuteScalar()!;
             }
             InsertFemMeshSnapshot(schema.Id, request.Draft.MeshNodes, request.Draft.MeshElements);
+            CopyCoordinateGridsCore(request.ParentSchemaId, schema.Id);
 
             int extractionId;
             using (var command = _connection.CreateCommand())
