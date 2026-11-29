@@ -8284,4 +8284,5 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="GridX0">X0, m</system:String>
     <system:String x:Key="GridY0">Y0, m</system:String>
     <system:String x:Key="GridZ0">Z0, m</system:String>
+   <system:String x:Key="PunchingJointDefaultName">Joint {0}</system:String>
 </ResourceDictionary>
