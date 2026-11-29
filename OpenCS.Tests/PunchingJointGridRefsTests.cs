@@ -41,6 +41,9 @@ public class PunchingJointGridRefsTests : IDisposable
         Assert.Equal(((int?)null, (Guid?)null, (Guid?)null), (r.GridId, r.Axis1Id, r.LevelId));
         Assert.Equal(0.2, r.Dx);
         Assert.Equal("Б/3 (+0,200; +0,000), +7,200", r.LabelCache);
+        Assert.True(r.RefLost);
+        Assert.True(PunchingJointLabel.IsLost(r, null));
+        Assert.Equal(r.LabelCache, PunchingJointLabel.Display(r, null));
     }
 
     [Fact]
@@ -56,6 +59,10 @@ public class PunchingJointGridRefsTests : IDisposable
         PunchingJointService.ApplyGridRefLoss(db, [loss]);
         var r = db.GetPunchingJoint(j.Id)!;
         Assert.Equal((g.Id, (Guid?)null, (Guid?)null, g.Levels[0].Id), (r.GridId!.Value, r.Axis1Id, r.Axis2Id, r.LevelId!.Value));
+        // Осталась одна отметка — это уже не то место: пометка и подпись из кэша, а не «+7,200».
+        Assert.True(PunchingJointLabel.IsLost(r, edited));
+        Assert.Equal("Б/3 (+0,200; +0,000), +7,200", PunchingJointLabel.Display(r, edited));
+        Assert.Equal("", PunchingJointLabel.Position(r, edited));
     }
 
     [Fact]

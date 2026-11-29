@@ -16,7 +16,9 @@ namespace OpenCS.Utilites
       };
 
       /// <summary>Миграция v105: узлы продавливания.</summary>
-      void MigrateV105() => MigExec("""
+      void MigrateV105()
+      {
+         MigExec("""
          CREATE TABLE IF NOT EXISTS punching_joints (
              id INTEGER PRIMARY KEY AUTOINCREMENT,
              name TEXT NOT NULL DEFAULT '',
@@ -24,11 +26,16 @@ namespace OpenCS.Utilites
              axis1_id TEXT, axis2_id TEXT, level_id TEXT,
              dx REAL NOT NULL DEFAULT 0, dy REAL NOT NULL DEFAULT 0, rotation_deg REAL NOT NULL DEFAULT 0,
              label_cache TEXT NOT NULL DEFAULT '',
-             geometry_json TEXT NOT NULL DEFAULT '{}'
+             geometry_json TEXT NOT NULL DEFAULT '{}',
+             ref_lost INTEGER NOT NULL DEFAULT 0
          );
          """);
+         // Признак потерянной привязки добавлен после первых баз v105; MigrateV105 идёт и при каждом открытии.
+         if (!ColumnExists("punching_joints", "ref_lost"))
+            MigExec("ALTER TABLE punching_joints ADD COLUMN ref_lost INTEGER NOT NULL DEFAULT 0");
+      }
 
-      const string JointColumns = "name, grid_id, axis1_id, axis2_id, level_id, dx, dy, rotation_deg, label_cache, geometry_json";
+      const string JointColumns = "name, grid_id, axis1_id, axis2_id, level_id, dx, dy, rotation_deg, label_cache, geometry_json, ref_lost";
 
       static Guid? ReadGuid(Microsoft.Data.Sqlite.SqliteDataReader r, int i) => r.IsDBNull(i) ? null : Guid.Parse(r.GetString(i));
 
@@ -52,7 +59,7 @@ namespace OpenCS.Utilites
                Id = r.GetInt32(0), Name = r.GetString(1), GridId = r.IsDBNull(2) ? null : r.GetInt32(2),
                Axis1Id = ReadGuid(r, 3), Axis2Id = ReadGuid(r, 4), LevelId = ReadGuid(r, 5),
                Dx = r.GetDouble(6), Dy = r.GetDouble(7), RotationDeg = r.GetDouble(8), LabelCache = r.GetString(9),
-               Geometry = PunchingJointGeometryFromJson(r.GetString(10)),
+               Geometry = PunchingJointGeometryFromJson(r.GetString(10)), RefLost = r.GetInt32(11) != 0,
             });
          return list;
       }
@@ -63,8 +70,8 @@ namespace OpenCS.Utilites
       {
          using var cmd = _connection.CreateCommand();
          cmd.CommandText = j.Id == 0
-            ? $"INSERT INTO punching_joints ({JointColumns}) VALUES (@name, @grid, @a1, @a2, @lvl, @dx, @dy, @rot, @cache, @geom); SELECT last_insert_rowid();"
-            : "UPDATE punching_joints SET name=@name, grid_id=@grid, axis1_id=@a1, axis2_id=@a2, level_id=@lvl, dx=@dx, dy=@dy, rotation_deg=@rot, label_cache=@cache, geometry_json=@geom WHERE id=@id; SELECT @id;";
+            ? $"INSERT INTO punching_joints ({JointColumns}) VALUES (@name, @grid, @a1, @a2, @lvl, @dx, @dy, @rot, @cache, @geom, @lost); SELECT last_insert_rowid();"
+            : "UPDATE punching_joints SET name=@name, grid_id=@grid, axis1_id=@a1, axis2_id=@a2, level_id=@lvl, dx=@dx, dy=@dy, rotation_deg=@rot, label_cache=@cache, geometry_json=@geom, ref_lost=@lost WHERE id=@id; SELECT @id;";
          cmd.Parameters.AddWithValue("@id", j.Id);
          cmd.Parameters.AddWithValue("@name", j.Name);
          cmd.Parameters.AddWithValue("@grid", (object?)j.GridId ?? DBNull.Value);
@@ -75,6 +82,7 @@ namespace OpenCS.Utilites
          cmd.Parameters.AddWithValue("@dy", j.Dy);
          cmd.Parameters.AddWithValue("@rot", j.RotationDeg);
          cmd.Parameters.AddWithValue("@cache", j.LabelCache);
+         cmd.Parameters.AddWithValue("@lost", j.RefLost ? 1 : 0);
          cmd.Parameters.AddWithValue("@geom", PunchingJointGeometryToJson(j.Geometry));
          j.Id = Convert.ToInt32(cmd.ExecuteScalar());
       }

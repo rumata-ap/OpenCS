@@ -79,4 +79,23 @@ public class PunchingJointPositionVMTests
         vm.WriteTo(w);
         Assert.Equal(((int?)null, (Guid?)null), (w.GridId, w.LevelId));
     }
+
+    /// <summary>Потерянная привязка остаётся потерянной до выбора новой; новый выбор снимает пометку.</summary>
+    [Fact]
+    public void RefLost_KeptUntilNewBinding()
+    {
+        var g = Grid(1);
+        var j = new PunchingJoint { GridId = 1, LevelId = g.Levels[0].Id, RefLost = true, LabelCache = "Б/3, +7,200" };
+        var vm = new PunchingJointPositionVM(j, [g]);
+        Assert.Contains("Б/3, +7,200", vm.PositionText);
+        var kept = j.Clone();
+        vm.WriteTo(kept);
+        Assert.True(kept.RefLost);
+        vm.Grid = vm.Grids.Single(x => x.Id == 1);
+        vm.Level = vm.Levels.Single(l => l.Id is not null);
+        var rebound = j.Clone();
+        vm.WriteTo(rebound);
+        Assert.False(rebound.RefLost);
+        Assert.Equal("+7,200", vm.PositionText);
+    }
 }

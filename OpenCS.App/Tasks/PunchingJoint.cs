@@ -61,6 +61,11 @@ public sealed class PunchingJoint
     public double RotationDeg { get; set; }
     /// <summary>Последняя построенная подпись положения — показывается при потерянной привязке.</summary>
     public string LabelCache { get; set; } = "";
+    /// <summary>
+    /// Привязка (вся или часть) потеряна при правке, замене или удалении сетки: в дереве — пометка и подпись из кэша.
+    /// Снимается, когда в окне узла выбрана новая привязка.
+    /// </summary>
+    public bool RefLost { get; set; }
     public PunchingJointGeometry Geometry { get; set; } = new();
 
     public PunchingJoint Clone()
@@ -97,9 +102,10 @@ public static class PunchingJointLabel
 
     static string Signed(double v) => (v < -5e-4 ? "−" : "+") + Math.Abs(v).ToString("0.000", Ru);
 
-    /// <summary>Привязка задана, но сетки, одной из осей или отметки уже нет.</summary>
+    /// <summary>Привязка потеряна (<see cref="PunchingJoint.RefLost"/>) или задана, но сетки, одной из осей или отметки уже нет.</summary>
     public static bool IsLost(PunchingJoint j, CoordinateGrid? grid)
     {
+        if (j.RefLost) return true;
         bool anyRef = j.Axis1Id is not null || j.Axis2Id is not null || j.LevelId is not null;
         if (!anyRef) return false;
         if (grid is null || grid.Id != j.GridId) return true;

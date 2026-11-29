@@ -125,6 +125,8 @@ public sealed class PunchingJointPositionVM : ViewModelBase
         j.GridId = _grid.Id;
         j.Axis1Id = _axis1.Id; j.Axis2Id = _axis2.Id; j.LevelId = _level.Id;
         if (j.Axis1Id is null && j.Axis2Id is null && j.LevelId is null) j.GridId = null;
+        // Потерянная привязка остаётся потерянной (подпись из кэша), пока не выбрана новая.
+        j.RefLost = LostCache.Length > 0 && j.GridId is null;
         j.Dx = _dx; j.Dy = _dy; j.RotationDeg = _rot;
     }
 }

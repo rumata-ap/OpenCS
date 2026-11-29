@@ -24,7 +24,7 @@ public class PunchingJointStorageTests : IDisposable
         var j = new PunchingJoint
         {
             Name = "К-1", GridId = 3, Axis1Id = Guid.NewGuid(), Axis2Id = Guid.NewGuid(), LevelId = Guid.NewGuid(),
-            Dx = 0.2, Dy = -0.1, RotationDeg = 15, LabelCache = "Б/3, +7,200",
+            Dx = 0.2, Dy = -0.1, RotationDeg = 15, LabelCache = "Б/3, +7,200", RefLost = true,
             Geometry = new() { Area = new() { Shape = "circle", D = 0.5 }, Mu = 0.01, Holes = [new() { Cx = 1 }] },
         };
         db.SavePunchingJoint(j);
@@ -34,6 +34,7 @@ public class PunchingJointStorageTests : IDisposable
         using (var other = new DatabaseService(_path)) r = Assert.Single(other.GetPunchingJoints());
         Assert.Equal((j.Name, j.GridId, j.Axis1Id, j.Axis2Id, j.LevelId, j.Dx, j.Dy, j.RotationDeg, j.LabelCache),
                      (r.Name, r.GridId, r.Axis1Id, r.Axis2Id, r.LevelId, r.Dx, r.Dy, r.RotationDeg, r.LabelCache));
+        Assert.True(r.RefLost);
         Assert.Equal(0.5, r.Geometry.Area.D);
         Assert.Equal(0.01, r.Geometry.Mu);
         Assert.Equal(1, Assert.Single(r.Geometry.Holes).Cx);
@@ -59,6 +60,31 @@ public class PunchingJointStorageTests : IDisposable
         Assert.Equal(1, events);
     }
 
+    /// <summary>База v105 первых сборок (без ref_lost) получает столбец при открытии.</summary>
+    [Fact]
+    public void EarlyV105Table_GetsRefLostColumn()
+    {
+        using (new DatabaseService(_path)) { }
+        SqliteConnection.ClearAllPools();
+        using (var c = new SqliteConnection($"Data Source={_path}"))
+        {
+            c.Open();
+            using var cmd = c.CreateCommand();
+            cmd.CommandText = """
+                DROP TABLE punching_joints;
+                CREATE TABLE punching_joints (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL DEFAULT '', grid_id INTEGER,
+                    axis1_id TEXT, axis2_id TEXT, level_id TEXT, dx REAL NOT NULL DEFAULT 0, dy REAL NOT NULL DEFAULT 0,
+                    rotation_deg REAL NOT NULL DEFAULT 0, label_cache TEXT NOT NULL DEFAULT '', geometry_json TEXT NOT NULL DEFAULT '{}');
+                INSERT INTO punching_joints (name) VALUES ('старый');
+                """;
+            cmd.ExecuteNonQuery();
+        }
+        SqliteConnection.ClearAllPools();
+        using var db = new DatabaseService(_path);
+        var j = Assert.Single(db.GetPunchingJoints());
+        Assert.Equal(("старый", false), (j.Name, j.RefLost));
+    }
+
     [Fact]
     public void OldDatabase_GetsTable()
     {
@@ -74,6 +100,8 @@ public class PunchingJointStorageTests : IDisposable
         SqliteConnection.ClearAllPools();
         using var db = new DatabaseService(_path);
         Assert.Empty(db.GetPunchingJoints());
+        db.SavePunchingJoint(new PunchingJoint { RefLost = true });
+        Assert.True(Assert.Single(db.GetPunchingJoints()).RefLost);
         Assert.Equal(105, DatabaseService.SchemaVersion);
     }
 }

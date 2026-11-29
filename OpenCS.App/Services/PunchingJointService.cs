@@ -92,7 +92,10 @@ public static class PunchingJointService
         return list;
     }
 
-    /// <summary>Обнуляет потерянные ссылки (смещение, поворот и кэш подписи остаются); одной записью.</summary>
+    /// <summary>
+    /// Обнуляет потерянные ссылки и ставит <see cref="PunchingJoint.RefLost"/> (смещение, поворот и кэш подписи остаются);
+    /// одной записью.
+    /// </summary>
     public static void ApplyGridRefLoss(DatabaseService db, IReadOnlyList<PunchingJointRefLoss> losses)
     {
         if (losses.Count == 0) return;
@@ -101,6 +104,8 @@ public static class PunchingJointService
             if (axes) { j.Axis1Id = null; j.Axis2Id = null; }
             if (level) j.LevelId = null;
             if (j.Axis1Id is null && j.Axis2Id is null && j.LevelId is null) j.GridId = null;
+            // Оставшаяся часть привязки (например, одна отметка) — уже не то место: пометка и подпись из кэша.
+            j.RefLost = true;
         }
         db.SavePunchingJoints(losses.Select(l => l.Joint));
     }
