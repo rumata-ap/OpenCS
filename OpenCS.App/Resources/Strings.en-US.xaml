@@ -8219,4 +8219,13 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="GridErr_level_name_empty">A level has no label</system:String>
     <system:String x:Key="GridErr_level_name_duplicate">Level labels are duplicated</system:String>
     <system:String x:Key="GridErr_value_invalid">Invalid numeric value</system:String>
+    <system:String x:Key="GridImportProject">Import from project…</system:String>
+    <system:String x:Key="GridImportTitle">Import axis grids</system:String>
+    <system:String x:Key="GridOwnerProject">Project</system:String>
+    <system:String x:Key="GridImportEmpty">Other nodes of the project have no grids.</system:String>
+    <system:String x:Key="GridConflictText">Grid “{0}” already exists in this node.</system:String>
+    <system:String x:Key="GridConflictReplace">Replace</system:String>
+    <system:String x:Key="GridConflictCopy">Add a copy</system:String>
+    <system:String x:Key="GridConflictSkip">Skip</system:String>
+    <system:String x:Key="GridConflictAll">For all conflicts</system:String>
 </ResourceDictionary>

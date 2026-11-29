@@ -8219,4 +8219,13 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="GridErr_level_name_empty">Есть отметка без обозначения</system:String>
     <system:String x:Key="GridErr_level_name_duplicate">Повторяются обозначения отметок</system:String>
     <system:String x:Key="GridErr_value_invalid">Недопустимое числовое значение</system:String>
+    <system:String x:Key="GridImportProject">Импортировать из проекта…</system:String>
+    <system:String x:Key="GridImportTitle">Импорт сеток осей</system:String>
+    <system:String x:Key="GridOwnerProject">Проект</system:String>
+    <system:String x:Key="GridImportEmpty">В других узлах проекта сеток нет.</system:String>
+    <system:String x:Key="GridConflictText">Сетка «{0}» уже есть в этом узле.</system:String>
+    <system:String x:Key="GridConflictReplace">Заменить</system:String>
+    <system:String x:Key="GridConflictCopy">Добавить копией</system:String>
+    <system:String x:Key="GridConflictSkip">Пропустить</system:String>
+    <system:String x:Key="GridConflictAll">Для всех совпадений</system:String>
 </ResourceDictionary>

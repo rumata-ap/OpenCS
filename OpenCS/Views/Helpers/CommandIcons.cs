@@ -205,6 +205,7 @@ public static class CommandIcons
         ["GridEdit"] = "CmdIcon_Edit",
         ["GridDuplicate"] = "CmdIcon_Duplicate",
         ["GridDelete"] = "CmdIcon_Delete",
+        ["GridImportProject"] = "CmdIcon_Import",
     };
 
     /// <summary>Ставит иконку пункту по ключу его строки; ключ без иконки пропускается.</summary>

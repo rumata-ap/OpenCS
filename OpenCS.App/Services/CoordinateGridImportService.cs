@@ -1,0 +1,46 @@
+using CScore.Grids;
+using OpenCS.Utilites;
+
+namespace OpenCS.Services;
+
+/// <summary>Сетка-источник и имя её владельца.</summary>
+public sealed record GridImportSource(CoordinateGrid Grid, string OwnerName);
+
+/// <summary>Копирование сеток между проектом и схемами.</summary>
+public static class CoordinateGridImportService
+{
+    /// <summary>Все сетки проекта, кроме узла-получателя; проектные первыми.</summary>
+    public static List<GridImportSource> Sources(DatabaseService db, int? targetOwner, string projectName)
+    {
+        var schemas = db.FemSchemas.ToDictionary(s => s.Id, s => s.Tag);
+        return [.. db.GetAllCoordinateGrids()
+            .Where(g => g.OwnerSchemaId != targetOwner)
+            .Where(g => g.OwnerSchemaId is not { } id || schemas.ContainsKey(id))
+            .OrderBy(g => g.OwnerSchemaId ?? 0).ThenBy(g => g.Id)
+            .Select(g => new GridImportSource(g, g.OwnerSchemaId is { } id ? schemas[id] : projectName))];
+    }
+
+    /// <returns>Число записанных сеток.</returns>
+    public static int Import(DatabaseService db, int? targetOwner, IReadOnlyList<CoordinateGrid> picked,
+        Func<CoordinateGrid, GridImportMode> onNameConflict)
+    {
+        int n = 0;
+        foreach (var source in picked)
+        {
+            var existing = db.GetCoordinateGrids(targetOwner);
+            var same = existing.FirstOrDefault(g => string.Equals(g.Name, source.Name, StringComparison.CurrentCultureIgnoreCase));
+            var mode = same is null ? GridImportMode.Rename : onNameConflict(source);
+            if (mode == GridImportMode.Skip) continue;
+            CoordinateGrid result;
+            if (same is not null && mode == GridImportMode.Replace) result = GridMerge.Replace(same, source);
+            else
+            {
+                result = GridMerge.CopyFor(source, targetOwner);
+                result.Name = GridMerge.UniqueName(source.Name, existing.Select(g => g.Name));
+            }
+            db.SaveCoordinateGrid(result);
+            n++;
+        }
+        return n;
+    }
+}

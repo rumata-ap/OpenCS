@@ -1,5 +1,6 @@
 using System.Windows;
 using CScore.Grids;
+using OpenCS.Services;
 using OpenCS.Utilites;
 using OpenCS.ViewModels;
 using OpenCS.Views;
@@ -27,6 +28,28 @@ namespace OpenCS
             Name = GridMerge.UniqueName(Loc.S("GridDefaultName", "Сетка"), names),
          };
          ShowCoordinateGridDialog(grid, names);
+      }
+
+      public void ImportCoordinateGrids(CoordinateGridsNode node)
+      {
+         var sources = CoordinateGridImportService.Sources(db, node.OwnerSchemaId, Loc.S("GridOwnerProject"));
+         if (sources.Count == 0)
+         {
+            MessageBox.Show(Loc.S("GridImportEmpty"), Loc.S("GridImportTitle"), MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+         }
+         var dialog = new CoordinateGridImportDialog(sources) { Owner = Application.Current.MainWindow };
+         if (dialog.ShowDialog() != true) return;
+         GridImportMode? forAll = null;
+         CoordinateGridImportService.Import(db, node.OwnerSchemaId, dialog.Picked, source =>
+         {
+            if (forAll is { } mode) return mode;
+            var ask = new CoordinateGridConflictDialog(source.Name) { Owner = Application.Current.MainWindow };
+            // Закрытие крестиком — пропустить эту сетку.
+            ask.ShowDialog();
+            if (ask.ApplyToAll) forAll = ask.Mode;
+            return ask.Mode;
+         });
       }
 
       public void EditCoordinateGrid(CoordinateGrid grid)

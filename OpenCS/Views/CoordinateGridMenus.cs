@@ -29,6 +29,7 @@ public static class CoordinateGridMenus
     static void FillNode(ContextMenu menu, CoordinateGridsNode node, AppViewModel vm)
     {
         Item(menu, "GridNew", () => vm.NewCoordinateGrid(node), node.CanEdit);
+        Item(menu, "GridImportProject", () => vm.ImportCoordinateGrids(node), node.CanEdit);
     }
 
     static void FillGrid(ContextMenu menu, CoordinateGrid grid, AppViewModel vm)
