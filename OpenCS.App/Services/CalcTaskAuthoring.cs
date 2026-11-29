@@ -277,8 +277,11 @@ public static class CalcTaskAuthoring
             }
             else if (pt.Type == typeof(PunchingTaskParams))
             {
-                foreach (var code in PunchingTaskParams.Parse(json).Validate())
-                    errors.Add(new("params", Loc.S("PunchingErr_" + code)));
+                // У задачи с узлом геометрию проверяет CheckParamRefs после подстановки узла из базы.
+                var p = PunchingTaskParams.Parse(json);
+                if (p.JointId is null)
+                    foreach (var code in p.Validate())
+                        errors.Add(new("params", Loc.S("PunchingErr_" + code)));
             }
             else if (pt.Type == typeof(PrestressLossParams))
             {
@@ -452,11 +455,19 @@ public static class CalcTaskAuthoring
         }
         if (t.Kind is "punching" or "punching_batch")
         {
-            var p = PunchingTaskParams.Parse(t.ParamsJson);
-            if (p.Slab.ConcreteMaterialId != 0 && !db.Materials.Any(m => m.Id == p.Slab.ConcreteMaterialId))
-                errors.Add(new("params.slab.concreteMaterial", Loc.S("CalcTaskErrMaterialNotFound")));
-            if (p.Reinforcement.MaterialId != 0 && !db.Materials.Any(m => m.Id == p.Reinforcement.MaterialId))
-                errors.Add(new("params.reinforcement.material", Loc.S("CalcTaskErrMaterialNotFound")));
+            var p = PunchingTaskParams.Load(t.ParamsJson, db, out var jointError);
+            if (jointError is not null)
+                errors.Add(new("params.jointId", Loc.S("PunchingErr_" + jointError)));
+            else
+            {
+                if (p.JointId is not null)
+                    foreach (var code in p.Validate())
+                        errors.Add(new("params", Loc.S("PunchingErr_" + code)));
+                if (p.Slab.ConcreteMaterialId != 0 && !db.Materials.Any(m => m.Id == p.Slab.ConcreteMaterialId))
+                    errors.Add(new("params.slab.concreteMaterial", Loc.S("CalcTaskErrMaterialNotFound")));
+                if (p.Reinforcement.MaterialId != 0 && !db.Materials.Any(m => m.Id == p.Reinforcement.MaterialId))
+                    errors.Add(new("params.reinforcement.material", Loc.S("CalcTaskErrMaterialNotFound")));
+            }
         }
         if (t.Kind is "crack_width" or "crack_width_batch")
         {

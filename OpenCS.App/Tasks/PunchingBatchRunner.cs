@@ -71,7 +71,8 @@ public static class PunchingBatchRunner
             var items = forceSet.Items.OrderBy(i => i.Num).ToList();
             if (items.Count == 0) return PunchingRunner.Error(task, created, ["force_set_empty"]);
 
-            var p = PunchingTaskParams.Parse(task.ParamsJson);
+            var p = PunchingTaskParams.Load(task.ParamsJson, ctx?.Database, out var jointError);
+            if (jointError is not null) return PunchingRunner.Error(task, created, [jointError]);
             var errors = p.Validate();
             if (errors.Count > 0) return PunchingRunner.Error(task, created, errors);
             var strengths = PunchingRunner.ResolveStrengths(p, ctx?.Database?.Materials ?? [], task.CalcType, out var materialErrors);

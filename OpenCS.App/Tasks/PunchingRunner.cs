@@ -28,7 +28,8 @@ public static class PunchingRunner
         string created = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
         try
         {
-            var p = PunchingTaskParams.Parse(task.ParamsJson);
+            var p = PunchingTaskParams.Load(task.ParamsJson, ctx?.Database, out var jointError);
+            if (jointError is not null) return Error(task, created, [jointError]);
             var errors = p.Validate();
             if (errors.Count > 0) return Error(task, created, errors);
             var strengths = ResolveStrengths(p, ctx?.Database?.Materials ?? [], task.CalcType, out var materialErrors);

@@ -8285,4 +8285,5 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="GridY0">Y0, м</system:String>
     <system:String x:Key="GridZ0">Z0, м</system:String>
    <system:String x:Key="PunchingJointDefaultName">Узел {0}</system:String>
+   <system:String x:Key="PunchingErr_joint_missing">Узел продавливания не найден (удалён?)</system:String>
 </ResourceDictionary>

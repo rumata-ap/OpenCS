@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using CScore.Sp63Punching;
+using OpenCS.Utilites;
 
 namespace OpenCS.Tasks;
 
@@ -316,6 +317,22 @@ public sealed record PunchingTaskParams
     public PunchingCapitalParams Capital { get; init; } = new();
     /// <summary>Источник усилий (задача по строке проверки по МКЭ); null — усилия заданы вручную.</summary>
     public PunchingSourceParams? Source { get; init; }
+    /// <summary>Узел продавливания проекта; null — геометрия, материалы и арматура встроены в задачу.</summary>
+    public int? JointId { get; init; }
+
+    /// <summary>Разделы узла вместо встроенных; без узла — this.</summary>
+    public PunchingTaskParams Resolve(PunchingJoint? joint) => JointId is null || joint is null ? this : joint.Geometry.ApplyTo(this);
+
+    /// <summary>Разбор и подстановка узла из базы. error = "joint_missing" — ссылка на отсутствующий узел.</summary>
+    public static PunchingTaskParams Load(string? json, DatabaseService? db, out string? error)
+    {
+        var p = Parse(json);
+        error = null;
+        if (p.JointId is not { } id) return p;
+        var joint = db?.GetPunchingJoint(id);
+        if (joint is null) { error = "joint_missing"; return p; }
+        return p.Resolve(joint);
+    }
 
     /// <summary>Наибольший допустимый угол скоса края, град.</summary>
     public const double MaxEdgeAngleDeg = 60;
