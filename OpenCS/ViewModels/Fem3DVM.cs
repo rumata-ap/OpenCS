@@ -294,7 +294,33 @@ public class Fem3DVM : ViewModelBase
     {
         _showSupportGlyphs = _showSpringGlyphs = _showHingeGlyphs = _showRigidBodyGlyphs = _showFragmentCutGlyphs = false;
         _showLoadGlyphs = _showSectionGlyphs = _showDirectionGlyphs = _showLoadValues = false;
+        ShowGrids = false;
         return this;
+    }
+
+    List<CScore.Grids.CoordinateGrid>? _grids;
+
+    /// <summary>Показывать сетки осей схемы (страницы КонЭ и узла — без них).</summary>
+    public bool ShowGrids { get; private set; } = true;
+
+    /// <summary>Видимые сетки схемы.</summary>
+    public IReadOnlyList<CScore.Grids.CoordinateGrid> Grids
+        => !ShowGrids || _schemaId == 0 ? [] : _grids ??= [.. _db.GetCoordinateGrids(_schemaId).Where(g => g.Visible)];
+
+    /// <summary>Перечитать сетки при следующем обращении.</summary>
+    public void ReloadGrids() => _grids = null;
+
+    /// <summary>Следить за изменениями сеток схемы; результат — отписка.</summary>
+    public Action WatchGrids(Action changed)
+    {
+        void Handler(int? owner)
+        {
+            if (owner != _schemaId) return;
+            ReloadGrids();
+            changed();
+        }
+        _db.CoordinateGridsChanged += Handler;
+        return () => _db.CoordinateGridsChanged -= Handler;
     }
 
     FemDiagramLoadSource? _selectedDiagramLoadSource;

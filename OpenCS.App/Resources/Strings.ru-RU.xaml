@@ -8244,4 +8244,7 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="GridDxf_level_value_mismatch">Надпись отметки расходится с высотой текста, взята высота: {0}</system:String>
     <system:String x:Key="GridDxf_arcs_skipped">Дуги в чертеже пропущены: {0}</system:String>
     <system:String x:Key="GridDxf_no_common_axes">Нет двух пересекающихся осей с теми же именами: дополнить можно только отметки.</system:String>
+    <system:String x:Key="GridShow3D">Показывать в 3D</system:String>
+    <system:String x:Key="GridDisplayLevel">Отметка показа</system:String>
+    <system:String x:Key="GridDisplayLevelLowest">Нижняя</system:String>
 </ResourceDictionary>

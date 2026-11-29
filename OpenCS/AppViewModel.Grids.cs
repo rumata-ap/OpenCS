@@ -85,6 +85,15 @@ namespace OpenCS
          if (dialog.ShowDialog() == true) db.SaveCoordinateGrid(dialog.Result!);
       }
 
+      /// <summary>Видимость и отметка показа сетки в 3D.</summary>
+      public void SetCoordinateGridDisplay(CoordinateGrid grid, bool visible, Guid? levelId)
+      {
+         var copy = grid.Clone();
+         copy.Visible = visible;
+         copy.DisplayLevelId = levelId;
+         db.SaveCoordinateGrid(copy);
+      }
+
       public void DuplicateCoordinateGrid(CoordinateGrid grid)
       {
          var copy = GridMerge.CopyFor(grid, grid.OwnerSchemaId);

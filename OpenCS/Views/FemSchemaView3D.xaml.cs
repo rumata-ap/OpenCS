@@ -158,6 +158,7 @@ public partial class FemSchemaView3D : UserControl
     {
         InitializeComponent();
         Loaded             += OnLoaded;
+        Unloaded           += (_, _) => WatchGrids(null);
         DataContextChanged += OnDataContextChanged;
         viewport.MouseLeftButtonDown += Viewport_MouseLeftButtonDown;
         viewport.MouseMove           += Viewport_MouseMove;
@@ -269,11 +270,33 @@ public partial class FemSchemaView3D : UserControl
         }
     }
 
+    Action? _unwatchGrids;
+    readonly List<Visual3D> _gridVisuals = [];
+
+    /// <summary>Подписка на изменения сеток — только пока вид на экране (иначе БД удерживала бы закрытые страницы).</summary>
+    void WatchGrids(Fem3DVM? vm)
+    {
+        _unwatchGrids?.Invoke();
+        _unwatchGrids = vm?.WatchGrids(UpdateGridVisuals);
+    }
+
+    void UpdateGridVisuals()
+    {
+        foreach (var v in _gridVisuals) viewport.Children.Remove(v);
+        _gridVisuals.Clear();
+        if (VM is null) return;
+        _gridVisuals.AddRange(GridVisualBuilder.Build(VM.Grids));
+        foreach (var v in _gridVisuals) viewport.Children.Add(v);
+    }
+
     async void OnLoaded(object sender, RoutedEventArgs e)
     {
         if (VM is not { } vm) return;
         if (vm == _activeVm)
         {
+            // Пока вид был скрыт, сетки могли измениться.
+            vm.ReloadGrids();
+            WatchGrids(vm);
             // Повторный показ той же VM (например, вернулись со вкладки «Узлы») — TabControl
             // удаляет и заново подключает содержимое неактивной вкладки, вызывая Loaded заново.
             // Не дёргаем БД/сессию повторно — просто перерисовываем уже посчитанное состояние.
@@ -302,6 +325,7 @@ public partial class FemSchemaView3D : UserControl
         }
 
         _activeVm         = vm;
+        WatchGrids(vm);
         _nodesVisual      = null;
         _shellEdgesVisual = null;
         _meshVisual       = null;
@@ -839,6 +863,9 @@ public partial class FemSchemaView3D : UserControl
         viewport.Children.Add(new DefaultLights());
 
         if (VM == null) return;
+
+        _gridVisuals.Clear();
+        UpdateGridVisuals();
 
         _barVisuals = CreateBarVisuals();
         foreach (var v in _barVisuals) viewport.Children.Add(v);
@@ -2028,7 +2055,7 @@ public partial class FemSchemaView3D : UserControl
         // По фрагменту: тень скрытых в габарит не входит.
         var bounds = Rect3D.Empty;
         foreach (var child in viewport.Children)
-            if (!_ghostVisuals.Contains(child)) bounds.Union(Visual3DHelper.FindBounds(child, Transform3D.Identity));
+            if (!_ghostVisuals.Contains(child) && !_gridVisuals.Contains(child)) bounds.Union(Visual3DHelper.FindBounds(child, Transform3D.Identity));
         if (!bounds.IsEmpty && viewport.Camera is ProjectionCamera camera && camera.LookDirection.Length > 0)
         {
             double diagonal = new Vector3D(bounds.SizeX, bounds.SizeY, bounds.SizeZ).Length;
