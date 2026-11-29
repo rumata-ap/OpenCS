@@ -8221,6 +8221,10 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="GridErr_value_invalid">Invalid numeric value</system:String>
     <system:String x:Key="GridImportProject">Import from project…</system:String>
     <system:String x:Key="GridImportTitle">Import axis grids</system:String>
+    <system:String x:Key="GridPageAxes">Axes: {0}</system:String>
+    <system:String x:Key="GridPageLevels">Levels: {0}</system:String>
+    <system:String x:Key="GridPageDeleted">Grid deleted</system:String>
+    <system:String x:Key="GridPageHint">Axes are shown at every level. Double-click the grid in the tree or use Edit… to open the wizard.</system:String>
     <system:String x:Key="GridOwnerProject">Project</system:String>
     <system:String x:Key="GridImportEmpty">Other nodes of the project have no grids.</system:String>
     <system:String x:Key="GridConflictText">Grid “{0}” already exists in this node.</system:String>

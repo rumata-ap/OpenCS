@@ -1,0 +1,42 @@
+<UserControl x:Class="OpenCS.Views.CoordinateGridPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:hx="clr-namespace:HelixToolkit.Wpf;assembly=HelixToolkit.Wpf">
+   <Grid>
+      <Grid.ColumnDefinitions>
+         <ColumnDefinition Width="260" MinWidth="200"/>
+         <ColumnDefinition Width="Auto"/>
+         <ColumnDefinition Width="*" MinWidth="200"/>
+      </Grid.ColumnDefinitions>
+
+      <GridSplitter Grid.Column="1" Width="4" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                    ResizeBehavior="PreviousAndNext"
+                    Background="{DynamicResource {x:Static SystemColors.ControlLightBrushKey}}"/>
+
+      <!-- Сводка сетки -->
+      <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto">
+         <StackPanel Margin="16">
+            <TextBlock x:Name="TitleText" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,4" TextWrapping="Wrap"/>
+            <TextBlock x:Name="OwnerText" Foreground="Gray" Margin="0,0,0,12" TextWrapping="Wrap"/>
+            <TextBlock x:Name="AxesText" Margin="0,0,0,4" TextWrapping="Wrap"/>
+            <TextBlock x:Name="LevelsText" Margin="0,0,0,4" TextWrapping="Wrap"/>
+            <Button Content="{DynamicResource GridEdit}" Click="Edit_Click"
+                    HorizontalAlignment="Left" Padding="8,2" Margin="0,12,0,0"/>
+            <TextBlock Text="{DynamicResource GridPageHint}" Foreground="Gray" FontSize="11"
+                       TextWrapping="Wrap" Margin="0,8,0,0"/>
+         </StackPanel>
+      </ScrollViewer>
+
+      <!-- Сетка в 3D: оси на всех отметках -->
+      <Grid Grid.Column="2">
+         <hx:HelixViewport3D x:Name="Viewport" Background="White"
+                             ShowCoordinateSystem="True" ShowViewCube="True"
+                             ZoomAroundMouseDownPoint="True"/>
+         <Button HorizontalAlignment="Left" VerticalAlignment="Top" Margin="6" Padding="3"
+                 Click="ZoomExtents_Click" ToolTip="{DynamicResource Fem3DZoomExtents}">
+            <Path Width="16" Height="16" Stretch="Uniform" Fill="Black"
+                  Data="M10,21V19H6.41L10.91,14.5L9.5,13.09L5,17.59V14H3V21H10M14.5,10.91L19,6.41V10H21V3H14V5H17.59L13.09,9.5L14.5,10.91M3,3V10H5V6.41L9.5,10.91L10.91,9.5L6.41,5H10V3H3M21,21V14H19V17.59L14.5,13.09L13.09,14.5L17.59,19H14V21H21Z"/>
+         </Button>
+      </Grid>
+   </Grid>
+</UserControl>

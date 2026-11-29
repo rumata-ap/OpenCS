@@ -6,7 +6,7 @@ using OpenCS.Views;
 
 namespace OpenCS
 {
-   /// <summary>Меню и двойной щелчок узлов «Сетки осей» обоих деревьев.</summary>
+   /// <summary>Меню, выбор и двойной щелчок узлов «Сетки осей» обоих деревьев.</summary>
    public partial class MainWindow
    {
       void CoordinateGridItem_ContextMenuOpening(object sender, ContextMenuEventArgs e)
@@ -14,6 +14,15 @@ namespace OpenCS
          if (sender is not FrameworkElement { ContextMenu: { } menu, DataContext: { } data }) return;
          CoordinateGridMenus.Fill(menu, data, vm);
          e.Handled = menu.Items.Count == 0;
+      }
+
+      /// <summary>Страница выбранной в дереве сетки: сводка и сетка в 3D.</summary>
+      void ShowCoordinateGridPage(CoordinateGrid grid)
+      {
+         string owner = grid.OwnerSchemaId is { } id
+            ? vm.FemSchemas.FirstOrDefault(s => s.Id == id)?.Tag ?? ""
+            : Utilites.Loc.S("GridOwnerProject");
+         vm.CurrentPage = new CoordinateGridPage(grid, owner, vm);
       }
 
       void CoordinateGridItem_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)

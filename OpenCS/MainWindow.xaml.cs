@@ -140,6 +140,7 @@ namespace OpenCS
          {
             vm.CurrentMaterial = materialItem;
          }
+         if (e.NewValue is CScore.Grids.CoordinateGrid projectGrid) ShowCoordinateGridPage(projectGrid);
          if (e.NewValue is ContourVM contourItem)
          {
             vm.CurrentContour = contourItem;
@@ -310,6 +311,12 @@ namespace OpenCS
              vm.SelectFemBoundaryInEditor(boundaryGroup.Schema, boundaryGroup.Targets());
           else if (e.NewValue is ViewModels.FemBoundaryCategoryNode { Kind: not ViewModels.FemBoundaryKind.Foundation } boundaryCategory)
              vm.SelectFemBoundaryInEditor(boundaryCategory.Schema, boundaryCategory.Targets());
+          // Сетка схемы, открытой в редакторе, уже видна в её 3D-виде — редактор щелчком не закрывается.
+          else if (e.NewValue is CScore.Grids.CoordinateGrid schemaGrid)
+          {
+             var owner = vm.FemSchemas.FirstOrDefault(s => s.Id == schemaGrid.OwnerSchemaId);
+             if (owner is null || !vm.IsFemEditorOpenFor(owner)) ShowCoordinateGridPage(schemaGrid);
+          }
           else if (e.NewValue is ViewModels.FemLoadCaseTreeItem loadCaseItem)
              vm.ActivateFemLoadCase(loadCaseItem.Schema, loadCaseItem.LoadCase.Tag);
           else if (e.NewValue is ViewModels.FemCombinationTreeItem combinationItem)

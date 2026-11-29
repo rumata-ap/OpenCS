@@ -8221,6 +8221,10 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="GridErr_value_invalid">Недопустимое числовое значение</system:String>
     <system:String x:Key="GridImportProject">Импортировать из проекта…</system:String>
     <system:String x:Key="GridImportTitle">Импорт сеток осей</system:String>
+    <system:String x:Key="GridPageAxes">Оси: {0}</system:String>
+    <system:String x:Key="GridPageLevels">Отметки: {0}</system:String>
+    <system:String x:Key="GridPageDeleted">Сетка удалена</system:String>
+    <system:String x:Key="GridPageHint">Оси показаны на всех отметках. Двойной щелчок по сетке в дереве или «Изменить…» открывает мастер.</system:String>
     <system:String x:Key="GridOwnerProject">Проект</system:String>
     <system:String x:Key="GridImportEmpty">В других узлах проекта сеток нет.</system:String>
     <system:String x:Key="GridConflictText">Сетка «{0}» уже есть в этом узле.</system:String>
