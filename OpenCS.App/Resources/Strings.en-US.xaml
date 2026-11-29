@@ -8319,4 +8319,9 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="PunchingJointResultsStale">Joint “{0}” is used by tasks with results ({1}). Delete the outdated results?</system:String>
    <system:String x:Key="PunchingJointEditTitle">Punching joint</system:String>
    <system:String x:Key="PunchingJointNewTitle">new joint</system:String>
+   <system:String x:Key="PunchingJointChoice">Punching joint</system:String>
+   <system:String x:Key="PunchingOwnParams">Own parameters</system:String>
+   <system:String x:Key="PunchingEditJoint">Edit joint…</system:String>
+   <system:String x:Key="PunchingUseJointConfirm">The task's own parameters will be replaced with the data of joint “{0}”. Continue?</system:String>
+   <system:String x:Key="PunchingExtractJoint">Move to joint</system:String>
 </ResourceDictionary>

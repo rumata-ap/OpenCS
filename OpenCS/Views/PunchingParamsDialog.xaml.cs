@@ -39,6 +39,7 @@ public partial class PunchingParamsDialog : Window
         InitializeComponent();
         _task = task;
         _vm = vm;
+        vm.Confirm = text => MessageBox.Show(this, text, Title, MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
         DataContext = vm;
         Title = $"{Title} — {task.Tag}";
     }
@@ -47,9 +48,21 @@ public partial class PunchingParamsDialog : Window
     static PunchingParamsVM CreateVM(AppViewModel app, CalcTask task)
     {
         var set = app.BarForceSets?.FirstOrDefault(f => f.Id == task.ForceSetId);
+        var joints = app.db.GetPunchingJoints();
+        var grids = app.db.GetCoordinateGrids(null).ToDictionary(g => g.Id);
+        int? newJoint = app.PendingPunchingJointId;   // новая задача по узлу (действует только для пустых параметров)
         return task.Kind == PunchingBatchRunner.Kind
-            ? new PunchingParamsVM(task, app.Materials ?? [], app.PlateSections ?? [], null, set?.Items ?? [], set?.Tag ?? "")
-            : new PunchingParamsVM(task, app.Materials ?? [], app.PlateSections ?? [], set?.Items.FirstOrDefault(i => i.Id == task.ForceItemId));
+            ? new PunchingParamsVM(task, app.Materials ?? [], app.PlateSections ?? [], null, set?.Items ?? [], set?.Tag ?? "",
+                joints, grids, newJoint)
+            : new PunchingParamsVM(task, app.Materials ?? [], app.PlateSections ?? [], set?.Items.FirstOrDefault(i => i.Id == task.ForceItemId),
+                joints: joints, grids: grids, newJointId: newJoint);
+    }
+
+    /// <summary>«Изменить узел…»: окно узла, затем новые разделы узла в форме задачи.</summary>
+    void EditJoint_Click(object sender, RoutedEventArgs e)
+    {
+        if (_app is null || _vm.SelectedJoint.Id is not { } id || _app.db.GetPunchingJoint(id) is not { } joint) return;
+        if (_app.EditPunchingJoint(joint, this) is { } saved) _vm.ReloadJoint(saved);
     }
 
     void Save()

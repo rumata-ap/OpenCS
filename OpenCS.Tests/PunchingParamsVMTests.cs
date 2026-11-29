@@ -261,4 +261,66 @@ public sealed class PunchingParamsVMTests
                      OpenCS.Utilites.DatabaseService.PunchingJointGeometryToJson(back.Geometry));
         Assert.True(Vm(Gosha()).ShowForces);
     }
+    static PunchingJoint Joint5(double bx = 0.6) => new()
+    {
+        Id = 5, Name = "К-1",
+        Geometry = PunchingJointGeometry.From(Gosha() with { Area = new PunchingAreaParams { Bx = bx, By = bx }, Slab = Gosha().Slab with { H = 0.3 } }),
+    };
+
+    [Fact]
+    public void TaskWithJoint_LoadsJointSections_ReadOnly_KeepsJointId()
+    {
+        var task = Task(new PunchingTaskParams { JointId = 5, Forces = new() { F = 400 } }.ToJson());
+        var vm = new PunchingParamsVM(task, [], [], null, joints: [Joint5()]);
+        Assert.Equal(5, vm.SelectedJoint.Id);
+        Assert.True(vm.GeometryReadOnly);
+        Assert.True(vm.ShowJointChoice);
+        Assert.Equal(600, vm.Bx, 9);
+        Assert.Equal(300, vm.H, 9);
+        var p = vm.ToParams();
+        Assert.Equal(5, p.JointId);
+        Assert.Equal(400, p.Forces.F);
+    }
+
+    [Fact]
+    public void SwitchToOwnParams_CopiesJointSections()
+    {
+        var task = Task(new PunchingTaskParams { JointId = 5 }.ToJson());
+        var vm = new PunchingParamsVM(task, [], [], null, joints: [Joint5()]);
+        vm.SelectedJoint = vm.JointChoices[0];
+        Assert.False(vm.GeometryReadOnly);
+        var p = vm.ToParams();
+        Assert.Null(p.JointId);
+        Assert.Equal(0.6, p.Area.Bx, 9);
+    }
+
+    [Fact]
+    public void SwitchToJoint_AsksAndReplaces()
+    {
+        var task = Task((Gosha() with { Area = new PunchingAreaParams { Bx = 0.3, By = 0.3 } }).ToJson());
+        var vm = new PunchingParamsVM(task, [], [], null, joints: [Joint5()]);
+        vm.Confirm = _ => false;
+        vm.SelectedJoint = vm.JointChoices[1];
+        Assert.Null(vm.SelectedJoint.Id);                    // отказ — выбор не меняется
+        Assert.Equal(300, vm.Bx, 9);
+        vm.Confirm = _ => true;
+        vm.SelectedJoint = vm.JointChoices[1];
+        Assert.Equal(600, vm.Bx, 9);
+        Assert.Equal(600, vm.F, 9);                          // усилия задачи остаются
+    }
+
+    [Fact]
+    public void NewTaskForJoint_StartsWithJoint_ReloadAndMissing()
+    {
+        var vm = new PunchingParamsVM(Task("{}"), [], [], null, joints: [Joint5()], newJointId: 5);
+        Assert.Equal(5, vm.ToParams().JointId);
+        Assert.Equal(600, vm.Bx, 9);
+        vm.ReloadJoint(Joint5(0.7));
+        Assert.Equal(700, vm.Bx, 9);
+
+        var missing = new PunchingParamsVM(Task(new PunchingTaskParams { JointId = 9 }.ToJson()), [], [], null, joints: [Joint5()]);
+        Assert.True(missing.JointMissing);
+        Assert.Null(missing.SelectedJoint.Id);
+        Assert.False(new PunchingParamsVM(Task("{}"), [], [], null).ShowJointChoice);
+    }
 }

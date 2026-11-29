@@ -8319,4 +8319,9 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="PunchingJointResultsStale">Узел «{0}» используется в задачах с результатами ({1}). Удалить устаревшие результаты?</system:String>
    <system:String x:Key="PunchingJointEditTitle">Узел продавливания</system:String>
    <system:String x:Key="PunchingJointNewTitle">новый узел</system:String>
+   <system:String x:Key="PunchingJointChoice">Узел продавливания</system:String>
+   <system:String x:Key="PunchingOwnParams">Свои параметры</system:String>
+   <system:String x:Key="PunchingEditJoint">Изменить узел…</system:String>
+   <system:String x:Key="PunchingUseJointConfirm">Встроенные параметры будут заменены данными узла «{0}». Продолжить?</system:String>
+   <system:String x:Key="PunchingExtractJoint">Вынести в узел</system:String>
 </ResourceDictionary>

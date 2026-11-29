@@ -116,6 +116,23 @@
                </Grid>
             </Expander>
 
+            <!-- Узел продавливания задачи: геометрия, материалы и арматура — из узла, правятся в его окне -->
+            <Border Padding="8,6" Margin="0,0,0,8" CornerRadius="4" Background="#EEF4FD" BorderBrush="#2563EB" BorderThickness="1"
+                    Visibility="{Binding ShowJointChoice, Converter={StaticResource BoolToVisibility}}">
+               <StackPanel>
+                  <DockPanel>
+                     <TextBlock DockPanel.Dock="Left" Text="{DynamicResource PunchingJointChoice}" Style="{StaticResource Lbl}"/>
+                     <Button DockPanel.Dock="Right" Content="{DynamicResource PunchingEditJoint}" Click="EditJoint_Click" Padding="10,2"
+                             Visibility="{Binding GeometryReadOnly, Converter={StaticResource BoolToVisibility}}"/>
+                     <ComboBox ItemsSource="{Binding JointChoices}" SelectedItem="{Binding SelectedJoint}"/>
+                  </DockPanel>
+               </StackPanel>
+            </Border>
+            <Border Padding="8,6" Margin="0,0,0,8" CornerRadius="4" Background="#FDECEA" BorderBrush="#C0392B" BorderThickness="1"
+                    Visibility="{Binding JointMissing, Converter={StaticResource BoolToVisibility}}">
+               <TextBlock Text="{DynamicResource PunchingErr_joint_missing}" TextWrapping="Wrap" Foreground="#8B0000"/>
+            </Border>
+
             <!-- Основной контур — заданный (контур ЛИРЫ из проверки по МКЭ): иначе непонятно, почему нет замкнутого контура. -->
             <Border Padding="8,6" Margin="0,0,0,8" CornerRadius="4" Background="#F5EEF8" BorderBrush="#8E24AA" BorderThickness="1"
                     Visibility="{Binding HasCustomMain, Converter={StaticResource BoolToVisibility}}">
@@ -123,7 +140,7 @@
             </Border>
 
             <!-- Площадь -->
-            <Expander Header="{DynamicResource PunchingGroupArea}">
+            <Expander IsEnabled="{Binding GeometryEditable}" Header="{DynamicResource PunchingGroupArea}">
                <StackPanel>
                   <!-- Вид узла: колонна или пилон, торец стены, угол стен (СП 430 п. 6.3.8) -->
                   <StackPanel Orientation="Horizontal">
@@ -217,7 +234,7 @@
             </Expander>
 
             <!-- Плита -->
-            <Expander Header="{DynamicResource PunchingGroupSlab}">
+            <Expander IsEnabled="{Binding GeometryEditable}" Header="{DynamicResource PunchingGroupSlab}">
                <StackPanel>
                   <WrapPanel>
                      <TextBlock Text="h" Style="{StaticResource Lbl}"/>
@@ -262,7 +279,7 @@
             </Expander>
 
             <!-- Капитель (только колонна) -->
-            <Expander Header="{DynamicResource PunchingGroupCapital}" IsExpanded="{Binding CapitalEnabled, Mode=OneTime}"
+            <Expander IsEnabled="{Binding GeometryEditable}" Header="{DynamicResource PunchingGroupCapital}" IsExpanded="{Binding CapitalEnabled, Mode=OneTime}"
                       Visibility="{Binding IsColumnNode, Converter={StaticResource BoolToVisibility}}">
                <StackPanel>
                   <CheckBox Content="{DynamicResource PunchingCapitalEnabled}" IsChecked="{Binding CapitalEnabled}" Margin="0,2,0,2"/>
@@ -300,7 +317,7 @@
             </Expander>
 
             <!-- Положение -->
-            <Expander Header="{DynamicResource PunchingGroupPosition}">
+            <Expander IsEnabled="{Binding GeometryEditable}" Header="{DynamicResource PunchingGroupPosition}">
                <StackPanel>
                   <StackPanel Orientation="Horizontal">
                      <TextBlock Text="{DynamicResource PunchingPosition}" Style="{StaticResource Lbl}"/>
@@ -333,7 +350,7 @@
             </Expander>
 
             <!-- Отверстия -->
-            <Expander Header="{DynamicResource PunchingGroupHoles}" IsExpanded="False">
+            <Expander IsEnabled="{Binding GeometryEditable}" Header="{DynamicResource PunchingGroupHoles}" IsExpanded="False">
                <StackPanel>
                   <TextBlock Text="{DynamicResource PunchingHolesHint}" Style="{StaticResource Hint}"/>
                   <DataGrid ItemsSource="{Binding Holes}" SelectedItem="{Binding SelectedHole}" AutoGenerateColumns="False"
@@ -364,7 +381,7 @@
             </Expander>
 
             <!-- Поперечная арматура -->
-            <Expander Header="{DynamicResource PunchingGroupSw}">
+            <Expander IsEnabled="{Binding GeometryEditable}" Header="{DynamicResource PunchingGroupSw}">
                <StackPanel>
                   <CheckBox Content="{DynamicResource PunchingSwEnabled}" IsChecked="{Binding SwEnabled}"/>
                   <StackPanel IsEnabled="{Binding SwEnabled}">

@@ -59,6 +59,13 @@ namespace OpenCS
          ProjectPunchingJoints?.Reload();
       }
 
+      System.Windows.Input.ICommand? extractPunchingJointCommand;
+
+      /// <summary>«Вынести в узел» из меню задачи: доступно у продавливания без узла.</summary>
+      public System.Windows.Input.ICommand ExtractPunchingJointCommand => extractPunchingJointCommand ??= new RelayCommand(
+         p => { if (p is CalcTask t) ExtractPunchingJoint([t]); },
+         p => p is CalcTask t && PunchingBatchRunner.IsPunchingKind(t.Kind) && PunchingJointService.JointIdOf(t) is null);
+
       /// <summary>«Вынести в узел»: разделы задач — в новые узлы; редактор открывается, если задача одна.</summary>
       public void ExtractPunchingJoint(IReadOnlyList<CalcTask> tasks)
       {

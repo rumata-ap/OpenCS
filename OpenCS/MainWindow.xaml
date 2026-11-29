@@ -1278,7 +1278,13 @@
                                            Command="{Binding PlacementTarget.Tag.DuplicateCalcTaskCommand,
                                                      RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                            CommandParameter="{Binding PlacementTarget.DataContext.Model,
-                                                             RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                                             RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>                                 <!-- Продавливание без узла: разделы задачи — в новый узел; иначе пункт скрыт. -->
+                                 <MenuItem Header="{DynamicResource PunchingExtractJoint}"
+                                           Command="{Binding PlacementTarget.Tag.ExtractPunchingJointCommand,
+                                                     RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                           CommandParameter="{Binding PlacementTarget.DataContext.Model,
+                                                             RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                           Visibility="{Binding IsEnabled, RelativeSource={RelativeSource Self}, Converter={StaticResource BoolToVisibility}}"/>
                                  <Separator/>
                                   <MenuItem Header="{DynamicResource CalcTaskDelete}"
                                             Command="{Binding PlacementTarget.Tag.DeleteCalcTaskCommand,

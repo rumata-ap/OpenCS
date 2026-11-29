@@ -18,6 +18,13 @@ public sealed record PunchingChoice(string Id, string Label)
     public override string ToString() => Label;
 }
 
+/// <summary>Выбор узла продавливания задачи; Id == null — «Свои параметры».</summary>
+public sealed record JointChoice(int? Id, string Title)
+{
+    /// <inheritdoc/>
+    public override string ToString() => Title;
+}
+
 /// <summary>Строка с уведомлением об изменении для таблиц окна параметров.</summary>
 public abstract class PunchingEditableRow : INotifyPropertyChanged
 {
@@ -101,6 +108,86 @@ public sealed class PunchingParamsVM : ViewModelBase
         };
     }
 
+    readonly List<PunchingJoint> _joints;
+    readonly IReadOnlyDictionary<int, CScore.Grids.CoordinateGrid>? _jointGrids;
+    JointChoice _selectedJoint = null!;
+
+    /// <summary>Вопрос «Да / Нет» (замена встроенных параметров данными узла). Заменяется окном и тестами.</summary>
+    public Func<string, bool> Confirm { get; set; } = _ => true;
+
+    /// <summary>«Свои параметры» и узлы проекта.</summary>
+    public IReadOnlyList<JointChoice> JointChoices { get; private set; } = [];
+
+    /// <summary>Есть узлы для выбора (или задача уже с узлом).</summary>
+    public bool ShowJointChoice => !IsJointMode && JointChoices.Count > 1;
+
+    /// <summary>Задача ссылалась на удалённый узел: в форме — встроенные параметры.</summary>
+    public bool JointMissing { get; }
+
+    void BuildJointChoices()
+    {
+        string Title(PunchingJoint j) => PunchingJointLabel.Display(j, j.GridId is { } g ? _jointGrids?.GetValueOrDefault(g) : null);
+        JointChoices = [new(null, Loc.S("PunchingOwnParams", "Свои параметры")), .. _joints.Select(j => new JointChoice(j.Id, Title(j)))];
+    }
+
+    /// <summary>
+    /// Узел задачи. Переход со «Своих параметров» на узел — после вопроса: форма заполняется разделами узла;
+    /// обратно — без вопроса: разделы узла в форме становятся встроенными.
+    /// </summary>
+    public JointChoice SelectedJoint
+    {
+        get => _selectedJoint;
+        set
+        {
+            if (value is null || value == _selectedJoint) return;
+            if (value.Id is { } id)
+            {
+                var joint = _joints.First(j => j.Id == id);
+                if (_selectedJoint.Id is null && !Confirm(string.Format(Loc.S("PunchingUseJointConfirm", "Встроенные параметры будут заменены данными узла «{0}». Продолжить?"), value.Title)))
+                {
+                    OnPropertyChanged();   // вернуть прежний выбор в списке
+                    return;
+                }
+                _selectedJoint = value;
+                LoadFrom(joint.Geometry.ApplyTo(ToParams()));
+            }
+            else
+            {
+                _selectedJoint = value;
+                Recalculate();
+            }
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(GeometryReadOnly));
+            OnPropertyChanged(nameof(GeometryEditable));
+        }
+    }
+
+    /// <summary>Разделы геометрии, материалов и арматуры — из узла, правятся в его окне.</summary>
+    public bool GeometryReadOnly => _selectedJoint?.Id is not null;
+    public bool GeometryEditable => !GeometryReadOnly;
+
+    /// <summary>После «Изменить узел…»: новые разделы узла в форме, подпись в списке.</summary>
+    public void ReloadJoint(PunchingJoint updated)
+    {
+        int i = _joints.FindIndex(j => j.Id == updated.Id);
+        if (i >= 0) _joints[i] = updated; else _joints.Add(updated);
+        int? selected = _selectedJoint.Id;
+        BuildJointChoices();
+        _selectedJoint = JointChoices.FirstOrDefault(c => c.Id == selected) ?? JointChoices[0];
+        OnPropertyChanged(nameof(JointChoices));
+        OnPropertyChanged(nameof(SelectedJoint));
+        if (selected == updated.Id) LoadFrom(updated.Geometry.ApplyTo(ToParams()));
+    }
+
+    /// <summary>Заполняет форму параметрами (как при открытии окна).</summary>
+    void LoadFrom(PunchingTaskParams p)
+    {
+        _customContours = p.CustomContours;
+        Load(p);
+        OnPropertyChanged(nameof(HasCustomMain));
+        OnPropertyChanged(nameof(CustomMainText));
+    }
+
     /// <summary>Копия исходного узла с геометрией из формы и положением из раздела «Положение».</summary>
     public PunchingJoint ToJoint()
     {
@@ -117,9 +204,15 @@ public sealed class PunchingParamsVM : ViewModelBase
     /// <param name="forceRow">Строка набора одиночной задачи (источник усилий) или null.</param>
     /// <param name="batchRows">Строки набора пакета; живой рисунок — по определяющей строке.</param>
     /// <param name="batchSetTag">Имя набора пакета.</param>
+    /// <param name="joints">Узлы продавливания проекта (выбор узла задачи).</param>
+    /// <param name="grids">Сетки проекта по Id — подписи узлов.</param>
+    /// <param name="newJointId">Новая задача по узлу: сразу ссылается на него.</param>
     public PunchingParamsVM(CalcTask task, IEnumerable<Material> materials, IEnumerable<PlateSection> plateSections, LoadItem? forceRow,
-        IReadOnlyList<LoadItem>? batchRows = null, string batchSetTag = "")
+        IReadOnlyList<LoadItem>? batchRows = null, string batchSetTag = "", IReadOnlyList<PunchingJoint>? joints = null,
+        IReadOnlyDictionary<int, CScore.Grids.CoordinateGrid>? grids = null, int? newJointId = null)
     {
+        _joints = [.. joints ?? []];
+        _jointGrids = grids;
         _task = task;
         _materials = materials.ToList();
         _forceRow = task.Kind == PunchingBatchRunner.Kind ? null : forceRow;
@@ -150,6 +243,21 @@ public sealed class PunchingParamsVM : ViewModelBase
             };
             if (_forceRow is not null)
                 p = p with { Forces = p.Forces with { F = Math.Abs(_forceRow.N), Mx = _forceRow.Mx, My = _forceRow.My, FCapital = null } };
+            if (newJointId is not null) p = p with { JointId = newJointId };
+        }
+
+        // Задача с узлом: форма показывает разделы узла; ссылка на удалённый узел — свои параметры и предупреждение.
+        BuildJointChoices();
+        _selectedJoint = JointChoices[0];
+        if (p.JointId is { } jid)
+        {
+            if (_joints.FirstOrDefault(j => j.Id == jid) is { } joint)
+            {
+                p = p.Resolve(joint);
+                _selectedJoint = JointChoices.First(c => c.Id == jid);
+                _customContours = p.CustomContours;
+            }
+            else JointMissing = true;
         }
 
         Holes.CollectionChanged += RowsChanged;
@@ -818,6 +926,8 @@ public sealed class PunchingParamsVM : ViewModelBase
             // Источник задачи по строке проверки по МКЭ (проверка, узел, ключ) в окне не правится, но хранится: по нему
             // «Создать задачу» находит прежнюю задачу строки, а отчёт показывает происхождение усилий.
             Source = _source,
+            // С узлом встроенные разделы остаются копией формы, но в расчёте заменяются разделами узла.
+            JointId = _selectedJoint?.Id,
         };
     }
 
