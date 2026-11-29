@@ -16,12 +16,15 @@ namespace OpenCS.Views.Helpers;
 public static class GridVisualBuilder
 {
     static readonly Color AxisColor = Color.FromRgb(90, 90, 100);
+    static readonly Color OtherLevelColor = Color.FromRgb(185, 185, 195);
     const double CirclePx = 26;          // диаметр кружка на экране
     const double Dpi = 192;              // растр подписей вдвое плотнее экрана — без «мыла»
     static readonly Dictionary<string, Material> s_circles = [];
     static readonly Dictionary<string, (Material Material, double W, double H)> s_levels = [];
 
-    /// <param name="allLevels">Оси на каждой отметке (просмотр самой сетки); иначе — только на отметке показа.</param>
+    /// <param name="allLevels">
+    /// Оси и на остальных отметках, светлее (просмотр самой сетки); кружки — всегда на отметке показа.
+    /// </param>
     public static List<Visual3D> Build(IReadOnlyList<CoordinateGrid> grids, bool allLevels = false)
     {
         var visuals = new List<Visual3D>();
@@ -37,10 +40,12 @@ public static class GridVisualBuilder
 
             double extent = Extent(grid);
             var lines = new Point3DCollection();
-            var heights = allLevels && grid.Levels.Count > 0 ? grid.Levels.Select(l => l.Z).ToList() : [z];
-            foreach (double h in heights)
-                foreach (var a in grid.Axes)
-                    DashDot(lines, At(a.X1, a.Y1, h), At(a.X2, a.Y2, h), extent);
+            var others = new Point3DCollection();
+            foreach (var a in grid.Axes) DashDot(lines, At(a.X1, a.Y1, z), At(a.X2, a.Y2, z), extent);
+            if (allLevels)
+                foreach (double h in grid.Levels.Select(l => l.Z).Where(h => Math.Abs(h - z) > 1e-9))
+                    foreach (var a in grid.Axes)
+                        DashDot(others, At(a.X1, a.Y1, h), At(a.X2, a.Y2, h), extent);
             foreach (var a in grid.Axes)
             {
                 visuals.Add(Circle(At(a.X1, a.Y1, z), a.Name));
@@ -50,9 +55,11 @@ public static class GridVisualBuilder
             var scale = new Point3DCollection();
             if (grid.Levels.Count > 0)
             {
-                // Шкала — у левого нижнего угла габарита осей, чтобы не лечь на колонны в начале сетки.
-                double x = grid.Axes.Count > 0 ? grid.Axes.Min(a => Math.Min(a.X1, a.X2)) : 0;
-                double y = grid.Axes.Count > 0 ? grid.Axes.Min(a => Math.Min(a.Y1, a.Y2)) : 0;
+                // Шкала — за левым нижним углом габарита осей: не ложится на колонны в начале сетки и на кружки
+                // концов осей.
+                double gap = grid.Axes.Count > 0 ? extent / 12 : 0;
+                double x = (grid.Axes.Count > 0 ? grid.Axes.Min(a => Math.Min(a.X1, a.X2)) : 0) - gap;
+                double y = (grid.Axes.Count > 0 ? grid.Axes.Min(a => Math.Min(a.Y1, a.Y2)) : 0) - gap;
                 double bottom = Math.Min(z, grid.Levels.Min(l => l.Z)), top = Math.Max(z, grid.Levels.Max(l => l.Z));
                 if (top > bottom)
                 {
@@ -63,6 +70,7 @@ public static class GridVisualBuilder
             }
 
             if (lines.Count > 0) visuals.Insert(0, new LinesVisual3D { Points = lines, Color = AxisColor, Thickness = 1 });
+            if (others.Count > 0) visuals.Insert(0, new LinesVisual3D { Points = others, Color = OtherLevelColor, Thickness = 1 });
             if (scale.Count > 0) visuals.Insert(0, new LinesVisual3D { Points = scale, Color = AxisColor, Thickness = 1 });
         }
         return visuals;

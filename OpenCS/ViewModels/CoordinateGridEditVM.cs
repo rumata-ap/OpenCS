@@ -128,9 +128,14 @@ public sealed class CoordinateGridEditVM : ViewModelBase
         grid.Y0 = Y0;
         grid.Z0 = Z0;
         grid.RotationDeg = RotationDeg;
-        grid.Axes = [.. PreviewAxes()];
+        // Округление и при сохранении: сетки, построенные до него, теряют «27,599999999» после правки.
+        grid.Axes = [.. PreviewAxes().Select(a => a with
+        {
+            X1 = GridBuilder.Snap(a.X1), Y1 = GridBuilder.Snap(a.Y1),
+            X2 = GridBuilder.Snap(a.X2), Y2 = GridBuilder.Snap(a.Y2),
+        })];
         grid.Levels = [.. Levels
-            .Select(l => new GridLevel(l.Id, string.IsNullOrWhiteSpace(l.Name) ? GridNaming.Level(l.Z) : l.Name.Trim(), l.Z))
+            .Select(l => new GridLevel(l.Id, string.IsNullOrWhiteSpace(l.Name) ? GridNaming.Level(l.Z) : l.Name.Trim(), GridBuilder.Snap(l.Z)))
             .OrderBy(l => l.Z)];
         if (grid.Levels.All(l => l.Id != grid.DisplayLevelId)) grid.DisplayLevelId = null;
 

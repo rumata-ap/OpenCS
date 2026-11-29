@@ -25,11 +25,19 @@ public partial class CoordinateGridDialog : Window
         X2Column.Header = Loc.S("GridColX2");
         Y2Column.Header = Loc.S("GridColY2");
         ZColumn.Header = Loc.S("GridColZ");
+        // Ввод в ячейку заменяет прежнее значение: щелчок ставил курсор перед «0» новой строки, и «9» становилось «90».
+        AxesTable.PreparingCellForEdit += SelectAllOnEdit;
+        LevelsTable.PreparingCellForEdit += SelectAllOnEdit;
         vm.AxesChanged += Redraw;
         Redraw();
     }
 
     void Redraw() => Plan.Axes = _vm.PreviewAxes();
+
+    static void SelectAllOnEdit(object? sender, DataGridPreparingCellForEditEventArgs e)
+    {
+        if (e.EditingElement is TextBox box) box.Dispatcher.BeginInvoke(box.SelectAll);
+    }
 
     void Build_Click(object sender, RoutedEventArgs e)
     {

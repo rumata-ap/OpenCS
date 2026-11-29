@@ -20,6 +20,8 @@
             <TextBlock x:Name="OwnerText" Foreground="Gray" Margin="0,0,0,12" TextWrapping="Wrap"/>
             <TextBlock x:Name="AxesText" Margin="0,0,0,4" TextWrapping="Wrap"/>
             <TextBlock x:Name="LevelsText" Margin="0,0,0,4" TextWrapping="Wrap"/>
+            <TextBlock Text="{DynamicResource GridDisplayLevel}" Margin="0,8,0,2"/>
+            <ComboBox x:Name="LevelBox" SelectionChanged="LevelBox_SelectionChanged" HorizontalAlignment="Stretch"/>
             <Button Content="{DynamicResource GridEdit}" Click="Edit_Click"
                     HorizontalAlignment="Left" Padding="8,2" Margin="0,12,0,0"/>
             <TextBlock Text="{DynamicResource GridPageHint}" Foreground="Gray" FontSize="11"
@@ -27,7 +29,7 @@
          </StackPanel>
       </ScrollViewer>
 
-      <!-- Сетка в 3D: оси на всех отметках -->
+      <!-- Сетка в 3D: оси на всех отметках, кружки — на отметке показа -->
       <Grid Grid.Column="2">
          <hx:HelixViewport3D x:Name="Viewport" Background="White"
                              ShowCoordinateSystem="True" ShowViewCube="True"
