@@ -67,14 +67,23 @@ public sealed class PunchingJointPositionVM : ViewModelBase
             _grid = value;
             FillLists();
             OnPropertyChanged(nameof(Axes)); OnPropertyChanged(nameof(Levels));
-            OnPropertyChanged(nameof(Axis1)); OnPropertyChanged(nameof(Axis2)); OnPropertyChanged(nameof(Level));
             OnPropertyChanged(nameof(HasGrid));
             Changed();
+            // Смена списков у ComboBox пишет в выбор null (он игнорируется); выбор «— не задано —» списки получают
+            // после выхода из записи привязки сетки — уведомление во время неё WPF не перечитывает.
+            DeferUi(() =>
+            {
+                OnPropertyChanged(nameof(Axis1)); OnPropertyChanged(nameof(Axis2)); OnPropertyChanged(nameof(Level));
+            });
         }
     }
-    public AxisChoice? Axis1 { get => _axis1; set { _axis1 = value ?? Axes[0]; Changed(); } }
-    public AxisChoice? Axis2 { get => _axis2; set { _axis2 = value ?? Axes[0]; Changed(); } }
-    public LevelChoice? Level { get => _level; set { _level = value ?? Levels[0]; Changed(); } }
+    // null приходит от ComboBox при замене списка — не выбор пользователя.
+    public AxisChoice? Axis1 { get => _axis1; set { if (value is null || !Axes.Contains(value)) return; _axis1 = value; Changed(); } }
+    public AxisChoice? Axis2 { get => _axis2; set { if (value is null || !Axes.Contains(value)) return; _axis2 = value; Changed(); } }
+    public LevelChoice? Level { get => _level; set { if (value is null || !Levels.Contains(value)) return; _level = value; Changed(); } }
+
+    /// <summary>Действие после выхода из текущей записи привязки; окно ставит отложенный вызов диспетчера, тесты — сразу.</summary>
+    public Action<Action> DeferUi { get; set; } = a => a();
 
     /// <summary>Выбрана сетка — оси и отметка доступны.</summary>
     public bool HasGrid => _grid.Id is not null;

@@ -98,4 +98,29 @@ public class PunchingJointPositionVMTests
         Assert.False(rebound.RefLost);
         Assert.Equal("+7,200", vm.PositionText);
     }
+
+    /// <summary>Смена сетки: null и ось прежнего списка от ComboBox игнорируются, выбор «— не задано —» уведомляется после записи.</summary>
+    [Fact]
+    public void ChangingGrid_IgnoresComboNull_DefersSelectionNotice()
+    {
+        var vm = new PunchingJointPositionVM(new PunchingJoint(), [Grid(1), Grid(2)]);
+        vm.Grid = vm.Grids.Single(x => x.Id == 1);
+        var oldAxis = vm.Axes.Single(a => a.Name == "Б");
+        vm.Axis1 = oldAxis;
+        var deferred = new List<Action>();
+        vm.DeferUi = deferred.Add;
+        var changed = new List<string?>();
+        vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        vm.Grid = vm.Grids.Single(x => x.Id == 2);
+        vm.Axis1 = null;                                        // ComboBox при замене списка
+        vm.Axis2 = oldAxis;                                     // элемент прежнего списка
+        Assert.Null(vm.Axis1!.Id);
+        Assert.Null(vm.Axis2!.Id);
+        Assert.Same(vm.Axes[0], vm.Axis1);
+        Assert.DoesNotContain(nameof(PunchingJointPositionVM.Axis1), changed);
+        Assert.Single(deferred).Invoke();
+        Assert.Contains(nameof(PunchingJointPositionVM.Axis1), changed);
+        Assert.Contains(nameof(PunchingJointPositionVM.Level), changed);
+    }
 }
