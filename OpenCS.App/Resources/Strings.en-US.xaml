@@ -8325,4 +8325,33 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="PunchingUseJointConfirm">The task's own parameters will be replaced with the data of joint “{0}”. Continue?</system:String>
    <system:String x:Key="PunchingExtractJoint">Move to joint</system:String>
    <system:String x:Key="PunchingJointRefLossConfirm" xml:space="preserve">Grid “{0}”: punching joints will lose their binding to axes or levels:&#x0a;{1}&#x0a;Task calculations will not change. Continue?</system:String>
+   <system:String x:Key="CliCmdListPunchingJoints">Project punching joints</system:String>
+   <system:String x:Key="CliCmdAddPunchingJoint">Add a punching joint: geometry from a JSON file, optional binding to a project grid</system:String>
+   <system:String x:Key="CliCmdDeletePunchingJoint">Delete a punching joint; referencing tasks get a copy of its data</system:String>
+   <system:String x:Key="CliCmdExtractPunchingJoint">Move a punching task's geometry to a new joint</system:String>
+   <system:String x:Key="CliCmdExtract">Move object data into a separate project object</system:String>
+   <system:String x:Key="CliOptPjGeometry">JSON file with joint geometry (area, slab, wall, capital, edges, holes, reinforcement, mu, customContours; units — m, kPa)</system:String>
+   <system:String x:Key="CliOptPjName">Joint name</system:String>
+   <system:String x:Key="CliOptPjGrid">Project grid: id or name</system:String>
+   <system:String x:Key="CliOptPjAxes">Two grid axes separated by a comma, e.g. “B,3”</system:String>
+   <system:String x:Key="CliOptPjLevel">Grid level by name, e.g. “+7,200”</system:String>
+   <system:String x:Key="CliOptPjDx">Offset from the axes intersection along grid X, m</system:String>
+   <system:String x:Key="CliOptPjDy">Offset from the axes intersection along grid Y, m</system:String>
+   <system:String x:Key="CliOptPjRot">Rotation of the joint local x axis, deg</system:String>
+   <system:String x:Key="CliArgPjRef">Punching joint: id or name</system:String>
+   <system:String x:Key="CliOptPjTask">Punching task: id or name</system:String>
+   <system:String x:Key="CliOptTaskJoint">Punching joint (id or name) — punching and punching_batch only</system:String>
+   <system:String x:Key="CliKindPunchingJoint">Punching joint</system:String>
+   <system:String x:Key="CliColPjPosition">Location</system:String>
+   <system:String x:Key="CliColPjTasks">Tasks</system:String>
+   <system:String x:Key="CliPunchingJointSaved">Punching joint “{0}” saved (id {1})</system:String>
+   <system:String x:Key="CliPunchingJointDeleted">Punching joint “{0}” deleted; tasks given a copy: {1}</system:String>
+   <system:String x:Key="CliPunchingJointExtracted">Task “{0}” moved to punching joint (id {1})</system:String>
+   <system:String x:Key="CliErrPjGeometry">Geometry file “{0}”: {1}</system:String>
+   <system:String x:Key="CliErrPjNeedGrid">Axes and level require --grid</system:String>
+   <system:String x:Key="CliErrPjAxis">Axis “{0}” not found in grid “{1}”. Axes: {2}</system:String>
+   <system:String x:Key="CliErrPjLevel">Level “{0}” not found in grid “{1}”. Levels: {2}</system:String>
+   <system:String x:Key="CliErrPjTaskHasJoint">Task “{0}” already references a punching joint</system:String>
+   <system:String x:Key="CliErrJointKind">A punching joint is allowed only for punching and punching_batch tasks (kind “{0}”)</system:String>
+   <system:String x:Key="CliErrSectionRequired">--section is missing: all task kinds except punching need a section</system:String>
 </ResourceDictionary>

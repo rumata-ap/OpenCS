@@ -122,6 +122,7 @@ sealed partial class CliApp
         DescribeTaskOptions();
         DescribeModelOptions();
         DescribeGridOptions();
+        DescribePunchingJointOptions();
         var listSections = new Command("sections", Loc.S("CliCmdListSections")) { _project };
         var listFire = new Command("fire", Loc.S("CliCmdListFire")) { _project };
         listFire.SetAction((p, ct) => Handle(p, ct, ListFireSectionsAsync));
@@ -135,11 +136,12 @@ sealed partial class CliApp
         var list = new Command("list", Loc.S("CliCmdList"))
         {
             listTasks, listChecks, listAnalyses, listResults, listSections, listFire, listSchemas, listForceSets, listMaterials,
-            ListProfilesCommand(), ListGridsCommand()
+            ListProfilesCommand(), ListGridsCommand(), ListPunchingJointsCommand()
         };
-        var add = new Command("add", Loc.S("CliCmdAdd")) { AddSteelSectionCommand(), AddTasksCommand(), AddGridCommand() };
+        var add = new Command("add", Loc.S("CliCmdAdd")) { AddSteelSectionCommand(), AddTasksCommand(), AddGridCommand(), AddPunchingJointCommand() };
         var copy = new Command("copy", Loc.S("CliCmdCopy")) { CopyGridCommand() };
-        var delete = new Command("delete", Loc.S("CliCmdDelete")) { DeleteGridCommand() };
+        var delete = new Command("delete", Loc.S("CliCmdDelete")) { DeleteGridCommand(), DeletePunchingJointCommand() };
+        var extract = new Command("extract", Loc.S("CliCmdExtract")) { ExtractPunchingJointCommand() };
         var import = new Command("import", Loc.S("CliCmdImport"))
         {
             ImportForcesCommand(), ImportSchemaCommand(), ImportBoundaryCommand(), ImportLoadsCommand(), ImportContoursCommand(),
@@ -170,7 +172,7 @@ sealed partial class CliApp
 
         return new RootCommand(Loc.S("CliRootDescription"))
         {
-            _lang, _json, _quiet, NewCommand(), add, copy, delete, import, convert, split, combine, FragmentCommand(), ApplyCommand(), SchemaCommand(), info, list, run,
+            _lang, _json, _quiet, NewCommand(), add, copy, delete, extract, import, convert, split, combine, FragmentCommand(), ApplyCommand(), SchemaCommand(), info, list, run,
             export, tools
         };
     }

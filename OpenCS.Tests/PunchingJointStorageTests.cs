@@ -18,7 +18,7 @@ public class PunchingJointStorageTests : IDisposable
     [Fact]
     public void SaveReadUpdateDelete()
     {
-        var db = new DatabaseService(_path);
+        using var db = new DatabaseService(_path);
         int events = 0;
         db.PunchingJointsChanged += () => events++;
         var j = new PunchingJoint
@@ -30,7 +30,8 @@ public class PunchingJointStorageTests : IDisposable
         db.SavePunchingJoint(j);
         Assert.NotEqual(0, j.Id);
 
-        var r = Assert.Single(new DatabaseService(_path).GetPunchingJoints());
+        PunchingJoint r;
+        using (var other = new DatabaseService(_path)) r = Assert.Single(other.GetPunchingJoints());
         Assert.Equal((j.Name, j.GridId, j.Axis1Id, j.Axis2Id, j.LevelId, j.Dx, j.Dy, j.RotationDeg, j.LabelCache),
                      (r.Name, r.GridId, r.Axis1Id, r.Axis2Id, r.LevelId, r.Dx, r.Dy, r.RotationDeg, r.LabelCache));
         Assert.Equal(0.5, r.Geometry.Area.D);
@@ -50,7 +51,7 @@ public class PunchingJointStorageTests : IDisposable
     [Fact]
     public void SaveMany_OneEvent()
     {
-        var db = new DatabaseService(_path);
+        using var db = new DatabaseService(_path);
         int events = 0;
         db.PunchingJointsChanged += () => events++;
         db.SavePunchingJoints([new PunchingJoint { Name = "1" }, new PunchingJoint { Name = "2" }]);
@@ -61,7 +62,7 @@ public class PunchingJointStorageTests : IDisposable
     [Fact]
     public void OldDatabase_GetsTable()
     {
-        new DatabaseService(_path);
+        using (new DatabaseService(_path)) { }
         SqliteConnection.ClearAllPools();
         using (var c = new SqliteConnection($"Data Source={_path}"))
         {
@@ -71,7 +72,7 @@ public class PunchingJointStorageTests : IDisposable
             cmd.ExecuteNonQuery();
         }
         SqliteConnection.ClearAllPools();
-        var db = new DatabaseService(_path);
+        using var db = new DatabaseService(_path);
         Assert.Empty(db.GetPunchingJoints());
         Assert.Equal(105, DatabaseService.SchemaVersion);
     }

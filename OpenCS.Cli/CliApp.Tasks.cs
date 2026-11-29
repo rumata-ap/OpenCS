@@ -17,7 +17,8 @@ namespace OpenCS.Cli;
 sealed partial class CliApp
 {
     readonly Option<string> _taskKind = new("--kind") { Required = true };
-    readonly Option<string> _section = new("--section") { Required = true };
+    // Обязательно для всех видов, кроме продавливания (у него сечения нет) — проверка в AddTasksAsync.
+    readonly Option<string?> _section = new("--section");
     readonly Option<string?> _taskSet = new("--set");
     readonly Option<string[]> _param = new("--param") { Arity = ArgumentArity.ZeroOrMore };
     readonly Option<string?> _params = new("--params");
@@ -35,7 +36,7 @@ sealed partial class CliApp
     }
 
     Command AddTasksCommand() => EditCommand("tasks", "CliCmdAddTasks", AddTasksAsync,
-        _taskKind, _section, _taskSet, _elements, _param, _params, _calcType, _tag);
+        _taskKind, _section, _taskSet, _elements, _param, _params, _calcType, _tag, _taskJoint);
 
     Task<int> AddTasksAsync(CliCall call)
     {
@@ -54,11 +55,24 @@ sealed partial class CliApp
         string paramsJson = BuildTaskParams(kind, p.GetValue(_params), p.GetValue(_param) ?? []);
         // Не задан — первый допустимый для вида (трещины и прогибы — N, а не C).
         var calcType = p.GetValue(_calcType) is { } ct ? Enum.Parse<CalcType>(ct) : spec.CalcTypes[0];
+        bool punching = PunchingBatchRunner.IsPunchingKind(kind);
+        string? jointRef = p.GetValue(_taskJoint);
+        if (jointRef is not null && !punching) throw new CliException(CliExitCode.Usage, string.Format(Loc.S("CliErrJointKind"), kind));
+        string? sectionRef = p.GetValue(_section);
+        if (sectionRef is null && !punching) throw new CliException(CliExitCode.Usage, Loc.S("CliErrSectionRequired"));
 
         return Edit(call, session =>
         {
             var db = session.Context.Db;
-            var section = CliRefs.Resolve(db.CrossSections, p.GetValue(_section)!, s => s.Id, s => s.Tag, "CliKindSection");
+            if (jointRef is not null)
+            {
+                var joint = FindPunchingJoint(db, jointRef);
+                var node = JsonNode.Parse(string.IsNullOrWhiteSpace(paramsJson) ? "{}" : paramsJson)!.AsObject();
+                node["jointId"] = joint.Id;
+                paramsJson = node.ToJsonString();
+            }
+            var section = sectionRef is null ? null
+                : CliRefs.Resolve(db.CrossSections, sectionRef, s => s.Id, s => s.Tag, "CliKindSection");
             var set = setRef == null ? null : CliRefs.Resolve(db.ForceSets, setRef, f => f.Id, f => f.Tag, "CliKindForceSet");
             if (set != null && set.Kind != "bar")
                 throw new CliException(CliExitCode.Usage, string.Format(Loc.S("CliErrSetNotBar"), set.Tag));
@@ -66,7 +80,7 @@ sealed partial class CliApp
             int num = CalcTaskAuthoring.NextNum(db);
             CalcTask NewTask(string taskTag, int itemId) => new()
             {
-                Num = num++, Tag = taskTag, Kind = kind, CalcType = calcType, SectionId = section.Id,
+                Num = num++, Tag = taskTag, Kind = kind, CalcType = calcType, SectionId = section?.Id ?? 0,
                 ForceSetId = set?.Id ?? 0, ForceItemId = itemId, ParamsJson = paramsJson
             };
 

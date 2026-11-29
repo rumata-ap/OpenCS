@@ -8325,4 +8325,33 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="PunchingUseJointConfirm">Встроенные параметры будут заменены данными узла «{0}». Продолжить?</system:String>
    <system:String x:Key="PunchingExtractJoint">Вынести в узел</system:String>
    <system:String x:Key="PunchingJointRefLossConfirm" xml:space="preserve">Сетка «{0}»: узлы продавливания потеряют привязку к осям или отметкам:&#x0a;{1}&#x0a;Расчёт задач не изменится. Продолжить?</system:String>
+   <system:String x:Key="CliCmdListPunchingJoints">Узлы продавливания проекта</system:String>
+   <system:String x:Key="CliCmdAddPunchingJoint">Добавить узел продавливания: геометрия из JSON-файла, необязательная привязка к сетке проекта</system:String>
+   <system:String x:Key="CliCmdDeletePunchingJoint">Удалить узел продавливания; задачи-ссылки получают копию его данных</system:String>
+   <system:String x:Key="CliCmdExtractPunchingJoint">Вынести геометрию задачи продавливания в новый узел</system:String>
+   <system:String x:Key="CliCmdExtract">Вынести данные объекта в отдельный объект проекта</system:String>
+   <system:String x:Key="CliOptPjGeometry">JSON-файл геометрии узла (разделы area, slab, wall, capital, edges, holes, reinforcement, mu, customContours; единицы — м, кПа)</system:String>
+   <system:String x:Key="CliOptPjName">Имя узла</system:String>
+   <system:String x:Key="CliOptPjGrid">Сетка проекта: id или имя</system:String>
+   <system:String x:Key="CliOptPjAxes">Две оси сетки через запятую, например «Б,3»</system:String>
+   <system:String x:Key="CliOptPjLevel">Отметка сетки по имени, например «+7,200»</system:String>
+   <system:String x:Key="CliOptPjDx">Смещение от пересечения осей вдоль X сетки, м</system:String>
+   <system:String x:Key="CliOptPjDy">Смещение от пересечения осей вдоль Y сетки, м</system:String>
+   <system:String x:Key="CliOptPjRot">Поворот местной оси x узла, град</system:String>
+   <system:String x:Key="CliArgPjRef">Узел продавливания: id или имя</system:String>
+   <system:String x:Key="CliOptPjTask">Задача продавливания: id или имя</system:String>
+   <system:String x:Key="CliOptTaskJoint">Узел продавливания (id или имя) — только для punching и punching_batch</system:String>
+   <system:String x:Key="CliKindPunchingJoint">Узел продавливания</system:String>
+   <system:String x:Key="CliColPjPosition">Положение</system:String>
+   <system:String x:Key="CliColPjTasks">Задач</system:String>
+   <system:String x:Key="CliPunchingJointSaved">Записан узел продавливания «{0}» (id {1})</system:String>
+   <system:String x:Key="CliPunchingJointDeleted">Удалён узел продавливания «{0}»; задач получили копию: {1}</system:String>
+   <system:String x:Key="CliPunchingJointExtracted">Задача «{0}» вынесена в узел продавливания (id {1})</system:String>
+   <system:String x:Key="CliErrPjGeometry">Файл геометрии «{0}»: {1}</system:String>
+   <system:String x:Key="CliErrPjNeedGrid">Оси и отметка задаются вместе с --grid</system:String>
+   <system:String x:Key="CliErrPjAxis">Ось «{0}» не найдена в сетке «{1}». Оси: {2}</system:String>
+   <system:String x:Key="CliErrPjLevel">Отметка «{0}» не найдена в сетке «{1}». Отметки: {2}</system:String>
+   <system:String x:Key="CliErrPjTaskHasJoint">Задача «{0}» уже ссылается на узел продавливания</system:String>
+   <system:String x:Key="CliErrJointKind">Узел продавливания допустим только у задач punching и punching_batch (вид «{0}»)</system:String>
+   <system:String x:Key="CliErrSectionRequired">Не задано --section: сечение нужно всем видам задач, кроме продавливания</system:String>
 </ResourceDictionary>
