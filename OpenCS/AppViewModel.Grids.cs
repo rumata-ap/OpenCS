@@ -50,7 +50,7 @@ namespace OpenCS
             ask.ShowDialog();
             if (ask.ApplyToAll) forAll = ask.Mode;
             return ask.Mode;
-         });
+         }, confirmReplace: (old, replaced) => ConfirmJointRefLoss(PunchingJointService.GridRefLoss(db, old, replaced), old.Name));
       }
 
       /// <summary>Импорт из DXF: в новую сетку узла или дополнением <paramref name="target"/>.</summary>
@@ -71,7 +71,10 @@ namespace OpenCS
          var dialog = new CoordinateGridDxfImportDialog(vm) { Owner = Application.Current.MainWindow };
          if (dialog.ShowDialog() != true) return;
          if (target is null) dialog.Result!.OwnerSchemaId = owner;
+         List<PunchingJointRefLoss> loss = target is null ? [] : PunchingJointService.GridRefLoss(db, target, dialog.Result!);
+         if (!ConfirmJointRefLoss(loss, target?.Name ?? "")) return;
          db.SaveCoordinateGrid(dialog.Result!);
+         PunchingJointService.ApplyGridRefLoss(db, loss);
       }
 
       public void EditCoordinateGrid(CoordinateGrid grid)
@@ -82,7 +85,20 @@ namespace OpenCS
       {
          var dialog = new CoordinateGridDialog(new CoordinateGridEditVM(grid, otherNames))
          { Owner = Application.Current.MainWindow };
-         if (dialog.ShowDialog() == true) db.SaveCoordinateGrid(dialog.Result!);
+         if (dialog.ShowDialog() != true) return;
+         // «Нет» в вопросе о потере привязки узлов продавливания — изменения сетки не сохраняются.
+         List<PunchingJointRefLoss> loss = grid.Id == 0 ? [] : PunchingJointService.GridRefLoss(db, grid, dialog.Result!);
+         if (!ConfirmJointRefLoss(loss, grid.Name)) return;
+         db.SaveCoordinateGrid(dialog.Result!);
+         PunchingJointService.ApplyGridRefLoss(db, loss);
+      }
+
+      /// <summary>Подтверждение потери привязки узлов продавливания; true — продолжать (потерь нет или «Да»).</summary>
+      bool ConfirmJointRefLoss(IReadOnlyList<PunchingJointRefLoss> loss, string gridName)
+      {
+         if (loss.Count == 0) return true;
+         string text = string.Format(Loc.S("PunchingJointRefLossConfirm"), gridName, PunchingJointService.DescribeLoss(db, loss));
+         return MessageBox.Show(text, Loc.S("GridsNode"), MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
       }
 
       /// <summary>Видимость и отметка показа сетки в 3D.</summary>
@@ -103,9 +119,12 @@ namespace OpenCS
 
       public void DeleteCoordinateGrid(CoordinateGrid grid)
       {
-         if (MessageBox.Show(string.Format(Loc.S("GridDeleteConfirm"), grid.Name), Loc.S("GridsNode"),
-                MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
-            db.DeleteCoordinateGrid(grid);
+         var loss = PunchingJointService.GridRefLoss(db, grid, null);
+         if (loss.Count > 0) { if (!ConfirmJointRefLoss(loss, grid.Name)) return; }
+         else if (MessageBox.Show(string.Format(Loc.S("GridDeleteConfirm"), grid.Name), Loc.S("GridsNode"),
+                     MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+         db.DeleteCoordinateGrid(grid);
+         PunchingJointService.ApplyGridRefLoss(db, loss);
       }
    }
 }

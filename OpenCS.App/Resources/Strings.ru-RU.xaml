@@ -8324,4 +8324,5 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="PunchingEditJoint">Изменить узел…</system:String>
    <system:String x:Key="PunchingUseJointConfirm">Встроенные параметры будут заменены данными узла «{0}». Продолжить?</system:String>
    <system:String x:Key="PunchingExtractJoint">Вынести в узел</system:String>
+   <system:String x:Key="PunchingJointRefLossConfirm" xml:space="preserve">Сетка «{0}»: узлы продавливания потеряют привязку к осям или отметкам:&#x0a;{1}&#x0a;Расчёт задач не изменится. Продолжить?</system:String>
 </ResourceDictionary>

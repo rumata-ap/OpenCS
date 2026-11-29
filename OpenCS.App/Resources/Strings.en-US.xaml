@@ -8324,4 +8324,5 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="PunchingEditJoint">Edit joint…</system:String>
    <system:String x:Key="PunchingUseJointConfirm">The task's own parameters will be replaced with the data of joint “{0}”. Continue?</system:String>
    <system:String x:Key="PunchingExtractJoint">Move to joint</system:String>
+   <system:String x:Key="PunchingJointRefLossConfirm" xml:space="preserve">Grid “{0}”: punching joints will lose their binding to axes or levels:&#x0a;{1}&#x0a;Task calculations will not change. Continue?</system:String>
 </ResourceDictionary>
