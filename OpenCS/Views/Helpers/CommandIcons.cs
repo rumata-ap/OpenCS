@@ -207,6 +207,14 @@ public static class CommandIcons
         ["GridDelete"] = "CmdIcon_Delete",
         ["GridImportProject"] = "CmdIcon_Import",
         ["GridImportDxf"] = "CmdIcon_Import",
+
+        // Узлы продавливания
+        ["PunchingJointNew"] = "CmdIcon_Add",
+        ["PunchingJointEdit"] = "CmdIcon_Edit",
+        ["PunchingJointDuplicate"] = "CmdIcon_Duplicate",
+        ["PunchingJointNewTask"] = "CmdIcon_Add",
+        ["PunchingJointNewBatch"] = "CmdIcon_Add",
+        ["PunchingJointDelete"] = "CmdIcon_Delete",
     };
 
     /// <summary>Ставит иконку пункту по ключу его строки; ключ без иконки пропускается.</summary>

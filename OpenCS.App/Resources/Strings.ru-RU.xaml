@@ -8287,4 +8287,15 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="PunchingJointDefaultName">Узел {0}</system:String>
    <system:String x:Key="PunchingErr_joint_missing">Узел продавливания не найден (удалён?)</system:String>
    <system:String x:Key="PunchingJointLossLine">{0} — задач: {1}</system:String>
+   <system:String x:Key="PunchingJointsNode">Узлы продавливания</system:String>
+   <system:String x:Key="PunchingJointNew">Создать…</system:String>
+   <system:String x:Key="PunchingJointEdit">Изменить…</system:String>
+   <system:String x:Key="PunchingJointDuplicate">Дублировать</system:String>
+   <system:String x:Key="PunchingJointNewTask">Создать задачу продавливания…</system:String>
+   <system:String x:Key="PunchingJointNewBatch">Создать пакет продавливания…</system:String>
+   <system:String x:Key="PunchingJointDelete">Удалить</system:String>
+   <system:String x:Key="PunchingJointDeleteConfirm">Удалить узел продавливания «{0}»?</system:String>
+   <system:String x:Key="PunchingJointDeleteWithTasks">Узел «{0}» используется в задачах: {1}. Задачи получат копию его данных и продолжат работать. Удалить узел?</system:String>
+   <system:String x:Key="PunchingJointCreated">Создан узел продавливания {0}</system:String>
+   <system:String x:Key="PunchingJointLost">привязка потеряна</system:String>
 </ResourceDictionary>

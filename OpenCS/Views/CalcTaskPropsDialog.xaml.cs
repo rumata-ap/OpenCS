@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Text.Json;
 using System.Threading;
@@ -2483,9 +2483,14 @@ public class CalcTaskPropsDlgVM : ViewModelBase
        }
        else
        {
-          SelectedKind = groupKey != null
+          SelectedKind = app.PendingPunchingKind is { } pendingKind && AvailableKinds.FirstOrDefault(k => k.Id == pendingKind) is { } pk
+              ? pk
+              : groupKey != null
               ? AvailableKinds.FirstOrDefault(k => k.GroupKey == groupKey) ?? AvailableKinds[0]
               : AvailableKinds[0];
+          // Задача по узлу продавливания: ссылка на узел сразу в параметрах.
+          if (app.PendingPunchingJointId is { } pendingJoint)
+             _punchingParamsJson = new OpenCS.Tasks.PunchingTaskParams { JointId = pendingJoint }.ToJson();
           SelectedSolver = SolverMethods[0];
           SelectedSection = Sections.FirstOrDefault();
           SelectedFireSection = FireSections.FirstOrDefault();

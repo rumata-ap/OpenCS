@@ -8287,4 +8287,15 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="PunchingJointDefaultName">Joint {0}</system:String>
    <system:String x:Key="PunchingErr_joint_missing">Punching joint not found (deleted?)</system:String>
    <system:String x:Key="PunchingJointLossLine">{0} — tasks: {1}</system:String>
+   <system:String x:Key="PunchingJointsNode">Punching joints</system:String>
+   <system:String x:Key="PunchingJointNew">Create…</system:String>
+   <system:String x:Key="PunchingJointEdit">Edit…</system:String>
+   <system:String x:Key="PunchingJointDuplicate">Duplicate</system:String>
+   <system:String x:Key="PunchingJointNewTask">Create punching task…</system:String>
+   <system:String x:Key="PunchingJointNewBatch">Create punching batch…</system:String>
+   <system:String x:Key="PunchingJointDelete">Delete</system:String>
+   <system:String x:Key="PunchingJointDeleteConfirm">Delete punching joint “{0}”?</system:String>
+   <system:String x:Key="PunchingJointDeleteWithTasks">Joint “{0}” is used by tasks: {1}. The tasks will get a copy of its data and keep working. Delete the joint?</system:String>
+   <system:String x:Key="PunchingJointCreated">Punching joint {0} created</system:String>
+   <system:String x:Key="PunchingJointLost">binding lost</system:String>
 </ResourceDictionary>
