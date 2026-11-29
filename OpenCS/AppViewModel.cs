@@ -2071,6 +2071,7 @@ namespace OpenCS
          ShowCalcTaskDialog = DefaultCalcTaskDialog;
          ShowFireSectionDialog = DefaultFireSectionDialog;
          ShowCalcTaskParamsWindow = DefaultCalcTaskParamsWindow;
+         ShowPunchingJointEditor = (joint, owner) => PunchingParamsDialog.EditJoint(this, joint, owner);
          NewCalcTaskCommand    = new RelayCommand(p => NewCalcTask(p as string));
          DuplicateCalcTaskCommand = new RelayCommand(p => DuplicateCalcTask(p as CalcTask), p => p is CalcTask);
          RunCalcTaskCommand    = new RelayCommand(p => _ = RunCalcTaskAsync(p as CalcTask), p => p is CalcTask && !IsBusy);

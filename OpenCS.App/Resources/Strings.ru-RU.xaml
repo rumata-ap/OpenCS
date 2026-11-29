@@ -8298,4 +8298,25 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="PunchingJointDeleteWithTasks">Узел «{0}» используется в задачах: {1}. Задачи получат копию его данных и продолжат работать. Удалить узел?</system:String>
    <system:String x:Key="PunchingJointCreated">Создан узел продавливания {0}</system:String>
    <system:String x:Key="PunchingJointLost">привязка потеряна</system:String>
+   <system:String x:Key="PunchingJointPosition">Положение</system:String>
+   <system:String x:Key="PunchingJointName">Имя</system:String>
+   <system:String x:Key="PunchingJointGrid">Сетка</system:String>
+   <system:String x:Key="PunchingJointAxis1">Ось 1</system:String>
+   <system:String x:Key="PunchingJointAxis2">Ось 2</system:String>
+   <system:String x:Key="PunchingJointLevel">Отметка</system:String>
+   <system:String x:Key="PunchingJointDx">Δx, м</system:String>
+   <system:String x:Key="PunchingJointDy">Δy, м</system:String>
+   <system:String x:Key="PunchingJointRotation">Поворот, °</system:String>
+   <system:String x:Key="PunchingJointNotSet">— не задано —</system:String>
+   <system:String x:Key="PunchingJointUnbound">без привязки</system:String>
+   <system:String x:Key="PunchingJointLostWas">привязка потеряна: {0}</system:String>
+   <system:String x:Key="PunchingJointErr_axis_single">Задайте обе оси или ни одной</system:String>
+   <system:String x:Key="PunchingJointErr_axes_parallel">Оси параллельны — пересечения нет</system:String>
+   <system:String x:Key="PunchingJointErr_grid_missing">Сетка не найдена</system:String>
+   <system:String x:Key="PunchingJointErr_axis_missing">Ось удалена из сетки</system:String>
+   <system:String x:Key="PunchingJointErr_level_missing">Отметка удалена из сетки</system:String>
+   <system:String x:Key="PunchingJointErr_value_invalid">Недопустимое число</system:String>
+   <system:String x:Key="PunchingJointResultsStale">Узел «{0}» используется в задачах с результатами ({1}). Удалить устаревшие результаты?</system:String>
+   <system:String x:Key="PunchingJointEditTitle">Узел продавливания</system:String>
+   <system:String x:Key="PunchingJointNewTitle">новый узел</system:String>
 </ResourceDictionary>

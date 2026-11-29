@@ -69,9 +69,46 @@ public sealed class PunchingParamsVM : ViewModelBase
     readonly LoadItem? _forceRow;
     readonly IReadOnlyList<LoadItem>? _batchRows;
     readonly string _batchSetTag;
-    readonly List<PunchingCustomContourParams> _customContours;
+    List<PunchingCustomContourParams> _customContours;
     readonly bool _customReplacesMain;
     bool _loading;
+
+    // ── Узел продавливания ─────────────────────────────────────────────────
+
+    /// <summary>Окно правит узел продавливания: усилия и настройки расчёта скрыты.</summary>
+    public bool IsJointMode { get; private init; }
+    public bool ShowForces => !IsJointMode;
+    public bool ShowOptions => !IsJointMode;
+    /// <summary>Редакция рис. 6.2 — настройка задачи, у узла не показывается.</summary>
+    public bool ShowWallFigure => IsWallCorner && ShowOptions;
+    /// <summary>Раздел «Положение» редактора узла; null — окно задачи.</summary>
+    public PunchingJointPositionVM? JointPosition { get; private init; }
+    PunchingJoint? _joint;
+
+    /// <summary>Окно параметров в режиме «узел»: разделы узла во встроенных полях задачи-носителя, усилия нулевые.</summary>
+    public static PunchingParamsVM ForJoint(PunchingJoint joint, IEnumerable<CScore.Grids.CoordinateGrid> projectGrids,
+        IEnumerable<Material> materials, IEnumerable<PlateSection> plateSections)
+    {
+        // Новый узел — ветка новой задачи: бетон и арматура — первые в проекте, ряды по умолчанию.
+        var carrier = new CalcTask
+        {
+            Kind = PunchingRunner.Kind,
+            ParamsJson = joint.Id == 0 ? "" : joint.Geometry.ApplyTo(new PunchingTaskParams()).ToJson(),
+        };
+        return new PunchingParamsVM(carrier, materials, plateSections, null)
+        {
+            IsJointMode = true, _joint = joint, JointPosition = new PunchingJointPositionVM(joint, projectGrids),
+        };
+    }
+
+    /// <summary>Копия исходного узла с геометрией из формы и положением из раздела «Положение».</summary>
+    public PunchingJoint ToJoint()
+    {
+        var j = _joint!.Clone();
+        JointPosition!.WriteTo(j);
+        j.Geometry = PunchingJointGeometry.From(ToParams());
+        return j;
+    }
 
     /// <summary>Создаёт VM по задаче и данным проекта.</summary>
     /// <param name="task">Задача «punching» или пакет «punching_batch».</param>
@@ -248,7 +285,7 @@ public sealed class PunchingParamsVM : ViewModelBase
             finally { _loading = wasLoading; }
             foreach (var n in new[] { nameof(IsWallNode), nameof(IsWallEnd), nameof(IsWallCorner), nameof(IsHanging), nameof(IsColumnNode), nameof(Sides),
                          nameof(ShowMy), nameof(ShowMlocOption), nameof(MxLabel), nameof(MxHint), nameof(BatchForcesText), nameof(ShowWallHint),
-                         nameof(ShowMx), nameof(Edge1Side), nameof(Edge2Side), nameof(ShowFCapital) })
+                         nameof(ShowMx), nameof(Edge1Side), nameof(Edge2Side), nameof(ShowFCapital), nameof(ShowWallFigure) })
                 OnPropertyChanged(n);
             if (!_loading) Recalculate();
         }

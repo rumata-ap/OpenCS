@@ -8298,4 +8298,25 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="PunchingJointDeleteWithTasks">Joint “{0}” is used by tasks: {1}. The tasks will get a copy of its data and keep working. Delete the joint?</system:String>
    <system:String x:Key="PunchingJointCreated">Punching joint {0} created</system:String>
    <system:String x:Key="PunchingJointLost">binding lost</system:String>
+   <system:String x:Key="PunchingJointPosition">Location</system:String>
+   <system:String x:Key="PunchingJointName">Name</system:String>
+   <system:String x:Key="PunchingJointGrid">Grid</system:String>
+   <system:String x:Key="PunchingJointAxis1">Axis 1</system:String>
+   <system:String x:Key="PunchingJointAxis2">Axis 2</system:String>
+   <system:String x:Key="PunchingJointLevel">Level</system:String>
+   <system:String x:Key="PunchingJointDx">Δx, m</system:String>
+   <system:String x:Key="PunchingJointDy">Δy, m</system:String>
+   <system:String x:Key="PunchingJointRotation">Rotation, °</system:String>
+   <system:String x:Key="PunchingJointNotSet">— not set —</system:String>
+   <system:String x:Key="PunchingJointUnbound">not bound</system:String>
+   <system:String x:Key="PunchingJointLostWas">binding lost: {0}</system:String>
+   <system:String x:Key="PunchingJointErr_axis_single">Set both axes or none</system:String>
+   <system:String x:Key="PunchingJointErr_axes_parallel">The axes are parallel — no intersection</system:String>
+   <system:String x:Key="PunchingJointErr_grid_missing">Grid not found</system:String>
+   <system:String x:Key="PunchingJointErr_axis_missing">The axis was removed from the grid</system:String>
+   <system:String x:Key="PunchingJointErr_level_missing">The level was removed from the grid</system:String>
+   <system:String x:Key="PunchingJointErr_value_invalid">Invalid number</system:String>
+   <system:String x:Key="PunchingJointResultsStale">Joint “{0}” is used by tasks with results ({1}). Delete the outdated results?</system:String>
+   <system:String x:Key="PunchingJointEditTitle">Punching joint</system:String>
+   <system:String x:Key="PunchingJointNewTitle">new joint</system:String>
 </ResourceDictionary>

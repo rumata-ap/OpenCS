@@ -240,4 +240,25 @@ public sealed class PunchingParamsVMTests
         Assert.Equal(30, vm.Ax, 9);
         Assert.Equal(42, vm.Ay, 9);
     }
+    /// <summary>Редактор узла: геометрия проходит форму без потерь, усилия и настройки скрыты.</summary>
+    [Fact]
+    public void ForJoint_GeometryRoundTrip_ForcesHidden()
+    {
+        var src = Gosha(new PunchingEdgeParams { Side = "+x", C = 0.12 }) with
+        {
+            Options = new PunchingOptionParams { Mu = 0.008 },
+            Holes = [new PunchingHoleParams { Shape = "circle", Cx = 0.1, Cy = 1, D = 0.15 }],
+        };
+        var joint = new PunchingJoint { Id = 3, Name = "К-1", Geometry = PunchingJointGeometry.From(src) };
+        var vm = PunchingParamsVM.ForJoint(joint, [], [], []);
+        Assert.True(vm.IsJointMode);
+        Assert.False(vm.ShowForces);
+        Assert.False(vm.ShowOptions);
+        Assert.Equal("К-1", vm.JointPosition!.Name);
+        var back = vm.ToJoint();
+        Assert.Equal(3, back.Id);
+        Assert.Equal(OpenCS.Utilites.DatabaseService.PunchingJointGeometryToJson(joint.Geometry),
+                     OpenCS.Utilites.DatabaseService.PunchingJointGeometryToJson(back.Geometry));
+        Assert.True(Vm(Gosha()).ShowForces);
+    }
 }

@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using CScore;
+using OpenCS.Services;
 using OpenCS.Tasks;
 using OpenCS.ViewModels;
 
@@ -21,6 +22,13 @@ public partial class PunchingParamsDialog : Window
     /// <summary>Создаёт окно для задачи проекта.</summary>
     public PunchingParamsDialog(AppViewModel app, CalcTask task)
         : this(task, CreateVM(app, task))
+    {
+        _app = app;
+    }
+
+    /// <summary>Создаёт окно проекта по готовой VM (редактор узла продавливания).</summary>
+    public PunchingParamsDialog(AppViewModel app, CalcTask task, PunchingParamsVM vm)
+        : this(task, vm)
     {
         _app = app;
     }
@@ -50,6 +58,53 @@ public partial class PunchingParamsDialog : Window
         _app?.db.SaveCalcTask(_task);
     }
 
+    /// <summary>Сохранённый узел (режим «узел»).</summary>
+    PunchingJoint? _savedJoint;
+
+    /// <summary>
+    /// Запись узла: ошибки положения — сообщение, окно не закрывается; изменились исходные данные, а у задач-ссылок
+    /// есть результаты, — вопрос «удалить устаревшие?» (Да — удалить, Нет — оставить, Отмена — не сохранять).
+    /// </summary>
+    bool SaveJoint()
+    {
+        var pos = _vm.JointPosition!;
+        if (pos.HasErrors)
+        {
+            MessageBox.Show(this, pos.ErrorText, Title, MessageBoxButton.OK, MessageBoxImage.Warning);
+            return false;
+        }
+        var after = _vm.ToJoint();
+        if (_app is null) { _savedJoint = after; return true; }
+        var db = _app.db;
+        bool deleteResults = false;
+        int results = after.Id == 0 ? 0 : PunchingJointService.ResultCount(db, after.Id);
+        var before = after.Id == 0 ? null : db.GetPunchingJoint(after.Id);
+        if (results > 0 && before is not null && PunchingJointService.GeometryChanged(before, after))
+        {
+            var answer = _app.AskYesNoCancel(string.Format(Utilites.Loc.S("PunchingJointResultsStale"),
+                PunchingJointLabel.Display(after, PunchingJointService.GridOf(db, after)), results));
+            if (answer is MessageBoxResult.Cancel or MessageBoxResult.None) return false;
+            deleteResults = answer == MessageBoxResult.Yes;
+        }
+        PunchingJointService.Save(db, after, deleteResults);
+        _savedJoint = after;
+        return true;
+    }
+
+    /// <summary>Правка узла продавливания (новый — Id == 0). Возвращает сохранённый узел или null.</summary>
+    public static PunchingJoint? EditJoint(AppViewModel app, PunchingJoint joint, Window? owner)
+    {
+        var vm = PunchingParamsVM.ForJoint(joint, app.db.GetCoordinateGrids(null), app.Materials ?? [], app.PlateSections ?? []);
+        string title = joint.Id == 0 ? Utilites.Loc.S("PunchingJointNewTitle", "новый узел")
+            : PunchingJointLabel.Display(joint, PunchingJointService.GridOf(app.db, joint));
+        var dlg = new PunchingParamsDialog(app, new CalcTask { Kind = PunchingRunner.Kind, Tag = title }, vm)
+        {
+            Owner = owner ?? Application.Current?.MainWindow,
+        };
+        dlg.Title = $"{Utilites.Loc.S("PunchingJointEditTitle", "Узел продавливания")} — {title}";
+        return dlg.ShowDialog() == true ? dlg._savedJoint : null;
+    }
+
     /// <summary>Поле с отложенной записью (Delay) отдаёт текст в модель до проверки: Enter сразу после ввода не теряет его.</summary>
     static void FlushFocusedField() =>
         (Keyboard.FocusedElement as TextBox)?.GetBindingExpression(TextBox.TextProperty)?.UpdateSource();
@@ -58,7 +113,11 @@ public partial class PunchingParamsDialog : Window
     {
         FlushFocusedField();
         if (!InputsValid()) return;
-        Save();
+        if (_vm.IsJointMode)
+        {
+            if (!SaveJoint()) return;
+        }
+        else Save();
         DialogResult = true;
     }
 

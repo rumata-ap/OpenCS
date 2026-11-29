@@ -76,6 +76,46 @@
       <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,6,0">
          <StackPanel>
 
+            <!-- Положение узла продавливания (окно в режиме «узел»): имя и необязательная привязка к сетке проекта -->
+            <Expander Header="{DynamicResource PunchingJointPosition}"
+                      Visibility="{Binding IsJointMode, Converter={StaticResource BoolToVisibility}}">
+               <Grid DataContext="{Binding JointPosition}">
+                  <Grid.ColumnDefinitions>
+                     <ColumnDefinition Width="Auto"/>
+                     <ColumnDefinition Width="*"/>
+                  </Grid.ColumnDefinitions>
+                  <Grid.RowDefinitions>
+                     <RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/>
+                     <RowDefinition/><RowDefinition/>
+                  </Grid.RowDefinitions>
+                  <TextBlock Grid.Row="0" Text="{DynamicResource PunchingJointName}" Style="{StaticResource Lbl}"/>
+                  <TextBox Grid.Row="0" Grid.Column="1" Margin="0,2,4,2" VerticalContentAlignment="Center"
+                           Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}"/>
+                  <TextBlock Grid.Row="1" Text="{DynamicResource PunchingJointGrid}" Style="{StaticResource Lbl}"/>
+                  <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding Grids}" SelectedItem="{Binding Grid}"/>
+                  <TextBlock Grid.Row="2" Text="{DynamicResource PunchingJointAxis1}" Style="{StaticResource Lbl}"/>
+                  <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding Axes}" SelectedItem="{Binding Axis1}" IsEnabled="{Binding HasGrid}"/>
+                  <TextBlock Grid.Row="3" Text="{DynamicResource PunchingJointAxis2}" Style="{StaticResource Lbl}"/>
+                  <ComboBox Grid.Row="3" Grid.Column="1" ItemsSource="{Binding Axes}" SelectedItem="{Binding Axis2}" IsEnabled="{Binding HasGrid}"/>
+                  <TextBlock Grid.Row="4" Text="{DynamicResource PunchingJointLevel}" Style="{StaticResource Lbl}"/>
+                  <ComboBox Grid.Row="4" Grid.Column="1" ItemsSource="{Binding Levels}" SelectedItem="{Binding Level}" IsEnabled="{Binding HasGrid}"/>
+                  <WrapPanel Grid.Row="5" Grid.ColumnSpan="2">
+                     <TextBlock Text="{DynamicResource PunchingJointDx}" Style="{StaticResource Lbl}"/>
+                     <TextBox Style="{StaticResource Num}" Width="64"
+                              Text="{Binding Dx, Converter={StaticResource AnyDoubleConv}, UpdateSourceTrigger=PropertyChanged, Delay=400}"/>
+                     <TextBlock Text="{DynamicResource PunchingJointDy}" Style="{StaticResource Lbl}"/>
+                     <TextBox Style="{StaticResource Num}" Width="64"
+                              Text="{Binding Dy, Converter={StaticResource AnyDoubleConv}, UpdateSourceTrigger=PropertyChanged, Delay=400}"/>
+                     <TextBlock Text="{DynamicResource PunchingJointRotation}" Style="{StaticResource Lbl}"/>
+                     <TextBox Style="{StaticResource Num}" Width="56"
+                              Text="{Binding RotationDeg, Converter={StaticResource AnyDoubleConv}, UpdateSourceTrigger=PropertyChanged, Delay=400}"/>
+                  </WrapPanel>
+                  <TextBlock Grid.Row="6" Grid.ColumnSpan="2" Text="{Binding PositionText}" Style="{StaticResource Hint}" Foreground="#666"/>
+                  <TextBlock Grid.Row="7" Grid.ColumnSpan="2" Text="{Binding ErrorText}" Style="{StaticResource Hint}" Foreground="#B00020"
+                             Visibility="{Binding HasErrors, Converter={StaticResource BoolToVisibility}}"/>
+               </Grid>
+            </Expander>
+
             <!-- Основной контур — заданный (контур ЛИРЫ из проверки по МКЭ): иначе непонятно, почему нет замкнутого контура. -->
             <Border Padding="8,6" Margin="0,0,0,8" CornerRadius="4" Background="#F5EEF8" BorderBrush="#8E24AA" BorderThickness="1"
                     Visibility="{Binding HasCustomMain, Converter={StaticResource BoolToVisibility}}">
@@ -125,7 +165,7 @@
                      </StackPanel>
                      <TextBlock Text="{DynamicResource PunchingWallEndHint}" Style="{StaticResource Hint}"
                                 Visibility="{Binding IsWallEnd, Converter={StaticResource BoolToVisibility}}"/>
-                     <StackPanel Orientation="Horizontal" Visibility="{Binding IsWallCorner, Converter={StaticResource BoolToVisibility}}">
+                     <StackPanel Orientation="Horizontal" Visibility="{Binding ShowWallFigure, Converter={StaticResource BoolToVisibility}}">
                         <TextBlock Text="{DynamicResource PunchingWallFigure}" Style="{StaticResource Lbl}" ToolTip="{DynamicResource PunchingWallFigureHint}"/>
                         <ComboBox Width="250" ItemsSource="{Binding WallFigures}" DisplayMemberPath="Label" SelectedValuePath="Id"
                                   SelectedValue="{Binding WallFigure}" ToolTip="{DynamicResource PunchingWallFigureHint}"/>
@@ -205,6 +245,13 @@
                      <TextBlock Text="{DynamicResource Unit_MPa}" Style="{StaticResource Unit}"/>
                   </StackPanel>
                   <TextBlock Text="{Binding RbtText}" Style="{StaticResource Hint}"/>
+                  <!-- μ продольного армирования плиты — исходные данные места плиты (у задачи с узлом — из узла). -->
+                  <StackPanel Orientation="Horizontal">
+                     <CheckBox Content="{DynamicResource PunchingMu}" IsChecked="{Binding MuEnabled}" Margin="0,4,8,2"/>
+                     <TextBox Style="{StaticResource Num}" Width="50" IsEnabled="{Binding MuEnabled}"
+                              Text="{Binding MuPercent, Converter={StaticResource AnyDoubleConv}, UpdateSourceTrigger=PropertyChanged, Delay=400}"/>
+                     <TextBlock Text="%" Style="{StaticResource Unit}"/>
+                  </StackPanel>
                   <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
                      <TextBlock Text="{DynamicResource PunchingFromPlateSection}" Style="{StaticResource Lbl}"/>
                      <ComboBox Width="160" ItemsSource="{Binding PlateSections}" DisplayMemberPath="Tag" SelectedItem="{Binding SelectedPlateSection}"/>
@@ -417,7 +464,8 @@
             </Expander>
 
             <!-- Усилия -->
-            <Expander Header="{DynamicResource PunchingGroupForces}">
+            <Expander Header="{DynamicResource PunchingGroupForces}"
+                      Visibility="{Binding ShowForces, Converter={StaticResource BoolToVisibility}}">
                <StackPanel>
                   <!-- Пакет: усилия — из всех строк набора -->
                   <TextBlock Text="{Binding BatchForcesText}" Style="{StaticResource Hint}"
@@ -488,7 +536,8 @@
             </Expander>
 
             <!-- Настройки -->
-            <Expander Header="{DynamicResource PunchingGroupOptions}" IsExpanded="False">
+            <Expander Header="{DynamicResource PunchingGroupOptions}" IsExpanded="False"
+                      Visibility="{Binding ShowOptions, Converter={StaticResource BoolToVisibility}}">
                <Grid>
                   <Grid.ColumnDefinitions>
                      <ColumnDefinition Width="Auto"/>
@@ -513,12 +562,6 @@
                   </StackPanel>
                   <CheckBox Grid.Row="5" Grid.ColumnSpan="2" Content="{DynamicResource PunchingPylonReduced}" IsChecked="{Binding PylonReduced}"
                             IsEnabled="{Binding IsColumnNode}"/>
-                  <StackPanel Grid.Row="6" Grid.ColumnSpan="2" Orientation="Horizontal">
-                     <CheckBox Content="{DynamicResource PunchingMu}" IsChecked="{Binding MuEnabled}" Margin="0,4,8,2"/>
-                     <TextBox Style="{StaticResource Num}" Width="50" IsEnabled="{Binding MuEnabled}"
-                              Text="{Binding MuPercent, Converter={StaticResource AnyDoubleConv}, UpdateSourceTrigger=PropertyChanged, Delay=400}"/>
-                     <TextBlock Text="%" Style="{StaticResource Unit}"/>
-                  </StackPanel>
                </Grid>
             </Expander>
          </StackPanel>
@@ -543,7 +586,8 @@
       <!-- ── Кнопки ────────────────────────────────────────────── -->
       <StackPanel Grid.Row="1" Grid.ColumnSpan="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0">
          <Button Content="{DynamicResource PunchingSaveAndRun}" Click="SaveAndRun_Click" Padding="14,4" Margin="0,0,8,0"
-                 IsEnabled="{Binding HasErrors, Converter={StaticResource InverseBool}}"/>
+                 IsEnabled="{Binding HasErrors, Converter={StaticResource InverseBool}}"
+                 Visibility="{Binding ShowForces, Converter={StaticResource BoolToVisibility}}"/>
          <Button Content="{DynamicResource Save}" Click="Save_Click" IsDefault="True" Padding="14,4" Margin="0,0,8,0"/>
          <Button Content="{DynamicResource Cancel}" IsCancel="True" Padding="14,4"/>
       </StackPanel>
