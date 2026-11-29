@@ -8250,7 +8250,7 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="GridDxf_no_common_axes">Нет двух пересекающихся осей с теми же именами: дополнить можно только отметки.</system:String>
     <system:String x:Key="GridShow3D">Показывать в 3D</system:String>
     <system:String x:Key="GridDisplayLevel">Отметка показа</system:String>
-    <system:String x:Key="GridDisplayLevelLowest">Нижняя</system:String>
+    <system:String x:Key="GridDisplayLevelLowest">Нижняя (по умолчанию)</system:String>
     <system:String x:Key="CliCmdListGrids">Сетки осей проекта и схем</system:String>
     <system:String x:Key="CliCmdAddGrid">Создать прямоугольную сетку осей</system:String>
     <system:String x:Key="CliCmdCopy">Копировать объект между узлами</system:String>

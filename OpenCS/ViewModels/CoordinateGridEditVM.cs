@@ -67,8 +67,14 @@ public sealed class CoordinateGridEditVM : ViewModelBase
         Axes.CollectionChanged += Rows_CollectionChanged;
         Levels.CollectionChanged += Rows_CollectionChanged;
         _building = true;
-        foreach (var a in source.Axes) Axes.Add(GridAxisRow.From(a));
-        foreach (var l in source.Levels) Levels.Add(new GridLevelRow { Id = l.Id, Z = l.Z, Name = l.Name });
+        // Округление и при открытии: в таблицах сеток, сохранённых до него, не видно «13,200000000000001».
+        foreach (var a in source.Axes)
+            Axes.Add(GridAxisRow.From(a with
+            {
+                X1 = GridBuilder.Snap(a.X1), Y1 = GridBuilder.Snap(a.Y1),
+                X2 = GridBuilder.Snap(a.X2), Y2 = GridBuilder.Snap(a.Y2),
+            }));
+        foreach (var l in source.Levels) Levels.Add(new GridLevelRow { Id = l.Id, Z = GridBuilder.Snap(l.Z), Name = l.Name });
         _building = false;
         // Шаги в сетке не хранятся — восстанавливаются по осям.
         if (source.Axes.Count > 0) (_stepsX, _stepsY) = GridBuilder.StepsOf(source.Axes);

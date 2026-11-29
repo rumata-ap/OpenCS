@@ -143,8 +143,8 @@ public static class GridVisualBuilder
     }
 
     /// <summary>
-    /// Знак отметки: треугольник вершиной на уровень, полка и подпись над ней. Вершина — в левом нижнем углу
-    /// растра, растр выравнивается по ней.
+    /// Знак отметки: треугольник вершиной на уровень, полка влево и подпись над ней. Вершина — у правого нижнего
+    /// угла растра, растр выравнивается по ней.
     /// </summary>
     static BillboardVisual3D LevelMark(Point3D position, string text)
     {
@@ -156,17 +156,17 @@ public static class GridVisualBuilder
             using (var dc = visual.RenderOpen())
             {
                 var pen = new Pen(Brushes.Black, 1);
-                var tip = new Point(tri / 2 + 0.5, h - 0.5);
+                var tip = new Point(w - tri / 2 - 0.5, h - 0.5);
                 var geometry = new StreamGeometry();
                 using (var g = geometry.Open())
                 {
                     g.BeginFigure(tip, false, true);
-                    g.LineTo(new Point(0.5, h - 0.5 - tri), true, false);
-                    g.LineTo(new Point(tri + 0.5, h - 0.5 - tri), true, false);
+                    g.LineTo(new Point(w - 0.5, h - 0.5 - tri), true, false);
+                    g.LineTo(new Point(w - tri - 0.5, h - 0.5 - tri), true, false);
                 }
                 dc.DrawGeometry(null, pen, geometry);
-                dc.DrawLine(pen, new Point(tri / 2 + 0.5, h - 0.5 - tri), new Point(w - 0.5, h - 0.5 - tri));
-                dc.DrawText(ft, new Point(tri + 2, h - tri - 1 - ft.Height));
+                dc.DrawLine(pen, new Point(w - tri / 2 - 0.5, h - 0.5 - tri), new Point(0.5, h - 0.5 - tri));
+                dc.DrawText(ft, new Point(w - tri - 2 - ft.Width, h - tri - 1 - ft.Height));
             }
             mark = s_levels[text] = (Freeze(visual, w, h), w, h);
         }
@@ -175,8 +175,9 @@ public static class GridVisualBuilder
             Position = position,
             Width = mark.W,
             Height = mark.H,
-            // Вершина треугольника — на высоте отметки: растр вправо и вверх от точки (сдвиг вершины по x — 4 px).
-            HorizontalAlignment = HorizontalAlignment.Left,
+            // Вершина треугольника — на высоте отметки: растр влево и вверх от точки (сдвиг вершины по x — 4 px).
+            // Подпись — снаружи шкалы, от сетки: кружки концов осей её не закрывают.
+            HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Bottom,
             DepthOffset = 1e-3,
             Material = mark.Material,

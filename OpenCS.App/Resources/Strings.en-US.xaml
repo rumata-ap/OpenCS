@@ -8250,7 +8250,7 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="GridDxf_no_common_axes">No two intersecting axes with the same names: only levels can be added.</system:String>
     <system:String x:Key="GridShow3D">Show in 3D</system:String>
     <system:String x:Key="GridDisplayLevel">Display level</system:String>
-    <system:String x:Key="GridDisplayLevelLowest">Lowest</system:String>
+    <system:String x:Key="GridDisplayLevelLowest">Lowest (default)</system:String>
     <system:String x:Key="CliCmdListGrids">Axis grids of the project and schemas</system:String>
     <system:String x:Key="CliCmdAddGrid">Create an orthogonal axis grid</system:String>
     <system:String x:Key="CliCmdCopy">Copy an object between nodes</system:String>

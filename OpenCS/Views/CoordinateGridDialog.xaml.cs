@@ -36,6 +36,9 @@ public partial class CoordinateGridDialog : Window
 
     static void SelectAllOnEdit(object? sender, DataGridPreparingCellForEditEventArgs e)
     {
+        // Правка, начатая вводом символа, уже заменила значение этим символом: выделять его нельзя — следующий
+        // символ его сотрёт («4,5» → «,5» = 0,5).
+        if (e.EditingEventArgs is System.Windows.Input.TextCompositionEventArgs) return;
         if (e.EditingElement is TextBox box) box.Dispatcher.BeginInvoke(box.SelectAll);
     }
 
