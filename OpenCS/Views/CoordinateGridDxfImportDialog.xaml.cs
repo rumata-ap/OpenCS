@@ -20,6 +20,7 @@ public partial class CoordinateGridDxfImportDialog : Window
         DataContext = _vm = vm;
         AxisNameColumn.Header = Loc.S("GridColName");
         LevelNameColumn.Header = Loc.S("GridColName");
+        ZColumn.Header = Loc.S("GridColZ");
         vm.PreviewChanged += Redraw;
         Redraw();
     }

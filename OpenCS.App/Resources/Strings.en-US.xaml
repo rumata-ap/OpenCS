@@ -8272,4 +8272,12 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="CliErrGridSameOwner">Source and target are the same node</system:String>
     <system:String x:Key="CliErrGridLayer">The drawing has no layers: {0}. Available: {1}</system:String>
     <system:String x:Key="CliErrGridNoLayers">Set axis layers (--axis-layers) or level layers (--level-layers)</system:String>
+    <system:String x:Key="GridColX1">X1, m</system:String>
+    <system:String x:Key="GridColY1">Y1, m</system:String>
+    <system:String x:Key="GridColX2">X2, m</system:String>
+    <system:String x:Key="GridColY2">Y2, m</system:String>
+    <system:String x:Key="GridColZ">Z, m</system:String>
+    <system:String x:Key="GridX0">X0, m</system:String>
+    <system:String x:Key="GridY0">Y0, m</system:String>
+    <system:String x:Key="GridZ0">Z0, m</system:String>
 </ResourceDictionary>

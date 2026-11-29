@@ -8272,4 +8272,12 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="CliErrGridSameOwner">Источник и получатель — один и тот же узел</system:String>
     <system:String x:Key="CliErrGridLayer">В чертеже нет слоёв: {0}. Есть: {1}</system:String>
     <system:String x:Key="CliErrGridNoLayers">Задайте слои осей (--axis-layers) или отметок (--level-layers)</system:String>
+    <system:String x:Key="GridColX1">X1, м</system:String>
+    <system:String x:Key="GridColY1">Y1, м</system:String>
+    <system:String x:Key="GridColX2">X2, м</system:String>
+    <system:String x:Key="GridColY2">Y2, м</system:String>
+    <system:String x:Key="GridColZ">Z, м</system:String>
+    <system:String x:Key="GridX0">X0, м</system:String>
+    <system:String x:Key="GridY0">Y0, м</system:String>
+    <system:String x:Key="GridZ0">Z0, м</system:String>
 </ResourceDictionary>

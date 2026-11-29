@@ -191,8 +191,8 @@ sealed partial class CliApp
 
         var result = GridDxfAnalyzer.Analyze(drawing.Segments, drawing.Texts, options);
         var issues = result.Issues.ToList();
-        if (result.Grid is not null && drawing.ArcsSkipped > 0 && options.AxisLayers.Count > 0)
-            issues.Add(new("arcs_skipped", drawing.ArcsSkipped.ToString()));
+        if (result.Grid is not null && drawing.ArcsSkippedOn(options.AxisLayers) is > 0 and var arcs)
+            issues.Add(new("arcs_skipped", arcs.ToString()));
         string text = string.Join(Environment.NewLine, issues.Select(i => string.Format(Loc.S("GridDxf_" + i.Code), i.Arg)));
         var grid = result.Grid ?? throw new CliException(CliExitCode.Usage, text);
         grid.Name = call.Parse.GetValue(_gridName)!.Trim();

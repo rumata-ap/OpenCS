@@ -20,6 +20,11 @@ public partial class CoordinateGridDialog : Window
         DataContext = _vm = vm;
         AxisNameColumn.Header = Loc.S("GridColName");
         LevelNameColumn.Header = Loc.S("GridColName");
+        X1Column.Header = Loc.S("GridColX1");
+        Y1Column.Header = Loc.S("GridColY1");
+        X2Column.Header = Loc.S("GridColX2");
+        Y2Column.Header = Loc.S("GridColY2");
+        ZColumn.Header = Loc.S("GridColZ");
         vm.AxesChanged += Redraw;
         Redraw();
     }

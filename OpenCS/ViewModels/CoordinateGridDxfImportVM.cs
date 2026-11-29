@@ -99,8 +99,8 @@ public sealed class CoordinateGridDxfImportVM : ViewModelBase
         else
         {
             ErrorText = "";
-            if (_drawing.ArcsSkipped > 0 && options.AxisLayers.Count > 0)
-                messages.Add(Text(new("arcs_skipped", _drawing.ArcsSkipped.ToString())));
+            if (_drawing.ArcsSkippedOn(options.AxisLayers) is > 0 and var arcs)
+                messages.Add(Text(new("arcs_skipped", arcs.ToString())));
             WarningsText = string.Join(Environment.NewLine, messages);
             foreach (var a in result.Grid.Axes)
                 Axes.Add(new GridDxfRow { Name = a.Name, Axis = a, Changed = () => PreviewChanged?.Invoke() });

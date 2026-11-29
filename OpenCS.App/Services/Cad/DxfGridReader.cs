@@ -6,7 +6,11 @@ namespace OpenCS.Services.Cad;
 
 /// <summary>Плоские записи чертежа для разбора осей и отметок.</summary>
 public sealed record GridDxfDrawing(List<GridDxfSegment> Segments, List<GridDxfText> Texts,
-    List<string> Layers, double? MetersPerUnit, int ArcsSkipped);
+    List<string> Layers, double? MetersPerUnit, List<string> SkippedArcLayers)
+{
+    /// <summary>Пропущенные дуги на выбранных слоях (дуги дверей на прочих слоях не в счёт).</summary>
+    public int ArcsSkippedOn(IReadOnlySet<string> layers) => SkippedArcLayers.Count(layers.Contains);
+}
 
 /// <summary>
 /// Читает из пространства модели отрезки (в том числе прямые сегменты полилиний и из блоков), тексты и атрибуты
@@ -20,7 +24,7 @@ public static class DxfGridReader
     {
         public List<GridDxfSegment> Segments = [];
         public List<GridDxfText> Texts = [];
-        public int Arcs;
+        public List<string> Arcs = [];
 
         public void Segment(string layer, Vector3 a, Vector3 b)
             => Segments.Add(new(layer, a.X, a.Y, a.Z, b.X, b.Y, b.Z));
@@ -68,7 +72,7 @@ public static class DxfGridReader
                     new Vector3(x.Position.X, x.Position.Y, p.Elevation), p.Normal, CoordinateSystem.Object, CoordinateSystem.World);
                 for (int i = 0; i < n; i++)
                     if (v[i].Bulge == 0) sink.Segment(layer, World(v[i]), World(v[(i + 1) % v.Count]));
-                    else sink.Arcs++;
+                    else sink.Arcs.Add(layer);
                 break;
             }
             case Polyline3D p:
@@ -79,7 +83,7 @@ public static class DxfGridReader
                 break;
             }
             case Arc:
-                sink.Arcs++;
+                sink.Arcs.Add(layer);
                 break;
             case Text t:
                 sink.Text(layer, t.Position, t.Value);

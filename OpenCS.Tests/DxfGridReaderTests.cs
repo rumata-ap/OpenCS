@@ -26,6 +26,7 @@ public class DxfGridReaderTests
         var insert = new Insert(block, new Vector3(7000, -300, 0)) { Layer = (Layer)t.Clone() };
         insert.Attributes[0].Value = "Б";
         doc.Entities.Add(insert);
+        doc.Entities.Add(new Arc(Vector3.Zero, 900, 0, 90) { Layer = (Layer)a.Clone() });
 
         // Объект на листе не читается.
         doc.Layouts.Add(new netDxf.Objects.Layout("Лист1"));
@@ -43,5 +44,7 @@ public class DxfGridReaderTests
         Assert.Equal(7000, attribute.X, 6);
         Assert.Equal(-300, attribute.Y, 6);
         Assert.Equal(["A", "T"], d.Layers);
+        Assert.Equal(1, d.ArcsSkippedOn(new HashSet<string> { "A" }));
+        Assert.Equal(0, d.ArcsSkippedOn(new HashSet<string> { "T" }));
     }
 }

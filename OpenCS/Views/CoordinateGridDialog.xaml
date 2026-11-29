@@ -65,10 +65,10 @@
                             CanUserAddRows="True" CanUserDeleteRows="True" CanUserSortColumns="False">
                      <DataGrid.Columns>
                         <DataGridTextColumn x:Name="AxisNameColumn" Width="*" Binding="{Binding Name}"/>
-                        <DataGridTextColumn Header="X1, м" Width="80" Binding="{Binding X1, Converter={StaticResource Dbl}}"/>
-                        <DataGridTextColumn Header="Y1, м" Width="80" Binding="{Binding Y1, Converter={StaticResource Dbl}}"/>
-                        <DataGridTextColumn Header="X2, м" Width="80" Binding="{Binding X2, Converter={StaticResource Dbl}}"/>
-                        <DataGridTextColumn Header="Y2, м" Width="80" Binding="{Binding Y2, Converter={StaticResource Dbl}}"/>
+                        <DataGridTextColumn x:Name="X1Column" Width="80" Binding="{Binding X1, Converter={StaticResource Dbl}}"/>
+                        <DataGridTextColumn x:Name="Y1Column" Width="80" Binding="{Binding Y1, Converter={StaticResource Dbl}}"/>
+                        <DataGridTextColumn x:Name="X2Column" Width="80" Binding="{Binding X2, Converter={StaticResource Dbl}}"/>
+                        <DataGridTextColumn x:Name="Y2Column" Width="80" Binding="{Binding Y2, Converter={StaticResource Dbl}}"/>
                      </DataGrid.Columns>
                   </DataGrid>
                </DockPanel>
@@ -81,7 +81,7 @@
                             CanUserAddRows="True" CanUserDeleteRows="True" CanUserSortColumns="False">
                      <DataGrid.Columns>
                         <DataGridTextColumn x:Name="LevelNameColumn" Width="*" Binding="{Binding Name}"/>
-                        <DataGridTextColumn Header="Z, м" Width="120" Binding="{Binding Z, Converter={StaticResource Dbl}}"/>
+                        <DataGridTextColumn x:Name="ZColumn" Width="120" Binding="{Binding Z, Converter={StaticResource Dbl}}"/>
                      </DataGrid.Columns>
                   </DataGrid>
                </DockPanel>
@@ -89,15 +89,15 @@
             <TabItem Header="{DynamicResource GridTabPosition}">
                <StackPanel Margin="6">
                   <StackPanel Orientation="Horizontal">
-                     <TextBlock Text="X0, м" Width="90" Style="{StaticResource Lbl}"/>
+                     <TextBlock Text="{DynamicResource GridX0}" Width="90" Style="{StaticResource Lbl}"/>
                      <TextBox Style="{StaticResource Num}" Text="{Binding X0, Converter={StaticResource Dbl}}"/>
                   </StackPanel>
                   <StackPanel Orientation="Horizontal">
-                     <TextBlock Text="Y0, м" Width="90" Style="{StaticResource Lbl}"/>
+                     <TextBlock Text="{DynamicResource GridY0}" Width="90" Style="{StaticResource Lbl}"/>
                      <TextBox Style="{StaticResource Num}" Text="{Binding Y0, Converter={StaticResource Dbl}}"/>
                   </StackPanel>
                   <StackPanel Orientation="Horizontal">
-                     <TextBlock Text="Z0, м" Width="90" Style="{StaticResource Lbl}"/>
+                     <TextBlock Text="{DynamicResource GridZ0}" Width="90" Style="{StaticResource Lbl}"/>
                      <TextBox Style="{StaticResource Num}" Text="{Binding Z0, Converter={StaticResource Dbl}}"/>
                   </StackPanel>
                   <StackPanel Orientation="Horizontal">

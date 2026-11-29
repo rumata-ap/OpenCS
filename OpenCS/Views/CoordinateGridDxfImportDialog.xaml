@@ -85,7 +85,7 @@
                         </DataGridTemplateColumn.CellTemplate>
                      </DataGridTemplateColumn>
                      <DataGridTextColumn x:Name="LevelNameColumn" Width="*" Binding="{Binding Name}"/>
-                     <DataGridTextColumn Header="Z, м" Width="90" IsReadOnly="True" Binding="{Binding Z, Mode=OneWay, StringFormat=0.###}"/>
+                     <DataGridTextColumn x:Name="ZColumn" Width="90" IsReadOnly="True" Binding="{Binding Z, Mode=OneWay, StringFormat=0.###}"/>
                   </DataGrid.Columns>
                </DataGrid>
             </TabItem>

@@ -51,6 +51,16 @@ public sealed class CliGridTests : IDisposable
         Assert.Equal(3, grid["levels"]!.AsArray().Count);
         Assert.Equal(CliExitCode.Usage, (await Run("add", "grid", project, "--name", "К1")).Code);
 
+        using (var db = new DatabaseService(project))
+            db.SaveFemSchema(new CScore.Fem.FemSchema { Tag = "С1" });
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        await Ok("copy", "grid", project, "--name", "К1", "--to-schema", "С1");
+        var copied = JsonNode.Parse((await Run("list", "grids", project, "--schema", "С1", "--json")).Out)!.AsArray();
+        Assert.Equal(5, copied.Single()!["axes"]!.AsArray().Count);
+        Assert.Equal(CliExitCode.Usage, (await Run("copy", "grid", project, "--name", "К1", "--to-schema", "С1")).Code);
+        await Ok("copy", "grid", project, "--name", "К1", "--to-schema", "С1", "--replace");
+        await Ok("delete", "grid", project, "--schema", "С1", "--name", "К1");
+
         var dxf = new DxfDocument();
         var axes = new Layer("A");
         dxf.Entities.Add(new Line(new Vector3(0, 0, 0), new Vector3(0, 6000, 0)) { Layer = axes });
