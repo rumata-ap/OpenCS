@@ -481,41 +481,6 @@
                   </TreeViewItem.Header>
                </TreeViewItem>
 
-               <!-- Узлы продавливания проекта; меню собирает PunchingJointMenus. -->
-               <TreeViewItem x:Name="punchingJointsNode" ItemsSource="{Binding ProjectPunchingJoints.Items}" IsExpanded="True">
-                  <TreeViewItem.Header>
-                     <StackPanel Orientation="Horizontal" Margin="2" Background="Transparent"
-                                 DataContext="{Binding ProjectPunchingJoints}"
-                                 ContextMenuOpening="PunchingJointItem_ContextMenuOpening">
-                        <StackPanel.ContextMenu>
-                           <ContextMenu/>
-                        </StackPanel.ContextMenu>
-                        <!-- 16×16: сечение колонны и пунктирный контур продавливания. -->
-                        <Canvas Width="16" Height="16" VerticalAlignment="Center">
-                           <Rectangle Canvas.Left="6" Canvas.Top="6" Width="4" Height="4" Fill="#2563EB"/>
-                           <Rectangle Canvas.Left="2" Canvas.Top="2" Width="12" Height="12" Stroke="#2563EB"
-                                      StrokeThickness="1" StrokeDashArray="2 1"/>
-                        </Canvas>
-                        <TextBlock Text="{DynamicResource PunchingJointsNode}" Margin="5,0,0,0" FontWeight="Bold"
-                                   VerticalAlignment="Center"/>
-                     </StackPanel>
-                  </TreeViewItem.Header>
-                  <TreeViewItem.ItemTemplate>
-                     <DataTemplate DataType="{x:Type vm:PunchingJointItem}">
-                        <StackPanel Orientation="Horizontal" Margin="2" Background="Transparent"
-                                    ContextMenuOpening="PunchingJointItem_ContextMenuOpening"
-                                    MouseLeftButtonDown="PunchingJointItem_MouseLeftButtonDown">
-                           <StackPanel.ContextMenu>
-                              <ContextMenu/>
-                           </StackPanel.ContextMenu>
-                           <TextBlock Text="{Binding Title}"/>
-                           <TextBlock Text="{Binding CountText}" Foreground="Gray"/>
-                           <TextBlock Text="{Binding LostText}" Foreground="#B45309" Margin="6,0,0,0" FontStyle="Italic"/>
-                        </StackPanel>
-                     </DataTemplate>
-                  </TreeViewItem.ItemTemplate>
-               </TreeViewItem>
-
                <TreeViewItem x:Name="materialNode" IsExpanded="True">
                   <TreeViewItem.Header>
                      <StackPanel Orientation="Horizontal" Margin="2">
@@ -1104,6 +1069,42 @@
                      </DataTemplate>
                   </TreeViewItem.ItemTemplate>
                </TreeViewItem>
+
+               <!-- Узлы продавливания проекта; меню собирает PunchingJointMenus. -->
+               <TreeViewItem x:Name="punchingJointsNode" ItemsSource="{Binding ProjectPunchingJoints.Items}" IsExpanded="True">
+                  <TreeViewItem.Header>
+                     <StackPanel Orientation="Horizontal" Margin="2" Background="Transparent"
+                                 DataContext="{Binding ProjectPunchingJoints}"
+                                 ContextMenuOpening="PunchingJointItem_ContextMenuOpening">
+                        <StackPanel.ContextMenu>
+                           <ContextMenu/>
+                        </StackPanel.ContextMenu>
+                        <!-- 16×16: сечение колонны и пунктирный контур продавливания. -->
+                        <Canvas Width="16" Height="16" VerticalAlignment="Center">
+                           <Rectangle Canvas.Left="6" Canvas.Top="6" Width="4" Height="4" Fill="#2563EB"/>
+                           <Rectangle Canvas.Left="2" Canvas.Top="2" Width="12" Height="12" Stroke="#2563EB"
+                                      StrokeThickness="1" StrokeDashArray="2 1"/>
+                        </Canvas>
+                        <TextBlock Text="{DynamicResource PunchingJointsNode}" Margin="5,0,0,0" FontWeight="Bold"
+                                   VerticalAlignment="Center"/>
+                     </StackPanel>
+                  </TreeViewItem.Header>
+                  <TreeViewItem.ItemTemplate>
+                     <DataTemplate DataType="{x:Type vm:PunchingJointItem}">
+                        <StackPanel Orientation="Horizontal" Margin="2" Background="Transparent"
+                                    ContextMenuOpening="PunchingJointItem_ContextMenuOpening"
+                                    MouseLeftButtonDown="PunchingJointItem_MouseLeftButtonDown">
+                           <StackPanel.ContextMenu>
+                              <ContextMenu/>
+                           </StackPanel.ContextMenu>
+                           <TextBlock Text="{Binding Title}"/>
+                           <TextBlock Text="{Binding CountText}" Foreground="Gray"/>
+                           <TextBlock Text="{Binding LostText}" Foreground="#B45309" Margin="6,0,0,0" FontStyle="Italic"/>
+                        </StackPanel>
+                     </DataTemplate>
+                  </TreeViewItem.ItemTemplate>
+               </TreeViewItem>
+
                <!-- Усилия -->
                <TreeViewItem IsExpanded="True">
                   <TreeViewItem.Header>
