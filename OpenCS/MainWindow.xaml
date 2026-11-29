@@ -83,7 +83,6 @@
                  <TextBlock Text="]" Foreground="Gray"/>
               </StackPanel>
            </HierarchicalDataTemplate>
-       </ResourceDictionary>
       <!-- Сетки осей: шаблоны общие для дерева проекта и дерева МКЭ; меню собирает CoordinateGridMenus. -->
       <DataTemplate DataType="{x:Type grids:CoordinateGrid}">
          <StackPanel Orientation="Horizontal" Margin="2" Background="Transparent"
@@ -107,6 +106,7 @@
             <TextBlock Text="{Binding Count, StringFormat=' ({0})'}" Foreground="Gray"/>
          </StackPanel>
       </HierarchicalDataTemplate>
+       </ResourceDictionary>
     </Window.Resources>
 
    <Grid x:Name="masterGrid" ShowGridLines="False">
