@@ -1,6 +1,7 @@
 using System.Windows;
 using CScore.Grids;
 using OpenCS.Services;
+using OpenCS.Services.Cad;
 using OpenCS.Utilites;
 using OpenCS.ViewModels;
 using OpenCS.Views;
@@ -50,6 +51,27 @@ namespace OpenCS
             if (ask.ApplyToAll) forAll = ask.Mode;
             return ask.Mode;
          });
+      }
+
+      /// <summary>Импорт из DXF: в новую сетку узла или дополнением <paramref name="target"/>.</summary>
+      public void ImportCoordinateGridDxf(CoordinateGridsNode? node, CoordinateGrid? target)
+      {
+         string? path = FileDialogService.OpenFile(Loc.S("DxfFileFilter"), Loc.S("GridDxfTitle"));
+         if (path is null) return;
+         GridDxfDrawing drawing;
+         try { drawing = DxfGridReader.Read(path); }
+         catch (DxfFileException ex)
+         {
+            MessageBox.Show(ex.Message, Loc.S("GridDxfTitle"), MessageBoxButton.OK, MessageBoxImage.Error);
+            return;
+         }
+         int? owner = target?.OwnerSchemaId ?? node?.OwnerSchemaId;
+         var names = db.GetCoordinateGrids(owner).Where(g => g.Id != target?.Id).Select(g => g.Name);
+         var vm = new CoordinateGridDxfImportVM(drawing, System.IO.Path.GetFileNameWithoutExtension(path), target, names);
+         var dialog = new CoordinateGridDxfImportDialog(vm) { Owner = Application.Current.MainWindow };
+         if (dialog.ShowDialog() != true) return;
+         if (target is null) dialog.Result!.OwnerSchemaId = owner;
+         db.SaveCoordinateGrid(dialog.Result!);
       }
 
       public void EditCoordinateGrid(CoordinateGrid grid)

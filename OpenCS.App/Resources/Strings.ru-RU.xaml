@@ -8228,4 +8228,20 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="GridConflictCopy">Добавить копией</system:String>
     <system:String x:Key="GridConflictSkip">Пропустить</system:String>
     <system:String x:Key="GridConflictAll">Для всех совпадений</system:String>
+    <system:String x:Key="GridImportDxf">Импортировать из DXF…</system:String>
+    <system:String x:Key="GridDxfTitle">Импорт осей из DXF</system:String>
+    <system:String x:Key="GridDxfUnits">Единицы чертежа</system:String>
+    <system:String x:Key="GridDxfAxisLayers">Слои линий осей</system:String>
+    <system:String x:Key="GridDxfLabelLayers">Слои обозначений</system:String>
+    <system:String x:Key="GridDxfLevelLayers">Слои отметок</system:String>
+    <system:String x:Key="GridDxf_axes_not_at_zero">Линии осей должны лежать на Z = 0. Линий не на нуле: {0}</system:String>
+    <system:String x:Key="GridDxf_no_axes">На выбранных слоях осей нет прямых отрезков.</system:String>
+    <system:String x:Key="GridDxf_label_missing">Ось без обозначения, назначено имя «{0}»</system:String>
+    <system:String x:Key="GridDxf_label_conflict">Разные надписи у одной оси, взята ближайшая — {0}</system:String>
+    <system:String x:Key="GridDxf_label_duplicate">Обозначение «{0}» повторяется</system:String>
+    <system:String x:Key="GridDxf_letters_reversed">Буквенные оси растут в сторону, обратную обычной (отражение не вносится)</system:String>
+    <system:String x:Key="GridDxf_level_name_conflict">Разные надписи на одной высоте, взята первая — {0}</system:String>
+    <system:String x:Key="GridDxf_level_value_mismatch">Надпись отметки расходится с высотой текста, взята высота: {0}</system:String>
+    <system:String x:Key="GridDxf_arcs_skipped">Дуги в чертеже пропущены: {0}</system:String>
+    <system:String x:Key="GridDxf_no_common_axes">Нет двух пересекающихся осей с теми же именами: дополнить можно только отметки.</system:String>
 </ResourceDictionary>

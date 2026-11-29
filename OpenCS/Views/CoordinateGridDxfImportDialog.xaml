@@ -1,0 +1,98 @@
+<Window x:Class="OpenCS.Views.CoordinateGridDxfImportDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:h="clr-namespace:OpenCS.Views.Helpers"
+        Title="{DynamicResource GridDxfTitle}"
+        Width="1180" Height="720" MinWidth="900" MinHeight="520"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+   <Window.Resources>
+      <BooleanToVisibilityConverter x:Key="BoolVis"/>
+      <DataTemplate x:Key="Layer">
+         <CheckBox Content="{Binding Name}" IsChecked="{Binding IsChecked}"/>
+      </DataTemplate>
+   </Window.Resources>
+   <DockPanel Margin="10">
+      <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,0,0">
+            <TextBlock Text="{DynamicResource GridDxfUnits}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+            <ComboBox Width="80" ItemsSource="{Binding Units}" SelectedIndex="{Binding UnitIndex}"/>
+         </StackPanel>
+         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,0,0" VerticalAlignment="Center"
+                     Visibility="{Binding IsSupplement, Converter={StaticResource BoolVis}}">
+            <CheckBox Content="{DynamicResource GridTabAxes}" IsChecked="{Binding TakeAxes}"/>
+            <CheckBox Content="{DynamicResource GridTabLevels}" IsChecked="{Binding TakeLevels}" Margin="10,0,0,0"/>
+         </StackPanel>
+         <TextBlock Text="{DynamicResource GridName}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+         <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding IsNew}"/>
+      </DockPanel>
+      <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Bottom">
+            <Button Content="OK" Width="90" IsDefault="True" Click="Ok_Click" IsEnabled="{Binding CanAccept}"/>
+            <Button Content="{DynamicResource Cancel}" Width="90" Margin="8,0,0,0" IsCancel="True"/>
+         </StackPanel>
+         <ScrollViewer MaxHeight="90" VerticalScrollBarVisibility="Auto" Margin="0,0,8,0">
+            <StackPanel>
+               <TextBlock Text="{Binding ErrorText}" Foreground="#B91C1C" TextWrapping="Wrap"/>
+               <TextBlock Text="{Binding WarningsText}" Foreground="#92400E" TextWrapping="Wrap"/>
+            </StackPanel>
+         </ScrollViewer>
+      </DockPanel>
+      <Grid>
+         <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="220"/>
+            <ColumnDefinition Width="280"/>
+            <ColumnDefinition Width="*"/>
+         </Grid.ColumnDefinitions>
+         <Grid Margin="0,0,8,0">
+            <Grid.RowDefinitions>
+               <RowDefinition Height="*"/>
+               <RowDefinition Height="*"/>
+               <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+            <GroupBox Header="{DynamicResource GridDxfAxisLayers}">
+               <ListBox ItemsSource="{Binding AxisLayers}" ItemTemplate="{StaticResource Layer}"/>
+            </GroupBox>
+            <GroupBox Grid.Row="1" Header="{DynamicResource GridDxfLabelLayers}">
+               <ListBox ItemsSource="{Binding LabelLayers}" ItemTemplate="{StaticResource Layer}"/>
+            </GroupBox>
+            <GroupBox Grid.Row="2" Header="{DynamicResource GridDxfLevelLayers}">
+               <ListBox ItemsSource="{Binding LevelLayers}" ItemTemplate="{StaticResource Layer}"/>
+            </GroupBox>
+         </Grid>
+         <TabControl Grid.Column="1" Margin="0,0,8,0">
+            <TabItem Header="{DynamicResource GridTabAxes}">
+               <DataGrid x:Name="AxesTable" ItemsSource="{Binding Axes}" AutoGenerateColumns="False" CanUserAddRows="False">
+                  <DataGrid.Columns>
+                     <DataGridTemplateColumn Width="36">
+                        <DataGridTemplateColumn.CellTemplate>
+                           <DataTemplate>
+                              <CheckBox HorizontalAlignment="Center" IsChecked="{Binding Include, UpdateSourceTrigger=PropertyChanged}"/>
+                           </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                     </DataGridTemplateColumn>
+                     <DataGridTextColumn x:Name="AxisNameColumn" Width="*" Binding="{Binding Name}"/>
+                  </DataGrid.Columns>
+               </DataGrid>
+            </TabItem>
+            <TabItem Header="{DynamicResource GridTabLevels}">
+               <DataGrid x:Name="LevelsTable" ItemsSource="{Binding Levels}" AutoGenerateColumns="False" CanUserAddRows="False">
+                  <DataGrid.Columns>
+                     <DataGridTemplateColumn Width="36">
+                        <DataGridTemplateColumn.CellTemplate>
+                           <DataTemplate>
+                              <CheckBox HorizontalAlignment="Center" IsChecked="{Binding Include, UpdateSourceTrigger=PropertyChanged}"/>
+                           </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                     </DataGridTemplateColumn>
+                     <DataGridTextColumn x:Name="LevelNameColumn" Width="*" Binding="{Binding Name}"/>
+                     <DataGridTextColumn Header="Z, м" Width="90" IsReadOnly="True" Binding="{Binding Z, Mode=OneWay, StringFormat=0.###}"/>
+                  </DataGrid.Columns>
+               </DataGrid>
+            </TabItem>
+         </TabControl>
+         <Border Grid.Column="2" BorderBrush="#D5DCE4" BorderThickness="1">
+            <h:GridPlanCanvas x:Name="Plan" ClipToBounds="True"/>
+         </Border>
+      </Grid>
+   </DockPanel>
+</Window>
