@@ -100,9 +100,8 @@
             <StackPanel.ContextMenu>
                <ContextMenu/>
             </StackPanel.ContextMenu>
-            <!-- Размер как у значка «Огнестойкость»: 14×14 с полями, иначе узел смотрится крупнее соседних. -->
-            <Path Data="M5,1 V15 M11,1 V15 M1,5 H15 M1,11 H15" Stroke="#2563EB" StrokeThickness="1.6"
-                  Width="13" Height="13" Stretch="Uniform" VerticalAlignment="Center" Margin="1,0,5,0"/>
+            <Path Data="M3,0 V16 M11,0 V16 M0,4 H14 M0,12 H14" Stroke="#2563EB" StrokeThickness="1.2"
+                  Width="16" Height="16" Margin="0,0,4,0"/>
             <TextBlock Text="{DynamicResource GridsNode}"/>
             <TextBlock Text="{Binding Count, StringFormat=' ({0})'}" Foreground="Gray"/>
          </StackPanel>
@@ -473,8 +472,9 @@
                         <StackPanel.ContextMenu>
                            <ContextMenu/>
                         </StackPanel.ContextMenu>
-                        <Path Data="M5,0 V24 M17,0 V24 M0,6 H22 M0,18 H22" Stroke="#2563EB" StrokeThickness="1.6"
-                              Width="22" Height="24"/>
+                        <!-- Тот же значок 16×16, что у узла «Сетки осей» дерева МКЭ; прежний 22×24 был крупнее соседних. -->
+                        <Path Data="M3,0 V16 M11,0 V16 M0,4 H14 M0,12 H14" Stroke="#2563EB" StrokeThickness="1.2"
+                              Width="16" Height="16" VerticalAlignment="Center"/>
                         <TextBlock Text="{DynamicResource GridsNode}" Margin="5,0,0,0" FontWeight="Bold"
                                    VerticalAlignment="Center"/>
                      </StackPanel>
