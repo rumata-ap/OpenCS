@@ -23,9 +23,13 @@ public static class CoordinateGridImportService
             .Select(g => new GridImportSource(g, g.OwnerSchemaId is { } id ? schemas[id] : projectName))];
     }
 
+    /// <param name="confirmReplace">
+    /// Замена сетки проекта, у которой узлы продавливания теряют привязку: (старая, новая) → false — эту сетку не заменять;
+    /// null — заменять без вопроса.
+    /// </param>
     /// <returns>Число записанных сеток.</returns>
     public static int Import(DatabaseService db, int? targetOwner, IReadOnlyList<CoordinateGrid> picked,
-        Func<CoordinateGrid, GridImportMode> onNameConflict)
+        Func<CoordinateGrid, GridImportMode> onNameConflict, Func<CoordinateGrid, CoordinateGrid, bool>? confirmReplace = null)
     {
         int n = 0;
         foreach (var source in picked)
@@ -35,7 +39,16 @@ public static class CoordinateGridImportService
             var mode = same is null ? GridImportMode.Rename : onNameConflict(source);
             if (mode == GridImportMode.Skip) continue;
             CoordinateGrid result;
-            if (same is not null && mode == GridImportMode.Replace) result = GridMerge.Replace(same, source);
+            if (same is not null && mode == GridImportMode.Replace)
+            {
+                result = GridMerge.Replace(same, source);
+                var loss = PunchingJointService.GridRefLoss(db, same, result);
+                if (loss.Count > 0 && confirmReplace is not null && !confirmReplace(same, result)) continue;
+                db.SaveCoordinateGrid(result);
+                PunchingJointService.ApplyGridRefLoss(db, loss);
+                n++;
+                continue;
+            }
             else
             {
                 result = GridMerge.CopyFor(source, targetOwner);

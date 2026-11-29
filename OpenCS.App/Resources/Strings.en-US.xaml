@@ -8286,4 +8286,5 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="GridZ0">Z0, m</system:String>
    <system:String x:Key="PunchingJointDefaultName">Joint {0}</system:String>
    <system:String x:Key="PunchingErr_joint_missing">Punching joint not found (deleted?)</system:String>
+   <system:String x:Key="PunchingJointLossLine">{0} — tasks: {1}</system:String>
 </ResourceDictionary>

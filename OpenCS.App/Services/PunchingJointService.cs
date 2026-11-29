@@ -70,6 +70,46 @@ public static class PunchingJointService
         return tasks.Count;
     }
 
+    /// <summary>
+    /// Узлы, теряющие привязку при замене сетки <paramref name="oldGrid"/> на <paramref name="newGrid"/> (null — сетка
+    /// удаляется). Учитываются только сетки проекта; оси и отметки сравниваются по Id.
+    /// </summary>
+    public static List<PunchingJointRefLoss> GridRefLoss(DatabaseService db, CoordinateGrid oldGrid, CoordinateGrid? newGrid)
+    {
+        if (oldGrid.OwnerSchemaId is not null || oldGrid.Id == 0) return [];
+        var axes = newGrid?.Axes.Select(a => a.Id).ToHashSet() ?? [];
+        var levels = newGrid?.Levels.Select(l => l.Id).ToHashSet() ?? [];
+        var list = new List<PunchingJointRefLoss>();
+        foreach (var j in db.GetPunchingJoints().Where(j => j.GridId == oldGrid.Id))
+        {
+            bool losesAxes = newGrid is null
+                ? j.Axis1Id is not null || j.Axis2Id is not null
+                : j.Axis1Id is { } a1 && !axes.Contains(a1) || j.Axis2Id is { } a2 && !axes.Contains(a2);
+            bool losesLevel = j.LevelId is { } l && (newGrid is null || !levels.Contains(l));
+            if (losesAxes || losesLevel || newGrid is null)
+                list.Add(new(j, losesAxes, losesLevel, Tasks(db, j.Id).Count));
+        }
+        return list;
+    }
+
+    /// <summary>Обнуляет потерянные ссылки (смещение, поворот и кэш подписи остаются); одной записью.</summary>
+    public static void ApplyGridRefLoss(DatabaseService db, IReadOnlyList<PunchingJointRefLoss> losses)
+    {
+        if (losses.Count == 0) return;
+        foreach (var (j, axes, level, _) in losses)
+        {
+            if (axes) { j.Axis1Id = null; j.Axis2Id = null; }
+            if (level) j.LevelId = null;
+            if (j.Axis1Id is null && j.Axis2Id is null && j.LevelId is null) j.GridId = null;
+        }
+        db.SavePunchingJoints(losses.Select(l => l.Joint));
+    }
+
+    /// <summary>Строки «Б/3, +7,200 — задач: 2» для вопроса пользователю.</summary>
+    public static string DescribeLoss(DatabaseService db, IReadOnlyList<PunchingJointRefLoss> losses) =>
+        string.Join(Environment.NewLine, losses.Select(l => string.Format(Loc.S("PunchingJointLossLine", "{0} — задач: {1}"),
+            PunchingJointLabel.Display(l.Joint, GridOf(db, l.Joint)), l.TaskCount)));
+
     /// <summary>«Вынести в узел»: встроенные разделы задачи — в новый узел, задача ссылается на него; результаты остаются.</summary>
     public static PunchingJoint Extract(DatabaseService db, CalcTask task)
     {
