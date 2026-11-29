@@ -21,6 +21,8 @@ public sealed class PunchingJointPositionVM : ViewModelBase
     public PunchingJointPositionVM(PunchingJoint joint, IEnumerable<CoordinateGrid> projectGrids)
     {
         _source = joint;
+        _axes = [_noAxis];
+        _levels = [_noLevel];
         _grids = projectGrids.Where(g => g.OwnerSchemaId is null).ToDictionary(g => g.Id);
         Grids = [new(null, None), .. _grids.Values.Select(g => new GridChoice(g.Id, g.Name))];
         _name = joint.Name;
@@ -41,8 +43,12 @@ public sealed class PunchingJointPositionVM : ViewModelBase
     /// <summary>Подпись прежнего положения, если привязка потеряна.</summary>
     public string LostCache { get; }
     public IReadOnlyList<GridChoice> Grids { get; }
-    public IReadOnlyList<AxisChoice> Axes { get; private set; } = [];
-    public IReadOnlyList<LevelChoice> Levels { get; private set; } = [];
+    readonly AxisChoice _noAxis = new(null, None);
+    readonly LevelChoice _noLevel = new(null, None);
+    readonly System.Collections.ObjectModel.ObservableCollection<AxisChoice> _axes;
+    readonly System.Collections.ObjectModel.ObservableCollection<LevelChoice> _levels;
+    public IReadOnlyList<AxisChoice> Axes => _axes;
+    public IReadOnlyList<LevelChoice> Levels => _levels;
 
     string _name;
     double _dx, _dy, _rot;
@@ -65,35 +71,32 @@ public sealed class PunchingJointPositionVM : ViewModelBase
             value ??= Grids[0];
             if (value == _grid) return;
             _grid = value;
+            // Сначала выбор — «— не задано —» (этот пункт в списках остаётся), затем замена остальных строк тех же
+            // списков: выбранный пункт не исчезает, ComboBox не сбрасывает выбор в null и не показывает пустое поле.
+            _axis1 = _noAxis; _axis2 = _noAxis; _level = _noLevel;
+            OnPropertyChanged(nameof(Axis1)); OnPropertyChanged(nameof(Axis2)); OnPropertyChanged(nameof(Level));
             FillLists();
-            OnPropertyChanged(nameof(Axes)); OnPropertyChanged(nameof(Levels));
             OnPropertyChanged(nameof(HasGrid));
             Changed();
-            // Смена списков у ComboBox пишет в выбор null (он игнорируется); выбор «— не задано —» списки получают
-            // после выхода из записи привязки сетки — уведомление во время неё WPF не перечитывает.
-            DeferUi(() =>
-            {
-                OnPropertyChanged(nameof(Axis1)); OnPropertyChanged(nameof(Axis2)); OnPropertyChanged(nameof(Level));
-            });
         }
     }
-    // null приходит от ComboBox при замене списка — не выбор пользователя.
-    public AxisChoice? Axis1 { get => _axis1; set { if (value is null || !Axes.Contains(value)) return; _axis1 = value; Changed(); } }
-    public AxisChoice? Axis2 { get => _axis2; set { if (value is null || !Axes.Contains(value)) return; _axis2 = value; Changed(); } }
-    public LevelChoice? Level { get => _level; set { if (value is null || !Levels.Contains(value)) return; _level = value; Changed(); } }
-
-    /// <summary>Действие после выхода из текущей записи привязки; окно ставит отложенный вызов диспетчера, тесты — сразу.</summary>
-    public Action<Action> DeferUi { get; set; } = a => a();
+    // null приходит от ComboBox при смене строк списка — не выбор пользователя.
+    public AxisChoice? Axis1 { get => _axis1; set { if (value is null || !_axes.Contains(value)) return; _axis1 = value; Changed(); } }
+    public AxisChoice? Axis2 { get => _axis2; set { if (value is null || !_axes.Contains(value)) return; _axis2 = value; Changed(); } }
+    public LevelChoice? Level { get => _level; set { if (value is null || !_levels.Contains(value)) return; _level = value; Changed(); } }
 
     /// <summary>Выбрана сетка — оси и отметка доступны.</summary>
     public bool HasGrid => _grid.Id is not null;
 
+    /// <summary>Строки списков меняются на месте; первая — «— не задано —», один и тот же объект.</summary>
     void FillLists()
     {
         var g = Selected;
-        Axes = [new(null, None), .. g?.Axes.Select(a => new AxisChoice(a.Id, a.Name)) ?? []];
-        Levels = [new(null, None), .. g?.Levels.Select(l => new LevelChoice(l.Id, l.Name)) ?? []];
-        _axis1 = Axes[0]; _axis2 = Axes[0]; _level = Levels[0];
+        while (_axes.Count > 1) _axes.RemoveAt(_axes.Count - 1);
+        while (_levels.Count > 1) _levels.RemoveAt(_levels.Count - 1);
+        foreach (var a in g?.Axes ?? []) _axes.Add(new AxisChoice(a.Id, a.Name));
+        foreach (var l in g?.Levels ?? []) _levels.Add(new LevelChoice(l.Id, l.Name));
+        _axis1 = _noAxis; _axis2 = _noAxis; _level = _noLevel;
     }
 
     CoordinateGrid? Selected => _grid.Id is { } id ? _grids[id] : null;

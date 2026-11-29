@@ -40,10 +40,7 @@ public partial class PunchingParamsDialog : Window
         _task = task;
         _vm = vm;
         vm.Confirm = text => MessageBox.Show(this, text, Title, MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
-        vm.DeferUi = action => Dispatcher.BeginInvoke(action, System.Windows.Threading.DispatcherPriority.ContextIdle);
-        if (vm.JointPosition is { } position)
-            position.DeferUi = action => Dispatcher.BeginInvoke(action, System.Windows.Threading.DispatcherPriority.ContextIdle);
-        DataContext = vm;
+        vm.DeferUi = action => Dispatcher.BeginInvoke(action, System.Windows.Threading.DispatcherPriority.ContextIdle);        DataContext = vm;
         Title = $"{Title} — {task.Tag}";
     }
 
@@ -121,7 +118,10 @@ public partial class PunchingParamsDialog : Window
             if (answer is MessageBoxResult.Cancel or MessageBoxResult.None) return false;
             deleteResults = answer == MessageBoxResult.Yes;
         }
+        var tasks = deleteResults ? PunchingJointService.Tasks(db, after.Id).Select(t => t.Id).ToHashSet() : [];
         PunchingJointService.Save(db, after, deleteResults);
+        // Показанный результат задачи-ссылки удалён — страницу закрыть, как при удалении задачи.
+        if (_app.CurrentPage is CalcResultView view && tasks.Contains(view.Result.TaskId)) _app.CurrentPage = null!;
         _savedJoint = after;
         return true;
     }

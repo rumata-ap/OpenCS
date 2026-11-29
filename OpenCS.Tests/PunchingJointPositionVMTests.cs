@@ -99,28 +99,32 @@ public class PunchingJointPositionVMTests
         Assert.Equal("+7,200", vm.PositionText);
     }
 
-    /// <summary>Смена сетки: null и ось прежнего списка от ComboBox игнорируются, выбор «— не задано —» уведомляется после записи.</summary>
+    /// <summary>
+    /// Смена сетки: списки — те же объекты (строки меняются на месте), выбор — один и тот же пункт «— не задано —», уже
+    /// стоящий в списке до смены строк; null и ось прежнего списка от ComboBox игнорируются.
+    /// </summary>
     [Fact]
-    public void ChangingGrid_IgnoresComboNull_DefersSelectionNotice()
+    public void ChangingGrid_KeepsListsAndNoneItem_IgnoresComboNull()
     {
         var vm = new PunchingJointPositionVM(new PunchingJoint(), [Grid(1), Grid(2)]);
+        var axes = vm.Axes;
+        var none = vm.Axes[0];
         vm.Grid = vm.Grids.Single(x => x.Id == 1);
         var oldAxis = vm.Axes.Single(a => a.Name == "Б");
         vm.Axis1 = oldAxis;
-        var deferred = new List<Action>();
-        vm.DeferUi = deferred.Add;
-        var changed = new List<string?>();
-        vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        AxisChoice? axis1WhenListChanged = null;
+        ((System.Collections.Specialized.INotifyCollectionChanged)vm.Axes).CollectionChanged += (_, _) => axis1WhenListChanged ??= vm.Axis1;
 
         vm.Grid = vm.Grids.Single(x => x.Id == 2);
-        vm.Axis1 = null;                                        // ComboBox при замене списка
+        Assert.Same(axes, vm.Axes);
+        Assert.Same(none, vm.Axes[0]);
+        Assert.Same(none, axis1WhenListChanged);                // выбор сброшен до смены строк
+        Assert.Same(none, vm.Axis1);
+        Assert.DoesNotContain(oldAxis, vm.Axes.Skip(1));
+        vm.Axis1 = null;                                        // ComboBox при смене строк
         vm.Axis2 = oldAxis;                                     // элемент прежнего списка
-        Assert.Null(vm.Axis1!.Id);
-        Assert.Null(vm.Axis2!.Id);
-        Assert.Same(vm.Axes[0], vm.Axis1);
-        Assert.DoesNotContain(nameof(PunchingJointPositionVM.Axis1), changed);
-        Assert.Single(deferred).Invoke();
-        Assert.Contains(nameof(PunchingJointPositionVM.Axis1), changed);
-        Assert.Contains(nameof(PunchingJointPositionVM.Level), changed);
+        Assert.Same(none, vm.Axis1);
+        Assert.Same(none, vm.Axis2);
+        Assert.Null(vm.Level!.Id);
     }
 }
