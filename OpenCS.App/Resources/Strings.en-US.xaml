@@ -8354,4 +8354,52 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="CliErrPjTaskHasJoint">Task “{0}” already references a punching joint</system:String>
    <system:String x:Key="CliErrJointKind">A punching joint is allowed only for punching and punching_batch tasks (kind “{0}”)</system:String>
    <system:String x:Key="CliErrSectionRequired">--section is missing: all task kinds except punching need a section</system:String>
+   <system:String x:Key="PjDxf_UnboundName">Joint ({0}; {1})</system:String>
+   <system:String x:Key="PjDxf_FarFromIntersection">{0} m to the axis intersection — more than half the axis spacing; check the position</system:String>
+   <system:String x:Key="PjDxf_KindEnd">wall end a = {0}</system:String>
+   <system:String x:Key="PjDxf_KindCorner">wall corner {0}/{1}</system:String>
+   <system:String x:Key="PjDxf_KindRect">column {0}×{1}</system:String>
+   <system:String x:Key="PjDxf_KindCircle">column D{0}</system:String>
+   <system:String x:Key="PjDxf_KindPolygon">polygonal column</system:String>
+   <system:String x:Key="PjDxf_RebarCross">cross: {0} rows, s1 = {1}, sd = {2}, lines {3}/{4}</system:String>
+   <system:String x:Key="PjDxf_RebarUniform">uniform: {0} rows, s1 = {1}, sd = {2}, sw = {3}</system:String>
+   <system:String x:Key="PjDxf_ColPosition">Position</system:String>
+   <system:String x:Key="PjDxf_ColKind">Support</system:String>
+   <system:String x:Key="PjDxf_ColRotation">Rotation</system:String>
+   <system:String x:Key="PjDxf_ColEdges">Edges (m)</system:String>
+   <system:String x:Key="PjDxf_ColHoles">Openings</system:String>
+   <system:String x:Key="PjDxf_ColCapital">Capital</system:String>
+   <system:String x:Key="PjDxf_ColRebar">Shear reinforcement (mm)</system:String>
+   <system:String x:Key="PjDxf_ColExisting">In project</system:String>
+   <system:String x:Key="PjDxf_ColImport">Import</system:String>
+   <system:String x:Key="PjDxf_Yes">yes</system:String>
+   <system:String x:Key="PjDxf_Done">Punching joints from DXF: created {0}, replaced {1}, skipped {2}; task results deleted: {3}</system:String>
+   <system:String x:Key="CliCmdImportPunchingJointsDxf">Punching joints from a DXF floor plan: columns, walls, slab, openings, capitals, shear reinforcement; grid position</system:String>
+   <system:String x:Key="CliOptPjdColumns">Column and pylon layers (outlines, circles)</system:String>
+   <system:String x:Key="CliOptPjdWalls">Wall layers (rectangles, L-shapes)</system:String>
+   <system:String x:Key="CliOptPjdSlab">Slab outline layers</system:String>
+   <system:String x:Key="CliOptPjdHoles">Opening layers</system:String>
+   <system:String x:Key="CliOptPjdCapitals">Capital layers</system:String>
+   <system:String x:Key="CliOptPjdRebar">Shear reinforcement layers (bars as points or lines, Ø and spacing marks)</system:String>
+   <system:String x:Key="CliOptPjdGridName">Name of the grid from DXF (default — file name); a project grid with the same name is replaced</system:String>
+   <system:String x:Key="CliOptPjdTemplate">Template joint (id or name): slab, concrete, μ, hc, shear reinforcement material and Ø</system:String>
+   <system:String x:Key="CliOptPjdH">Slab thickness h, m</system:String>
+   <system:String x:Key="CliOptPjdAx">Cover ax, m</system:String>
+   <system:String x:Key="CliOptPjdAy">Cover ay, m</system:String>
+   <system:String x:Key="CliOptPjdMu">Longitudinal reinforcement ratio μ (fraction)</system:String>
+   <system:String x:Key="CliOptPjdHc">Capital height hc, m</system:String>
+   <system:String x:Key="CliOptPjdDiameter">Shear reinforcement diameter without a mark, m</system:String>
+   <system:String x:Key="CliOptPjdSw">Spacing along the perimeter sw for lines without a mark, m</system:String>
+   <system:String x:Key="CliOptPjdSd">Row spacing sd for lines without a mark, m</system:String>
+   <system:String x:Key="CliOptPjdConcrete">Slab concrete (material id or name); default — the only concrete of the project</system:String>
+   <system:String x:Key="CliOptPjdRebarMaterial">Shear reinforcement material (id or name)</system:String>
+   <system:String x:Key="CliOptPjdOnConflict">A joint with the same position exists: replace — replace geometry, copy — add a copy, skip — skip</system:String>
+   <system:String x:Key="CliOptPjdDryRun">Only show the joints found, do not write</system:String>
+   <system:String x:Key="CliOptPjdDeleteResults">Delete task results of replaced joints whose input data changed</system:String>
+   <system:String x:Key="CliOptPjdFarEnds">Also import wall ends farther than 1 m from axis intersections</system:String>
+   <system:String x:Key="CliErrPjdNoSupports">No column or wall layers (--column-layers, --wall-layers)</system:String>
+   <system:String x:Key="CliErrPjdLevelNoGrid">A level is given but there is no grid: specify --grid</system:String>
+   <system:String x:Key="CliErrPjdConcrete">Slab concrete is not chosen: specify --concrete or --template</system:String>
+   <system:String x:Key="CliPjdGridLoss">Replacing the grid clears the position of joints:</system:String>
+   <system:String x:Key="CliErrPjdNumber">Option {0}: &quot;{1}&quot; is not a number</system:String>
 </ResourceDictionary>

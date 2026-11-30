@@ -8354,4 +8354,52 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="CliErrPjTaskHasJoint">Задача «{0}» уже ссылается на узел продавливания</system:String>
    <system:String x:Key="CliErrJointKind">Узел продавливания допустим только у задач punching и punching_batch (вид «{0}»)</system:String>
    <system:String x:Key="CliErrSectionRequired">Не задано --section: сечение нужно всем видам задач, кроме продавливания</system:String>
+   <system:String x:Key="PjDxf_UnboundName">Узел ({0}; {1})</system:String>
+   <system:String x:Key="PjDxf_FarFromIntersection">До пересечения осей {0} м — больше половины шага осей; проверьте привязку</system:String>
+   <system:String x:Key="PjDxf_KindEnd">торец стены a = {0}</system:String>
+   <system:String x:Key="PjDxf_KindCorner">угол стен {0}/{1}</system:String>
+   <system:String x:Key="PjDxf_KindRect">колонна {0}×{1}</system:String>
+   <system:String x:Key="PjDxf_KindCircle">колонна D{0}</system:String>
+   <system:String x:Key="PjDxf_KindPolygon">колонна-многоугольник</system:String>
+   <system:String x:Key="PjDxf_RebarCross">крест: рядов {0}, s1 = {1}, sd = {2}, линий {3}/{4}</system:String>
+   <system:String x:Key="PjDxf_RebarUniform">равномерно: рядов {0}, s1 = {1}, sd = {2}, sw = {3}</system:String>
+   <system:String x:Key="PjDxf_ColPosition">Положение</system:String>
+   <system:String x:Key="PjDxf_ColKind">Опора</system:String>
+   <system:String x:Key="PjDxf_ColRotation">Поворот</system:String>
+   <system:String x:Key="PjDxf_ColEdges">Края (м)</system:String>
+   <system:String x:Key="PjDxf_ColHoles">Отверстия</system:String>
+   <system:String x:Key="PjDxf_ColCapital">Капитель</system:String>
+   <system:String x:Key="PjDxf_ColRebar">Поперечная арматура (мм)</system:String>
+   <system:String x:Key="PjDxf_ColExisting">Есть в проекте</system:String>
+   <system:String x:Key="PjDxf_ColImport">Импорт</system:String>
+   <system:String x:Key="PjDxf_Yes">да</system:String>
+   <system:String x:Key="PjDxf_Done">Узлы продавливания из DXF: создано {0}, заменено {1}, пропущено {2}; удалено результатов задач: {3}</system:String>
+   <system:String x:Key="CliCmdImportPunchingJointsDxf">Узлы продавливания из плана DXF: колонны, стены, плита, отверстия, капители, поперечная арматура; привязка к сетке</system:String>
+   <system:String x:Key="CliOptPjdColumns">Слои колонн и пилонов (контуры, окружности)</system:String>
+   <system:String x:Key="CliOptPjdWalls">Слои стен (прямоугольники, Г-контуры)</system:String>
+   <system:String x:Key="CliOptPjdSlab">Слои контура плиты</system:String>
+   <system:String x:Key="CliOptPjdHoles">Слои отверстий</system:String>
+   <system:String x:Key="CliOptPjdCapitals">Слои капителей</system:String>
+   <system:String x:Key="CliOptPjdRebar">Слои поперечной арматуры (стержни точками или линиями, марки Ø и шага)</system:String>
+   <system:String x:Key="CliOptPjdGridName">Имя сетки из DXF (по умолчанию — имя файла); сетка проекта с тем же именем заменяется</system:String>
+   <system:String x:Key="CliOptPjdTemplate">Узел-шаблон (id или имя): плита, бетон, μ, hc, материал и Ø поперечной арматуры</system:String>
+   <system:String x:Key="CliOptPjdH">Толщина плиты h, м</system:String>
+   <system:String x:Key="CliOptPjdAx">Привязка ax, м</system:String>
+   <system:String x:Key="CliOptPjdAy">Привязка ay, м</system:String>
+   <system:String x:Key="CliOptPjdMu">Коэффициент продольного армирования μ (доля)</system:String>
+   <system:String x:Key="CliOptPjdHc">Высота капители hc, м</system:String>
+   <system:String x:Key="CliOptPjdDiameter">Диаметр поперечной арматуры без марки, м</system:String>
+   <system:String x:Key="CliOptPjdSw">Шаг вдоль контура sw для линий без марки, м</system:String>
+   <system:String x:Key="CliOptPjdSd">Шаг рядов sd для линий без марки, м</system:String>
+   <system:String x:Key="CliOptPjdConcrete">Бетон плиты (id или имя материала); по умолчанию — единственный бетон проекта</system:String>
+   <system:String x:Key="CliOptPjdRebarMaterial">Материал поперечной арматуры (id или имя)</system:String>
+   <system:String x:Key="CliOptPjdOnConflict">Узел с той же привязкой уже есть: replace — заменить геометрию, copy — добавить копией, skip — пропустить</system:String>
+   <system:String x:Key="CliOptPjdDryRun">Только показать найденные узлы, не записывать</system:String>
+   <system:String x:Key="CliOptPjdDeleteResults">Удалить результаты задач заменённых узлов, у которых изменились исходные данные</system:String>
+   <system:String x:Key="CliOptPjdFarEnds">Импортировать и торцы стен дальше 1 м от пересечений осей</system:String>
+   <system:String x:Key="CliErrPjdNoSupports">Не заданы слои колонн или стен (--column-layers, --wall-layers)</system:String>
+   <system:String x:Key="CliErrPjdLevelNoGrid">Отметка задана, а сетки нет: укажите --grid</system:String>
+   <system:String x:Key="CliErrPjdConcrete">Не выбран бетон плиты: укажите --concrete или --template</system:String>
+   <system:String x:Key="CliPjdGridLoss">Замена сетки обнуляет привязку узлов:</system:String>
+   <system:String x:Key="CliErrPjdNumber">Ключ {0}: «{1}» — не число</system:String>
 </ResourceDictionary>

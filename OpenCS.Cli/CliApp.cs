@@ -123,6 +123,7 @@ sealed partial class CliApp
         DescribeModelOptions();
         DescribeGridOptions();
         DescribePunchingJointOptions();
+        DescribePunchingJointsDxfOptions();
         var listSections = new Command("sections", Loc.S("CliCmdListSections")) { _project };
         var listFire = new Command("fire", Loc.S("CliCmdListFire")) { _project };
         listFire.SetAction((p, ct) => Handle(p, ct, ListFireSectionsAsync));
@@ -145,7 +146,7 @@ sealed partial class CliApp
         var import = new Command("import", Loc.S("CliCmdImport"))
         {
             ImportForcesCommand(), ImportSchemaCommand(), ImportBoundaryCommand(), ImportLoadsCommand(), ImportContoursCommand(),
-            ImportCirclesCommand(), ImportGridDxfCommand()
+            ImportCirclesCommand(), ImportGridDxfCommand(), ImportPunchingJointsDxfCommand()
         };
         var convert = new Command("convert", Loc.S("CliCmdConvert")) { ConvertBlocksCommand() };
         var split = new Command("split", Loc.S("CliCmdSplit")) { SplitForcesCommand() };
