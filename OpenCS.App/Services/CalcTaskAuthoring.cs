@@ -148,7 +148,8 @@ public static class CalcTaskAuthoring
         var types = spec.ParamTypes;
         foreach (var (key, _) in obj)
             if (!types.Any(pt => Names(pt).Contains(key)))
-                errors.Add(new($"params.{key}", string.Format(Loc.S("CalcTaskErrParamsUnknown"), key)));
+                errors.Add(new($"params.{key}", string.Format(Loc.S("CalcTaskErrParamsUnknown"), key,
+                    string.Join(", ", CalcTaskParamsCatalog.ParamNames(kind)))));
         if (errors.Count > 0) return errors;
 
         foreach (var pt in types)
@@ -371,7 +372,7 @@ public static class CalcTaskAuthoring
                 .Where(p => p.PropertyType == typeof(JsonSerializerOptions)).Select(p => (JsonSerializerOptions?)p.GetValue(null)))
             .FirstOrDefault(o => o != null);
 
-    static JsonSerializerOptions StrictOptions(CalcTaskParamsType pt) => OptionsCache.GetOrAdd(pt, key =>
+    internal static JsonSerializerOptions StrictOptions(CalcTaskParamsType pt) => OptionsCache.GetOrAdd(pt, key =>
     {
         var own = OwnOptions(key.Type);
         var o = own != null ? new JsonSerializerOptions(own) : new JsonSerializerOptions();
@@ -386,16 +387,20 @@ public static class CalcTaskAuthoring
     {
         var opts = StrictOptions(key);
         var set = new HashSet<string>(opts.PropertyNameCaseInsensitive ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
-        foreach (var p in key.Type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
-        {
-            if (p.SetMethod is not { IsPublic: true }) continue;
-            if (p.GetCustomAttribute<JsonIgnoreAttribute>() is { Condition: JsonIgnoreCondition.Always }) continue;
-            string name = p.GetCustomAttribute<JsonPropertyNameAttribute>()?.Name
-                          ?? opts.PropertyNamingPolicy?.ConvertName(p.Name) ?? p.Name;
-            set.Add(name);
-        }
+        foreach (var p in JsonProperties(key.Type))
+            set.Add(JsonName(p, opts));
         return set;
     });
+
+    /// <summary>Свойства, которые читаются из JSON: публичный сеттер (в том числе init), без [JsonIgnore(Always)].</summary>
+    internal static IEnumerable<PropertyInfo> JsonProperties(Type type) =>
+        type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+            .Where(p => p.SetMethod is { IsPublic: true }
+                        && p.GetCustomAttribute<JsonIgnoreAttribute>() is not { Condition: JsonIgnoreCondition.Always });
+
+    /// <summary>Имя поля в JSON: атрибут, иначе политика имён параметров, иначе имя свойства.</summary>
+    internal static string JsonName(PropertyInfo p, JsonSerializerOptions opts) =>
+        p.GetCustomAttribute<JsonPropertyNameAttribute>()?.Name ?? opts.PropertyNamingPolicy?.ConvertName(p.Name) ?? p.Name;
 
     // ── Проверка по проекту ───────────────────────────────────────────────────────────────────
 

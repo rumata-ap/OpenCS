@@ -404,11 +404,17 @@ public sealed record SteelForces(double N, double Mx, double My, double Qx, doub
 /// <summary>Совместимый с сохранёнными задачами ручной ввод: Qy = Vx, Qz = Vy, Mz = T.</summary>
 public sealed record SteelManualForces
 {
+    /// <summary>Продольная сила, кН; N &gt; 0 — растяжение.</summary>
     public double N { get; init; }
+    /// <summary>Изгибающий момент Mx = ∫σ·y dA, кН·м.</summary>
     public double Mx { get; init; }
+    /// <summary>Изгибающий момент My = ∫σ·x dA, кН·м.</summary>
     public double My { get; init; }
+    /// <summary>Крутящий момент T, кН·м; в проверку сечения (ToForces) не передаётся.</summary>
     public double Mz { get; init; }
+    /// <summary>Поперечная сила Vx (сопутствует My), кН.</summary>
     public double Qy { get; init; }
+    /// <summary>Поперечная сила Vy (сопутствует Mx), кН.</summary>
     public double Qz { get; init; }
     /// <summary>Усилия в осях контура для нового ядра.</summary>
     public SteelForces ToForces() => new(N, Mx, My, Qy, Qz);

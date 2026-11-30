@@ -59,13 +59,15 @@ sealed partial class CliApp
             foreach (var error in parse.Errors) stderr.WriteLine(error.Message);
             return CliExitCode.Usage;
         }
-        return await parse.InvokeAsync(new InvocationConfiguration
+        int code = await parse.InvokeAsync(new InvocationConfiguration
         {
             Output = stdout,
             Error = stderr,
             // Ctrl+C отменяет токен команды; расчёт успевает остановиться и закрыть БД.
             ProcessTerminationTimeout = TimeSpan.FromSeconds(30)
         });
+        if (parse.Action is System.CommandLine.Help.HelpAction) WriteExamples(parse.CommandResult.Command, stdout);
+        return code;
     }
 
     /// <summary>Значение --lang до разбора: от него зависят описания команд в справке.</summary>
@@ -171,11 +173,13 @@ sealed partial class CliApp
         var tools = new Command("tools", Loc.S("CliCmdTools"));
         tools.SetAction((p, ct) => Handle(p, ct, ToolsAsync));
 
-        return new RootCommand(Loc.S("CliRootDescription"))
+        var root = new RootCommand(Loc.S("CliRootDescription"))
         {
-            _lang, _json, _quiet, NewCommand(), add, copy, delete, extract, import, convert, split, combine, FragmentCommand(), ApplyCommand(), SchemaCommand(), info, list, run,
-            export, tools
+            _lang, _json, _quiet, NewCommand(), add, copy, delete, extract, import, convert, split, combine, FragmentCommand(), ApplyCommand(), SchemaCommand(),
+            DescribeCommand(), info, list, run, export, tools
         };
+        ConfigureHelp(root);
+        return root;
     }
 
     Command RunCommand(string name, string descriptionKey, Func<CliCall, Task<int>> body)
