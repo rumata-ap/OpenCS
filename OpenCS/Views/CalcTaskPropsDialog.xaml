@@ -150,6 +150,22 @@
                     Visibility="{Binding ShowNoSteelSectionsHint, Converter={StaticResource BoolToVisibility}}"/>
       </StackPanel>
 
+      <!-- Узел продавливания (вместо сечения). Только чтение из VM: выбор применяет JointCombo_SelectionChanged (вопрос, откат при «Нет»). -->
+      <TextBlock Grid.Row="3" Grid.Column="0" Text="{DynamicResource PunchingJointChoice}"
+                  VerticalAlignment="Top" Margin="0,3,8,8"
+                  Visibility="{Binding IsPunching, Converter={StaticResource BoolToVisibility}}"/>
+      <StackPanel Grid.Row="3" Grid.Column="1" Margin="0,0,0,8"
+                  Visibility="{Binding IsPunching, Converter={StaticResource BoolToVisibility}}">
+         <ComboBox x:Name="JointCombo" ItemsSource="{Binding PunchingJointChoices}" DisplayMemberPath="Title"
+                   SelectedItem="{Binding SelectedPunchingJoint, Mode=OneWay}" SelectionChanged="JointCombo_SelectionChanged"
+                   Visibility="{Binding ShowPunchingJoint, Converter={StaticResource BoolToVisibility}}"/>
+         <TextBlock Text="{DynamicResource PunchingOwnParams}" Margin="0,3,0,0"
+                    Visibility="{Binding ShowPunchingJoint, Converter={StaticResource InverseBoolToVisibility}}"/>
+         <TextBlock Text="{DynamicResource PunchingErr_joint_missing}" TextWrapping="Wrap" Foreground="#8B0000" Margin="0,2,0,0" MaxWidth="320"
+                    HorizontalAlignment="Left"
+                    Visibility="{Binding ShowPunchingJointMissing, Converter={StaticResource BoolToVisibility}}"/>
+      </StackPanel>
+
       <TextBlock Grid.Row="3" Grid.Column="0" Text="{DynamicResource ShellSimplSection}"
                   VerticalAlignment="Center" Margin="0,0,8,8"
                   Visibility="{Binding IsPlatePanel, Converter={StaticResource BoolToVisibility}}"/>

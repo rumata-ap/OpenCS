@@ -35,6 +35,26 @@ public partial class CalcTaskPropsDialog : Window
 
    public CalcTask? Result => (DataContext as CalcTaskPropsDlgVM)?.Result;
 
+   bool _syncingJointCombo;
+
+   /// <summary>
+   /// Выбор узла продавливания: применяется после закрытия выпадающего списка (вопрос — модальный); если VM выбор не приняла
+   /// («Нет»), список возвращается к её значению. SetCurrentValue не снимает привязку OneWay.
+   /// </summary>
+   void JointCombo_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+   {
+      if (_syncingJointCombo || DataContext is not CalcTaskPropsDlgVM vm
+          || JointCombo.SelectedItem is not JointChoice choice || choice == vm.SelectedPunchingJoint) return;
+      Dispatcher.BeginInvoke(() =>
+      {
+         if (choice != vm.SelectedPunchingJoint) vm.SelectedPunchingJoint = choice;
+         if (Equals(JointCombo.SelectedItem, vm.SelectedPunchingJoint)) return;
+         _syncingJointCombo = true;
+         try { JointCombo.SetCurrentValue(System.Windows.Controls.Primitives.Selector.SelectedItemProperty, vm.SelectedPunchingJoint); }
+         finally { _syncingJointCombo = false; }
+      }, System.Windows.Threading.DispatcherPriority.ContextIdle);
+   }
+
    /// <summary>Пока фокус в поиске вида, Enter не подтверждает окно: OK перестаёт быть кнопкой по умолчанию.</summary>
    void KindFilterBox_GotKeyboardFocus(object sender, System.Windows.Input.KeyboardFocusChangedEventArgs e) => OkButton.IsDefault = false;
    void KindFilterBox_LostKeyboardFocus(object sender, System.Windows.Input.KeyboardFocusChangedEventArgs e) => OkButton.IsDefault = true;
@@ -743,7 +763,7 @@ public class CalcTaskPropsDlgVM : ViewModelBase
            OnPropertyChanged(nameof(FilteredCalcTypes));
            OnPropertyChanged(nameof(ShowStandardForce));
          OnPropertyChanged(nameof(IsPrestressLoss));
-         OnPropertyChanged(nameof(IsPunching));
+         OnPropertyChanged(nameof(IsPunching)); OnPropertyChanged(nameof(ShowPunchingJoint)); OnPropertyChanged(nameof(ShowPunchingJointMissing));
          OnPropertyChanged(nameof(ShowRegularSection));
          OnPropertyChanged(nameof(IsSteelCheck));
          OnPropertyChanged(nameof(IsSteelBatch));
@@ -864,7 +884,7 @@ public class CalcTaskPropsDlgVM : ViewModelBase
            OnPropertyChanged(nameof(FilteredCalcTypes));
            OnPropertyChanged(nameof(ShowStandardForce));
             OnPropertyChanged(nameof(IsPrestressLoss));
-            OnPropertyChanged(nameof(IsPunching));
+            OnPropertyChanged(nameof(IsPunching)); OnPropertyChanged(nameof(ShowPunchingJoint)); OnPropertyChanged(nameof(ShowPunchingJointMissing));
             OnPropertyChanged(nameof(ShowRegularSection));
             OnPropertyChanged(nameof(IsSteelCheck));
             OnPropertyChanged(nameof(IsSteelBatch));
@@ -929,6 +949,71 @@ public class CalcTaskPropsDlgVM : ViewModelBase
 
    /// <summary>Параметры продавливания редактируемой задачи — сохраняются при смене имени и типа расчёта.</summary>
    string _punchingParamsJson = "{}";
+
+   /// <summary>Узлы продавливания проекта (выбор узла задачи).</summary>
+   List<PunchingJoint> _punchingJoints = [];
+   JointChoice? _selectedPunchingJoint;
+
+   /// <summary>«Свои параметры» и узлы проекта — как в окне параметров продавливания.</summary>
+   public IReadOnlyList<JointChoice> PunchingJointChoices { get; private set; } = [];
+
+   /// <summary>Строка выбора узла: у продавливания, когда в проекте есть узлы.</summary>
+   public bool ShowPunchingJoint => IsPunching && PunchingJointChoices.Count > 1;
+
+   /// <summary>Задача ссылается на удалённый узел: в расчёте — встроенные параметры.</summary>
+   public bool PunchingJointMissing { get; private set; }
+
+   /// <summary>Предупреждение об удалённом узле — только у продавливания.</summary>
+   public bool ShowPunchingJointMissing => IsPunching && PunchingJointMissing;
+
+   void BuildPunchingJointChoices()
+   {
+      _punchingJoints = [.. _app.db.GetPunchingJoints()];
+      var grids = _app.db.GetCoordinateGrids(null).ToDictionary(g => g.Id);
+      string Title(PunchingJoint j) => PunchingJointLabel.Display(j, j.GridId is { } g ? grids.GetValueOrDefault(g) : null);
+      PunchingJointChoices = [new(null, Loc.S("PunchingOwnParams", "Свои параметры")), .. _punchingJoints.Select(j => new JointChoice(j.Id, Title(j)))];
+      _selectedPunchingJoint = PunchingJointChoices[0];
+      if (PunchingTaskParams.Parse(_punchingParamsJson).JointId is { } jid)
+      {
+         if (PunchingJointChoices.FirstOrDefault(c => c.Id == jid) is { } choice) _selectedPunchingJoint = choice;
+         else PunchingJointMissing = true;
+      }
+   }
+
+   /// <summary>Параметры ещё не заданы (новая задача): переход на узел без вопроса.</summary>
+   bool PunchingParamsEmpty => string.IsNullOrWhiteSpace(_punchingParamsJson) || _punchingParamsJson.Trim() == "{}";
+
+   /// <summary>
+   /// Узел задачи. Переход со «Своих параметров» на узел — после вопроса (если параметры уже заданы): встроенные разделы
+   /// заменяются разделами узла; обратно — без вопроса: разделы узла становятся встроенными. Как в окне продавливания.
+   /// </summary>
+   public JointChoice? SelectedPunchingJoint
+   {
+      get => _selectedPunchingJoint;
+      set
+      {
+         if (value is null || value == _selectedPunchingJoint) return;
+         var p = PunchingTaskParams.Parse(_punchingParamsJson);
+         if (value.Id is { } id)
+         {
+            var joint = _punchingJoints.First(j => j.Id == id);
+            if (_selectedPunchingJoint?.Id is null && !PunchingParamsEmpty
+                && !_app.Notifier.Confirm(string.Format(Loc.S("PunchingUseJointConfirm", "Встроенные параметры будут заменены данными узла «{0}». Продолжить?"), value.Title), Loc.S("Warning")))
+               return;
+            // Новая задача — только ссылка: остальное окно продавливания заполнит из узла, как при создании задачи из узла.
+            _punchingParamsJson = (PunchingParamsEmpty ? new PunchingTaskParams { JointId = id } : joint.Geometry.ApplyTo(p) with { JointId = id }).ToJson();
+         }
+         else
+         {
+            var current = _punchingJoints.FirstOrDefault(j => j.Id == _selectedPunchingJoint?.Id);
+            _punchingParamsJson = (p.Resolve(current) with { JointId = null }).ToJson();
+         }
+         _selectedPunchingJoint = value;
+         PunchingJointMissing = false;
+         OnPropertyChanged();
+         OnPropertyChanged(nameof(ShowPunchingJointMissing));
+      }
+   }
     public bool IsFireBatchKind    => Kind == "fire_r_check_batch";
    public bool IsFireNoForceKind  => Kind == "fire_thermal_curvature";
    /// <summary>Показывать параметры задачи температурной кривизны.</summary>
@@ -2500,6 +2585,7 @@ public class CalcTaskPropsDlgVM : ViewModelBase
           SelectedShellForceSet = ShellForceSets.FirstOrDefault();
        }
 
+      BuildPunchingJointChoices();
       OkCommand = new RelayCommand(_ => Commit());
       RefreshTorsionMeshPreview();
       RefreshTorsionLmin();
