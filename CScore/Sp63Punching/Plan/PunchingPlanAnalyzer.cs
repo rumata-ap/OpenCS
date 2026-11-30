@@ -294,7 +294,64 @@ public static class PunchingPlanAnalyzer
         PlanPoint TestPoint(PunchingPlanJoint joint) =>
             joint.Wall is { } w ? joint.ToWorld(PunchingWallGeometry.LoadCenter(w, _o.H0), _o.Frame) : joint.Origin;
 
-        /// <summary>Поперечная арматура (задача 4).</summary>
-        void AssignRebar(List<PunchingPlanJoint> joints) { }
+        /// <summary>Тело опоры в чертеже для приписки арматуры: колонна — её контур, стена — участки у узла.</summary>
+        static IEnumerable<IReadOnlyList<PlanPoint>> Body(PunchingPlanJoint j) =>
+            j.Kind == PunchingPlanJointKind.Column ? j.Outlines.Take(1) : j.Outlines;
+
+        static double BodyDistance(PunchingPlanJoint j, PlanPoint p) => Body(j).Min(b => DistanceToPolygon(b, p));
+
+        /// <summary>
+        /// Поперечная арматура: объекты слоя арматуры — ближайшей опоре (не дальше 2 м от её грани), затем распознавание в
+        /// осях узла. Ничьи объекты — одно предупреждение файла.
+        /// </summary>
+        void AssignRebar(List<PunchingPlanJoint> joints)
+        {
+            var bars = _s.Circles.Where(c => _layers.Rebar.Contains(c.Layer)).Select(c => W(c.X, c.Y))
+                .Concat(_s.Points.Where(m => _layers.Rebar.Contains(m.Layer)).Select(m => W(m.X, m.Y))).ToList();
+            var lines = _s.Paths.Where(l => _layers.Rebar.Contains(l.Layer) && l.Points.Count >= 2)
+                .Select(l => (Pts: l.Points.Select(q => W(q.X, q.Y)).ToList(), l.Closed)).ToList();
+            var texts = _s.Texts.Where(t => _layers.Rebar.Contains(t.Layer)).Select(t => (P: W(t.X, t.Y), t.Text)).ToList();
+            if (joints.Count == 0 || bars.Count + lines.Count == 0) return;
+
+            int? Owner(IEnumerable<PlanPoint> pts)
+            {
+                int best = -1;
+                double bd = double.MaxValue;
+                for (int i = 0; i < joints.Count; i++)
+                {
+                    double d = pts.Min(p => BodyDistance(joints[i], p));
+                    if (d < bd) { bd = d; best = i; }
+                }
+                return bd <= 2.0 ? best : null;
+            }
+
+            int orphans = 0;
+            var barsOf = joints.Select(_ => new List<PlanPoint>()).ToList();
+            var linesOf = joints.Select(_ => new List<(List<PlanPoint> Pts, bool Closed)>()).ToList();
+            var marksOf = joints.Select(_ => new List<string>()).ToList();
+            foreach (var b in bars)
+                if (Owner([b]) is { } i) barsOf[i].Add(b); else orphans++;
+            foreach (var l in lines)
+                if (Owner(l.Pts) is { } i) linesOf[i].Add(l); else orphans++;
+            foreach (var t in texts)
+                if (Owner([t.P]) is { } i) marksOf[i].Add(t.Text);
+            if (orphans > 0)
+                _warnings.Add(new("plan_rebar_orphan", string.Create(Ru,
+                    $"Объектов слоя поперечной арматуры дальше 2 м от опор: {orphans} — не учтены."), [orphans.ToString(Ru)]));
+
+            for (int i = 0; i < joints.Count; i++)
+            {
+                if (barsOf[i].Count == 0 && linesOf[i].Count == 0) continue;
+                var j = joints[i];
+                var body = j.Kind == PunchingPlanJointKind.Column
+                    ? PunchingPlanRebarBody.Of(j.Area)
+                    : PunchingPlanRebarBody.OfPieces(j.Outlines.Select(o => (IReadOnlyList<PlanPoint>)o.Select(p => j.ToLocal(p, _o.Frame)).ToList()).ToList());
+                var rebar = PunchingPlanRebarRecognizer.Recognize(body,
+                    barsOf[i].Select(p => j.ToLocal(p, _o.Frame)).ToList(),
+                    linesOf[i].Select(l => (IReadOnlyList<PlanPoint>)l.Pts.Select(p => j.ToLocal(p, _o.Frame)).ToList()).ToList(),
+                    linesOf[i].Select(l => l.Closed).ToList(), marksOf[i], _o.DefaultStep, _o.DefaultRowStep, j.Warnings);
+                joints[i] = j with { Rebar = rebar };
+            }
+        }
     }
 }
