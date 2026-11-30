@@ -26,6 +26,7 @@
 
    <Window.Resources>
       <ResourceDictionary>
+         <helpers:PunchingJointIconConverter x:Key="PunchingJointIcon"/>
          <HierarchicalDataTemplate DataType="{x:Type core:Material}" ItemsSource="{Binding MaterialChars}">
             <StackPanel Orientation="Horizontal" Margin="1">
                <Image Source="/Images/material1__32.png" Margin="0,0,5,0" Stretch="None"/>
@@ -91,7 +92,8 @@
             <StackPanel.ContextMenu>
                <ContextMenu/>
             </StackPanel.ContextMenu>
-            <TextBlock Text="{Binding Name}"/>
+            <Image Source="{x:Static helpers:TreeObjectIcons.Grid}" Width="16" Height="16" Margin="0,0,4,0" VerticalAlignment="Center"/>
+            <TextBlock Text="{Binding Name}" VerticalAlignment="Center"/>
          </StackPanel>
       </DataTemplate>
       <HierarchicalDataTemplate DataType="{x:Type vm:CoordinateGridsNode}" ItemsSource="{Binding Grids}">
@@ -1097,8 +1099,10 @@
                            <StackPanel.ContextMenu>
                               <ContextMenu/>
                            </StackPanel.ContextMenu>
-                           <TextBlock Text="{Binding Title}"/>
-                           <TextBlock Text="{Binding CountText}" Foreground="Gray"/>
+                           <Image Source="{Binding IconKind, Converter={StaticResource PunchingJointIcon}}" Width="16" Height="16"
+                                  Margin="0,0,4,0" VerticalAlignment="Center" ToolTip="{Binding KindText}"/>
+                           <TextBlock Text="{Binding Title}" VerticalAlignment="Center"/>
+                           <TextBlock Text="{Binding CountText}" Foreground="Gray" VerticalAlignment="Center"/>
                            <TextBlock Text="{Binding LostText}" Foreground="#B45309" Margin="6,0,0,0" FontStyle="Italic"/>
                         </StackPanel>
                      </DataTemplate>

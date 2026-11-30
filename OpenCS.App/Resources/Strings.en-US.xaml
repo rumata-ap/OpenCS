@@ -8455,4 +8455,11 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="PjDxf_FromDxfButton">From DXF…</system:String>
    <system:String x:Key="PjDxf_FromDxfTip">Area, wall, capital, edges, openings and shear reinforcement — from the drawing</system:String>
    <system:String x:Key="PjDxf_FromDxfHint">joint geometry from the drawing; slab and materials are kept</system:String>
+   <system:String x:Key="PunchingJointKind_column">Column</system:String>
+   <system:String x:Key="PunchingJointKind_capital">Column with capital</system:String>
+   <system:String x:Key="PunchingJointKind_round">Round column</system:String>
+   <system:String x:Key="PunchingJointKind_pylon">Pylon</system:String>
+   <system:String x:Key="PunchingJointKind_polygon">Polygonal column</system:String>
+   <system:String x:Key="PunchingJointKind_end">Wall end</system:String>
+   <system:String x:Key="PunchingJointKind_corner">Wall corner</system:String>
 </ResourceDictionary>

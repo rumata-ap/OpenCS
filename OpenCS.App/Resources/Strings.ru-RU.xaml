@@ -8455,4 +8455,11 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="PjDxf_FromDxfButton">Из DXF…</system:String>
    <system:String x:Key="PjDxf_FromDxfTip">Площадь, стена, капитель, края, отверстия и поперечная арматура — из чертежа</system:String>
    <system:String x:Key="PjDxf_FromDxfHint">геометрия узла из чертежа; плита и материалы остаются</system:String>
+   <system:String x:Key="PunchingJointKind_column">Колонна</system:String>
+   <system:String x:Key="PunchingJointKind_capital">Колонна с капителью</system:String>
+   <system:String x:Key="PunchingJointKind_round">Круглая колонна</system:String>
+   <system:String x:Key="PunchingJointKind_pylon">Пилон</system:String>
+   <system:String x:Key="PunchingJointKind_polygon">Колонна-многоугольник</system:String>
+   <system:String x:Key="PunchingJointKind_end">Торец стены</system:String>
+   <system:String x:Key="PunchingJointKind_corner">Угол стен</system:String>
 </ResourceDictionary>

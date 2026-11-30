@@ -15,6 +15,31 @@ public sealed class PunchingJointItem(PunchingJoint joint, string title, int tas
     public bool IsLost { get; } = isLost;
     public string CountText => TaskCount > 0 ? $" ({TaskCount})" : "";
     public string LostText => IsLost ? Loc.S("PunchingJointLost", "привязка потеряна") : "";
+
+    /// <summary>Вид опоры для значка: column, capital, round, pylon, polygon, end, corner.</summary>
+    public string IconKind => KindOf(Joint.Geometry);
+
+    /// <summary>Подсказка значка: вид опоры словами.</summary>
+    public string KindText => Loc.S("PunchingJointKind_" + IconKind, IconKind);
+
+    /// <summary>
+    /// Вид опоры узла: стена (торец, подвешенная плита у торца — «end»; угол), иначе по площади — круг или кольцо,
+    /// многоугольник, пилон (прямоугольник, длинная сторона больше 2·короткой + h0, как в ядре), колонна с капителью или колонна.
+    /// </summary>
+    public static string KindOf(PunchingJointGeometry g)
+    {
+        if (g.Wall.IsCorner) return "corner";
+        if (g.Wall.IsWall) return "end";
+        switch (g.Area.Shape)
+        {
+            case "circle" or "ring": return "round";
+            case "polygon": return "polygon";
+        }
+        double h0 = g.Slab.H - 0.5 * (g.Slab.Ax + g.Slab.Ay);
+        double cmin = Math.Min(g.Area.Bx, g.Area.By), cmax = Math.Max(g.Area.Bx, g.Area.By);
+        if (cmax > 2 * cmin + Math.Max(0, h0) + 1e-9) return "pylon";
+        return g.Capital.Enabled ? "capital" : "column";
+    }
 }
 
 /// <summary>Узел «Узлы продавливания» основного дерева: плоский список, по отметке, затем по осям.</summary>
