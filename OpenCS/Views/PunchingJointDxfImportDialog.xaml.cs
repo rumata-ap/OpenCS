@@ -74,10 +74,11 @@ public partial class PunchingJointDxfImportDialog : Window
         var r = _vm.Apply(
             loss => MessageBox.Show(this, string.Format(Loc.S("PjDxf_GridLossConfirm"), loss), Title,
                 MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes,
-            count =>
+            (count, tasks) =>
             {
-                var answer = _app?.AskYesNoCancel(string.Format(Loc.S("PjDxf_ResultsStale"), count))
-                    ?? MessageBox.Show(this, string.Format(Loc.S("PjDxf_ResultsStale"), count), Title, MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+                string text = string.Format(Loc.S("PjDxf_ResultsStale"), count, tasks);
+                var answer = _app?.AskYesNoCancel(text)
+                    ?? MessageBox.Show(this, text, Title, MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
                 return answer switch { MessageBoxResult.Yes => true, MessageBoxResult.No => false, _ => null };
             });
         if (r is null) return;

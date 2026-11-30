@@ -8450,7 +8450,8 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="PjDxf_ErrH0">Effective depth h − (ax + ay)/2 must be positive</system:String>
    <system:String x:Key="PjDxf_ErrNoJoints">No supports found on the column and wall layers</system:String>
    <system:String x:Key="PjDxf_GridLossConfirm">Replacing the grid clears the position of joints:&#x0a;{0}&#x0a;&#x0a;Continue?</system:String>
-   <system:String x:Key="PjDxf_ResultsStale">The geometry of joints whose tasks have results changed ({0}). Delete these results?&#x0a;Yes — delete, No — keep, Cancel — do not import.</system:String>
+   <system:String x:Key="PjDxf_ResultsStale">The import changes joints whose tasks have results ({0}):&#x0a;{1}&#x0a;&#x0a;Delete these results?&#x0a;Yes — delete, No — keep, Cancel — do not import.</system:String>
+   <system:String x:Key="PjDxf_ResultsLine">{0} — results: {1}</system:String>
    <system:String x:Key="PjDxf_FromDxfButton">From DXF…</system:String>
    <system:String x:Key="PjDxf_FromDxfTip">Area, wall, capital, edges, openings and shear reinforcement — from the drawing</system:String>
    <system:String x:Key="PjDxf_FromDxfHint">joint geometry from the drawing; slab and materials are kept</system:String>

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using CScore;
 using CScore.Grids;
 using CScore.Sp63Punching;
 using CScore.Sp63Punching.Plan;
@@ -310,9 +311,27 @@ public static class PunchingJointDxfImport
 
     /// <summary>Число результатов задач, которые затронет «Заменить» с изменением исходных данных расчёта.</summary>
     public static int AffectedResults(DatabaseService db, IEnumerable<PunchingJointDxfRow> rows, bool rebarLayersChosen) =>
-        rows.Where(Replaces)
+        AffectedTasks(db, rows, rebarLayersChosen).Sum(t => t.Results);
+
+    /// <summary>
+    /// Задачи с результатами у узлов, которые «Заменить» изменит по исходным данным расчёта: задача и число её
+    /// результатов (для вопроса пользователю), по порядку номеров задач.
+    /// </summary>
+    public static List<(CalcTask Task, int Results)> AffectedTasks(DatabaseService db, IEnumerable<PunchingJointDxfRow> rows, bool rebarLayersChosen)
+    {
+        var joints = rows.Where(Replaces)
             .Where(r => PunchingJointService.GeometryChanged(r.Existing!, Merge(r.Existing!, r.Joint, rebarLayersChosen, r.Plan.Rebar?.Diameter is not null)))
-            .Sum(r => PunchingJointService.ResultCount(db, r.Existing!.Id));
+            .Select(r => r.Existing!.Id).ToHashSet();
+        return [.. joints.SelectMany(id => PunchingJointService.Tasks(db, id))
+            .Select(t => (Task: t, Results: db.CalcResults.Count(x => x.TaskId == t.Id)))
+            .Where(x => x.Results > 0)
+            .OrderBy(x => x.Task.Num)];
+    }
+
+    /// <summary>Строки «П В/1 — результатов: 1» для вопроса пользователю.</summary>
+    public static string DescribeAffected(IEnumerable<(CalcTask Task, int Results)> tasks) =>
+        string.Join(Environment.NewLine, tasks.Select(t => string.Format(Loc.S("PjDxf_ResultsLine", "{0} — результатов: {1}"),
+            string.IsNullOrWhiteSpace(t.Task.Tag) ? "#" + t.Task.Num : t.Task.Tag, t.Results)));
 
     /// <summary>
     /// Запись: новая или заменённая сетка из DXF (<paramref name="grid"/> с Id = 0 или подготовленная

@@ -454,10 +454,10 @@ public sealed class PunchingJointDxfImportVM : ViewModelBase
 
     /// <summary>
     /// Запись отмеченных строк. <paramref name="confirmGridLoss"/> — вопрос о потере привязки узлов при замене сетки
-    /// (текст; false — отмена); <paramref name="askResults"/> — вопрос о результатах задач (число; true — удалить,
+    /// (текст; false — отмена); <paramref name="askResults"/> — вопрос о результатах задач (число и перечень задач; true — удалить,
     /// false — оставить, null — не импортировать). Null — импорт отменён.
     /// </summary>
-    public PunchingDxfApplyResult? Apply(Func<string, bool> confirmGridLoss, Func<int, bool?> askResults)
+    public PunchingDxfApplyResult? Apply(Func<string, bool> confirmGridLoss, Func<int, string, bool?> askResults)
     {
         if (!CanAccept || IsSingle) return null;
         var rows = Rows.Select(r => r.Row).ToList();
@@ -469,10 +469,11 @@ public sealed class PunchingJointDxfImportVM : ViewModelBase
             if (loss.Count > 0 && !confirmGridLoss(PunchingJointService.DescribeLoss(_db, loss))) return null;
         }
         bool deleteResults = false;
-        int affected = PunchingJointDxfImport.AffectedResults(_db, rows, RebarChosen);
+        var tasks = PunchingJointDxfImport.AffectedTasks(_db, rows, RebarChosen);
+        int affected = tasks.Sum(t => t.Results);
         if (affected > 0)
         {
-            if (askResults(affected) is not { } yes) return null;
+            if (askResults(affected, PunchingJointDxfImport.DescribeAffected(tasks)) is not { } yes) return null;
             deleteResults = yes;
         }
         SaveSettings();

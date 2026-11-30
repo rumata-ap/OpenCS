@@ -12,10 +12,11 @@ using Xunit;
 namespace OpenCS.Tests;
 
 /// <summary>Импорт узлов продавливания из тестового плана DXF: привязка, геометрия, конфликты, запись, сброс результатов.</summary>
+[Collection("Loc language")]
 public class PunchingJointDxfImportTests : IDisposable
 {
     readonly string _path = Path.Combine(Path.GetTempPath(), $"opencs_pjdxf_{Guid.NewGuid():N}.db");
-    public void Dispose() { SqliteConnection.ClearAllPools(); try { File.Delete(_path); } catch (IOException) { } }
+    public void Dispose() { Loc.SetLanguage(null); SqliteConnection.ClearAllPools(); try { File.Delete(_path); } catch (IOException) { } }
 
     internal static string PlanFile => Path.Combine(AppContext.BaseDirectory, "TestData", "punching_joints_plan.dxf");
 
@@ -137,6 +138,11 @@ public class PunchingJointDxfImportTests : IDisposable
         };
         moved[rows.IndexOf(row)] = shifted;
         Assert.Equal(1, PunchingJointDxfImport.AffectedResults(db, moved, false));
+        // Вопрос перечисляет задачи, у которых удалятся результаты.
+        var affected = Assert.Single(PunchingJointDxfImport.AffectedTasks(db, moved, false));
+        Assert.Equal((t.Id, 1), (affected.Task.Id, affected.Results));
+        Loc.SetLanguage(Loc.Russian);
+        Assert.Equal("П — результатов: 1", PunchingJointDxfImport.DescribeAffected([affected]));
         var res = PunchingJointDxfImport.Apply(db, moved, grid, false, null, false, deleteResults: true);
         Assert.Equal(12, res.Replaced);
         Assert.Equal(1, res.ResultsDeleted);

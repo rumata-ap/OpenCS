@@ -75,7 +75,7 @@ public sealed class PunchingJointDxfImportVMTests : IDisposable
         Assert.False(vm.Rows.Single(r => r.Title == "А/1, +7,200").Include);
         Assert.Equal("Будет создано 11, заменено 0, пропущено 4", vm.Summary);
 
-        var r = vm.Apply(_ => true, _ => true)!;
+        var r = vm.Apply(_ => true, (_, _) => true)!;
         Assert.Equal(11, r.Created);
         Assert.Equal(11, db.GetPunchingJoints().Count);
     }
