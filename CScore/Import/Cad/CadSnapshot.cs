@@ -105,6 +105,9 @@ public sealed record CadCircle(string Layer, double X, double Y, double R)
 /// <summary>Однострочный или многострочный текст (без кодов форматирования).</summary>
 public sealed record CadText(string Layer, double X, double Y, double Height, string Text);
 
+/// <summary>Точка чертежа: POINT или точка вставки блока-значка без контуров (стержень, нарисованный значком).</summary>
+public sealed record CadMark(string Layer, double X, double Y);
+
 /// <summary>
 /// Снимок геометрии чертежа, общий для DXF-файла и открытого документа AutoCAD/nanoCAD:
 /// распознавание сечений работает только с ним и не зависит от источника.
@@ -115,6 +118,7 @@ public sealed class CadSnapshot
    public List<CadCircle> Circles { get; } = [];
    public List<CadText> Texts { get; } = [];
    public List<CadPath> Paths { get; } = [];
+   public List<CadMark> Points { get; } = [];
 
    /// <summary>Объекты, которые не удалось прочитать или не поддерживаются (незамкнутые полилинии и т. п.).</summary>
    public List<string> Warnings { get; } = [];
@@ -133,6 +137,7 @@ public sealed class CadSnapshot
       foreach (var p in Polygons) Get(p.Layer).Polygons++;
       foreach (var c in Circles) Get(c.Layer).Circles++;
       foreach (var t in Texts) Get(t.Layer).Texts++;
+      foreach (var m in Points) Get(m.Layer).Points++;
       foreach (var l in Paths)
          if (!l.Closed) Get(l.Layer).Lines++;
       return [.. map.Values.OrderBy(i => i.Name, StringComparer.OrdinalIgnoreCase)];
@@ -146,6 +151,7 @@ public sealed class CadSnapshot
       s.Circles.AddRange(Circles.Where(c => window.Contains(c.Bounds)));
       s.Texts.AddRange(Texts.Where(t => window.Contains(t.X, t.Y)));
       s.Paths.AddRange(Paths.Where(l => window.Contains(l.Bounds)));
+      s.Points.AddRange(Points.Where(m => window.Contains(m.X, m.Y)));
       s.Warnings.AddRange(Warnings);
       return s;
    }
@@ -159,6 +165,7 @@ public sealed class CadSnapshot
       foreach (var c in Circles) Add(c.Bounds);
       foreach (var t in Texts) Add(new CadBounds(t.X, t.Y, t.X, t.Y));
       foreach (var l in Paths) Add(l.Bounds);
+      foreach (var m in Points) Add(new CadBounds(m.X, m.Y, m.X, m.Y));
       return b;
    }
 }
@@ -170,6 +177,9 @@ public sealed class CadLayerInfo(string name)
    public int Polygons { get; set; }
    public int Circles { get; set; }
    public int Texts { get; set; }
+
+   /// <summary>Точки и точки вставки блоков-значков.</summary>
+   public int Points { get; set; }
 
    /// <summary>Незамкнутые линии (замкнутые учтены в <see cref="Polygons"/>).</summary>
    public int Lines { get; set; }

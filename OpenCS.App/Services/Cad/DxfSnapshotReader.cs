@@ -108,11 +108,20 @@ public static class DxfSnapshotReader
          case MText m:
             b.AddText(layer, m.Position.X, m.Position.Y, m.Height, m.PlainText());
             break;
+         case Point pt:
+            b.AddPoint(layer, pt.Position.X, pt.Position.Y);
+            break;
          case Insert ins when depth < MaxDepth:
-            foreach (var x in ins.Explode())
+         {
+            var parts = ins.Explode();
+            // Блок-значок (крестик, засечка) без контуров и окружностей — точка вставки (стержень на плане).
+            if (!parts.Any(x => x is Circle || x is Polyline2D { IsClosed: true } || x is Insert))
+               b.AddPoint(layer, ins.Position.X, ins.Position.Y);
+            foreach (var x in parts)
                Add(b, x, layer, depth + 1, ref skipped);
             break;
-         case Hatch or Dimension or Leader or Point or Solid or Wipeout or Image or Viewport or XLine or Ray:
+         }
+         case Hatch or Dimension or Leader or Solid or Wipeout or Image or Viewport or XLine or Ray:
             break; // оформление чертежа — не геометрия сечения
          default:
             skipped++;

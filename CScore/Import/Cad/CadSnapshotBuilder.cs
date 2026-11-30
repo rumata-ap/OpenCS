@@ -79,6 +79,9 @@ public sealed class CadSnapshotBuilder(CadArcDiscretization arcs, double toleran
       else _open.Add((layer, [.. pts], 0));
    }
 
+   /// <summary>Точка: POINT или точка вставки блока-значка.</summary>
+   public void AddPoint(string layer, double x, double y) => _s.Points.Add(new CadMark(layer, x, y));
+
    public void AddText(string layer, double x, double y, double height, string text)
    {
       if (!string.IsNullOrWhiteSpace(text)) _s.Texts.Add(new CadText(layer, x, y, height, text.Trim()));
