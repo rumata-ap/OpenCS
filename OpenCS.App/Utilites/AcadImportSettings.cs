@@ -58,6 +58,17 @@ namespace OpenCS.Utilites
       [JsonPropertyName("cadStirrupSpacings")]
       public Dictionary<string, double> SectionStirrupSpacings { get; set => field = Layers(value); } = Layers<double>(null);
 
+      /// <summary>
+      /// Роли слоёв импорта узлов продавливания из DXF (имя слоя → роль: columns, walls, slab, holes, capitals, rebar,
+      /// axes, labels, levels).
+      /// </summary>
+      [JsonPropertyName("punchingDxfLayerRoles")]
+      public Dictionary<string, string> PunchingDxfLayerRoles { get; set => field = Layers(value); } = Layers<string>(null);
+
+      /// <summary>Шаблон последнего импорта узлов продавливания из DXF (JSON <c>PunchingJointDxfTemplate</c>); пусто — умолчания.</summary>
+      [JsonPropertyName("punchingDxfTemplate")]
+      public string PunchingDxfTemplateJson { get; set; } = "";
+
       /// <summary>Словарь по имени слоя без учёта регистра (AutoCAD имена слоёв так и сравнивает) — и после чтения из базы.</summary>
       static Dictionary<string, T> Layers<T>(Dictionary<string, T>? source) =>
          source == null ? new(StringComparer.OrdinalIgnoreCase) : new(source, StringComparer.OrdinalIgnoreCase);
