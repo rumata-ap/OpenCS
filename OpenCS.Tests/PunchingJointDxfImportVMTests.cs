@@ -62,6 +62,11 @@ public sealed class PunchingJointDxfImportVMTests : IDisposable
         vm.H = 400;                                              // h0 = 0,36 → край +y на 2,000 учитывается
         v1 = vm.Rows.Single(r => r.Title == "В/1, +7,200");
         Assert.Contains("+y 2,000", v1.Edges);
+        // Угол скоса — со знаком, как в окне узла.
+        var b4 = vm.Rows.Single(r => r.Title == "Б/4, +7,200");
+        double a = b4.Row.Joint.Geometry.Edges.Single().AngleDeg;
+        Assert.Equal(15, Math.Abs(a), 1);
+        Assert.Contains("α" + (a < 0 ? "−" : "") + Math.Abs(a).ToString("0.#", System.Globalization.CultureInfo.GetCultureInfo("ru-RU")) + "°", b4.Edges);
         Assert.Equal(12, vm.Rows.Count(r => r.Include));
 
         // Снятая строка не теряет выбор при пересчёте.

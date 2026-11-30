@@ -45,7 +45,10 @@ public static class PunchingJointDxfText
 
     /// <summary>«−x 0,300; +x 0,490 α15°».</summary>
     public static string Edges(PunchingJointDxfRow r) => string.Join("; ", r.Joint.Geometry.Edges.Select(e =>
-        e.Side.Replace('-', '−') + " " + M(e.C) + (Math.Abs(e.AngleDeg) > 1e-6 ? " α" + Math.Abs(e.AngleDeg).ToString("0.#", Ru) + "°" : "")));
+        e.Side.Replace('-', '−') + " " + M(e.C) + (Math.Abs(e.AngleDeg) > 1e-6 ? " α" + Angle(e.AngleDeg) + "°" : "")));
+
+    /// <summary>Угол скоса со знаком, как в окне узла: «15», «−30».</summary>
+    static string Angle(double deg) => (deg < 0 ? "−" : "") + Math.Abs(deg).ToString("0.#", Ru);
 
     /// <summary>Число отверстий; пусто — нет.</summary>
     public static string Holes(PunchingJointDxfRow r) =>

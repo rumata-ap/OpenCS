@@ -147,11 +147,33 @@ public sealed class PunchingDxfPlanCanvas : FrameworkElement
                 dc.DrawGeometry(null, new Pen(Accent, 2.5), g);
             }
             dc.DrawEllipse(Brushes.White, new Pen(brush, sel ? 2.5 : 1.5), c, 4, 4);
-            var t = new FormattedText(row.Title, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
+        }
+
+        // Подписи — поверх значков: без отметки (она у всех строк одна), у снятых строк — только у выбранной;
+        // белая подложка, чтобы подпись читалась поверх осей и соседних контуров. Выбранная — последней, сверху.
+        foreach (int i in Enumerable.Range(0, _rows.Count).OrderBy(i => i == SelectedIndex))
+        {
+            var row = _rows[i];
+            bool sel = i == SelectedIndex;
+            if (!row.Include && !sel) continue;
+            var brush = sel ? Accent : row.HasWarnings ? Warn : Brushes.Black;
+            var c = P(row.Row.Plan.Origin);
+            var t = new FormattedText(PlanLabel(row.Title), CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
                 new Typeface(new FontFamily("Segoe UI"), FontStyles.Normal, sel ? FontWeights.SemiBold : FontWeights.Normal, FontStretches.Normal),
                 10.5, brush, dip);
-            dc.DrawText(t, new Point(c.X + 6, c.Y - t.Height - 2));
+            var at = new Point(c.X + 6, c.Y - t.Height - 3);
+            dc.DrawRectangle(LabelBack, null, new Rect(at.X - 1, at.Y, t.Width + 2, t.Height));
+            dc.DrawText(t, at);
         }
+    }
+
+    static readonly Brush LabelBack = Freeze(new SolidColorBrush(Color.FromArgb(0xD8, 0xFF, 0xFF, 0xFF)));
+
+    /// <summary>Подпись на плане: положение без отметки («Б/3 (+0,200; −0,150)» из «Б/3 (+0,200; −0,150), +7,200»).</summary>
+    static string PlanLabel(string title)
+    {
+        int k = title.LastIndexOf(", ", StringComparison.Ordinal);
+        return k > 0 && title.IndexOf(')', k) < 0 ? title[..k] : title;
     }
 
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
