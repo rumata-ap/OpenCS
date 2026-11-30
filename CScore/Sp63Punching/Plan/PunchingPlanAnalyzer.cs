@@ -92,14 +92,15 @@ public static class PunchingPlanAnalyzer
                 _warnings.Add(new("plan_columns_overlap", string.Create(Ru,
                     $"Пересекающиеся контуры колонн ({overlap.Count}) — пропущены, исправьте чертёж."), [overlap.Count.ToString(Ru)]));
 
+            var columnPolys = new List<List<PlanPoint>>();
             foreach (var col in columns.Where(c => !overlap.Contains(c)))
             {
                 var j = Column(col, out bool isWall);
                 if (isWall) wallPolys.Add(col.Poly);
-                else if (j != null) joints.Add(j);
+                else if (j != null) { joints.Add(j); columnPolys.Add(col.Poly); }
             }
 
-            joints.AddRange(Walls(wallPolys, columns.Select(c => c.Poly).ToList()));
+            joints.AddRange(Walls(wallPolys, columnPolys));
 
             foreach (var cap in _capitals.Where(c => !_usedCapitals.Contains(c)))
             {
@@ -216,7 +217,8 @@ public static class PunchingPlanAnalyzer
         PunchingPlanJoint WithSlab(PunchingPlanJoint joint, PunchingWall? wall)
         {
             var frame = _o.Frame;
-            var outer = _slabs.Where(s => Inside(s.Poly, joint.Origin)).OrderBy(s => Math.Abs(PunchingPlanEdges.SignedArea(s.Poly))).FirstOrDefault();
+            var test = TestPoint(joint);
+            var outer = _slabs.Where(s => Inside(s.Poly, test)).OrderBy(s => Math.Abs(PunchingPlanEdges.SignedArea(s.Poly))).FirstOrDefault();
             if (outer is null && _slabs.Count > 0)
                 joint.Warnings.Add(new("plan_outside_slab", string.Create(Ru,
                     $"Узел у точки ({F(joint.Origin.X)}; {F(joint.Origin.Y)}) вне контуров плиты — края не учтены."),
@@ -262,8 +264,35 @@ public static class PunchingPlanAnalyzer
             return joint with { Edges = r.Edges, Holes = holes };
         }
 
-        /// <summary>Стены: торцы и углы (задача 3).</summary>
-        IEnumerable<PunchingPlanJoint> Walls(List<List<PlanPoint>> wallPolys, List<List<PlanPoint>> columns) => [];
+        /// <summary>Стены: торцы и углы; вне контуров плиты — пропуск с предупреждением.</summary>
+        IEnumerable<PunchingPlanJoint> Walls(List<List<PlanPoint>> wallPolys, List<List<PlanPoint>> columns)
+        {
+            var walls = PunchingPlanWalls.FromPolygons(wallPolys, _warnings);
+            foreach (var wj in PunchingPlanWalls.Joints(walls, columns, _warnings))
+            {
+                var xf = _o.Frame.ToFrame(wj.Origin + wj.AxisX) - _o.Frame.ToFrame(wj.Origin);
+                double rot = NormalizeHalf(Math.Atan2(xf.Y, xf.X) * 180 / Math.PI);
+                if (Math.Abs(rot) < 1e-6) rot = 0;
+                var area = new PunchingLoadArea.Polygon(PunchingWallGeometry.AreaPolygon(wj.Wall, _o.H0));
+                var joint = new PunchingPlanJoint
+                {
+                    Kind = wj.Kind, Origin = wj.Origin, RotationDeg = rot, Area = area, Wall = wj.Wall,
+                };
+                if (_slabs.Count > 0 && !_slabs.Any(s => Inside(s.Poly, TestPoint(joint))))
+                {
+                    _warnings.Add(new("plan_wall_outside_slab", string.Create(Ru,
+                        $"{(wj.Kind == PunchingPlanJointKind.WallEnd ? "Торец" : "Угол")} стены у точки ({F(wj.Origin.X)}; {F(wj.Origin.Y)}) вне контуров плиты — пропущен."),
+                        [F(wj.Origin.X), F(wj.Origin.Y)]));
+                    continue;
+                }
+                joint.Outlines.AddRange(wj.Pieces);
+                yield return WithSlab(joint, wj.Wall);
+            }
+        }
+
+        /// <summary>Точка внутри опоры для поиска контура плиты: у стены — центр площадки передачи нагрузки (начало осей на грани).</summary>
+        PlanPoint TestPoint(PunchingPlanJoint joint) =>
+            joint.Wall is { } w ? joint.ToWorld(PunchingWallGeometry.LoadCenter(w, _o.H0), _o.Frame) : joint.Origin;
 
         /// <summary>Поперечная арматура (задача 4).</summary>
         void AssignRebar(List<PunchingPlanJoint> joints) { }
