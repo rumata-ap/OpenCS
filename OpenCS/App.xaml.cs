@@ -42,9 +42,13 @@ namespace OpenCS
             {
                 // Обработчик ошибки не должен завершать приложение, если журнал недоступен.
             }
+            // Ошибка до показа главного окна (например, в его конструкторе): окон нет, «закрыть по последнему окну»
+            // не сработает — процесс остался бы висеть без окна. Тогда после сообщения приложение завершается.
+            bool startupFailed = MainWindow is not { IsLoaded: true };
             MessageBox.Show(msg, Utilites.Loc.S("AppUnhandledException"),
                 MessageBoxButton.OK, MessageBoxImage.Error);
             e.Handled = true;
+            if (startupFailed) Shutdown(1);
         }
     }
 }

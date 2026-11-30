@@ -1750,16 +1750,45 @@ namespace OpenCS
       /// Временная база нового проекта — своя у каждого процесса: общий файл пересоздавался вторым
       /// экземпляром под первым («attempt to write a readonly database»). Файлы завершённых процессов удаляются.
       /// </summary>
-      static string GetTempDbPath()
+      internal static string GetTempDbPath() => GetTempDbPath([Path.GetTempPath(),
+         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OpenCS", "Temp")]);
+
+      /// <summary>
+      /// Первая доступная папка из <paramref name="candidates"/>: системная TEMP процесса бывает чужой
+      /// (C:\WINDOWS\TEMP при запуске из службы или инструмента) — тогда папка OpenCS в профиле пользователя.
+      /// </summary>
+      internal static string GetTempDbPath(IReadOnlyList<string> candidates)
       {
-         string dir = Path.GetTempPath();
+         Exception? last = null;
+         foreach (string dir in candidates)
+         {
+            try
+            {
+               Directory.CreateDirectory(dir);
+               CleanStale(dir);
+               // Проба записи: базу в этой папке нужно создать.
+               string probe = Path.Combine(dir, $"opencs_probe_{Environment.ProcessId}.tmp");
+               File.WriteAllText(probe, "");
+               File.Delete(probe);
+               return Path.Combine(dir, $"opencs_new_{Environment.ProcessId}.db");
+            }
+            catch (Exception e) when (e is UnauthorizedAccessException or IOException or System.Security.SecurityException)
+            {
+               last = e;
+            }
+         }
+         throw new IOException("No writable folder for the temporary project database: " + string.Join("; ", candidates), last);
+      }
+
+      /// <summary>Удаляет временные базы завершённых процессов.</summary>
+      static void CleanStale(string dir)
+      {
          foreach (var f in Directory.EnumerateFiles(dir, "opencs_new_*.db"))
          {
             var tail = Path.GetFileNameWithoutExtension(f)["opencs_new_".Length..];
             if (!int.TryParse(tail, out int pid) || pid == Environment.ProcessId || IsRunning(pid)) continue;
             try { File.Delete(f); } catch (IOException) { } catch (UnauthorizedAccessException) { }
          }
-         return Path.Combine(dir, $"opencs_new_{Environment.ProcessId}.db");
 
          static bool IsRunning(int pid)
          {
