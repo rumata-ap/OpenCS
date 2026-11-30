@@ -188,8 +188,8 @@ public static class PunchingFemJointFinder
                 if (Model.BarSection(_bars[other.ElemTag].E) is { Outline.Count: >= 3 } os)
                 {
                     var og = _bars[other.ElemTag];
-                    double a2 = Math.Abs(Area(ConvexHull(Project(os.Outline, og.G, Model.BarRotationDeg(og.E), origin, n, axisX, axisY))));
-                    double a1 = Math.Abs(Area(hull));
+                    double a2 = Math.Abs(PunchingPlanEdges.SignedArea(ConvexHull(Project(os.Outline, og.G, Model.BarRotationDeg(og.E), origin, n, axisX, axisY))));
+                    double a1 = Math.Abs(PunchingPlanEdges.SignedArea(hull));
                     if (Math.Abs(a2 - a1) > 0.05 * a1)
                         warnings.Add(new("fem_area_other_column", string.Create(Ru,
                             $"Сечения колонн {(pick.Bar.Below ? "снизу" : "сверху")} и {(pick.Bar.Below ? "сверху" : "снизу")} разные ({a1:0.###} и {a2:0.###} м²) — грузовая площадь по колонне {(pick.Bar.Below ? "снизу" : "сверху")}.")));
@@ -832,60 +832,14 @@ public static class PunchingFemJointFinder
         (IReadOnlyList<PunchingSlabEdge> Edges, IReadOnlyList<PunchingHole> Holes) EdgesAndHoles(
             PunchingFemSlab slab, PunchingFemJoint joint, PunchingLoadArea area, double h0, List<PunchingWarning> warnings)
         {
-            var areaPoly = PunchingContourBuilder.AreaPolygon(area);
-            // Внутренняя точка площади: у стены — центр площадки передачи нагрузки (край может проходить через начало осей).
-            var inner = joint.Wall is { } jw ? PunchingWallGeometry.LoadCenter(jw) : default;
             var loops = slab.Loops
-                .Select(l => l.Select(t => Position(t)).Where(p => p != null).Select(p => joint.ToLocal(p!.Value)).ToList())
+                .Select(l => (IReadOnlyList<PlanPoint>)l.Select(t => Position(t)).Where(p => p != null).Select(p => joint.ToLocal(p!.Value)).ToList())
                 .Where(l => l.Count >= 3).ToList();
-            var holes = new List<PunchingHole>();
-            var candidates = new List<(PunchingSlabEdge Edge, double Dist)>();
-            double edgeLimit = Options.EdgeInfluence * h0, holeLimit = Options.HoleInfluence * joint.H;
-            if (joint.Capital is { } cap)
-            {
-                // С капителью: у колонны — 6(h + hc), за капителью — от её грани; ядро решает по каждой проверке.
-                double overhang = PunchingContourBuilder.AreaPolygon(cap.Area).Max(p => Math.Max(Math.Abs(p.X + cap.Offset.X), Math.Abs(p.Y + cap.Offset.Y)));
-                edgeLimit = Math.Max(edgeLimit, Options.EdgeInfluence * h0 + overhang);
-                holeLimit = Math.Max(Options.HoleInfluence * (joint.H + cap.Hc), Options.HoleInfluence * joint.H + overhang);
-            }
-            foreach (var loop in loops)
-            {
-                double sa = Area(loop);
-                if (sa < 0)
-                {
-                    if (PolygonDistance(areaPoly, loop) < holeLimit)
-                        holes.Add(new PunchingHole(Enumerable.Reverse(loop).ToList()));
-                    continue;
-                }
-                foreach (var (a, b) in MergeCollinear(loop))
-                {
-                    double dist = SegmentPolygonDistance(a, b, areaPoly);
-                    if (dist >= edgeLimit) continue;
-                    var dir = (b - a).Normalized();
-                    var inward = new PlanPoint(-dir.Y, dir.X);
-                    var edge = new PunchingSlabEdge(a, inward);
-                    if (edge.SignedDistance(inner) <= 0) continue;
-                    // У стены края — только со сторон, где их допускает п. 6.3.8: у торца — за торцом и вдоль стены,
-                    // у угла — снаружи (с прочих сторон край отделён стеной и на контур не влияет).
-                    if (joint.Wall is { } w && !WallEdgeSide(w, SideOf(edge.InwardNormal))) continue;
-                    candidates.Add((edge, dist));
-                }
-            }
-
-            var chosen = new List<PunchingSlabEdge>();
-            var sides = new List<PlanPoint>();
-            int skipped = 0;
-            foreach (var (edge, _) in candidates.OrderBy(x => x.Dist))
-            {
-                var side = SideOf(edge.InwardNormal);
-                if (chosen.Count >= 2 || sides.Any(s => s.Dot(side) > 0.5 || s.Dot(side) < -0.5)) { skipped++; continue; }
-                chosen.Add(edge);
-                sides.Add(side);
-            }
-            if (skipped > 0)
+            var r = PunchingPlanEdges.Find(loops, area, joint.Wall, joint.Capital, joint.H, h0, Options.EdgeInfluence, Options.HoleInfluence);
+            if (r.SkippedEdges > 0)
                 warnings.Add(new("fem_edges_skipped", string.Create(Ru,
-                    $"Ближе {Options.EdgeInfluence:0.#}h0 к площади ещё {skipped} участков края плиты (с той же или противоположной стороны) — учтены два ближайших с соседних сторон.")));
-            return (chosen, holes);
+                    $"Ближе {Options.EdgeInfluence:0.#}h0 к площади ещё {r.SkippedEdges} участков края плиты (с той же или противоположной стороны) — учтены два ближайших с соседних сторон.")));
+            return (r.Edges, r.Holes);
         }
     }
 
@@ -897,16 +851,8 @@ public static class PunchingFemJointFinder
         _ => "",
     };
 
-    /// <summary>Край с этой стороны узла стены учитывается: у торца — кроме −x (за стеной), у угла — только −x и −y.</summary>
-    static bool WallEdgeSide(PunchingWall wall, PlanPoint side)
-        => wall.Kind == PunchingWallKind.End ? side.X > -0.5 : side.X < -0.5 || side.Y < -0.5;
-
     /// <summary>Сторона площади (±x, ±y), на которой лежит край с внутренней нормалью <paramref name="inward"/>.</summary>
-    public static PlanPoint SideOf(PlanPoint inward)
-    {
-        var o = new PlanPoint(-inward.X, -inward.Y);
-        return Math.Abs(o.X) >= Math.Abs(o.Y) ? new PlanPoint(Math.Sign(o.X), 0) : new PlanPoint(0, Math.Sign(o.Y));
-    }
+    public static PlanPoint SideOf(PlanPoint inward) => PunchingPlanEdges.SideOf(inward);
 
     /// <summary>Базис плоскости по нормали: X — проекция общей X (или Y), Y = n × X.</summary>
     static (PlanarVector3 X, PlanarVector3 Y) Basis(PlanarVector3 n)
@@ -980,30 +926,6 @@ public static class PunchingFemJointFinder
         return new PunchingLoadArea.Polygon(hull.ToList());
     }
 
-    /// <summary>Отрезки петли с объединением соседних почти коллинеарных (отклонение до 2°).</summary>
-    static List<(PlanPoint A, PlanPoint B)> MergeCollinear(IReadOnlyList<PlanPoint> loop)
-    {
-        int m = loop.Count;
-        var segs = Enumerable.Range(0, m).Select(i => (A: loop[i], B: loop[(i + 1) % m]))
-            .Where(s => (s.B - s.A).Length > 1e-9).ToList();
-        if (segs.Count == 0) return [];
-        double cosTol = Math.Cos(2 * Math.PI / 180);
-        bool Same((PlanPoint A, PlanPoint B) p, (PlanPoint A, PlanPoint B) q) =>
-            (p.B - p.A).Normalized().Dot((q.B - q.A).Normalized()) >= cosTol;
-        // Начать с излома, чтобы прямой участок не разрезался на стыке начала петли.
-        int start = Enumerable.Range(0, segs.Count).FirstOrDefault(i => !Same(segs[(i - 1 + segs.Count) % segs.Count], segs[i]), 0);
-        var result = new List<(PlanPoint, PlanPoint)>();
-        var cur = segs[start];
-        for (int k = 1; k <= segs.Count; k++)
-        {
-            var s = segs[(start + k) % segs.Count];
-            if (k < segs.Count && Same(cur, s)) { cur = (cur.A, s.B); continue; }
-            result.Add(cur);
-            cur = s;
-        }
-        return result;
-    }
-
     /// <summary>Площадь пластины по её узлам (многоугольник в пространстве), м².</summary>
     static double ShellArea(FemElementGeometry g)
     {
@@ -1011,13 +933,6 @@ public static class PunchingFemJointFinder
         var sum = new PlanarVector3(0, 0, 0);
         for (int i = 0; i < pts.Count; i++) sum = sum + pts[i].Cross(pts[(i + 1) % pts.Count]);
         return sum.Length / 2;
-    }
-
-    static double Area(IReadOnlyList<PlanPoint> p)
-    {
-        double a = 0;
-        for (int i = 0; i < p.Count; i++) a += p[i].Cross(p[(i + 1) % p.Count]);
-        return a / 2;
     }
 
     static PlanPoint Centroid(IReadOnlyList<PlanPoint> p)
@@ -1053,51 +968,5 @@ public static class PunchingFemJointFinder
     }
 
     /// <summary>Точка внутри выпуклого многоугольника (против часовой) или на границе в допуске.</summary>
-    public static bool Contains(IReadOnlyList<PlanPoint> poly, PlanPoint q, double tol)
-    {
-        for (int i = 0; i < poly.Count; i++)
-        {
-            var a = poly[i];
-            var d = poly[(i + 1) % poly.Count] - a;
-            double len = d.Length;
-            if (len < 1e-15) continue;
-            if (d.Cross(q - a) / len < -tol) return false;
-        }
-        return true;
-    }
-
-    static double PointSegment(PlanPoint p, PlanPoint a, PlanPoint b)
-    {
-        var ab = b - a;
-        double l2 = ab.Dot(ab);
-        double t = l2 > 0 ? Math.Clamp((p - a).Dot(ab) / l2, 0, 1) : 0;
-        return (p - (a + t * ab)).Length;
-    }
-
-    static bool SegmentsCross(PlanPoint a, PlanPoint b, PlanPoint c, PlanPoint d)
-    {
-        double d1 = (b - a).Cross(c - a), d2 = (b - a).Cross(d - a), d3 = (d - c).Cross(a - c), d4 = (d - c).Cross(b - c);
-        return d1 * d2 < 0 && d3 * d4 < 0;
-    }
-
-    static double SegmentPolygonDistance(PlanPoint a, PlanPoint b, IReadOnlyList<PlanPoint> poly)
-    {
-        if (Contains(poly, a, 0) || Contains(poly, b, 0)) return 0;
-        double d = double.MaxValue;
-        for (int i = 0; i < poly.Count; i++)
-        {
-            var p = poly[i]; var q = poly[(i + 1) % poly.Count];
-            if (SegmentsCross(a, b, p, q)) return 0;
-            d = Math.Min(d, Math.Min(PointSegment(p, a, b), Math.Min(PointSegment(a, p, q), PointSegment(b, p, q))));
-        }
-        return d;
-    }
-
-    static double PolygonDistance(IReadOnlyList<PlanPoint> area, IReadOnlyList<PlanPoint> other)
-    {
-        double d = double.MaxValue;
-        for (int j = 0; j < other.Count; j++)
-            d = Math.Min(d, SegmentPolygonDistance(other[j], other[(j + 1) % other.Count], area));
-        return d;
-    }
+    public static bool Contains(IReadOnlyList<PlanPoint> poly, PlanPoint q, double tol) => PunchingPlanEdges.ContainsConvex(poly, q, tol);
 }
