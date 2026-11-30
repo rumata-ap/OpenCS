@@ -210,6 +210,7 @@ public static class CommandIcons
 
         // Узлы продавливания
         ["PunchingJointNew"] = "CmdIcon_Add",
+        ["PunchingJointImportDxf"] = "CmdIcon_Import",
         ["PunchingJointEdit"] = "CmdIcon_Edit",
         ["PunchingJointDuplicate"] = "CmdIcon_Duplicate",
         ["PunchingJointNewTask"] = "CmdIcon_Add",

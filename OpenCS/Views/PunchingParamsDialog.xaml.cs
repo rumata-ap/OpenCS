@@ -144,6 +144,18 @@ public partial class PunchingParamsDialog : Window
     static void FlushFocusedField() =>
         (Keyboard.FocusedElement as TextBox)?.GetBindingExpression(TextBox.TextProperty)?.UpdateSource();
 
+    /// <summary>«Из DXF…» (режим «узел»): окно импорта в одиночном выборе, геометрия и положение строки — в форму.</summary>
+    void FromDxf_Click(object sender, RoutedEventArgs e)
+    {
+        if (_app is null || _app.OpenPunchingJointDxf(this) is not { } source) return;
+        var current = _vm.ToJoint().Geometry;
+        var vm = new PunchingJointDxfImportVM(_app.db, source, _app.AcadImportSettings, _app.Materials ?? [], _app.PlateSections ?? [], current);
+        var dialog = new PunchingJointDxfImportDialog(vm, _app) { Owner = this };
+        if (dialog.ShowDialog() != true || dialog.Single is not { } r) return;
+        _app.db.SaveAcadImportSettings(_app.AcadImportSettings);
+        _vm.ApplyDxf(r.Geometry, r.Position, r.DiameterFromMark);
+    }
+
     void Save_Click(object sender, RoutedEventArgs e)
     {
         FlushFocusedField();

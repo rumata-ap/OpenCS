@@ -130,6 +130,24 @@ public sealed class PunchingJointPositionVM : ViewModelBase
     public string ErrorText => string.Join("\n", Errors.Select(c => Loc.S("PunchingJointErr_" + c, c)));
     public bool HasErrors => Errors.Count > 0;
 
+    /// <summary>
+    /// Привязка из импорта DXF: сетка проекта, оси, отметка, Δx, Δy и поворот узла <paramref name="from"/>; имя не
+    /// меняется. Сетки нет в списке — без привязки, только поворот.
+    /// </summary>
+    public void SetFrom(PunchingJoint from)
+    {
+        Grid = Grids.FirstOrDefault(g => g.Id is not null && g.Id == from.GridId) ?? Grids[0];
+        if (HasGrid)
+        {
+            Axis1 = _axes.FirstOrDefault(a => a.Id is not null && a.Id == from.Axis1Id) ?? _noAxis;
+            Axis2 = _axes.FirstOrDefault(a => a.Id is not null && a.Id == from.Axis2Id) ?? _noAxis;
+            Level = _levels.FirstOrDefault(l => l.Id is not null && l.Id == from.LevelId) ?? _noLevel;
+            Dx = from.Dx;
+            Dy = from.Dy;
+        }
+        RotationDeg = from.RotationDeg;
+    }
+
     /// <summary>Записывает имя, привязку и смещение в узел; без осей и отметки — без сетки.</summary>
     public void WriteTo(PunchingJoint j)
     {

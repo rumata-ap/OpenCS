@@ -10,7 +10,11 @@ public static class PunchingJointMenus
     public static void Fill(ContextMenu menu, object dataContext, AppViewModel vm)
     {
         menu.Items.Clear();
-        if (dataContext is PunchingJointsNode) Item(menu, "PunchingJointNew", vm.NewPunchingJoint);
+        if (dataContext is PunchingJointsNode)
+        {
+            Item(menu, "PunchingJointNew", vm.NewPunchingJoint);
+            Item(menu, "PunchingJointImportDxf", vm.ImportPunchingJointsDxf);
+        }
         else if (dataContext is PunchingJointItem item)
         {
             var j = item.Joint;

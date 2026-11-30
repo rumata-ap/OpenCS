@@ -1,0 +1,239 @@
+<Window x:Class="OpenCS.Views.PunchingJointDxfImportDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:h="clr-namespace:OpenCS.Views.Helpers"
+        xmlns:u="clr-namespace:OpenCS.Utilites"
+        Title="{DynamicResource PjDxf_Title}"
+        Width="1280" Height="860" MinWidth="980" MinHeight="620"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+   <Window.Resources>
+      <BooleanToVisibilityConverter x:Key="BoolVis"/>
+      <u:StrictDoubleConverter x:Key="Dbl"/>
+      <Style x:Key="Num" TargetType="TextBox">
+         <Setter Property="Width" Value="64"/>
+         <Setter Property="Margin" Value="0,2,4,2"/>
+         <Setter Property="HorizontalContentAlignment" Value="Right"/>
+         <Setter Property="VerticalContentAlignment" Value="Center"/>
+      </Style>
+      <Style x:Key="Lbl" TargetType="TextBlock">
+         <Setter Property="VerticalAlignment" Value="Center"/>
+         <Setter Property="Margin" Value="0,2,6,2"/>
+      </Style>
+      <Style x:Key="Unit" TargetType="TextBlock">
+         <Setter Property="VerticalAlignment" Value="Center"/>
+         <Setter Property="Foreground" Value="#666"/>
+         <Setter Property="Margin" Value="0,2,10,2"/>
+      </Style>
+   </Window.Resources>
+   <DockPanel Margin="10">
+      <!-- Файл и единицы -->
+      <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+            <TextBlock Text="{DynamicResource GridDxfUnits}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+            <ComboBox Width="80" ItemsSource="{Binding Units}" SelectedIndex="{Binding UnitIndex}"/>
+         </StackPanel>
+         <TextBlock Text="{DynamicResource PjDxf_File}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+         <TextBlock Text="{Binding FileName}" VerticalAlignment="Center" FontWeight="SemiBold"/>
+      </DockPanel>
+
+      <!-- Итог и кнопки -->
+      <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Bottom">
+            <Button x:Name="OkButton" MinWidth="110" Padding="10,2" IsDefault="True" Click="Ok_Click" IsEnabled="{Binding CanAccept}"/>
+            <Button Content="{DynamicResource Cancel}" Width="90" Margin="8,0,0,0" IsCancel="True"/>
+         </StackPanel>
+         <StackPanel Margin="0,0,8,0">
+            <TextBlock Text="{Binding Summary}" FontWeight="SemiBold"/>
+            <TextBlock Text="{Binding ErrorText}" Foreground="#B91C1C" TextWrapping="Wrap"/>
+         </StackPanel>
+      </DockPanel>
+
+      <Grid>
+         <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="340"/>
+            <ColumnDefinition Width="*"/>
+         </Grid.ColumnDefinitions>
+
+         <!-- Слева: слои, шаблон, привязка -->
+         <Grid Margin="0,0,8,0">
+            <Grid.RowDefinitions>
+               <RowDefinition Height="*"/>
+               <RowDefinition Height="Auto"/>
+               <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <GroupBox Header="{DynamicResource PjDxf_Layers}">
+               <DataGrid x:Name="LayersTable" ItemsSource="{Binding Layers}" AutoGenerateColumns="False" CanUserAddRows="False"
+                         CanUserDeleteRows="False" HeadersVisibility="Column" SelectionMode="Single">
+                  <DataGrid.Columns>
+                     <DataGridTemplateColumn x:Name="LayerColumn" Width="*" IsReadOnly="True">
+                        <DataGridTemplateColumn.CellTemplate>
+                           <DataTemplate>
+                              <!-- TextBlock: подчёркивание в имени слоя («КР_Оси») иначе принимается за клавишу доступа. -->
+                              <TextBlock Text="{Binding Name}" VerticalAlignment="Center" Margin="2,0"/>
+                           </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                     </DataGridTemplateColumn>
+                     <DataGridTemplateColumn x:Name="RoleColumn" Width="150">
+                        <DataGridTemplateColumn.CellTemplate>
+                           <DataTemplate>
+                              <ComboBox ItemsSource="{Binding DataContext.RoleNames, RelativeSource={RelativeSource AncestorType=Window}}"
+                                        SelectedIndex="{Binding RoleIndex, UpdateSourceTrigger=PropertyChanged}"/>
+                           </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                     </DataGridTemplateColumn>
+                  </DataGrid.Columns>
+               </DataGrid>
+            </GroupBox>
+
+            <GroupBox Grid.Row="1" Header="{DynamicResource PjDxf_Template}" Margin="0,6,0,0"
+                      Visibility="{Binding IsBatch, Converter={StaticResource BoolVis}}">
+               <StackPanel Margin="4">
+                  <TextBlock Text="{DynamicResource PjDxf_TemplateHint}" Foreground="#555" TextWrapping="Wrap" Margin="0,0,0,4"/>
+                  <WrapPanel>
+                     <TextBlock Style="{StaticResource Lbl}" Text="h"/>
+                     <TextBox Style="{StaticResource Num}" Text="{Binding H, Converter={StaticResource Dbl}, UpdateSourceTrigger=PropertyChanged, Delay=400}"/>
+                     <TextBlock Style="{StaticResource Lbl}" Text="ax"/>
+                     <TextBox Style="{StaticResource Num}" Text="{Binding Ax, Converter={StaticResource Dbl}, UpdateSourceTrigger=PropertyChanged, Delay=400}"/>
+                     <TextBlock Style="{StaticResource Lbl}" Text="ay"/>
+                     <TextBox Style="{StaticResource Num}" Text="{Binding Ay, Converter={StaticResource Dbl}, UpdateSourceTrigger=PropertyChanged, Delay=400}"/>
+                     <TextBlock Style="{StaticResource Unit}" Text="{DynamicResource Unit_mm}"/>
+                  </WrapPanel>
+                  <DockPanel Margin="0,2">
+                     <TextBlock Style="{StaticResource Lbl}" Text="{DynamicResource PjDxf_Concrete}" Width="96"/>
+                     <ComboBox ItemsSource="{Binding Concretes}" DisplayMemberPath="Tag" SelectedItem="{Binding Concrete}"/>
+                  </DockPanel>
+                  <WrapPanel>
+                     <TextBlock Style="{StaticResource Lbl}" Text="μ"/>
+                     <TextBox Style="{StaticResource Num}" Text="{Binding MuText, UpdateSourceTrigger=PropertyChanged, Delay=400}"
+                              ToolTip="{DynamicResource PjDxf_MuHint}"/>
+                     <TextBlock Style="{StaticResource Unit}" Text="{DynamicResource PjDxf_Percent}"/>
+                     <TextBlock Style="{StaticResource Lbl}" Text="hc"/>
+                     <TextBox Style="{StaticResource Num}" Text="{Binding Hc, Converter={StaticResource Dbl}, UpdateSourceTrigger=PropertyChanged, Delay=400}"
+                              ToolTip="{DynamicResource PjDxf_HcHint}"/>
+                     <TextBlock Style="{StaticResource Unit}" Text="{DynamicResource Unit_mm}"/>
+                  </WrapPanel>
+                  <DockPanel Margin="0,2">
+                     <TextBlock Style="{StaticResource Lbl}" Text="{DynamicResource PjDxf_RebarMaterial}" Width="96"/>
+                     <ComboBox ItemsSource="{Binding RebarMaterials}" DisplayMemberPath="Tag" SelectedItem="{Binding RebarMaterial}"/>
+                  </DockPanel>
+                  <WrapPanel ToolTip="{DynamicResource PjDxf_RebarHint}">
+                     <TextBlock Style="{StaticResource Lbl}" Text="Ø"/>
+                     <TextBox Style="{StaticResource Num}" Text="{Binding Diameter, Converter={StaticResource Dbl}, UpdateSourceTrigger=PropertyChanged, Delay=400}"/>
+                     <TextBlock Style="{StaticResource Lbl}" Text="sw"/>
+                     <TextBox Style="{StaticResource Num}" Text="{Binding Step, Converter={StaticResource Dbl}, UpdateSourceTrigger=PropertyChanged, Delay=400}"/>
+                     <TextBlock Style="{StaticResource Lbl}" Text="sd"/>
+                     <TextBox Style="{StaticResource Num}" Text="{Binding RowStep, Converter={StaticResource Dbl}, UpdateSourceTrigger=PropertyChanged, Delay=400}"/>
+                     <TextBlock Style="{StaticResource Unit}" Text="{DynamicResource Unit_mm}"/>
+                  </WrapPanel>
+                  <DockPanel Margin="0,4,0,0">
+                     <Button DockPanel.Dock="Right" Content="{DynamicResource PjDxf_Take}" Padding="8,0" Click="TakeJoint_Click"/>
+                     <TextBlock Style="{StaticResource Lbl}" Text="{DynamicResource PjDxf_FromJoint}" Width="96"/>
+                     <ComboBox x:Name="TemplateJointBox" ItemsSource="{Binding TemplateJointItems}" DisplayMemberPath="Key" Margin="0,0,4,0"/>
+                  </DockPanel>
+                  <DockPanel Margin="0,2,0,0">
+                     <Button DockPanel.Dock="Right" Content="{DynamicResource PjDxf_Take}" Padding="8,0" Click="TakePlate_Click"/>
+                     <TextBlock Style="{StaticResource Lbl}" Text="{DynamicResource PjDxf_FromPlate}" Width="96"/>
+                     <ComboBox x:Name="TemplatePlateBox" ItemsSource="{Binding PlateSections}" DisplayMemberPath="Tag" Margin="0,0,4,0"/>
+                  </DockPanel>
+               </StackPanel>
+            </GroupBox>
+
+            <GroupBox Grid.Row="2" Header="{DynamicResource PjDxf_Binding}" Margin="0,6,0,0">
+               <Grid Margin="4">
+                  <Grid.ColumnDefinitions>
+                     <ColumnDefinition Width="96"/>
+                     <ColumnDefinition Width="*"/>
+                  </Grid.ColumnDefinitions>
+                  <Grid.RowDefinitions>
+                     <RowDefinition Height="Auto"/>
+                     <RowDefinition Height="Auto"/>
+                     <RowDefinition Height="Auto"/>
+                  </Grid.RowDefinitions>
+                  <TextBlock Style="{StaticResource Lbl}" Text="{DynamicResource PjDxf_Grid}"/>
+                  <ComboBox Grid.Column="1" Margin="0,2" ItemsSource="{Binding GridChoices}" SelectedItem="{Binding SelectedGrid}"/>
+                  <TextBlock Grid.Row="1" Style="{StaticResource Lbl}" Text="{DynamicResource PjDxf_Level}"/>
+                  <ComboBox Grid.Row="1" Grid.Column="1" Margin="0,2" ItemsSource="{Binding Levels}" SelectedItem="{Binding SelectedLevel}"/>
+                  <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Text="{DynamicResource PjDxf_BindingHint}" Foreground="#555" TextWrapping="Wrap" Margin="0,4,0,0"/>
+               </Grid>
+            </GroupBox>
+         </Grid>
+
+         <!-- Справа: план, таблица, рисунок узла -->
+         <Grid Grid.Column="1">
+            <Grid.RowDefinitions>
+               <RowDefinition Height="2*" MinHeight="160"/>
+               <RowDefinition Height="5"/>
+               <RowDefinition Height="2*" MinHeight="140"/>
+               <RowDefinition Height="5"/>
+               <RowDefinition Height="1.4*" MinHeight="140"/>
+            </Grid.RowDefinitions>
+            <Border BorderBrush="#D5DCE4" BorderThickness="1">
+               <Grid>
+                  <h:PunchingDxfPlanCanvas x:Name="Plan" ClipToBounds="True" SelectedIndex="{Binding SelectedIndex, Mode=TwoWay}"/>
+                  <TextBlock Text="{DynamicResource PjDxf_PlanHint}" Foreground="#888" FontSize="11" Margin="6,4"
+                             HorizontalAlignment="Left" VerticalAlignment="Bottom" IsHitTestVisible="False"/>
+               </Grid>
+            </Border>
+            <GridSplitter Grid.Row="1" Height="5" HorizontalAlignment="Stretch"/>
+            <DataGrid Grid.Row="2" x:Name="RowsTable" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}"
+                      AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" SelectionMode="Single"
+                      HeadersVisibility="Column">
+               <DataGrid.Columns>
+                  <DataGridTemplateColumn x:Name="IncludeColumn" Width="36">
+                     <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                           <CheckBox HorizontalAlignment="Center" IsChecked="{Binding Include, UpdateSourceTrigger=PropertyChanged}"/>
+                        </DataTemplate>
+                     </DataGridTemplateColumn.CellTemplate>
+                  </DataGridTemplateColumn>
+                  <DataGridTextColumn x:Name="PositionColumn" Width="170" IsReadOnly="True" Binding="{Binding Title}"/>
+                  <DataGridTextColumn x:Name="KindColumn" Width="150" IsReadOnly="True" Binding="{Binding Kind}"/>
+                  <DataGridTextColumn x:Name="RotationColumn" Width="60" IsReadOnly="True" Binding="{Binding Rotation}"/>
+                  <DataGridTextColumn x:Name="EdgesColumn" Width="170" IsReadOnly="True" Binding="{Binding Edges}"/>
+                  <DataGridTextColumn x:Name="HolesColumn" Width="70" IsReadOnly="True" Binding="{Binding Holes}"/>
+                  <DataGridTextColumn x:Name="CapitalColumn" Width="80" IsReadOnly="True" Binding="{Binding Capital}"/>
+                  <DataGridTextColumn x:Name="RebarColumn" Width="220" IsReadOnly="True" Binding="{Binding Rebar}"/>
+                  <DataGridTemplateColumn x:Name="WarningsColumn" Width="34" IsReadOnly="True">
+                     <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                           <TextBlock Text="⚠" Foreground="#B45309" HorizontalAlignment="Center" ToolTip="{Binding WarningsText}"
+                                      Visibility="{Binding HasWarnings, Converter={StaticResource BoolVis}}"/>
+                        </DataTemplate>
+                     </DataGridTemplateColumn.CellTemplate>
+                  </DataGridTemplateColumn>
+                  <DataGridTemplateColumn x:Name="ExistingColumn" Width="230">
+                     <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                           <StackPanel Orientation="Horizontal" Visibility="{Binding HasConflict, Converter={StaticResource BoolVis}}">
+                              <ComboBox Width="110" ItemsSource="{Binding DataContext.ActionNames, RelativeSource={RelativeSource AncestorType=Window}}"
+                                        SelectedIndex="{Binding ActionIndex, UpdateSourceTrigger=PropertyChanged}"/>
+                              <TextBlock Text="{Binding ExistingText}" Foreground="#555" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                           </StackPanel>
+                        </DataTemplate>
+                     </DataGridTemplateColumn.CellTemplate>
+                  </DataGridTemplateColumn>
+               </DataGrid.Columns>
+            </DataGrid>
+            <GridSplitter Grid.Row="3" Height="5" HorizontalAlignment="Stretch"/>
+            <Grid Grid.Row="4">
+               <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*"/>
+                  <ColumnDefinition Width="*"/>
+               </Grid.ColumnDefinitions>
+               <GroupBox Header="{DynamicResource PjDxf_Scene}">
+                  <Grid>
+                     <h:PunchingPlanCanvas Scene="{Binding SelectedScene}"/>
+                     <TextBlock Text="{Binding SelectedRow.WarningsText}" Foreground="#92400E" TextWrapping="Wrap" FontSize="11"
+                                VerticalAlignment="Bottom" Margin="4" IsHitTestVisible="False"/>
+                  </Grid>
+               </GroupBox>
+               <GroupBox Grid.Column="1" Header="{DynamicResource PjDxf_FileWarnings}" Margin="6,0,0,0">
+                  <ScrollViewer VerticalScrollBarVisibility="Auto">
+                     <TextBlock Text="{Binding FileWarningsText}" Foreground="#92400E" TextWrapping="Wrap" Margin="4"/>
+                  </ScrollViewer>
+               </GroupBox>
+            </Grid>
+         </Grid>
+      </Grid>
+   </DockPanel>
+</Window>

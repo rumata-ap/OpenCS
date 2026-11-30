@@ -208,6 +208,27 @@ public sealed class PunchingParamsVM : ViewModelBase
         OnPropertyChanged(nameof(CustomMainText));
     }
 
+    /// <summary>
+    /// «Из DXF…» окна узла: площадь, стена, капитель (hc формы, если капитель уже включена), края, отверстия и раскладка
+    /// поперечной арматуры (материал формы; Ø — из марки чертежа или формы) — из импорта; плита, μ, контуры и настройки
+    /// формы остаются. Положение — из импорта, если выбрана сетка.
+    /// </summary>
+    public void ApplyDxf(PunchingJointGeometry g, PunchingJoint position, bool diameterFromMark)
+    {
+        var p = ToParams();
+        var capital = g.Capital.Enabled && p.Capital.Enabled ? g.Capital with { Hc = p.Capital.Hc } : g.Capital;
+        var rebar = g.Reinforcement.Enabled
+            ? g.Reinforcement with
+            {
+                MaterialId = p.Reinforcement.MaterialId,
+                Diameter = diameterFromMark ? g.Reinforcement.Diameter : p.Reinforcement.Diameter,
+                RswOverride = p.Reinforcement.RswOverride,
+            }
+            : p.Reinforcement;
+        LoadFrom(p with { Area = g.Area, Wall = g.Wall, Capital = capital, Edges = g.Edges, Holes = g.Holes, Reinforcement = rebar });
+        JointPosition?.SetFrom(position);
+    }
+
     /// <summary>Копия исходного узла с геометрией из формы и положением из раздела «Положение».</summary>
     public PunchingJoint ToJoint()
     {

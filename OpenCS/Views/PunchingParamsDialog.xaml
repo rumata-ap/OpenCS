@@ -76,6 +76,13 @@
       <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,6,0">
          <StackPanel>
 
+            <!-- Геометрия узла из чертежа DXF (окно в режиме «узел») -->
+            <DockPanel Margin="0,0,0,6" Visibility="{Binding IsJointMode, Converter={StaticResource BoolToVisibility}}">
+               <Button DockPanel.Dock="Left" Content="{DynamicResource PjDxf_FromDxfButton}" Padding="10,2" Click="FromDxf_Click"
+                       ToolTip="{DynamicResource PjDxf_FromDxfTip}"/>
+               <TextBlock Text="{DynamicResource PjDxf_FromDxfHint}" Style="{StaticResource Hint}" Margin="8,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap"/>
+            </DockPanel>
+
             <!-- Положение узла продавливания (окно в режиме «узел»): имя и необязательная привязка к сетке проекта -->
             <Expander Header="{DynamicResource PunchingJointPosition}"
                       Visibility="{Binding IsJointMode, Converter={StaticResource BoolToVisibility}}">
