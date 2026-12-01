@@ -352,6 +352,9 @@ public class PlateRebarMosaicVmTests
         Assert.Equal("0.#", PlateRebarMosaicVM.LabelFormat(PlateRebarMosaicScale.Manual([5, 10, 15], false)));
         Assert.Equal("0.###", PlateRebarMosaicVM.LabelFormat(PlateRebarMosaicScale.Manual([0.05, 0.1], false)));
         Assert.Equal("0.##", PlateRebarMosaicVM.LabelFormat(null));
+        // Крупный шаг (C1 в десятках тысяч) — без дробной части: точность — десятая доля шага.
+        Assert.Equal("0", PlateRebarMosaicVM.LabelFormat(PlateRebarMosaicScale.Manual([2000, 4000, 6000], false)));
+        Assert.Equal("0", PlateRebarMosaicVM.LabelFormat(PlateRebarMosaicScale.Manual([10, 20], false)));
     }
 
     [Fact]

@@ -1780,14 +1780,15 @@ public sealed class PlateRebarMosaicVM : ViewModelBase
    /// <summary>Шкала текущей мозаики знакопеременная — при отборе подписей выделять и минимум.</summary>
    public bool LabelsDiverging => _scale?.IsDiverging == true;
 
-   /// <summary>Формат числа подписи: знаков после запятой на один больше, чем у шага порогов шкалы (0…3 + 1).</summary>
+   /// <summary>Формат числа подписи: точность — десятая доля шага порогов шкалы (0…4 знака после запятой; шаг 0,25 →
+   /// 2 знака, 5 → 1, 2000 → целые).</summary>
    internal static string LabelFormat(PlateRebarMosaicScale? scale)
    {
       var t = scale?.Thresholds ?? [];
       double step = t.Count == 1 ? Math.Abs(t[0]) : double.PositiveInfinity;
       for (int i = 1; i < t.Count; i++) step = Math.Min(step, t[i] - t[i - 1]);
-      int d = double.IsFinite(step) && step > 0 ? Math.Clamp((int)Math.Ceiling(-Math.Log10(step) - 1e-9), 0, 3) + 1 : 2;
-      return "0." + new string('#', d);
+      int d = double.IsFinite(step) && step > 0 ? Math.Clamp((int)Math.Ceiling(1 - Math.Log10(step) - 1e-9), 0, 4) : 2;
+      return d == 0 ? "0" : "0." + new string('#', d);
    }
 
    /// <summary>
