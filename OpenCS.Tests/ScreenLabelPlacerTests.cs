@@ -97,6 +97,30 @@ public class ScreenLabelPlacerTests
     }
 
     [Fact]
+    public void Bars_NotCrowdedOutByDensePlates_ExtremesSeparate()
+    {
+        // Плотная мозаика пластин (значения до 40) и стержни с усилием N порядка −400: стержни не вытесняются, а их
+        // экстремум не мешает экстремумам пластин — у каждой величины свой.
+        var items = new List<ProjectedLabel>();
+        int i = 0;
+        for (double x = 5; x < 1000; x += 8)
+            for (double y = 5; y < 800; y += 8)
+                items.Add(M(i++, x, y, value: (x + y) / 45));
+        var bars = new List<int>();
+        for (double y = 100; y < 800; y += 150)
+        {
+            bars.Add(i);
+            items.Add(new ProjectedLabel(i++, new Point(503, y), 0.1, Box, LabelGroup.Mosaic, -400 + y / 10, BarDirection: new Vector(0, 1)));
+        }
+        var placed = ScreenLabelPlacer.Place(items, View, diverging: false);
+        NoOverlaps(placed);
+        Assert.True(placed.Count(p => bars.Contains(p.Index)) >= bars.Count - 1, "стержни вытеснены пластинами");
+        // Экстремум пластин (наибольшее значение — правый нижний угол) поставлен.
+        int plateMax = items.Where(l => l.BarDirection == null).MaxBy(l => l.Value)!.Index;
+        Assert.Contains(placed, p => p.Index == plateMax);
+    }
+
+    [Fact]
     public void Punching_AvoidsContourRect_WithLeader()
     {
         var avoid = new Rect(450, 350, 100, 100);

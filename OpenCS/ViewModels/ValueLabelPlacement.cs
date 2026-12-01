@@ -70,16 +70,30 @@ public static class ScreenLabelPlacer
         order.AddRange(fixedOrder.Where(l => l.Group == LabelGroup.Punching));
         order.AddRange(fixedOrder.Where(l => l.Group == LabelGroup.Diagram));
         order.AddRange(mosaic.Where(l => l.Group == LabelGroup.MosaicFailure).OrderBy(l => l.Depth));
-        var values = mosaic.Where(l => l.Group == LabelGroup.Mosaic).ToList();
+        // Стержни и пластины — разные величины (N кН и Mx кН·м/м у результата): экстремумы у каждых свои; стержней
+        // немного — их равномерный отбор раньше пластин, иначе плотная мозаика пластин их вытесняет.
+        var bars = mosaic.Where(l => l.Group == LabelGroup.Mosaic && l.BarDirection != null).ToList();
+        var plates = mosaic.Where(l => l.Group == LabelGroup.Mosaic && l.BarDirection == null).ToList();
         var used = new HashSet<int>();
-        if (values.Count > 0)
+        Extremes(bars, withMin: true);
+        Extremes(plates, withMin: diverging);
+        Uniform(bars);
+        Uniform(plates);
+
+        void Extremes(List<ProjectedLabel> values, bool withMin)
         {
+            if (values.Count == 0) return;
             double max = values.Max(l => l.Value), min = values.Min(l => l.Value);
             double tol = 1e-9 * Math.Max(1, Math.Max(Math.Abs(max), Math.Abs(min)));
             foreach (var l in values.Where(l => l.Value >= max - tol).Take(MaxExtremes)) { order.Add(l); used.Add(l.Index); }
-            if (diverging)
+            if (withMin)
                 foreach (var l in values.Where(l => l.Value <= min + tol && !used.Contains(l.Index)).Take(MaxExtremes)) { order.Add(l); used.Add(l.Index); }
-            // Равномерно: ячейки размером с типичную подпись, в ячейке — ближайший к её центру.
+        }
+
+        // Равномерно: ячейки размером с типичную подпись, в ячейке — ближайший к её центру.
+        void Uniform(List<ProjectedLabel> values)
+        {
+            if (values.Count == 0) return;
             double cw = values.Max(l => l.Size.Width) + Gap, ch = values.Max(l => l.Size.Height) + Gap;
             var cells = new Dictionary<(long, long), ProjectedLabel>();
             foreach (var l in values)
