@@ -53,9 +53,9 @@ public partial class PunchingParamsDialog : Window
         int? newJoint = app.PendingPunchingJointId;   // новая задача по узлу (действует только для пустых параметров)
         return task.Kind == PunchingBatchRunner.Kind
             ? new PunchingParamsVM(task, app.Materials ?? [], app.PlateSections ?? [], null, set?.Items ?? [], set?.Tag ?? "",
-                joints, grids, newJoint)
+                joints, grids, newJoint) { DefaultSwClass = app.CalcSettings.PunchingSwClass }
             : new PunchingParamsVM(task, app.Materials ?? [], app.PlateSections ?? [], set?.Items.FirstOrDefault(i => i.Id == task.ForceItemId),
-                joints: joints, grids: grids, newJointId: newJoint);
+                joints: joints, grids: grids, newJointId: newJoint) { DefaultSwClass = app.CalcSettings.PunchingSwClass };
     }
 
     bool _syncingJointCombo;

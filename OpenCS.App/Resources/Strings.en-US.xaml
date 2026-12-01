@@ -424,6 +424,8 @@
    <system:String x:Key="CalcSettingsShearInclinedGroup">Inclined Sections (SP 63, 8.1.32–8.1.35)</system:String>
    <system:String x:Key="CalcSettingsShearMomentZoneTip">Support zone length for check (8.63); 0 — code value 2·h0 is used</system:String>
    <system:String x:Key="CalcSettingsShearAnchorageTip">Longitudinal reinforcement engagement factor k; anchorage per 10.3.21–10.3.28 is not verified</system:String>
+   <system:String x:Key="CalcSettingsPunchingSwClass">Default punching shear reinforcement class</system:String>
+   <system:String x:Key="CalcSettingsPunchingSwClassTip">Rsw for converting the required qsw to Asw/sw, cm²/m, when a punching task has no shear reinforcement material selected</system:String>
    <system:String x:Key="CalcSettingsSp20Group">SP20 combinations (default γf)</system:String>
    <system:String x:Key="CalcSettingsSp20GammaG">G — permanent (unfav.)</system:String>
    <system:String x:Key="CalcSettingsSp20GammaGFav">G — reduced weight (cl. 7.3)</system:String>
@@ -4482,13 +4484,15 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="Fem3DPunchingSkippedLost">{0} — reference lost</system:String>
     <system:String x:Key="Fem3DPunchingSkippedGeometry">{0} — joint geometry error</system:String>
     <system:String x:Key="Fem3DPunchingLegendUtilization">Punching joints: utilization</system:String>
-    <system:String x:Key="Fem3DPunchingLegendQsw">Punching joints: qsw,req, kN/m</system:String>
+    <system:String x:Key="Fem3DPunchingLegendQsw">Punching joints: Asw/sw, cm²/m</system:String>
     <system:String x:Key="Fem3DPunchingNoData">no data</system:String>
     <system:String x:Key="Fem3DPunchingQswNotRequired">not required</system:String>
     <system:String x:Key="Fem3DPunchingQswNotEnsured">cannot be ensured</system:String>
-    <system:String x:Key="Fem3DPunchingQswLabel">qsw = {0} kN/m</system:String>
+    <system:String x:Key="Fem3DPunchingQswLabel">Asw/sw = {0} cm²/m</system:String>
     <system:String x:Key="Fem3DPunchingTipUtilization">Utilization: {0}</system:String>
-    <system:String x:Key="Fem3DPunchingTipQsw">qsw,req: {0}</system:String>
+    <system:String x:Key="Fem3DPunchingTipQsw">Asw/sw,req: {0}</system:String>
+    <system:String x:Key="Fem3DPunchingAswValue">{0} cm²/m</system:String>
+    <system:String x:Key="Fem3DPunchingTipQswKn" xml:space="preserve"> (qsw = {0} kN/m)</system:String>
     <system:String x:Key="Fem3DPunchingTipTasks">Tasks with results: {0}</system:String>
     <system:String x:Key="Fem3DGlyphsShowAll">Show all</system:String>
     <system:String x:Key="Fem3DGlyphsHideAll">Hide all</system:String>
@@ -6858,12 +6862,17 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="PunchingWarn_sw_rows_near_face">Shear reinforcement rows closer than h0/3 to the loaded area face ({0}) are not taken into account.</system:String>
    <system:String x:Key="PunchingFemCrossHint">Arms run along the joint local axes (column section axes, as in the joint drawing); near an edge the contour clips extra parts.</system:String>
    <system:String x:Key="PunchingFemColRows">rows</system:String>
-   <system:String x:Key="PunchingFemColQsw">qsw,req, kN/m</system:String>
+   <system:String x:Key="PunchingFemColQsw">Asw/sw, cm²/m</system:String>
+   <system:String x:Key="PunchingFemQswKnSuffix" xml:space="preserve"> kN/m</system:String>
    <system:String x:Key="PunchingFemQswNotEnsured">cannot ensure</system:String>
    <system:String x:Key="PunchingFemQswLayout">layout misses</system:String>
    <system:String x:Key="PunchingFemDesignNotEnsured">Design by "{0}": cannot be ensured by reinforcement.</system:String>
    <system:String x:Key="PunchingFemDesignLayout">Design by "{0}": the layout does not cross the governing perimeter.</system:String>
-   <system:String x:Key="PunchingFemDesignLine">Design by "{0}": {1} kN/m{2}{3}</system:String>
+   <system:String x:Key="PunchingFemDesignLine">Design by "{0}": {1}{2}{3}</system:String>
+   <system:String x:Key="PunchingFemReqQsw">qsw ≥ {0:0.#} kN/m</system:String>
+   <system:String x:Key="PunchingFemReqQswCross">qsw,x ≥ {0:0.#}, qsw,y ≥ {1:0.#} kN/m</system:String>
+   <system:String x:Key="PunchingFemReqAsw">Asw/sw ≥ {0} cm²/m</system:String>
+   <system:String x:Key="PunchingFemReqAswCross">Asw/sw,x ≥ {0}, Asw/sw,y ≥ {1} cm²/m</system:String>
    <system:String x:Key="PunchingFemDesignEnough">; provided reinforcement is sufficient</system:String>
    <system:String x:Key="PunchingFemDesignNotEnough">; provided reinforcement is not sufficient</system:String>
    <system:String x:Key="PunchingBatchDesignRow">Row No. {0} "{1}" (largest demand of {2}): </system:String>
@@ -6898,6 +6907,12 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="PunchingDesignReqCross">qsw,x ≥ {0:0.#} kN/m (arms along Y, provided {1:0.#}), qsw,y ≥ {2:0.#} kN/m (arms along X, provided {3:0.#})</system:String>
    <system:String x:Key="PunchingDesignReqHave">qsw ≥ {0:0.#} kN/m (provided {1:0.#})</system:String>
    <system:String x:Key="PunchingDesignReq">qsw ≥ {0:0.#} kN/m</system:String>
+   <system:String x:Key="PunchingDesignReqAsw">Asw/sw ≥ {0} cm²/m (qsw ≥ {1:0.#} kN/m)</system:String>
+   <system:String x:Key="PunchingDesignReqAswHave">Asw/sw ≥ {0} cm²/m (provided {1}; qsw ≥ {2:0.#} kN/m)</system:String>
+   <system:String x:Key="PunchingDesignReqAswCross">Asw/sw,x ≥ {0} cm²/m (arms along Y, provided {1}), Asw/sw,y ≥ {2} cm²/m (arms along X, provided {3}); qsw,x ≥ {4:0.#}, qsw,y ≥ {5:0.#} kN/m</system:String>
+   <system:String x:Key="PunchingRswNoteDefault">Rsw = {0:0} MPa, {1} — default class from settings</system:String>
+   <system:String x:Key="PunchingRswNoteManual">Rsw = {0:0} MPa set manually</system:String>
+   <system:String x:Key="PunchingRswNoteMaterial">Rsw = {0:0} MPa, {1}</system:String>
    <system:String x:Key="PunchingDesignBar">; bars Ø{0:0}</system:String>
    <system:String x:Key="PunchingDesignBarTooBig">; bar area ≥ {0:0.#} mm² — more than Ø32</system:String>
    <system:String x:Key="PunchingDesignRows">; rows ≥ {0}</system:String>

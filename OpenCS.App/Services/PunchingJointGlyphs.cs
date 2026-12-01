@@ -17,10 +17,12 @@ public enum PunchingGlyphLineKind { Support, Capital, Contour }
 public sealed record PunchingGlyphLine(PunchingGlyphLineKind Kind, IReadOnlyList<PunchingGlyphPoint> Points, string? VariantId = null);
 
 /// <summary>
-/// Свод сохранённых результатов задач узла: наибольший Кисп и наибольшая требуемая qsw (кН/м), их определяющие варианты
-/// и число задач с учтёнными результатами. null — нет данных, +∞ — «не обеспечить».
+/// Свод сохранённых результатов задач узла: наибольший Кисп и наибольшая требуемая Asw/sw (см²/м), их определяющие
+/// варианты и число задач с учтёнными результатами; <see cref="QswReq"/> (кН/м) — той же задачи, что и Asw/sw.
+/// null — нет данных, +∞ — «не обеспечить».
 /// </summary>
-public sealed record PunchingJointResultSummary(double? Utilization, string? UtilizationGoverning, double? QswReq, string? QswGoverning, int TaskCount)
+public sealed record PunchingJointResultSummary(double? Utilization, string? UtilizationGoverning, double? QswReq, string? QswGoverning,
+    int TaskCount, double? AswReq = null)
 {
     public static PunchingJointResultSummary None { get; } = new(null, null, null, null, 0);
 }
@@ -65,6 +67,8 @@ public static class PunchingJointGlyphs
         var resultsByTask = db.CalcResults.Where(r => r.Status != "error").GroupBy(r => r.TaskId)
             .ToDictionary(g => g.Key, g => g.Select(r => r.DataJson).ToList());
 
+        // Rsw пересчёта qsw в Asw/sw у результатов, записанных до него, — по классу по умолчанию из настроек.
+        double defaultRsw = OpenCS.Tasks.PunchingSwConversion.ClassRsw(db.LoadCalcSettings().PunchingSwClass);
         var glyphs = new List<PunchingJointGlyph>();
         int noPos = 0, lost = 0, geom = 0;
         foreach (var j in joints)
@@ -78,7 +82,7 @@ public static class PunchingJointGlyphs
             catch (ArgumentException) { geom++; continue; }
             catch (InvalidOperationException) { geom++; continue; }
             var results = tasksByJoint.TryGetValue(j.Id, out var ids)
-                ? Summarize(ids.SelectMany(id => resultsByTask.GetValueOrDefault(id, []).Select(json => (id, json))))
+                ? Summarize(ids.SelectMany(id => resultsByTask.GetValueOrDefault(id, []).Select(json => (id, json))), defaultRsw)
                 : PunchingJointResultSummary.None;
             var label = ToWorld(labelLocal, place);
             glyphs.Add(new(j.Id, PunchingJointLabel.Display(j, grid), lines, label with { Z = label.Z + LabelLift }, results,
@@ -144,10 +148,13 @@ public static class PunchingJointGlyphs
         return (lines, label, anchor);
     }
 
-    /// <summary>Свод результатов (id задачи, DataJson): наибольшие Кисп и qsw с их определяющими вариантами.</summary>
-    public static PunchingJointResultSummary Summarize(IEnumerable<(int TaskId, string DataJson)> results)
+    /// <summary>
+    /// Свод результатов (id задачи, DataJson): наибольшие Кисп и Asw/sw с их определяющими вариантами. Asw/sw = qsw / Rsw
+    /// пересчёта задачи (<c>design.rsw_conv</c>); у результатов без него — <paramref name="defaultRsw"/>, кПа (A240).
+    /// </summary>
+    public static PunchingJointResultSummary Summarize(IEnumerable<(int TaskId, string DataJson)> results, double defaultRsw = 170_000)
     {
-        double? util = null, qsw = null;
+        double? util = null, qsw = null, asw = null;
         string? utilGov = null, qswGov = null;
         var tasks = new HashSet<int>();
         foreach (var (taskId, json) in results)
@@ -173,22 +180,25 @@ public static class PunchingJointGlyphs
                         : Str(root, "status") == "not_ensured" ? double.PositiveInfinity : null;
                     ug = Str(root, "governing");
                 }
-                double? q = null; string? qg = null;
+                double? q = null, a = null; string? qg = null;
                 if (root.TryGetProperty("design", out var d) && d.ValueKind == JsonValueKind.Object)
                 {
                     qg = Str(d, "governing");
                     q = Str(d, "state") is "not_ensured" or "layout_ineffective" ? double.PositiveInfinity
                         : Str(d, "layout") == "cross" ? Math.Max(Req(d, "qsw_x_req"), Req(d, "qsw_y_req"))
                         : Req(d, "qsw_req");
+                    double rsw = d.TryGetProperty("rsw_conv", out var rc) && rc.ValueKind == JsonValueKind.Number && rc.GetDouble() > 0
+                        ? rc.GetDouble() : defaultRsw;
+                    a = q / rsw * 1e4;
                 }
-                else if (u is not null) q = 0; // подбора нет — бетона достаточно
+                else if (u is not null) { q = 0; a = 0; } // подбора нет — бетона достаточно
                 if (u is null && q is null) continue;
                 tasks.Add(taskId);
                 if (u is double uv && (util is null || uv > util)) { util = uv; utilGov = ug; }
-                if (q is double qv && (qsw is null || qv > qsw)) { qsw = qv; qswGov = qg; }
+                if (a is double av && (asw is null || av > asw)) { asw = av; qsw = q; qswGov = qg; }
             }
         }
-        return tasks.Count == 0 ? PunchingJointResultSummary.None : new(util, utilGov, qsw, qswGov, tasks.Count);
+        return tasks.Count == 0 ? PunchingJointResultSummary.None : new(util, utilGov, qsw, qswGov, tasks.Count, asw);
     }
 
     /// <summary>Требуемая qsw подбора; null или нет ключа — «не обеспечить» (∞ пишется в JSON как null).</summary>

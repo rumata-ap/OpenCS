@@ -108,11 +108,40 @@ public sealed class PunchingResultVM : ViewModelBase
     /// <summary>Есть проверки п. 10.3.17.</summary>
     public bool HasDetailing => Detailing.Count > 0;
 
+    /// <summary>Требование подбора в Asw/sw, см²/м, с qsw и Rsw пересчёта.</summary>
+    static string DesignReqAsw(PunchingReportDesign d)
+    {
+        var c = CultureInfo.CurrentCulture;
+        string A(double? q) => AswText(d.AswPerSw(q));
+        string req = d.Cross
+            ? string.Format(c, Loc.S("PunchingDesignReqAswCross", "Asw/sw,x ≥ {0} см²/м (лучи вдоль Y, есть {1}), Asw/sw,y ≥ {2} см²/м (лучи вдоль X, есть {3}); qsw,x ≥ {4:0.#}, qsw,y ≥ {5:0.#} кН/м"),
+                A(d.QswXReq), A(d.QswX), A(d.QswYReq), A(d.QswY), d.QswXReq ?? 0, d.QswYReq ?? 0)
+            : d.Qsw is double q && q > 0
+                ? string.Format(c, Loc.S("PunchingDesignReqAswHave", "Asw/sw ≥ {0} см²/м (есть {1}; qsw ≥ {2:0.#} кН/м)"), A(d.QswReq), A(q), d.QswReq ?? 0)
+                : string.Format(c, Loc.S("PunchingDesignReqAsw", "Asw/sw ≥ {0} см²/м (qsw ≥ {1:0.#} кН/м)"), A(d.QswReq), d.QswReq ?? 0);
+        return req + "; " + RswNote(d);
+    }
+
+    /// <summary>Asw/sw, см²/м: два знака без лишних нулей; ∞ и «—».</summary>
+    public static string AswText(double? v) =>
+        v is double x ? double.IsPositiveInfinity(x) ? "∞" : x.ToString("0.##", CultureInfo.CurrentCulture) : "—";
+
+    /// <summary>Rsw пересчёта с источником.</summary>
+    public static string RswNote(PunchingReportDesign d) => RswNote(d.RswConvMpa, d.RswConvLabel, d.RswConvSrc);
+
+    /// <summary>Rsw пересчёта (МПа) с источником: материал, вручную или класс по умолчанию.</summary>
+    public static string RswNote(double rswMpa, string? label, string? src) => string.Format(CultureInfo.CurrentCulture, src switch
+    {
+        "default" => Loc.S("PunchingRswNoteDefault", "Rsw = {0:0} МПа, {1} — класс по умолчанию из настроек"),
+        "manual" => Loc.S("PunchingRswNoteManual", "Rsw = {0:0} МПа задано вручную"),
+        _ => Loc.S("PunchingRswNoteMaterial", "Rsw = {0:0} МПа, {1}")
+    }, rswMpa, label ?? "");
+
     /// <summary>Строка подбора по сохранённому результату.</summary>
     public static string DesignLine(PunchingReportDesign d)
     {
         var c = CultureInfo.CurrentCulture;
-        string req = d.Cross
+        string req = d.HasAswPerSw ? DesignReqAsw(d) : d.Cross
             ? string.Format(c, Loc.S("PunchingDesignReqCross", "qsw,x ≥ {0:0.#} кН/м (лучи вдоль Y, есть {1:0.#}), qsw,y ≥ {2:0.#} кН/м (лучи вдоль X, есть {3:0.#})"),
                 d.QswXReq ?? 0, d.QswX ?? 0, d.QswYReq ?? 0, d.QswY ?? 0)
             : d.Qsw is double q && q > 0

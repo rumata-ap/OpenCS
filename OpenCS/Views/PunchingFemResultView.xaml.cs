@@ -20,7 +20,10 @@ public partial class PunchingFemResultView : UserControl
         _app = app;
         _check = check;
         _result = result;
-        _vm = new PunchingFemResultVM(result, check, app.db.Materials, app.db.GetFemAnalysis);
+        _vm = new PunchingFemResultVM(result, check, app.db.Materials, app.db.GetFemAnalysis)
+        {
+            DefaultSwClass = app.CalcSettings.PunchingSwClass,
+        };
         DataContext = _vm;
         Plan.NodeClicked += node =>
         {

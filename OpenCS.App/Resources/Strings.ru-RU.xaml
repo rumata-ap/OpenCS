@@ -424,6 +424,8 @@
    <system:String x:Key="CalcSettingsShearInclinedGroup">Наклонные сечения (СП 63, пп. 8.1.32–8.1.35)</system:String>
    <system:String x:Key="CalcSettingsShearMomentZoneTip">Длина приопорной зоны для проверки по (8.63); 0 — принимается 2·h0 по норме</system:String>
    <system:String x:Key="CalcSettingsShearAnchorageTip">Коэффициент включения продольной арматуры k; анкеровка по 10.3.21–10.3.28 расчётом не проверяется</system:String>
+   <system:String x:Key="CalcSettingsPunchingSwClass">Класс поперечной арматуры продавливания по умолчанию</system:String>
+   <system:String x:Key="CalcSettingsPunchingSwClassTip">Rsw для пересчёта требуемого qsw в Asw/sw, см²/м, если в задаче продавливания материал поперечной арматуры не выбран</system:String>
    <system:String x:Key="CalcSettingsSp20Group">Сочетания СП20 (γf по умолчанию)</system:String>
    <system:String x:Key="CalcSettingsSp20GammaG">G — постоянная (неблаг.)</system:String>
    <system:String x:Key="CalcSettingsSp20GammaGFav">G — при уменьшении веса (п. 7.3)</system:String>
@@ -4482,13 +4484,15 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="Fem3DPunchingSkippedLost">{0} — привязка потеряна</system:String>
     <system:String x:Key="Fem3DPunchingSkippedGeometry">{0} — ошибка в геометрии узла</system:String>
     <system:String x:Key="Fem3DPunchingLegendUtilization">Узлы продавливания: Кисп</system:String>
-    <system:String x:Key="Fem3DPunchingLegendQsw">Узлы продавливания: qsw,req, кН/м</system:String>
+    <system:String x:Key="Fem3DPunchingLegendQsw">Узлы продавливания: Asw/sw, см²/м</system:String>
     <system:String x:Key="Fem3DPunchingNoData">нет данных</system:String>
     <system:String x:Key="Fem3DPunchingQswNotRequired">не требуется</system:String>
     <system:String x:Key="Fem3DPunchingQswNotEnsured">не обеспечить</system:String>
-    <system:String x:Key="Fem3DPunchingQswLabel">qsw = {0} кН/м</system:String>
+    <system:String x:Key="Fem3DPunchingQswLabel">Asw/sw = {0} см²/м</system:String>
     <system:String x:Key="Fem3DPunchingTipUtilization">Кисп: {0}</system:String>
-    <system:String x:Key="Fem3DPunchingTipQsw">qsw,req: {0}</system:String>
+    <system:String x:Key="Fem3DPunchingTipQsw">Asw/sw,req: {0}</system:String>
+    <system:String x:Key="Fem3DPunchingAswValue">{0} см²/м</system:String>
+    <system:String x:Key="Fem3DPunchingTipQswKn" xml:space="preserve"> (qsw = {0} кН/м)</system:String>
     <system:String x:Key="Fem3DPunchingTipTasks">Задач с результатами: {0}</system:String>
     <system:String x:Key="Fem3DGlyphsShowAll">Показать всё</system:String>
     <system:String x:Key="Fem3DGlyphsHideAll">Скрыть всё</system:String>
@@ -6858,12 +6862,17 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="PunchingWarn_sw_rows_near_face">Ряды поперечной арматуры ближе h0/3 к грани площади ({0} шт.) в расчёте не учитываются.</system:String>
    <system:String x:Key="PunchingFemCrossHint">Лучи — вдоль местных осей узла (оси сечения колонны, как на рисунке узла); у узла у края лишние участки отсекаются контуром.</system:String>
    <system:String x:Key="PunchingFemColRows">рядов</system:String>
-   <system:String x:Key="PunchingFemColQsw">qsw,req, кН/м</system:String>
+   <system:String x:Key="PunchingFemColQsw">Asw/sw, см²/м</system:String>
+   <system:String x:Key="PunchingFemQswKnSuffix" xml:space="preserve"> кН/м</system:String>
    <system:String x:Key="PunchingFemQswNotEnsured">не обеспечить</system:String>
    <system:String x:Key="PunchingFemQswLayout">раскладка мимо</system:String>
    <system:String x:Key="PunchingFemDesignNotEnsured">Подбор по «{0}»: арматурой не обеспечить.</system:String>
    <system:String x:Key="PunchingFemDesignLayout">Подбор по «{0}»: раскладка не пересекает определяющий контур.</system:String>
-   <system:String x:Key="PunchingFemDesignLine">Подбор по «{0}»: {1} кН/м{2}{3}</system:String>
+   <system:String x:Key="PunchingFemDesignLine">Подбор по «{0}»: {1}{2}{3}</system:String>
+   <system:String x:Key="PunchingFemReqQsw">qsw ≥ {0:0.#} кН/м</system:String>
+   <system:String x:Key="PunchingFemReqQswCross">qsw,x ≥ {0:0.#}, qsw,y ≥ {1:0.#} кН/м</system:String>
+   <system:String x:Key="PunchingFemReqAsw">Asw/sw ≥ {0} см²/м</system:String>
+   <system:String x:Key="PunchingFemReqAswCross">Asw/sw,x ≥ {0}, Asw/sw,y ≥ {1} см²/м</system:String>
    <system:String x:Key="PunchingFemDesignEnough">; заданной арматуры достаточно</system:String>
    <system:String x:Key="PunchingFemDesignNotEnough">; заданной арматуры недостаточно</system:String>
    <system:String x:Key="PunchingBatchDesignRow">Строка № {0} «{1}» (наибольшее требование из {2}): </system:String>
@@ -6898,6 +6907,12 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="PunchingDesignReqCross">qsw,x ≥ {0:0.#} кН/м (лучи вдоль Y, есть {1:0.#}), qsw,y ≥ {2:0.#} кН/м (лучи вдоль X, есть {3:0.#})</system:String>
    <system:String x:Key="PunchingDesignReqHave">qsw ≥ {0:0.#} кН/м (есть {1:0.#})</system:String>
    <system:String x:Key="PunchingDesignReq">qsw ≥ {0:0.#} кН/м</system:String>
+   <system:String x:Key="PunchingDesignReqAsw">Asw/sw ≥ {0} см²/м (qsw ≥ {1:0.#} кН/м)</system:String>
+   <system:String x:Key="PunchingDesignReqAswHave">Asw/sw ≥ {0} см²/м (есть {1}; qsw ≥ {2:0.#} кН/м)</system:String>
+   <system:String x:Key="PunchingDesignReqAswCross">Asw/sw,x ≥ {0} см²/м (лучи вдоль Y, есть {1}), Asw/sw,y ≥ {2} см²/м (лучи вдоль X, есть {3}); qsw,x ≥ {4:0.#}, qsw,y ≥ {5:0.#} кН/м</system:String>
+   <system:String x:Key="PunchingRswNoteDefault">Rsw = {0:0} МПа, {1} — класс по умолчанию из настроек</system:String>
+   <system:String x:Key="PunchingRswNoteManual">Rsw = {0:0} МПа задано вручную</system:String>
+   <system:String x:Key="PunchingRswNoteMaterial">Rsw = {0:0} МПа, {1}</system:String>
    <system:String x:Key="PunchingDesignBar">; стержни Ø{0:0}</system:String>
    <system:String x:Key="PunchingDesignBarTooBig">; площадь стержня ≥ {0:0.#} мм² — больше Ø32</system:String>
    <system:String x:Key="PunchingDesignRows">; рядов ≥ {0}</system:String>

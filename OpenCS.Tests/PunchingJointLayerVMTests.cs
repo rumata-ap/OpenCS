@@ -44,11 +44,12 @@ public sealed class PunchingJointLayerVMTests : IDisposable
         if (error != null) throw new Xunit.Sdk.XunitException(error.ToString());
     }
 
-    static PunchingJointGlyph Glyph(int id, double? util, double? qsw, string? gov = "closed") => new(id, $"У{id}",
+    /// <param name="asw">Требуемая Asw/sw, см²/м (режим «Требуемая поперечная арматура»).</param>
+    static PunchingJointGlyph Glyph(int id, double? util, double? asw, string? gov = "closed") => new(id, $"У{id}",
         [new(PunchingGlyphLineKind.Support, [new(0, 0, 0), new(1, 0, 0)]),
          new(PunchingGlyphLineKind.Contour, [new(0, 0, 0), new(2, 0, 0)], "closed"),
          new(PunchingGlyphLineKind.Contour, [new(0, 0, 0), new(3, 0, 0)], "open_edge_0")],
-        new(0, 0, 0), new(util, gov, qsw, gov, util is null && qsw is null ? 0 : 1));
+        new(0, 0, 0), new(util, gov, asw, gov, util is null && asw is null ? 0 : 1, asw));
 
     static PunchingJointGlyphSet Set(params PunchingJointGlyph[] g) => new(g, g.Length + 3, 2, 1, 0);
 

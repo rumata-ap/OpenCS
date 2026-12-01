@@ -209,6 +209,13 @@ namespace OpenCS.Utilites
       [JsonPropertyName("shearAnchorageFactor")]
       public double ShearAnchorageFactor { get; set; } = 1.0;
 
+      /// <summary>
+      /// Класс поперечной арматуры продавливания по умолчанию ("A240" | "A400" | "A500") — Rsw пересчёта требуемого
+      /// qsw в Asw/sw, см²/м, когда в задаче (узле) материал поперечной арматуры не выбран.
+      /// </summary>
+      [JsonPropertyName("punchingSwClass")]
+      public string PunchingSwClass { get; set; } = "A240";
+
       /// <summary>γf по умолчанию для постоянной нагрузки (G), неблагоприятно.</summary>
       [JsonPropertyName("sp20GammaFG")]
       public double Sp20GammaFPermanent { get; set; } = 1.1;

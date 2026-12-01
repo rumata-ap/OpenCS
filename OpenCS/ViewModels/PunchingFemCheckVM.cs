@@ -964,7 +964,8 @@ public sealed class PunchingFemCheckVM : ViewModelBase
             else if (warning != null) contourLine = "\n" + Loc.S("PunchingFemPreviewContourOpenCs", "Основной контур — OpenCS:") + " " + warning.Text;
         }
         var errors = tp.Validate();
-        var strengths = PunchingRunner.ResolveStrengths(tp, _materials, CalcType.C, out var materialErrors);
+        var strengths = PunchingRunner.ResolveStrengths(tp, _materials, CalcType.C, out var materialErrors,
+            _db.LoadCalcSettings().PunchingSwClass);
         errors.AddRange(materialErrors);
         if (errors.Count > 0)
             ErrorText = string.Join("\n", errors.Distinct().Select(code => Loc.S("PunchingErr_" + code, code)));

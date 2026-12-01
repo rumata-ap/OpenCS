@@ -144,8 +144,29 @@ public class PunchingJointGlyphsTests : IDisposable
         Assert.Equal(0.92, s.Utilization);
         Assert.Equal("open_edge_0", s.UtilizationGoverning);
         Assert.Equal(125.5, s.QswReq);
+        Assert.Equal(125.5 / 170_000 * 1e4, s.AswReq!.Value, 9); // без rsw_conv — A240 по умолчанию
         Assert.Equal("open_edge_0", s.QswGoverning);
         Assert.Equal(2, s.TaskCount);
+    }
+
+    [Fact]
+    public void Summarize_MaxByAswPerSw_RswOfEachTask()
+    {
+        // Задача 1: qsw 140 при A400 (280 МПа) → 5 см²/м; задача 2: qsw 100 без rsw_conv → по умолчанию A240 → 5,88 см²/м.
+        var s = PunchingJointGlyphs.Summarize([
+            (1, """{"ratio":1.1,"governing":"closed","status":"reinforcement_required","design":{"state":"by_calculation","governing":"closed","layout":"uniform","qsw_req":140,"rsw_conv":280000,"rsw_conv_label":"A400","rsw_conv_src":"material"}}"""),
+            (2, """{"ratio":1.05,"governing":"open_edge_0","status":"reinforcement_required","design":{"state":"by_calculation","governing":"open_edge_0","layout":"uniform","qsw_req":100}}"""),
+        ], defaultRsw: 170_000);
+        Assert.Equal(100 / 170_000.0 * 1e4, s.AswReq!.Value, 9);
+        Assert.Equal(100, s.QswReq);
+        Assert.Equal("open_edge_0", s.QswGoverning);
+        // Класс по умолчанию A500 — задача 2 даёт 3,33 см²/м, определяет задача 1.
+        var s500 = PunchingJointGlyphs.Summarize([
+            (1, """{"ratio":1.1,"governing":"closed","status":"reinforcement_required","design":{"state":"by_calculation","governing":"closed","layout":"uniform","qsw_req":140,"rsw_conv":280000}}"""),
+            (2, """{"ratio":1.05,"governing":"open_edge_0","status":"reinforcement_required","design":{"state":"by_calculation","governing":"open_edge_0","layout":"uniform","qsw_req":100}}"""),
+        ], defaultRsw: 300_000);
+        Assert.Equal(5, s500.AswReq!.Value, 9);
+        Assert.Equal(140, s500.QswReq);
     }
 
     [Fact]
@@ -155,6 +176,7 @@ public class PunchingJointGlyphsTests : IDisposable
         Assert.Equal(140, cross.QswReq);
         var none = PunchingJointGlyphs.Summarize([(1, """{"ratio":0.5,"governing":"closed","status":"concrete_sufficient"}""")]);
         Assert.Equal(0, none.QswReq);
+        Assert.Equal(0, none.AswReq);
     }
 
     [Fact]
@@ -166,6 +188,7 @@ public class PunchingJointGlyphsTests : IDisposable
         ]);
         Assert.Equal(double.PositiveInfinity, s.Utilization);
         Assert.Equal(double.PositiveInfinity, s.QswReq);
+        Assert.Equal(double.PositiveInfinity, s.AswReq);
         Assert.Equal(1, s.TaskCount);
         var batchInf = PunchingJointGlyphs.Summarize([(1, """{"utilization":null,"utilization_inf":true,"governing_variant":"closed"}""")]);
         Assert.Equal(double.PositiveInfinity, batchInf.Utilization);

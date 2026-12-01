@@ -70,22 +70,36 @@ public sealed class PunchingFemJointRowVM
         Mx = gov is null ? "" : gov.Mx.ToString("0.0", c);
         My = gov is null ? "" : gov.My.ToString("0.0", c);
         Method = gov is null ? "" : PunchingFemKeyRowVM.MethodText(gov.Method);
+        // Asw/sw = qsw / Rsw, см²/м (8.92); у результатов, записанных до пересчёта, — qsw, кН/м, с единицей.
+        bool conv = data.RswConv is > 0;
+        double? Asw(double? q) => q is double v && data.RswConv is double r && r > 0 ? v / r * 1e4 : null;
+        string kn = Loc.S("PunchingFemQswKnSuffix", " кН/м");
         Qsw = data.DesignState switch
         {
             null => "",
             "not_ensured" => Loc.S("PunchingFemQswNotEnsured", "не обеспечить"),
             "layout_ineffective" => Loc.S("PunchingFemQswLayout", "раскладка мимо"),
-            _ when data.QswXReq is double qx => string.Format(c, "{0:0} / {1:0}", qx, data.QswYReq ?? 0),
-            _ => (data.QswReq ?? 0).ToString("0", c),
+            _ when data.QswXReq is double qx => conv
+                ? PunchingResultVM.AswText(Asw(qx)) + " / " + PunchingResultVM.AswText(Asw(data.QswYReq ?? 0))
+                : string.Format(c, "{0:0} / {1:0}", qx, data.QswYReq ?? 0) + kn,
+            _ => conv ? PunchingResultVM.AswText(Asw(data.QswReq ?? 0)) : (data.QswReq ?? 0).ToString("0", c) + kn,
         } + (data.DesignSufficient == true ? " ✔" : "");
-        QswValue = (data.QswReq ?? Math.Max(data.QswXReq ?? 0, data.QswYReq ?? 0))
-            + (data.DesignState is "not_ensured" or "layout_ineffective" ? 1e9 : 0);
+        double qMax = data.QswReq ?? Math.Max(data.QswXReq ?? 0, data.QswYReq ?? 0);
+        QswValue = (conv ? Asw(qMax) ?? 0 : qMax) + (data.DesignState is "not_ensured" or "layout_ineffective" ? 1e9 : 0);
+        string qswReq = data.QswXReq is double x0
+            ? string.Format(c, Loc.S("PunchingFemReqQswCross", "qsw,x ≥ {0:0.#}, qsw,y ≥ {1:0.#} кН/м"), x0, data.QswYReq ?? 0)
+            : string.Format(c, Loc.S("PunchingFemReqQsw", "qsw ≥ {0:0.#} кН/м"), data.QswReq ?? 0);
+        string designReq = !conv ? qswReq
+            : (data.QswXReq is double x1
+                ? string.Format(c, Loc.S("PunchingFemReqAswCross", "Asw/sw,x ≥ {0}, Asw/sw,y ≥ {1} см²/м"),
+                    PunchingResultVM.AswText(Asw(x1)), PunchingResultVM.AswText(Asw(data.QswYReq ?? 0)))
+                : string.Format(c, Loc.S("PunchingFemReqAsw", "Asw/sw ≥ {0} см²/м"), PunchingResultVM.AswText(Asw(data.QswReq ?? 0))))
+              + " (" + qswReq + "; " + PunchingResultVM.RswNote(data.RswConv!.Value / 1000, data.RswConvLabel, data.RswConvSrc) + ")";
         DesignText = data.DesignState is null ? "" : data.DesignState switch
         {
             "not_ensured" => string.Format(c, Loc.S("PunchingFemDesignNotEnsured", "Подбор по «{0}»: арматурой не обеспечить."), data.DesignKey),
             "layout_ineffective" => string.Format(c, Loc.S("PunchingFemDesignLayout", "Подбор по «{0}»: раскладка не пересекает определяющий контур."), data.DesignKey),
-            _ => string.Format(c, Loc.S("PunchingFemDesignLine", "Подбор по «{0}»: {1} кН/м{2}{3}"), data.DesignKey,
-                data.QswXReq is double x ? string.Format(c, "qsw,x ≥ {0:0.#}, qsw,y ≥ {1:0.#}", x, data.QswYReq ?? 0) : string.Format(c, "qsw ≥ {0:0.#}", data.QswReq ?? 0),
+            _ => string.Format(c, Loc.S("PunchingFemDesignLine", "Подбор по «{0}»: {1}{2}{3}"), data.DesignKey, designReq,
                 data.BarDiameter is double dia ? string.Format(c, Loc.S("PunchingDesignBar", "; стержни Ø{0:0}"), dia * 1000) : "",
                 data.DesignSufficient == true ? Loc.S("PunchingFemDesignEnough", "; заданной арматуры достаточно") : Loc.S("PunchingFemDesignNotEnough", "; заданной арматуры недостаточно")),
         };
@@ -213,6 +227,8 @@ public sealed class PunchingFemKeyRowVM
 public sealed class PunchingFemResultVM : ViewModelBase
 {
     readonly IReadOnlyList<Material> _materials;
+    /// <summary>Класс поперечной арматуры по умолчанию из настроек — Rsw пересчёта qsw в Asw/sw у результатов без него.</summary>
+    public string DefaultSwClass { get; init; } = PunchingSwConversion.FallbackClass;
     readonly CalcType _calcType;
     PunchingFemJointRowVM? _selectedJoint;
     PunchingFemKeyRowVM? _selectedRow;
@@ -423,7 +439,7 @@ public sealed class PunchingFemResultVM : ViewModelBase
         try
         {
             var errors = p.Validate();
-            var strengths = PunchingRunner.ResolveStrengths(p, _materials, _calcType, out var materialErrors);
+            var strengths = PunchingRunner.ResolveStrengths(p, _materials, _calcType, out var materialErrors, DefaultSwClass);
             errors.AddRange(materialErrors);
             if (errors.Count > 0)
                 return new PunchingResultVM(new CalcResult

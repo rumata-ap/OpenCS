@@ -217,6 +217,7 @@ public static class ProjectSettingsAuthoring
         Num("sections.shear.projectionStepM", SettingRange.NonNegative, s => s.Calc.ShearProjectionStep, (s, v) => s.Calc.ShearProjectionStep = v),
         Num("sections.shear.momentZoneLengthM", SettingRange.NonNegative, s => s.Calc.ShearMomentZoneLength, (s, v) => s.Calc.ShearMomentZoneLength = v),
         Num("sections.shear.anchorageFactor", SettingRange.Positive, s => s.Calc.ShearAnchorageFactor, (s, v) => s.Calc.ShearAnchorageFactor = v),
+        Choice("sections.punching.swClass", Same("A240", "A400", "A500"), s => s.Calc.PunchingSwClass, (s, v) => s.Calc.PunchingSwClass = v),
 
         Choice("loads.valueKind", Same("normative", "design"), s => s.Calc.Sp20LoadValueKind, (s, v) => s.Calc.Sp20LoadValueKind = v),
         Num("loads.gammaF.permanent", SettingRange.Positive, s => s.Calc.Sp20GammaFPermanent, (s, v) => s.Calc.Sp20GammaFPermanent = v),

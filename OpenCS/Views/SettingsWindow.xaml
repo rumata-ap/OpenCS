@@ -282,6 +282,7 @@
                                     <RowDefinition Height="28"/>
                                     <RowDefinition Height="28"/>
                                     <RowDefinition Height="28"/>
+                                    <RowDefinition Height="28"/>
                                 </Grid.RowDefinitions>
                                 <TextBlock Grid.Row="0" Grid.Column="0"
                                            Text="{DynamicResource ShearInclinedStationStep}"
@@ -315,6 +316,18 @@
                                          x:Name="ShearAnchorageFactorBox"
                                          VerticalContentAlignment="Center" Margin="0,2"
                                          ToolTip="{DynamicResource CalcSettingsShearAnchorageTip}"/>
+                                <TextBlock Grid.Row="4" Grid.Column="0"
+                                           Text="{DynamicResource CalcSettingsPunchingSwClass}"
+                                           VerticalAlignment="Center"
+                                           ToolTip="{DynamicResource CalcSettingsPunchingSwClassTip}"/>
+                                <ComboBox Grid.Row="4" Grid.Column="1"
+                                          x:Name="PunchingSwClassCombo"
+                                          VerticalContentAlignment="Center" Margin="0,2"
+                                          ToolTip="{DynamicResource CalcSettingsPunchingSwClassTip}">
+                                    <ComboBoxItem Tag="A240" Content="A240"/>
+                                    <ComboBoxItem Tag="A400" Content="A400"/>
+                                    <ComboBoxItem Tag="A500" Content="A500"/>
+                                </ComboBox>
                             </Grid>
                         </GroupBox>
                         <GroupBox Header="{DynamicResource CalcSettingsBatchGroup}" Margin="0,0,0,10">

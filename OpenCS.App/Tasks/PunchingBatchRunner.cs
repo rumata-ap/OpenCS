@@ -75,7 +75,8 @@ public static class PunchingBatchRunner
             if (jointError is not null) return PunchingRunner.Error(task, created, [jointError]);
             var errors = p.Validate();
             if (errors.Count > 0) return PunchingRunner.Error(task, created, errors);
-            var strengths = PunchingRunner.ResolveStrengths(p, ctx?.Database?.Materials ?? [], task.CalcType, out var materialErrors);
+            var strengths = PunchingRunner.ResolveStrengths(p, ctx?.Database?.Materials ?? [], task.CalcType, out var materialErrors,
+                settings.PunchingSwClass);
             if (materialErrors.Count > 0) return PunchingRunner.Error(task, created, materialErrors);
 
             var outcome = Evaluate(p, strengths, items, settings, ctx);
@@ -275,7 +276,9 @@ public static class PunchingBatchRunner
         {
             var wp = RowParams(p, worst.Item);
             var wd = PunchingDesign.Solve(wp.ToInput(s.Rbt, s.Rsw));
-            root["design"] = JsonNode.Parse(PunchingResultJson.WriteDesign(wd));
+            var designNode = JsonNode.Parse(PunchingResultJson.WriteDesign(wd))!.AsObject();
+            PunchingSwConversion.Write(designNode, s.Conv ?? PunchingSwConversion.Default(null));
+            root["design"] = designNode;
             root["design_num"] = worst.Item.Num;
             root["design_label"] = worst.Item.Label;
             root["design_rows"] = o.Rows.Count(r => r.Design is not null);

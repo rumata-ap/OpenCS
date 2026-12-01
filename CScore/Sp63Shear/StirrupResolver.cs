@@ -21,6 +21,15 @@ public static class StirrupResolver
     /// <summary>Ограничивает ручное значение Rsw нормативным максимумом, кПа.</summary>
     public static double LimitRsw(double value) => Math.Min(Math.Abs(value), MaxRsw);
 
+    /// <summary>Rsw по табл. 6.15 СП 63.13330 для классов A240, A400, A500 (число класса), кПа; иначе null.</summary>
+    public static double? RswOfClass(int materialClass) => materialClass switch
+    {
+        240 => 170_000.0,
+        400 => 280_000.0,
+        500 => 300_000.0,
+        _ => null
+    };
+
     /// <summary>Вычисляет qsw, sw и Rsw по всем группам хомутов сечения.</summary>
     public static StirrupData Resolve(CrossSection section, ShearPlane plane, CalcType calc)
     {
@@ -103,13 +112,7 @@ public static class StirrupResolver
         ArgumentNullException.ThrowIfNull(chars);
         warning = null;
         int materialClass = (int)Math.Round(chars.Class);
-        double rsw = materialClass switch
-        {
-            240 => 170_000.0,
-            400 => 280_000.0,
-            500 => 300_000.0,
-            _ => LimitRsw(chars.Ft)
-        };
+        double rsw = RswOfClass(materialClass) ?? LimitRsw(chars.Ft);
 
         if (materialClass is not (240 or 400 or 500))
         {

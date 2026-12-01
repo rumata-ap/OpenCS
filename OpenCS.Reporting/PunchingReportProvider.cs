@@ -22,12 +22,30 @@ public sealed record PunchingReportWarning(string Code, string Text, IReadOnlyLi
 public sealed record PunchingReportDetailing(string Code, string Quantity, double? Value, string Relation, double? Limit,
     string LimitFormula, string State, string Text);
 
-/// <summary>Подбор поперечной арматуры из сохранённого результата (qsw — кН/м, площади — м², длины — м).</summary>
+/// <summary>
+/// Подбор поперечной арматуры из сохранённого результата (qsw — кН/м, площади — м², длины — м). Rsw пересчёта
+/// (кПа) переводит qsw в Asw/sw, см²/м, по (8.92); null — результат записан до пересчёта.
+/// </summary>
 public sealed record PunchingReportDesign(
     string State, double? Lambda, string Governing, bool Cross,
     double? QswReq, double? Qsw, double? QswXReq, double? QswX, double? QswYReq, double? QswY,
     double? AswReq, double? BarAreaReq, double? BarDiameter, int? RowsReq, double? ZoneReq,
-    bool BeyondNotEnsured, bool ProvidedSufficient, bool CapitalBeyondFails = false);
+    bool BeyondNotEnsured, bool ProvidedSufficient, bool CapitalBeyondFails = false,
+    double? RswConv = null, string RswConvLabel = "", string RswConvSrc = "")
+{
+    /// <summary>Есть Rsw пересчёта в Asw/sw.</summary>
+    public bool HasAswPerSw => RswConv is > 0;
+
+    /// <summary>Asw/sw = qsw / Rsw, см²/м; null — нет qsw или Rsw пересчёта.</summary>
+    public double? AswPerSw(double? qsw) =>
+        qsw is double q && !double.IsNaN(q) && RswConv is double r && r > 0 ? q / r * 1e4 : null;
+
+    /// <summary>Rsw пересчёта, МПа.</summary>
+    public double RswConvMpa => (RswConv ?? 0) / 1000;
+
+    /// <summary>Rsw взято по классу по умолчанию из настроек (в задаче материал не выбран).</summary>
+    public bool RswConvIsDefault => RswConvSrc == "default";
+}
 
 /// <summary>Разбор <c>DataJson</c> задачи продавливания для отчёта и окна результата.</summary>
 public sealed record PunchingReportData(
@@ -76,7 +94,8 @@ public sealed record PunchingReportData(
                 Num(dz, "qsw_req"), Num(dz, "qsw"), Num(dz, "qsw_x_req"), Num(dz, "qsw_x"), Num(dz, "qsw_y_req"), Num(dz, "qsw_y"),
                 Num(dz, "asw_req"), Num(dz, "bar_area_req"), Num(dz, "bar_diameter"),
                 Num(dz, "rows_req") is double rq ? (int)rq : null, Num(dz, "zone_req"),
-                Bool(dz, "beyond_not_ensured"), Bool(dz, "provided_sufficient"), Bool(dz, "capital_beyond_fails"));
+                Bool(dz, "beyond_not_ensured"), Bool(dz, "provided_sufficient"), Bool(dz, "capital_beyond_fails"),
+                Num(dz, "rsw_conv"), Str(dz, "rsw_conv_label"), Str(dz, "rsw_conv_src"));
         var detailing = new List<PunchingReportDetailing>();
         if (r.TryGetProperty("detailing", out var dt) && dt.ValueKind == JsonValueKind.Array)
             foreach (var c in dt.EnumerateArray())
@@ -255,6 +274,17 @@ public sealed class PunchingReportProvider : IReportProvider
         doc.Add(new ReportHeading(1, "Подбор поперечной арматуры" + (where is null ? "" : " — " + where)));
         doc.Add(new ReportParagraph(PunchingReportText.DesignSentence(d)));
         var rows = new List<(string, string)>();
+        if (d.HasAswPerSw)
+        {
+            string A(double? q) => PunchingReportText.Asw(d.AswPerSw(q));
+            if (d.Cross)
+            {
+                rows.Add(("Asw/sw,x треб. / заданное (лучи вдоль Y), см²/м", $"{A(d.QswXReq)} / {A(d.QswX)}"));
+                rows.Add(("Asw/sw,y треб. / заданное (лучи вдоль X), см²/м", $"{A(d.QswYReq)} / {A(d.QswY)}"));
+            }
+            else rows.Add(("Asw/sw треб. / заданное, см²/м контура", $"{A(d.QswReq)} / {A(d.Qsw)}"));
+            rows.Add(("Rsw пересчёта Asw/sw = qsw / Rsw (8.92)", PunchingReportText.RswNote(d)));
+        }
         if (d.Cross)
         {
             rows.Add(("qsw,x треб. / заданное (лучи вдоль Y), кН/м", $"{Sig(d.QswXReq)} / {Sig(d.QswX)}"));

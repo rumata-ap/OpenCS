@@ -282,6 +282,7 @@ namespace OpenCS.Views
          SelectComboByTag(FireCompressionZoneMethodCombo, _calcSettings.FireCompressionZoneMethod);
          PsiSMethodCombo.SelectedIndex = _calcSettings.CrackWidthPsiSMethod == "strain8232" ? 1 : 0;
          StageStrainModeCombo.SelectedIndex = _calcSettings.StageStrainMode == "fibers" ? 1 : 0;
+         SelectComboByTag(PunchingSwClassCombo, _calcSettings.PunchingSwClass);
       }
 
       void HookCalcBoxes()
@@ -327,6 +328,8 @@ namespace OpenCS.Views
             _calcSettings.CrackWidthPsiSMethod =
                (PsiSMethodCombo.SelectedItem as System.Windows.Controls.ComboBoxItem)?.Tag as string ?? "stress8138";
          };
+         PunchingSwClassCombo.SelectionChanged += (_, _) =>
+            _calcSettings.PunchingSwClass = ComboTag(PunchingSwClassCombo) ?? "A240";
          // Шаги перебора и длина зоны допускают 0 («авто» / «2·h0» по норме), k — строго больше нуля.
       }
 

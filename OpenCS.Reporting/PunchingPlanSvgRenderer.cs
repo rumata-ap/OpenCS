@@ -17,9 +17,14 @@ public static class PunchingReportText
     {
         var c = CultureInfo.GetCultureInfo("ru-RU");
         string Q(double? v) => v is double x ? x.ToString("0.#", c) : "—";
-        string req = d.Cross
-            ? $"qsw,x ≥ {Q(d.QswXReq)} кН/м (лучи вдоль Y), qsw,y ≥ {Q(d.QswYReq)} кН/м (лучи вдоль X)"
-            : $"qsw ≥ {Q(d.QswReq)} кН/м";
+        string req = !d.HasAswPerSw
+            ? d.Cross
+                ? $"qsw,x ≥ {Q(d.QswXReq)} кН/м (лучи вдоль Y), qsw,y ≥ {Q(d.QswYReq)} кН/м (лучи вдоль X)"
+                : $"qsw ≥ {Q(d.QswReq)} кН/м"
+            : d.Cross
+                ? $"Asw/sw,x ≥ {Asw(d.AswPerSw(d.QswXReq))} см²/м (лучи вдоль Y), Asw/sw,y ≥ {Asw(d.AswPerSw(d.QswYReq))} см²/м (лучи вдоль X)"
+                  + $" — qsw,x ≥ {Q(d.QswXReq)}, qsw,y ≥ {Q(d.QswYReq)} кН/м, {RswNote(d)}"
+                : $"Asw/sw ≥ {Asw(d.AswPerSw(d.QswReq))} см²/м на 1 м контура (qsw ≥ {Q(d.QswReq)} кН/м, {RswNote(d)})";
         string tail = d.BarDiameter is double dia
             ? $"; при заданных рядах и шагах — стержни Ø{(dia * 1000).ToString("0", c)}"
             : d.BarAreaReq is double ab ? $"; площадь стержня ≥ {(ab * 1e6).ToString("0.#", c)} мм² — больше Ø32, измените шаги или ряды" : "";
@@ -34,6 +39,22 @@ public static class PunchingReportText
             "layout_ineffective" => "Заданная раскладка не пересекает определяющий контур или пирамиду продавливания (лучи креста мимо контура, ряды вне h0/3…h0) — измените раскладку.",
             "by_threshold" => $"Требуется {req} — по условию учёта арматуры Fsw,ult ≥ 0,25·Fb,ult (п. 8.1.48), по прочности хватило бы меньшей{tail}{rows}.{have}{beyond}",
             _ => $"Требуется {req} — из условия K = 1{tail}{rows}.{have}{beyond}"
+        };
+    }
+
+    /// <summary>Asw/sw, см²/м, для текста: два знака без лишних нулей; «—» — нет значения.</summary>
+    public static string Asw(double? v) =>
+        v is double x ? double.IsPositiveInfinity(x) ? "∞" : x.ToString("0.##", CultureInfo.GetCultureInfo("ru-RU")) : "—";
+
+    /// <summary>Rsw пересчёта с источником: «Rsw = 170 МПа, A240 — класс по умолчанию из настроек».</summary>
+    public static string RswNote(PunchingReportDesign d)
+    {
+        string rsw = $"Rsw = {d.RswConvMpa.ToString("0", CultureInfo.GetCultureInfo("ru-RU"))} МПа";
+        return d.RswConvSrc switch
+        {
+            "default" => $"{rsw}, {d.RswConvLabel} — класс по умолчанию из настроек",
+            "manual" => $"{rsw} задано вручную",
+            _ => $"{rsw}, {d.RswConvLabel}"
         };
     }
 

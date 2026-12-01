@@ -14,7 +14,9 @@ namespace OpenCS.Tasks;
 /// <param name="ConcreteTag">Обозначение бетона или «вручную».</param>
 /// <param name="RebarTag">Обозначение арматуры, «вручную» или пусто.</param>
 /// <param name="Warnings">Оговорки по материалам.</param>
-public sealed record PunchingStrengths(double Rbt, double Rsw, string ConcreteTag, string RebarTag, IReadOnlyList<string> Warnings);
+/// <param name="Conv">Rsw пересчёта требуемого qsw в Asw/sw, см²/м; null — класс по умолчанию A240.</param>
+public sealed record PunchingStrengths(double Rbt, double Rsw, string ConcreteTag, string RebarTag, IReadOnlyList<string> Warnings,
+    PunchingRswConv? Conv = null);
 
 /// <summary>Выполняет расчёт на продавливание по параметрам задачи и формирует JSON результата.</summary>
 public static class PunchingRunner
@@ -32,7 +34,8 @@ public static class PunchingRunner
             if (jointError is not null) return Error(task, created, [jointError]);
             var errors = p.Validate();
             if (errors.Count > 0) return Error(task, created, errors);
-            var strengths = ResolveStrengths(p, ctx?.Database?.Materials ?? [], task.CalcType, out var materialErrors);
+            var strengths = ResolveStrengths(p, ctx?.Database?.Materials ?? [], task.CalcType, out var materialErrors,
+                settings.PunchingSwClass);
             if (materialErrors.Count > 0) return Error(task, created, materialErrors);
 
             var input = p.ToInput(strengths.Rbt, strengths.Rsw);
@@ -58,8 +61,9 @@ public static class PunchingRunner
     /// Rbt и Rsw: ручные значения или характеристики материалов проекта для типа расчёта
     /// (γb1 и прочие коэффициенты — в характеристиках материала). Коды ошибок — как у <see cref="PunchingTaskParams.Validate"/>.
     /// </summary>
+    /// <param name="defaultSwClass">Класс поперечной арматуры по умолчанию (настройки) — Rsw пересчёта qsw в Asw/sw.</param>
     public static PunchingStrengths ResolveStrengths(PunchingTaskParams p, IEnumerable<Material> materials, CalcType calc,
-        out List<string> errors)
+        out List<string> errors, string? defaultSwClass = null)
     {
         errors = [];
         var warnings = new List<string>();
@@ -100,7 +104,8 @@ public static class PunchingRunner
                 }
             }
         }
-        return new PunchingStrengths(rbt, rsw, concreteTag, rebarTag, warnings);
+        var conv = PunchingSwConversion.Resolve(p.Reinforcement, list, calc, defaultSwClass);
+        return new PunchingStrengths(rbt, rsw, concreteTag, rebarTag, warnings, conv);
     }
 
     /// <summary>Общие шаги трассировки задачи: h0, Asw, отпор и половина Mloc.</summary>
@@ -161,7 +166,9 @@ public static class PunchingRunner
         {
             // Без арматуры в задаче — подбор равномерной qsw; с арматурой — множитель к заданной раскладке.
             var d = PunchingDesign.Solve(input);
-            root["design"] = JsonNode.Parse(PunchingResultJson.WriteDesign(d));
+            var designNode = JsonNode.Parse(PunchingResultJson.WriteDesign(d))!.AsObject();
+            PunchingSwConversion.Write(designNode, s.Conv ?? PunchingSwConversion.Default(null));
+            root["design"] = designNode;
         }
         var details = root["details"]!.AsArray();
         for (int i = 0; i < result.Variants.Count; i++)

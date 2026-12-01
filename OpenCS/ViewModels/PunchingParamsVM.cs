@@ -73,6 +73,8 @@ public sealed class PunchingParamsVM : ViewModelBase
 {
     readonly CalcTask _task;
     readonly IReadOnlyList<Material> _materials;
+    /// <summary>Класс поперечной арматуры по умолчанию из настроек — Rsw пересчёта qsw в Asw/sw.</summary>
+    public string DefaultSwClass { get; init; } = PunchingSwConversion.FallbackClass;
     readonly LoadItem? _forceRow;
     readonly IReadOnlyList<LoadItem>? _batchRows;
     readonly string _batchSetTag;
@@ -995,7 +997,7 @@ public sealed class PunchingParamsVM : ViewModelBase
             H0Text += string.Format(c, Loc.S("PunchingCapitalH0Line", "; у колонны с капителью h0 + hc = {0:0.#} мм"), (p.H0 + p.Capital.Hc) * 1000);
 
         var errors = p.Validate();
-        var strengths = PunchingRunner.ResolveStrengths(p, _materials, _task.CalcType, out var materialErrors);
+        var strengths = PunchingRunner.ResolveStrengths(p, _materials, _task.CalcType, out var materialErrors, DefaultSwClass);
         errors.AddRange(materialErrors);
 
         RbtText = strengths.Rbt > 0
@@ -1097,7 +1099,7 @@ public sealed class PunchingParamsVM : ViewModelBase
 
         var p = ToParams();
         var errors = p.Validate();
-        var strengths = PunchingRunner.ResolveStrengths(p, _materials, _task.CalcType, out var materialErrors);
+        var strengths = PunchingRunner.ResolveStrengths(p, _materials, _task.CalcType, out var materialErrors, DefaultSwClass);
         errors.AddRange(materialErrors);
 
         if (errors.Count > 0 || !(strengths.Rsw > 0))

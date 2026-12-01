@@ -123,10 +123,11 @@ public sealed class PunchingJointLayerVM : ViewModelBase
 
     bool Colored => Mode is PunchingJointDisplayMode.Utilization or PunchingJointDisplayMode.Qsw;
 
-    double? Value(PunchingJointGlyph g) => Mode == PunchingJointDisplayMode.Qsw ? g.Results.QswReq : g.Results.Utilization;
+    /// <summary>Значение режима: Кисп или требуемая Asw/sw, см²/м.</summary>
+    double? Value(PunchingJointGlyph g) => Mode == PunchingJointDisplayMode.Qsw ? g.Results.AswReq : g.Results.Utilization;
     string? Governing(PunchingJointGlyph g) => Mode == PunchingJointDisplayMode.Qsw ? g.Results.QswGoverning : g.Results.UtilizationGoverning;
 
-    /// <summary>Шкала режима: Кисп — пороги мозаик Кисп; qsw — автошкала по конечным значениям узлов.</summary>
+    /// <summary>Шкала режима: Кисп — пороги мозаик Кисп; Asw/sw — автошкала по конечным значениям узлов.</summary>
     PlateRebarMosaicScale Scale()
     {
         if (_scale is not null) return _scale;
@@ -185,14 +186,20 @@ public sealed class PunchingJointLayerVM : ViewModelBase
     /// <summary>Подпись у опоры: значение (в цветных режимах при включённых подписях) и имя узла.</summary>
     public string Label(PunchingJointGlyph g) => Colored && ShowValues ? ValueText(g) + "\n" + g.Title : g.Title;
 
-    /// <summary>Подсказка при наведении: имя, Кисп, qsw,req, число задач с результатами.</summary>
+    /// <summary>Подсказка при наведении: имя, Кисп, Asw/sw,req с qsw, число задач с результатами.</summary>
     public string Tip(PunchingJointGlyph g)
     {
         static string U(double? v) => v is not double d ? Loc.S("Fem3DPunchingNoData") : double.IsPositiveInfinity(d) ? "∞" : F(d);
         return string.Join("\n",
             g.Title,
             string.Format(Loc.S("Fem3DPunchingTipUtilization"), U(g.Results.Utilization)),
-            string.Format(Loc.S("Fem3DPunchingTipQsw"), g.Results.QswReq is 0 ? Loc.S("Fem3DPunchingQswNotRequired") : U(g.Results.QswReq)),
+            string.Format(Loc.S("Fem3DPunchingTipQsw"), g.Results.AswReq switch
+            {
+                0d => Loc.S("Fem3DPunchingQswNotRequired"),
+                double a when double.IsFinite(a) => string.Format(Loc.S("Fem3DPunchingAswValue"), F(a)),
+                var a => U(a),
+            })
+                + (g.Results.QswReq is double q && q > 0 && double.IsFinite(q) ? string.Format(Loc.S("Fem3DPunchingTipQswKn"), F(q)) : ""),
             string.Format(Loc.S("Fem3DPunchingTipTasks"), g.Results.TaskCount));
     }
 

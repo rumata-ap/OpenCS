@@ -94,6 +94,12 @@ public sealed record PunchingFemJointResult
     /// <summary>Требуемое qsw креста по рис. 8.11г: x — лучи вдоль Y, y — лучи вдоль X, кН/м.</summary>
     public double? QswXReq { get; init; }
     public double? QswYReq { get; init; }
+    /// <summary>Rsw пересчёта требуемого qsw в Asw/sw, см²/м, кПа; null — результат записан до пересчёта.</summary>
+    public double? RswConv { get; init; }
+    /// <summary>Обозначение Rsw пересчёта: материал проекта или класс по умолчанию; пусто — ручное Rsw.</summary>
+    public string? RswConvLabel { get; init; }
+    /// <summary>Источник Rsw пересчёта: material | manual | default.</summary>
+    public string? RswConvSrc { get; init; }
     /// <summary>Наименьший подходящий диаметр при заданных рядах, м.</summary>
     public double? BarDiameter { get; init; }
     /// <summary>Заданной арматуры достаточно.</summary>
@@ -243,6 +249,7 @@ public static class PunchingFemCheckRunner
     {
         var schema = db.FemSchemas.FirstOrDefault(s => s.Id == schemaId);
         if (schema == null) return new PunchingFemCheckData { Error = "Схема проверки не найдена." };
+        string swClass = db.LoadCalcSettings().PunchingSwClass;
         var warnings = new List<PunchingWarningJson>();
         var diag = new List<FemValidationDiagnostic>();
 
@@ -301,7 +308,7 @@ public static class PunchingFemCheckRunner
         {
             token.ThrowIfCancellationRequested();
             var lira = liraByNode.GetValueOrDefault(joints[i].NodeTag);
-            var jr = Joint(schemaData, source, joints[i], p, materials, calcType, lira);
+            var jr = Joint(schemaData, source, joints[i], p, materials, calcType, swClass, lira);
             results.Add(lira != null ? jr with { Lira = PunchingFemLiraJson.From(lira) } : jr);
             progress?.Report((i + 1.0) / Math.Max(1, joints.Count));
         }
@@ -315,7 +322,7 @@ public static class PunchingFemCheckRunner
         string? detail = null;
         if (govJoint != null && RowParams(govJoint, govJoint.Rows.First(r => r.Key == govJoint.GoverningKey)) is { } gp)
         {
-            var st = PunchingRunner.ResolveStrengths(gp, materials, calcType, out var me);
+            var st = PunchingRunner.ResolveStrengths(gp, materials, calcType, out var me, swClass);
             if (me.Count == 0 && gp.Validate().Count == 0)
             {
                 var input = gp.ToInput(st.Rbt, st.Rsw);
@@ -408,7 +415,8 @@ public static class PunchingFemCheckRunner
         tp with { CustomContours = [contour], Options = tp.Options with { CustomReplacesMain = true } };
 
     static PunchingFemJointResult Joint(PunchingFemSchemaData data, PunchingFemSource source, PunchingFemJoint joint,
-        PunchingFemCheckParams p, IReadOnlyList<Material> materials, CalcType calcType, CScore.Import.LiraAspPunching? lira = null)
+        PunchingFemCheckParams p, IReadOnlyList<Material> materials, CalcType calcType, string? swClass,
+        CScore.Import.LiraAspPunching? lira = null)
     {
         var warnings = joint.Warnings.Select(w => new PunchingWarningJson(w.Code, w.Text)).ToList();
         // Основной контур по ЛИРЕ: её отрезки в осях узла — контур пользователя вместо контуров OpenCS на h0/2.
@@ -530,7 +538,7 @@ public static class PunchingFemCheckRunner
             var errors = tp.Validate();
             if (errors.Count == 0 && strengths == null)
             {
-                strengths = PunchingRunner.ResolveStrengths(tp, materials, calcType, out var materialErrors);
+                strengths = PunchingRunner.ResolveStrengths(tp, materials, calcType, out var materialErrors, swClass);
                 if (materialErrors.Count > 0) { errors.AddRange(materialErrors); strengths = null; }
                 else foreach (var w in strengths.Warnings) warnings.Add(new("material", w));
             }
@@ -631,6 +639,9 @@ public static class PunchingFemCheckRunner
             QswReq = design is { Cross: false } du && double.IsFinite(du.QswReq) ? du.QswReq : null,
             QswXReq = design is { Cross: true } dx && double.IsFinite(dx.QswYReq) ? dx.QswYReq : null,
             QswYReq = design is { Cross: true } dy && double.IsFinite(dy.QswXReq) ? dy.QswXReq : null,
+            RswConv = design == null ? null : strengths?.Conv?.Rsw,
+            RswConvLabel = design == null ? null : strengths?.Conv?.Label,
+            RswConvSrc = design == null ? null : strengths?.Conv?.Source,
             BarDiameter = design?.BarDiameter,
             DesignSufficient = design?.ProvidedSufficient,
             // h0 расчёта: с переопределением ax/ay узла (у найденного узла — по защитному слою по умолчанию).
