@@ -176,6 +176,7 @@ public partial class FemSchemaPage : UserControl, ISubmodelUiHost
         view3D.MemberRotationRequested    += OpenMemberRotation;
         view3D.MemberMeshStepRequested    += OpenMemberMeshStep;
         view3D.MemberRigidJunctionRequested += OpenMemberRigidJunction;
+        view3D.MemberReleasesRequested    += OpenMemberReleases;
         view3D.MemberRemeshKeptRequested  += RemeshKeptMembersAt;
         view3D.MembersFlipRequested       += tags => _ = FlipMembersAsync(tags);
         view3D.MemberForcesRequested      += tag => app.ShowMemberForceDiagram(schema, tag);
@@ -756,6 +757,23 @@ public partial class FemSchemaPage : UserControl, ISubmodelUiHost
         };
         if (dlg.ShowDialog() != true) return;
         _editorVm.SetMembersRigidJunction(members.Select(m => m.ElemTag).ToList(), dlg.Off, dlg.Coupled, dlg.Dofs, dlg.ClearTrace);
+    }
+
+    /// <summary>«Шарниры концов…»: щёлкнутый стержень; если он выделен — все выделенные стержни (кроме импортной сетки).</summary>
+    public void OpenMemberReleases(string tag)
+    {
+        var selected = _editorVm.Selection.SelectedElemTags;
+        var tags = selected.Contains(tag) ? selected.ToList() : [tag];
+        var members = _editorVm.Session.Members
+            .Where(m => tags.Contains(m.ElemTag) && m.ElemType == "beam" && !m.IsMeshLocked).ToList();
+        if (members.Count == 0) return;
+
+        string target = members.Count == 1
+            ? string.Format(Loc.S("FemMemberMeshStepTargetBar"), members[0].ElemTag)
+            : string.Format(Loc.S("FemMemberRigidJunctionTargetMany"), members.Count);
+        var dlg = new FemMemberReleasesDialog(target, MemberReleasesSummary.Of(members)) { Owner = Window.GetWindow(this) };
+        if (dlg.ShowDialog() != true) return;
+        _editorVm.SetMembersReleases(members.Select(m => m.ElemTag).ToList(), dlg.I, dlg.J);
     }
 
     public void OpenMemberRotation(string tag)

@@ -4387,6 +4387,16 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="FemMemberRigidJunctionHint">An empty choice or a grey check box means the selected bars differ; each keeps its own value. An explicit footprint comes from the storey fragment; reset returns the footprint by section. Applied by "Build schema mesh".</system:String>
     <system:String x:Key="FemMemberRigidJunctionNoDofs">Check at least one degree of freedom.</system:String>
     <system:String x:Key="FemMemberRigidJunctionSet">Junction rigid body parameters changed for bars: {0}. Build the schema mesh.</system:String>
+    <system:String x:Key="FemMemberReleasesCtx">End releases…</system:String>
+    <system:String x:Key="FemMemberReleasesTitle">Bar end releases</system:String>
+    <system:String x:Key="FemMemberReleasesEndI">End I</system:String>
+    <system:String x:Key="FemMemberReleasesEndJ">End J</system:String>
+    <system:String x:Key="FemMemberReleasesHingeI">Hinge at I</system:String>
+    <system:String x:Key="FemMemberReleasesHingeJ">Hinge at J</system:String>
+    <system:String x:Key="FemMemberReleasesHingeBoth">Hinges at I and J</system:String>
+    <system:String x:Key="FemMemberReleasesRigid">Rigid</system:String>
+    <system:String x:Key="FemMemberReleasesHint">A checked force is not transferred at that end (bar local axes). A hinge is My and Mz. A grey box differs between the selected bars and stays as is. Applies on “Build schema mesh”.</system:String>
+    <system:String x:Key="FemMemberReleasesSet">End releases changed for bars: {0}. Build the schema mesh.</system:String>
     <system:String x:Key="FemMemberMeshStepCtx">Mesh step…</system:String>
     <system:String x:Key="FemMemberMeshStepTitle">Mesh step</system:String>
     <system:String x:Key="FemMemberMeshStepLocal">Own step, m:</system:String>

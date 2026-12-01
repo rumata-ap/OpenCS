@@ -1161,6 +1161,8 @@ public partial class FemSchemaView3D : UserControl
         if (VM.ShowSpringGlyphs) Add(set.Springs, SpringColor, 1.3);
         if (VM.ShowSpringGlyphs) Add(nodeSprings.Springs, SpringColor, 1.3);
         if (VM.ShowHingeGlyphs) Add(set.Hinges, Colors.Black, 1.5);
+        // Шарниры концов КонЭ — из сессии редактора: видны до построения сетки и сразу после правки.
+        if (VM.ShowHingeGlyphs) Add(nodeSprings.Hinges, Colors.Black, 1.5);
         if (VM.ShowRigidBodyGlyphs) Add(set.RigidBodies, RigidBodyColor, 1.5);
         if (VM.ShowRigidBodyGlyphs && nodeSprings.RigidBodies.Count > 0)
         {
@@ -2312,6 +2314,9 @@ public partial class FemSchemaView3D : UserControl
                 bool isBeam = clicked?.ElemType == "beam";
                 foreach (var item in menu.Items.OfType<MenuItem>().Where(i => Equals(i.Tag, "rigidJunction")))
                     item.Visibility = isBeam ? Visibility.Visible : Visibility.Collapsed;
+                // «Шарниры концов…» — у стержней со своей сеткой (у импортной шарниры принадлежат КЭ).
+                foreach (var item in menu.Items.OfType<MenuItem>().Where(i => Equals(i.Tag, "releases")))
+                    item.Visibility = isBeam && clicked is { IsMeshLocked: false } ? Visibility.Visible : Visibility.Collapsed;
                 foreach (var item in menu.Items.OfType<MenuItem>())
                     if (Equals(item.Tag, "flipAxis") || Equals(item.Tag, "flipNormal"))
                         item.Visibility = (Equals(item.Tag, "flipAxis") ? clicked is { ElemType: "beam" or "truss" } : clicked is { ElemType: "shell" })
@@ -2673,6 +2678,15 @@ public partial class FemSchemaView3D : UserControl
     {
         if (_contextMenuTargetTag is not { } tag) return;
         MemberRigidJunctionRequested?.Invoke(tag);
+    }
+
+    /// <summary>Пункт контекстного меню стержня «Шарниры концов…»: щёлкнутый стержень (и выделенные вместе с ним).</summary>
+    public event Action<string>? MemberReleasesRequested;
+
+    void MemberReleasesCtx_Click(object sender, RoutedEventArgs e)
+    {
+        if (_contextMenuTargetTag is not { } tag) return;
+        MemberReleasesRequested?.Invoke(tag);
     }
 
     /// <summary>КЭ сетки под курсором: стержень рядом с курсором, иначе пластина под лучом.</summary>

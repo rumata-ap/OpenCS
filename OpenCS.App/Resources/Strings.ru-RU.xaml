@@ -4387,6 +4387,16 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="FemMemberRigidJunctionHint">Пустое поле или серый флажок — значения у выбранных стержней разные и останутся своими. Явный след задаёт фрагмент этажа; сброс возвращает след по сечению. Применится при «Построить сетку схемы».</system:String>
     <system:String x:Key="FemMemberRigidJunctionNoDofs">Отметьте хотя бы одну степень свободы.</system:String>
     <system:String x:Key="FemMemberRigidJunctionSet">Параметры АЖТ изменены у стержней: {0}. Постройте сетку схемы.</system:String>
+    <system:String x:Key="FemMemberReleasesCtx">Шарниры концов…</system:String>
+    <system:String x:Key="FemMemberReleasesTitle">Шарниры концов стержня</system:String>
+    <system:String x:Key="FemMemberReleasesEndI">Конец I</system:String>
+    <system:String x:Key="FemMemberReleasesEndJ">Конец J</system:String>
+    <system:String x:Key="FemMemberReleasesHingeI">Шарнир в I</system:String>
+    <system:String x:Key="FemMemberReleasesHingeJ">Шарнир в J</system:String>
+    <system:String x:Key="FemMemberReleasesHingeBoth">Шарниры в I и J</system:String>
+    <system:String x:Key="FemMemberReleasesRigid">Жёстко</system:String>
+    <system:String x:Key="FemMemberReleasesHint">Отмеченное усилие на конце не передаётся (местные оси стержня). Шарнир — My и Mz. Серый флажок — у выбранных стержней по-разному, останется своим. Применится при «Построить сетку схемы».</system:String>
+    <system:String x:Key="FemMemberReleasesSet">Шарниры концов изменены у стержней: {0}. Постройте сетку схемы.</system:String>
     <system:String x:Key="FemMemberMeshStepCtx">Шаг сетки…</system:String>
     <system:String x:Key="FemMemberMeshStepTitle">Шаг сетки</system:String>
     <system:String x:Key="FemMemberMeshStepLocal">Свой шаг, м:</system:String>

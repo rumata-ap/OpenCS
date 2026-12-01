@@ -257,14 +257,23 @@ public class Fem3DVM : ViewModelBase
 
     List<FemRigidBody>? _nodeRigidBodies;
 
-    /// <summary>Перестраивает глифы пружин и тел узлов КонЭ по сессии (тела читаются из БД один раз).</summary>
+    /// <summary>Перестраивает глифы пружин и тел узлов КонЭ и шарниров концов КонЭ по сессии (тела читаются из БД один
+    /// раз).</summary>
     public void RefreshNodeSprings(CScore.Fem.Editing.FemSchemaEditSession session)
     {
         var bodies = _nodeRigidBodies ??= _memberOnly == null ? _db.GetFemNodeRigidBodies(_schemaId) : [];
-        // Тела на узлах схемы рисуются как тела сетки: узлы схемы подставляются узлами сетки с теми же тегами.
-        var asMesh = bodies.Count == 0 ? [] : session.Nodes.Select(n => new FemMeshNode { NodeTag = n.NodeTag, X = n.X, Y = n.Y, Z = n.Z }).ToList();
-        NodeSpringGlyphs = session.NodeSprings.Count == 0 && bodies.Count == 0 ? FemBoundaryGlyphSet.Empty
-            : FemBoundaryGlyphs.Build(session.Nodes, asMesh, [], [], session.NodeSprings, bodies, LineGlyphSize);
+        // Шарниры КонЭ рисуются как шарниры КЭ: стержень подаётся элементом на узлах схемы.
+        var hinged = session.Members.Where(m => m.ElemType == "beam" && !m.IsMeshLocked && m.HasReleases)
+            .Select(m => new FemElement
+            {
+                ElemTag = m.ElemTag, ElemType = "beam", NodeIdsJson = m.NodeIdsJson, ReleaseI = m.ReleaseI, ReleaseJ = m.ReleaseJ,
+            })
+            .ToList();
+        bool needNodes = bodies.Count > 0 || hinged.Count > 0;
+        // Тела и шарниры на узлах схемы рисуются как у сетки: узлы схемы подставляются узлами сетки с теми же тегами.
+        var asMesh = !needNodes ? [] : session.Nodes.Select(n => new FemMeshNode { NodeTag = n.NodeTag, X = n.X, Y = n.Y, Z = n.Z }).ToList();
+        NodeSpringGlyphs = session.NodeSprings.Count == 0 && !needNodes ? FemBoundaryGlyphSet.Empty
+            : FemBoundaryGlyphs.Build(session.Nodes, asMesh, hinged, [], session.NodeSprings, bodies, LineGlyphSize);
         OnPropertyChanged(nameof(NodeSpringGlyphs));
     }
 

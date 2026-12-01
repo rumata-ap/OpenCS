@@ -133,8 +133,8 @@ public sealed class PasteFragmentCommand(FemFragmentSnapshot snapshot, double dx
         }
     }
 
-    /// <summary>Копия КонЭ с новыми тегом и узлами.</summary>
-    internal static FemMember CopyOf(FemMember member, int schemaId, string tag, int[] nodeIds) => new()
+    /// <summary>Копия КонЭ с новыми тегом и узлами (без явного следа АЖТ, набора усилий, области и импортной сетки).</summary>
+    public static FemMember CopyOf(FemMember member, int schemaId, string tag, int[] nodeIds) => new()
     {
         SchemaId = schemaId,
         ElemTag = tag,

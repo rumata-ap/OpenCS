@@ -34,6 +34,8 @@ internal static class FemMemberTreeMenus
             string tag = member.ElemTag;
             items.Add(Item("FemMemberPropertiesCtx", () => app.InFemSchemaEditorDeferred(schema, page => page.OpenMemberProperties(tag))));
             items.Add(Item("FemMemberRotationCtx", () => app.InFemSchemaEditorDeferred(schema, page => page.OpenMemberRotation(tag))));
+            if (member.ElemType == "beam" && !member.IsMeshLocked)
+                items.Add(Item("FemMemberReleasesCtx", () => app.InFemSchemaEditorDeferred(schema, page => page.OpenMemberReleases(tag))));
             if (member.ElemType == "beam")
                 items.Add(Item("FemMemberLoadCtx", () => app.InFemSchemaEditorDeferred(schema, page => page.OpenLoadDialog(FemTreeLoadKind.Member, tag))));
             if (FemOrientationFlip.IsBar(member))

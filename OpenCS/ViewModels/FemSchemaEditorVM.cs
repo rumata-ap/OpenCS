@@ -450,6 +450,20 @@ public sealed class FemSchemaEditorVM : ViewModelBase, IUnsavedChanges
         _logService.Info(string.Format(Loc.S("FemMemberRigidJunctionSet"), members.Count));
     }
 
+    /// <summary>
+    /// Шарниры концов стержней (биты N, Qy, Qz, T, My, Mz концов I и J; null — у каждого своё) одной отменой. КонЭ с
+    /// импортированной сеткой не меняются — их шарниры у КЭ. После правки нужна пересборка сетки (подсказка в журнале).
+    /// </summary>
+    public void SetMembersReleases(IReadOnlyList<string> tags, IReadOnlyList<bool?> i, IReadOnlyList<bool?> j)
+    {
+        var members = Session.Members.Where(m => tags.Contains(m.ElemTag) && m.ElemType == "beam" && !m.IsMeshLocked).ToList();
+        if (members.Count == 0) return;
+        if (MemberReleasesSummary.BuildCommand(members, i, j) is not { } command) return;
+        Session.Execute(command);
+        RefreshCollections();
+        _logService.Info(string.Format(Loc.S("FemMemberReleasesSet"), members.Count));
+    }
+
     IReadOnlyList<FemValidationDiagnostic> _lastMeshDiagnostics = [];
     public IReadOnlyList<FemValidationDiagnostic> LastMeshDiagnostics
     {
@@ -752,22 +766,15 @@ public sealed class FemSchemaEditorVM : ViewModelBase, IUnsavedChanges
 
         Session.Execute(new DeleteMemberCommand(member));
 
+        // Половины — полные копии (поворот β, шаг сетки, АЖТ и прочее не теряются); шарниры — только на внешних концах.
         var tag1 = FemTopologyValidator.NextElemTag(Session.Members);
-        Session.Execute(new AddMemberCommand(new FemMember
-        {
-            SchemaId = Session.Schema.Id, ElemTag = tag1, ElemType = "beam",
-            NodeIdsJson = System.Text.Json.JsonSerializer.Serialize(new[] { ids[0], int.Parse(midTag) }),
-            CrossSectionId = member.CrossSectionId, GjStrategy = member.GjStrategy,
-            GjManualValue = member.GjManualValue, GjTorsionTaskId = member.GjTorsionTaskId,
-        }));
+        var first = PasteFragmentCommand.CopyOf(member, Session.Schema.Id, tag1, [ids[0], int.Parse(midTag)]);
+        first.ReleaseJ = null;
+        Session.Execute(new AddMemberCommand(first));
         var tag2 = FemTopologyValidator.NextElemTag(Session.Members);
-        Session.Execute(new AddMemberCommand(new FemMember
-        {
-            SchemaId = Session.Schema.Id, ElemTag = tag2, ElemType = "beam",
-            NodeIdsJson = System.Text.Json.JsonSerializer.Serialize(new[] { int.Parse(midTag), ids[1] }),
-            CrossSectionId = member.CrossSectionId, GjStrategy = member.GjStrategy,
-            GjManualValue = member.GjManualValue, GjTorsionTaskId = member.GjTorsionTaskId,
-        }));
+        var second = PasteFragmentCommand.CopyOf(member, Session.Schema.Id, tag2, [int.Parse(midTag), ids[1]]);
+        second.ReleaseI = null;
+        Session.Execute(new AddMemberCommand(second));
 
         RefreshCollections();
     }

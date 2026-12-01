@@ -1,0 +1,40 @@
+<Window x:Class="OpenCS.Views.FemMemberReleasesDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="{DynamicResource FemMemberReleasesTitle}"
+        Width="420" SizeToContent="Height" ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+    <StackPanel Margin="12">
+        <TextBlock x:Name="targetText" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,0,0,8"/>
+        <!-- Столбец 0 — подписи концов, столбцы 1–6 — N Qy Qz T My Mz; флажки строк 1–2 создаются в коде. -->
+        <Grid x:Name="checksGrid" Margin="0,0,0,8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition/><ColumnDefinition/><ColumnDefinition/>
+                <ColumnDefinition/><ColumnDefinition/><ColumnDefinition/>
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <TextBlock Grid.Column="1" Text="N" HorizontalAlignment="Center"/>
+            <TextBlock Grid.Column="2" Text="Qy" HorizontalAlignment="Center"/>
+            <TextBlock Grid.Column="3" Text="Qz" HorizontalAlignment="Center"/>
+            <TextBlock Grid.Column="4" Text="T" HorizontalAlignment="Center"/>
+            <TextBlock Grid.Column="5" Text="My" HorizontalAlignment="Center"/>
+            <TextBlock Grid.Column="6" Text="Mz" HorizontalAlignment="Center"/>
+            <TextBlock Grid.Row="1" Text="{DynamicResource FemMemberReleasesEndI}" Margin="0,6,12,0"/>
+            <TextBlock Grid.Row="2" Text="{DynamicResource FemMemberReleasesEndJ}" Margin="0,6,12,0"/>
+        </Grid>
+        <WrapPanel Margin="0,0,0,8">
+            <Button Content="{DynamicResource FemMemberReleasesHingeI}" Padding="8,1" Margin="0,0,6,4" Click="HingeI_Click"/>
+            <Button Content="{DynamicResource FemMemberReleasesHingeJ}" Padding="8,1" Margin="0,0,6,4" Click="HingeJ_Click"/>
+            <Button Content="{DynamicResource FemMemberReleasesHingeBoth}" Padding="8,1" Margin="0,0,6,4" Click="HingeBoth_Click"/>
+            <Button Content="{DynamicResource FemMemberReleasesRigid}" Padding="8,1" Margin="0,0,0,4" Click="Rigid_Click"/>
+        </WrapPanel>
+        <TextBlock Text="{DynamicResource FemMemberReleasesHint}" Foreground="Gray" TextWrapping="Wrap" Margin="0,0,0,8"/>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button Content="{DynamicResource OK}" Width="72" IsDefault="True" Click="Apply_Click" Margin="0,0,6,0"/>
+            <Button Content="{DynamicResource Cancel}" Width="72" IsCancel="True"/>
+        </StackPanel>
+    </StackPanel>
+</Window>

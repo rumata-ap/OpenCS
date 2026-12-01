@@ -74,6 +74,7 @@ public static class CommandIcons
         ["FemOrientFlipAxisCtx"] = "CmdIcon_Invert",
         ["FemOrientFlipNormalCtx"] = "CmdIcon_Invert",
         ["FemMemberRigidJunctionCtx"] = "CmdIcon_Properties",
+        ["FemMemberReleasesCtx"] = "CmdIcon_Properties",
         ["FemMemberMeshStepCtx"] = "CmdIcon_MeshStep",
         ["FemMemberRemeshKeptCtx"] = "CmdIcon_Refresh",
         ["FemMemberLoadCtx"] = "CmdIcon_MemberLoad",
