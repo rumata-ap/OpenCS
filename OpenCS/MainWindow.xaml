@@ -1369,6 +1369,10 @@
                   <ContextMenu>
                      <MenuItem helpers:CommandIcons.Header="FemSchemaNew"
                                Command="{Binding NewFemSchemaCommand}"/>
+                     <MenuItem helpers:CommandIcons.Header="WizardMenuCreate">
+                        <MenuItem helpers:CommandIcons.Header="WizardMenuBeam"
+                                  Command="{Binding OpenFemWizardCommand}" CommandParameter="beam"/>
+                     </MenuItem>
                   </ContextMenu>
                </TreeView.ContextMenu>
                <TreeView.Resources>

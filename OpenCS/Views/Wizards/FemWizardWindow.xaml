@@ -6,7 +6,8 @@
         xmlns:local="clr-namespace:OpenCS.Views.Wizards"
         Title="{DynamicResource WizardWindowTitle}"
         Width="1180" Height="760" MinWidth="900" MinHeight="560"
-        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        PreviewKeyDown="Window_PreviewKeyDown">
     <!-- DataContext — FemWizardWindowVM. Немодальное: результат показывает главное окно после «Создать». -->
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis"/>
@@ -95,7 +96,7 @@
             <CheckBox DockPanel.Dock="Left" Content="{DynamicResource WizardCreateAnalysis}" IsChecked="{Binding CreateAnalysis}"
                       VerticalAlignment="Center" Margin="0,0,16,0"/>
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                <Button Content="{DynamicResource WizardCreate}" Command="{Binding CreateCommand}" MinWidth="90" Padding="10,2"
+                <Button Content="{DynamicResource WizardCreate}" Command="{Binding CreateCommand}" MinWidth="90" Padding="10,2" IsDefault="True"
                         Margin="0,0,6,0"/>
                 <Button Content="{DynamicResource Cancel}" MinWidth="80" Padding="10,2" IsCancel="True" Click="Cancel_Click"/>
             </StackPanel>

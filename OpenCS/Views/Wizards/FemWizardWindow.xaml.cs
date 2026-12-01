@@ -1,4 +1,7 @@
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Data;
+using System.Windows.Input;
 using OpenCS.ViewModels.Wizards;
 
 namespace OpenCS.Views.Wizards;
@@ -23,4 +26,15 @@ public partial class FemWizardWindow : Window
     }
 
     void Cancel_Click(object sender, RoutedEventArgs e) => Close();
+
+    /// <summary>Enter в поле ввода фиксирует значение и переводит фокус дальше, а не нажимает «Создать».</summary>
+    void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter || e.OriginalSource is not TextBox box || box.AcceptsReturn) return;
+        BindingOperations.GetBindingExpression(box, TextBox.TextProperty)?.UpdateSource();
+        if (box.TemplatedParent is ComboBox combo)
+            BindingOperations.GetBindingExpression(combo, ComboBox.TextProperty)?.UpdateSource();
+        box.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
+        e.Handled = true;
+    }
 }

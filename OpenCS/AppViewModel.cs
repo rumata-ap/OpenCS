@@ -1057,6 +1057,8 @@ namespace OpenCS
 
       /// <summary>Команда создания новой МКЭ-схемы.</summary>
       public ICommand NewFemSchemaCommand    { get; set; } = null!;
+      /// <summary>«Создать мастером → вид…» (параметр — вид мастера, «beam»).</summary>
+      public ICommand OpenFemWizardCommand   { get; set; } = null!;
       /// <summary>Команда удаления МКЭ-схемы.</summary>
       public ICommand DeleteFemSchemaCommand { get; set; } = null!;
       /// <summary>Команда дублирования МКЭ-схемы (топология, нагрузки, сетка; без постановок расчётов).</summary>
@@ -2132,6 +2134,7 @@ namespace OpenCS
          ImportLiraRsuCommand         = new RelayCommand(_ => ImportLiraHtml(LiraImportMode.Rsu));
 
          NewFemSchemaCommand    = new RelayCommand(_ => NewFemSchema());
+         OpenFemWizardCommand   = new RelayCommand(p => OpenFemWizard(p as string ?? "beam"));
          DeleteFemSchemaCommand = new RelayCommand(p => DeleteFemSchema(p as CScore.Fem.FemSchema));
          DuplicateFemSchemaCommand = new RelayCommand(p => DuplicateFemSchema(p as CScore.Fem.FemSchema));
          RenameFemSchemaCommand    = new RelayCommand(p => RenameFemSchema(p as CScore.Fem.FemSchema));
@@ -3862,6 +3865,35 @@ namespace OpenCS
          var schema = Services.FemSchemaAuthoring.CreateNew(db);
          LogService.Info(string.Format(Loc.S("FemSchemaCreated"), schema.Tag));
          CurrentFemSchema = schema;
+      }
+
+      Views.Wizards.FemWizardWindow? _femWizard;
+
+      /// <summary>
+      /// «Создать мастером → вид…»: одно немодальное окно мастера (повторный вызов — показать его). После «Создать»
+      /// схема открывается в редакторе, а при флажке расчёта линейная постановка считается тем же путём, что «Запустить»,
+      /// и результат показывается в схеме.
+      /// </summary>
+      public void OpenFemWizard(string kind)
+      {
+         if (_femWizard is { IsLoaded: true })
+         {
+            if (_femWizard.WindowState == WindowState.Minimized) _femWizard.WindowState = WindowState.Normal;
+            _femWizard.Activate();
+            return;
+         }
+         var vm = new ViewModels.Wizards.FemWizardWindowVM(this, new ProfileDB(), prefsPath: null) { Kind = kind };
+         vm.Created += OnFemWizardCreated;
+         _femWizard = new Views.Wizards.FemWizardWindow(vm) { Owner = Application.Current?.MainWindow };
+         _femWizard.Closed += (_, _) => _femWizard = null;
+         _femWizard.Show();
+      }
+
+      async void OnFemWizardCreated(Services.FemWizardResult r)
+      {
+         if (r.Schema is not { } schema) return;
+         CurrentFemSchema = FemSchemas.FirstOrDefault(s => s.Id == schema.Id) ?? schema;
+         if (r.Analysis is { } a) await RunFemAnalysis(a);
       }
 
       /// <summary>«Копировать»: вход схемы, сетка и её ГУ под свободным именем «… (копия)»; постановки и результаты — нет.</summary>

@@ -16,6 +16,8 @@ public static class CommandIcons
     {
         // Схемы
         ["FemSchemaNew"] = "CmdIcon_SchemaNew",
+        ["WizardMenuCreate"] = "CmdIcon_SchemaNew",
+        ["WizardMenuBeam"] = "CmdIcon_MemberNew",
         ["FemSchemaDuplicate"] = "CmdIcon_Duplicate",
         ["FemSchemaRename"] = "CmdIcon_Rename",
         ["FemSchemaDelete"] = "CmdIcon_Delete",
