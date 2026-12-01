@@ -39,6 +39,24 @@ public sealed class PunchingBatchRowVM : IBatchVerdictRow
     public bool Reversed => Source.Reversed;
     /// <summary>Кисп строки — с тем же округлением вверх, что в столбцах контуров, окне и отчёте.</summary>
     public string KText => Source.Verdict.Util is double k ? Variants.K(k) : "—";
+    /// <summary>
+    /// Требуемая поперечная арматура строки: Asw/sw, см²/м («x / y» у креста), «—» — бетона достаточно; у результата
+    /// без пересчёта — qsw с единицей «кН/м».
+    /// </summary>
+    public string AswText => Source.DesignState switch
+    {
+        "" => "—",
+        "not_ensured" => Loc.S("PunchingFemQswNotEnsured", "не обеспечить"),
+        "layout_ineffective" => Loc.S("PunchingFemQswLayout", "раскладка мимо"),
+        _ when Source.HasAsw => Source.AswReq is not null
+            ? PunchingResultVM.AswText(Source.AswReq)
+            : PunchingResultVM.AswText(Source.AswXReq) + " / " + PunchingResultVM.AswText(Source.AswYReq),
+        _ => (Source.QswReq is double q ? q.ToString("0.#", CultureInfo.CurrentCulture)
+                 : string.Format(CultureInfo.CurrentCulture, "{0:0.#} / {1:0.#}", Source.QswXReq ?? 0, Source.QswYReq ?? 0))
+             + Loc.S("PunchingFemQswKnSuffix", " кН/м")
+    };
+    /// <summary>Сортировка столбца Asw/sw: −1 — подбора нет, «не обеспечить» — в конце.</summary>
+    public double AswValue => Source.DesignSortValue is var v && double.IsPositiveInfinity(v) ? double.MaxValue : v;
     /// <inheritdoc/>
     public BatchVerdictView Reason { get; init; } = BatchVerdictView.Empty;
 }
@@ -151,6 +169,13 @@ public sealed class PunchingBatchResultVM : ViewModelBase
     public IReadOnlyList<PunchingBatchVariantColumn> VariantColumns { get; }
     /// <summary>Строки набора.</summary>
     public ObservableCollection<PunchingBatchRowVM> Rows { get; } = [];
+    /// <summary>Столбец требуемой поперечной арматуры: хоть в одной строке бетона не хватает.</summary>
+    public bool HasDesignColumn => Rows.Any(r => r.Source.DesignState.Length > 0);
+    /// <summary>Подсказка заголовка столбца Asw/sw: формула и Rsw пересчёта.</summary>
+    public string AswColumnTip => Data.Design is { HasAswPerSw: true } d
+        ? Loc.S("PunchingBatchColAswTip", "Требуемая площадь поперечных стержней на 1 м длины контура: Asw/sw = qsw / Rsw (8.92)")
+          + "; " + PunchingResultVM.RswNote(d)
+        : Loc.S("PunchingBatchColAswTip", "Требуемая площадь поперечных стержней на 1 м длины контура: Asw/sw = qsw / Rsw (8.92)");
     /// <summary>Огибающая по контурам.</summary>
     public ObservableCollection<PunchingEnvelopeRowVM> Envelope { get; } = [];
     /// <summary>Предупреждения.</summary>

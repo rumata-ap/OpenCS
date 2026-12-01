@@ -24,6 +24,7 @@ public partial class PunchingBatchResultView : UserControl
         _vm = new PunchingBatchResultVM(result, task);
         DataContext = _vm;
         AddVariantColumns();
+        AddDesignColumn();
         ParamsButton.IsEnabled = task is not null;
         ReportButton.IsEnabled = app.ExportCalcResultReportCommand.CanExecute(result);
         CreateTaskBtn.IsEnabled = task is not null && _vm.SelectedRow is not null;
@@ -42,6 +43,7 @@ public partial class PunchingBatchResultView : UserControl
         _vm = vm;
         DataContext = vm;
         AddVariantColumns();
+        AddDesignColumn();
         ParamsButton.IsEnabled = ReportButton.IsEnabled = CreateTaskBtn.IsEnabled = false;
     }
 
@@ -64,6 +66,28 @@ public partial class PunchingBatchResultView : UserControl
             };
             RowsGrid.Columns.Insert(at++, column);
         }
+    }
+
+    /// <summary>
+    /// Столбец «Asw/sw, см²/м» — требуемая поперечная арматура строки, перед причиной; только если хоть в одной
+    /// строке бетона не хватает.
+    /// </summary>
+    void AddDesignColumn()
+    {
+        if (!_vm.HasDesignColumn) return;
+        var column = new DataGridTextColumn
+        {
+            Header = new TextBlock
+            {
+                Text = Utilites.Loc.S("PunchingBatchColAsw", "Asw/sw, см²/м"), ToolTip = _vm.AswColumnTip,
+                TextWrapping = TextWrapping.Wrap, MaxWidth = 110
+            },
+            Binding = new Binding(nameof(PunchingBatchRowVM.AswText)),
+            SortMemberPath = nameof(PunchingBatchRowVM.AswValue),
+            Width = new DataGridLength(1, DataGridLengthUnitType.Auto),
+            MinWidth = 70
+        };
+        RowsGrid.Columns.Insert(RowsGrid.Columns.Count - 1, column);
     }
 
     void EnvelopeRow_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)

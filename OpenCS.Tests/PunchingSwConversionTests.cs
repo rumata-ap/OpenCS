@@ -57,6 +57,81 @@ public sealed class PunchingSwConversionTests
     }
 
     [Fact]
+    public void Batch_RowsAswPerSw_WindowColumnAndReport_OldResultRecomputed()
+    {
+        Loc.SetLanguage(Loc.Russian);
+        var p = new PunchingTaskParams
+        {
+            Area = new PunchingAreaParams { Shape = "rectangle", Bx = 0.25, By = 0.8 },
+            Slab = new PunchingSlabParams { H = 0.2, Ax = 0.04, Ay = 0.03, RbtOverride = 1050 },
+            Reinforcement = new PunchingReinforcementParams { Enabled = true, Diameter = 0.006, Count = 2, Step = 0.05, RswOverride = 170_000 }
+        };
+        var set = new ForceSet
+        {
+            Id = 4, Kind = "bar", Tag = "РСУ",
+            Items =
+            [
+                new LoadItem { Id = 41, Num = 1, Label = "малое", N = -100, Mx = 0, My = 0 },
+                new LoadItem { Id = 42, Num = 2, Label = "эталон", N = -600, Mx = 30, My = 20 },
+            ]
+        };
+        var task = new CalcTask { Id = 8, Tag = "Узел", Kind = PunchingBatchRunner.Kind, CalcType = CalcType.C, ForceSetId = 4, ParamsJson = p.ToJson() };
+        string path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"opencs-punch-asw-{Guid.NewGuid():N}.db");
+        CalcResult result;
+        try
+        {
+            using var db = new DatabaseService(path);
+            db.ForceSets.Add(set);
+            result = PunchingBatchRunner.Run(task, CalcSettings.Default, new TaskRunContext { Database = db });
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            try { System.IO.File.Delete(path); } catch (System.IO.IOException) { }
+        }
+
+        // JSON строк: Asw/sw = qsw / Rsw (Rsw задачи 170 МПа); строка без подбора — без значения.
+        using (var doc = JsonDocument.Parse(result.DataJson))
+        {
+            var rows = doc.RootElement.GetProperty("rows").EnumerateArray().ToList();
+            Assert.Equal(JsonValueKind.Null, rows[0].GetProperty("asw_sw_req").ValueKind);
+            double q = rows[1].GetProperty("qsw_req").GetDouble();
+            Assert.Equal(q / 170_000 * 1e4, rows[1].GetProperty("asw_sw_req").GetDouble(), 9);
+        }
+
+        var data = PunchingBatchReportData.Parse(result.DataJson);
+        var r2 = data.Rows[1];
+        Assert.Equal("—", data.Rows[0].DesignCellText(System.Globalization.CultureInfo.GetCultureInfo("ru-RU")));
+        Assert.Equal(r2.AswReq!.Value.ToString("0.##", System.Globalization.CultureInfo.GetCultureInfo("ru-RU")),
+            r2.DesignCellText(System.Globalization.CultureInfo.GetCultureInfo("ru-RU")));
+
+        // Окно: столбец есть, текст как в ведомости МКЭ, сортировка по Asw/sw, подсказка с Rsw.
+        var vm = new PunchingBatchResultVM(result, task);
+        Assert.True(vm.HasDesignColumn);
+        Assert.Equal("—", vm.Rows[0].AswText);
+        Assert.Equal(PunchingResultVM.AswText(r2.AswReq), vm.Rows[1].AswText);
+        Assert.True(vm.Rows[1].AswValue > vm.Rows[0].AswValue);
+        Assert.Contains("Rsw = 170 МПа задано вручную", vm.AswColumnTip);
+
+        // Отчёт: столбец «Asw/sw, см²/м» и пояснение с Rsw.
+        var report = new PunchingBatchReportProvider().Build(new ReportContext(task, result));
+        var table = report.Blocks.OfType<ReportTable>().First(t => t.Headers.Contains("Asw/sw, см²/м"));
+        int col = table.Headers.ToList().IndexOf("Asw/sw, см²/м");
+        Assert.Equal(["—", r2.DesignCellText(System.Globalization.CultureInfo.GetCultureInfo("ru-RU"))], table.Rows.Select(x => x[col]).ToArray());
+        Assert.Contains(report.Blocks.OfType<ReportParagraph>(), x => x.Text.Contains("Asw/sw = qsw / Rsw (8.92), Rsw = 170 МПа задано вручную", StringComparison.Ordinal));
+
+        // Результат до столбца строк: Asw/sw досчитывается по Rsw подбора; без Rsw — qsw в кН/м.
+        var node = System.Text.Json.Nodes.JsonNode.Parse(result.DataJson)!;
+        foreach (var row in node["rows"]!.AsArray())
+            foreach (var key in new[] { "asw_sw_req", "asw_sw_x_req", "asw_sw_y_req" }) row!.AsObject().Remove(key);
+        var old = PunchingBatchReportData.Parse(node.ToJsonString());
+        Assert.Equal(r2.AswReq!.Value, old.Rows[1].AswReq!.Value, 9);
+        node["design"]!.AsObject().Remove("rsw_conv");
+        var older = new PunchingBatchResultVM(new CalcResult { TaskKind = result.TaskKind, DataJson = node.ToJsonString() }, task);
+        Assert.EndsWith(" кН/м", older.Rows[1].AswText);
+    }
+
+    [Fact]
     public void Texts_AswFirst_QswAndRswBeside_OldResultsInKn()
     {
         Loc.SetLanguage(Loc.Russian);

@@ -6973,6 +6973,8 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="PunchingBatchColMax">Max util.</system:String>
    <system:String x:Key="PunchingBatchColRow">Row</system:String>
    <system:String x:Key="PunchingBatchColGoverning">Governing perimeter</system:String>
+   <system:String x:Key="PunchingBatchColAsw">Asw/sw, cm²/m</system:String>
+   <system:String x:Key="PunchingBatchColAswTip">Required area of shear bars per 1 m of contour length: Asw/sw = qsw / Rsw (8.92); cross layout — “x / y”; “—” — concrete is sufficient</system:String>
    <system:String x:Key="PunchingBatchSummary">Set "{0}", rows: {1}. Loaded area {2} mm; h = {3:0} mm, h0 = {4:0.#} mm; concrete {5}, Rbt = {6:0.###} MPa; {7}</system:String>
    <system:String x:Key="PunchingVariantShort_Closed">closed</system:String>
    <system:String x:Key="PunchingVariantShort_OpenEdge">edge</system:String>

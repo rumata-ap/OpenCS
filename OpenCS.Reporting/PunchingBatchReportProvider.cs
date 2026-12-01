@@ -10,9 +10,49 @@ namespace OpenCS.Reporting;
 public sealed record PunchingBatchReportVariant(string Id, PunchingVariantKind Kind, PunchingZone Zone, double? Max, int? Num);
 
 /// <summary>Строка пакета продавливания из сохранённого результата.</summary>
+/// <param name="DesignState">Итог подбора строки (<c>by_calculation</c>, <c>not_ensured</c>…); пусто — бетона достаточно.</param>
+/// <param name="QswReq">Требуемое qsw, кН/м (у креста — null).</param>
+/// <param name="QswXReq">qsw,x креста, кН/м (лучи вдоль Y).</param>
+/// <param name="QswYReq">qsw,y креста, кН/м (лучи вдоль X).</param>
+/// <param name="AswReq">Asw/sw, см²/м (у креста — null); null — нет пересчёта (результат до него).</param>
+/// <param name="AswXReq">Asw/sw,x креста, см²/м.</param>
+/// <param name="AswYReq">Asw/sw,y креста, см²/м.</param>
 public sealed record PunchingBatchReportRow(
     int ForceItemId, int Num, string Label, double N, double Mx, double My, double F,
-    string Governing, IReadOnlyDictionary<string, double?> Ratios, string NodeStatus, bool Reversed, BatchRowVerdict Verdict);
+    string Governing, IReadOnlyDictionary<string, double?> Ratios, string NodeStatus, bool Reversed, BatchRowVerdict Verdict,
+    string DesignState = "", double? QswReq = null, double? QswXReq = null, double? QswYReq = null,
+    double? AswReq = null, double? AswXReq = null, double? AswYReq = null)
+{
+    /// <summary>Подбор строки: «не обеспечить» или «раскладка мимо».</summary>
+    public bool DesignInfinite => DesignState is "not_ensured" or "layout_ineffective";
+
+    /// <summary>Требование строки записано в Asw/sw (результат после пересчёта в см²/м).</summary>
+    public bool HasAsw => AswReq is not null || AswXReq is not null || AswYReq is not null;
+
+    /// <summary>Значение для сортировки: Asw/sw (или qsw у старых результатов); −1 — подбора нет; +∞ — не обеспечить.</summary>
+    public double DesignSortValue => DesignState.Length == 0 ? -1
+        : DesignInfinite ? double.PositiveInfinity
+        : HasAsw ? AswReq ?? Math.Max(AswXReq ?? 0, AswYReq ?? 0)
+        : QswReq ?? Math.Max(QswXReq ?? 0, QswYReq ?? 0);
+
+    /// <summary>
+    /// Ячейка «Asw/sw, см²/м»: «—» — бетона достаточно, «x / y» у креста, «не обеспечить», «раскладка мимо»;
+    /// у результата без пересчёта — qsw с единицей «кН/м».
+    /// </summary>
+    public string DesignCellText(CultureInfo culture)
+    {
+        string A(double? v) => v is double x ? x.ToString("0.##", culture) : "—";
+        string Q(double? v) => v is double x ? x.ToString("0.#", culture) : "—";
+        return DesignState switch
+        {
+            "" => "—",
+            "not_ensured" => "не обеспечить",
+            "layout_ineffective" => "раскладка мимо",
+            _ when HasAsw => AswReq is not null ? A(AswReq) : $"{A(AswXReq)} / {A(AswYReq)}",
+            _ => (QswReq is not null ? Q(QswReq) : $"{Q(QswXReq)} / {Q(QswYReq)}") + " кН/м"
+        };
+    }
+}
 
 /// <summary>Разбор <c>DataJson</c> пакета продавливания — общий для отчёта и окна результата.</summary>
 public sealed record PunchingBatchReportData(
@@ -60,7 +100,9 @@ public sealed record PunchingBatchReportData(
                 rows.Add(new(Int(x, "force_item_id") ?? 0, Int(x, "num") ?? rows.Count + 1, Str(x, "label"),
                     Num(x, "N") ?? 0, Num(x, "Mx") ?? 0, Num(x, "My") ?? 0, Num(x, "F") ?? 0,
                     Str(x, "governing"), ratios, Str(x, "node_status"), Bool(x, "reversed"),
-                    BatchRowVerdict.TryRead(x) ?? BatchRowVerdict.Error("строка результата не прочитана")));
+                    BatchRowVerdict.TryRead(x) ?? BatchRowVerdict.Error("строка результата не прочитана"),
+                    Str(x, "design_state"), Num(x, "qsw_req"), Num(x, "qsw_x_req"), Num(x, "qsw_y_req"),
+                    Num(x, "asw_sw_req"), Num(x, "asw_sw_x_req"), Num(x, "asw_sw_y_req")));
             }
 
         var warnings = new List<PunchingReportWarning>();
@@ -76,16 +118,25 @@ public sealed record PunchingBatchReportData(
         var common = r.TryGetProperty("traceCommon", out var tc) && tc.ValueKind == JsonValueKind.Array
             ? PunchingReportData.Parse($$"""{"traceCommon":{{tc.GetRawText()}}}""").CommonTrace
             : [];
+        var design = r.TryGetProperty("design", out var dz) && dz.ValueKind == JsonValueKind.Object
+            ? PunchingReportData.Parse($$"""{"design":{{dz.GetRawText()}}}""").Design : null;
+        // Строки без Asw/sw, но с Rsw пересчёта в подборе (результат до столбца строк) — досчитываются по нему.
+        if (design is { HasAswPerSw: true })
+            for (int i = 0; i < rows.Count; i++)
+                if (!rows[i].HasAsw && rows[i].DesignState is not ("" or "not_ensured" or "layout_ineffective"))
+                    rows[i] = rows[i] with
+                    {
+                        AswReq = design.AswPerSw(rows[i].QswReq),
+                        AswXReq = design.AswPerSw(rows[i].QswXReq),
+                        AswYReq = design.AswPerSw(rows[i].QswYReq)
+                    };
         return new(Str(r, "forceSetTag"), Int(r, "total") ?? rows.Count, Bool(r, "passed"), util, Int(r, "governing_num"),
             Str(r, "governing_label"), Str(r, "governing_variant"), Str(r, "status"), Num(r, "ratio_concrete"), Num(r, "ratio_max_sw"),
             variants, rows, warnings, common,
             r.TryGetProperty("scene", out var s) && s.ValueKind == JsonValueKind.Object ? PunchingSceneJson.Read(s) : null,
             r.TryGetProperty("inputs", out var inp) && inp.ValueKind == JsonValueKind.Object ? inp.Clone() : null,
             r.TryGetProperty("governing_detail", out var gd) && gd.ValueKind == JsonValueKind.Object ? gd.GetRawText() : null,
-            null,
-            r.TryGetProperty("design", out var dz) && dz.ValueKind == JsonValueKind.Object
-                ? PunchingReportData.Parse($$"""{"design":{{dz.GetRawText()}}}""").Design : null,
-            Int(r, "design_num"), Str(r, "design_label"), Int(r, "design_rows") ?? 0);
+            null, design, Int(r, "design_num"), Str(r, "design_label"), Int(r, "design_rows") ?? 0);
     }
 
     static string Str(JsonElement e, string n) => e.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
@@ -208,7 +259,12 @@ public sealed class PunchingBatchReportProvider : IReportProvider
         var shown = data.Variants.Where(v => v.Kind != PunchingVariantKind.PylonReduced).ToList();
         var headers = new List<string> { "№", "Метка", "N, кН", "Mx, кН·м", "My, кН·м" };
         headers.AddRange(shown.Select(v => "K: " + PunchingReportText.ShortTitle(v.Kind, v.Zone, v.Id, edges)));
-        headers.AddRange(["Определяющий контур", "K", "Статус"]);
+        headers.AddRange(["Определяющий контур", "K"]);
+        // Требуемая поперечная арматура строки — только если хоть в одной строке бетона не хватает.
+        bool withDesign = data.Rows.Any(r => r.DesignState.Length > 0);
+        bool anyAsw = data.Rows.Any(r => r.HasAsw);
+        if (withDesign) headers.Add(anyAsw ? "Asw/sw, см²/м" : "qsw треб.");
+        headers.Add("Статус");
         var table = rows.Select(r =>
         {
             var cells = new List<string>
@@ -221,6 +277,7 @@ public sealed class PunchingBatchReportProvider : IReportProvider
             var gv = data.Variants.FirstOrDefault(v => v.Id == r.Governing);
             cells.Add(gv is null ? "—" : PunchingReportText.ShortTitle(gv.Kind, gv.Zone, gv.Id, edges));
             cells.Add(r.Verdict.Util is double u ? K(u) : "—");
+            if (withDesign) cells.Add(r.DesignCellText(CultureInfo.GetCultureInfo("ru-RU")));
             cells.Add(r.Verdict.Status switch
             {
                 BatchRowStatus.Ok => "проходит",
@@ -236,6 +293,13 @@ public sealed class PunchingBatchReportProvider : IReportProvider
             doc.Add(new ReportParagraph($"Показано {rows.Count} из {data.Rows.Count} строк: не прошедшие и {TopRows} с наибольшим Кисп."));
         doc.Add(new ReportTable(headers, table))
            .Add(new ReportParagraph("★ — определяющая строка (наибольший Кисп). K округлён в бо́льшую сторону."));
+        if (withDesign)
+            doc.Add(new ReportParagraph(anyAsw && data.Design is { HasAswPerSw: true } d
+                ? $"Asw/sw — требуемая площадь поперечных стержней на 1 м длины контура, Asw/sw = qsw / Rsw (8.92), {PunchingReportText.RswNote(d)}; "
+                  + "у креста — «x / y»; «—» — прочность обеспечена бетоном."
+                : anyAsw
+                    ? "Asw/sw — требуемая площадь поперечных стержней на 1 м длины контура, Asw/sw = qsw / Rsw (8.92); у креста — «x / y»; «—» — прочность обеспечена бетоном."
+                    : "qsw треб. — требуемая интенсивность поперечного армирования; у креста — «x / y»; «—» — прочность обеспечена бетоном."));
     }
 
     static void AddConclusion(ReportDocument doc, PunchingBatchReportData data, int edges)

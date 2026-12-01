@@ -153,7 +153,7 @@ public sealed class PunchingBatchResultVMTests
         thread.Start();
         thread.Join();
         Assert.Null(error);
-        Assert.Equal(9 + 2, columns);   // 9 постоянных + Кисп замкнутого и пилона
+        Assert.Equal(9 + 2 + 1, columns);   // 9 постоянных + Кисп замкнутого и пилона + Asw/sw (бетона не хватает)
     }
 
     [Fact]

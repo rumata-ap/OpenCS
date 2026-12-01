@@ -305,6 +305,9 @@ public static class PunchingBatchRunner
             ["envelope_num"] = e.Num
         }).ToArray());
 
+        // Asw/sw строк, см²/м, — по тому же Rsw пересчёта, что и подбор определяющей строки.
+        double rswConv = (s.Conv ?? PunchingSwConversion.Default(null)).Rsw;
+        JsonNode? Asw(double q) => Finite(PunchingSwConversion.AswPerSw(q, rswConv));
         var rows = new JsonArray();
         foreach (var r in o.Rows)
         {
@@ -325,6 +328,9 @@ public static class PunchingBatchRunner
                 ["qsw_req"] = r.Design is { Cross: false } du ? Finite(du.QswReq) : null,
                 ["qsw_x_req"] = r.Design is { Cross: true } dx ? Finite(dx.QswYReq) : null,
                 ["qsw_y_req"] = r.Design is { Cross: true } dy ? Finite(dy.QswXReq) : null,
+                ["asw_sw_req"] = r.Design is { Cross: false } au ? Asw(au.QswReq) : null,
+                ["asw_sw_x_req"] = r.Design is { Cross: true } ax ? Asw(ax.QswYReq) : null,
+                ["asw_sw_y_req"] = r.Design is { Cross: true } ay ? Asw(ay.QswXReq) : null,
                 ["reversed"] = r.Reversed,
                 ["status"] = r.Verdict.Status,
                 ["verdict"] = JsonSerializer.SerializeToNode(r.Verdict.ToJson())
