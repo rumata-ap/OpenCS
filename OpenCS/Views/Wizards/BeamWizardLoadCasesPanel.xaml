@@ -1,0 +1,224 @@
+<UserControl x:Class="OpenCS.Views.Wizards.BeamWizardLoadCasesPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:u="clr-namespace:OpenCS.Utilites"
+             xmlns:conv="clr-namespace:OpenCS.Converters"
+             xmlns:vm="clr-namespace:OpenCS.ViewModels.Wizards"
+             xmlns:local="clr-namespace:OpenCS.Views.Wizards">
+    <!-- DataContext — BeamWizardLoadCasesVM: загружения сверху, нагрузки выбранного ниже -->
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis"/>
+        <u:StrictDoubleConverter x:Key="Num"/>
+        <u:StrictNullableDoubleConverter x:Key="NumOpt"/>
+        <Style x:Key="Err" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="Firebrick"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Margin" Value="0,1,0,3"/>
+            <Setter Property="Visibility" Value="{Binding Text, RelativeSource={RelativeSource Self}, Converter={x:Static local:WizardVisibility.NotEmpty}}"/>
+        </Style>
+        <Style x:Key="Head" TargetType="TextBlock">
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Margin" Value="0,0,0,4"/>
+        </Style>
+        <Style x:Key="ColHead" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="DimGray"/>
+            <Setter Property="Margin" Value="0,0,6,2"/>
+        </Style>
+        <Style x:Key="SmallBtn" TargetType="Button">
+            <Setter Property="Width" Value="22"/>
+            <Setter Property="Height" Value="22"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="ContentTemplate">
+                <Setter.Value>
+                    <DataTemplate>
+                        <Path Data="M0,0 L8,8 M8,0 L0,8" Stroke="DimGray" StrokeThickness="1.4"/>
+                    </DataTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <!-- Поле нагрузки: подпись над узким полем ввода -->
+        <Style x:Key="Field" TargetType="StackPanel">
+            <Setter Property="Width" Value="62"/>
+            <Setter Property="Margin" Value="0,0,4,2"/>
+        </Style>
+        <Style x:Key="FieldCap" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="DimGray"/>
+            <Setter Property="FontSize" Value="11"/>
+        </Style>
+    </UserControl.Resources>
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <DockPanel>
+            <TextBlock Text="{DynamicResource WizardLoadCases}" Style="{StaticResource Head}"/>
+            <Button DockPanel.Dock="Right" HorizontalAlignment="Right" Content="{DynamicResource WizardAddCase}" Padding="8,1"
+                    Command="{Binding AddCaseCommand}"/>
+        </DockPanel>
+        <TextBlock Grid.Row="1" Text="{Binding Error}" Style="{StaticResource Err}"/>
+
+        <!-- Загружения: имя, вид, γf (пусто — по умолчанию), собственный вес -->
+        <Grid Grid.Row="2" Grid.IsSharedSizeScope="True">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition SharedSizeGroup="CTag" Width="170"/>
+                    <ColumnDefinition SharedSizeGroup="CKind" Width="140"/>
+                    <ColumnDefinition SharedSizeGroup="CGamma" Width="64"/>
+                    <ColumnDefinition SharedSizeGroup="CSelf" Width="Auto"/>
+                    <ColumnDefinition SharedSizeGroup="CDel" Width="28"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="{DynamicResource WizardCaseTag}" Style="{StaticResource ColHead}" Margin="20,0,6,2"/>
+                <TextBlock Grid.Column="1" Text="{DynamicResource WizardCaseKind}" Style="{StaticResource ColHead}"/>
+                <TextBlock Grid.Column="2" Text="{DynamicResource WizardGammaF}" Style="{StaticResource ColHead}"/>
+            </Grid>
+            <ListBox Grid.Row="1" ItemsSource="{Binding Cases}" SelectedItem="{Binding SelectedCase}" MaxHeight="150"
+                     HorizontalContentAlignment="Stretch" BorderThickness="0" Padding="0">
+                <ListBox.ItemTemplate>
+                    <DataTemplate DataType="{x:Type vm:BeamLoadCaseRowVM}">
+                        <StackPanel>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition SharedSizeGroup="CTag"/>
+                                    <ColumnDefinition SharedSizeGroup="CKind"/>
+                                    <ColumnDefinition SharedSizeGroup="CGamma"/>
+                                    <ColumnDefinition SharedSizeGroup="CSelf"/>
+                                    <ColumnDefinition SharedSizeGroup="CDel"/>
+                                </Grid.ColumnDefinitions>
+                                <DockPanel Margin="0,0,6,0">
+                                    <!-- значок: в нагрузках загружения есть ошибки -->
+                                    <Ellipse DockPanel.Dock="Left" Width="9" Height="9" Fill="Firebrick" Margin="4,0,7,0"
+                                             ToolTip="{DynamicResource WizardCaseHasErrors}"
+                                             Visibility="{Binding HasLoadErrors, Converter={StaticResource BoolToVis}}"/>
+                                    <TextBox Text="{Binding Tag, UpdateSourceTrigger=PropertyChanged, Delay=300}" Margin="0,1"/>
+                                </DockPanel>
+                                <ComboBox Grid.Column="1" ItemsSource="{x:Static vm:BeamLoadCaseRowVM.Kinds}" DisplayMemberPath="Label"
+                                          SelectedValuePath="Value" SelectedValue="{Binding Kind}" Margin="0,1,6,1"/>
+                                <TextBox Grid.Column="2" ToolTip="{Binding GammaFHint}" Margin="0,1,6,1"
+                                         Text="{Binding GammaF, Converter={StaticResource NumOpt}, UpdateSourceTrigger=PropertyChanged, Delay=300}"/>
+                                <CheckBox Grid.Column="3" Content="{DynamicResource WizardSelfWeight}" IsChecked="{Binding SelfWeight}"
+                                          VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                <Button Grid.Column="4" Style="{StaticResource SmallBtn}" ToolTip="{DynamicResource WizardRemoveCase}"
+                                        Command="{Binding DataContext.RemoveCaseCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                        CommandParameter="{Binding}"/>
+                            </Grid>
+                            <TextBlock Text="{Binding Error}" Style="{StaticResource Err}" Margin="20,0,0,2"/>
+                        </StackPanel>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </Grid>
+
+        <!-- Нагрузки выбранного загружения -->
+        <DockPanel Grid.Row="3" Margin="0,10,0,4">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <Button Content="{DynamicResource WizardAddDistributed}" Padding="8,1" Margin="0,0,6,0" Command="{Binding AddDistributedCommand}"/>
+                <Button Content="{DynamicResource WizardAddPoint}" Padding="8,1" Command="{Binding AddPointCommand}"/>
+            </StackPanel>
+            <TextBlock Text="{Binding LoadsTitle}" Style="{StaticResource Head}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+        </DockPanel>
+        <TextBlock Grid.Row="4" Text="{DynamicResource WizardLoadsHint}" Foreground="Gray" TextWrapping="Wrap" FontSize="11" Margin="0,0,0,4"/>
+
+        <ScrollViewer Grid.Row="5" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <ItemsControl ItemsSource="{Binding SelectedCase.Loads}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="{x:Type vm:BeamLoadRowVM}">
+                        <Border BorderBrush="#DDD" BorderThickness="0,0,0,1" Padding="0,3">
+                            <StackPanel>
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource SmallBtn}" VerticalAlignment="Bottom" Margin="4,0,0,2"
+                                            ToolTip="{DynamicResource WizardRemoveLoad}"
+                                            Command="{Binding DataContext.RemoveLoadCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                            CommandParameter="{Binding}"/>
+                                    <StackPanel DockPanel.Dock="Left" Width="118" Margin="0,0,6,2">
+                                        <TextBlock Text="{Binding KindLabel}" FontWeight="SemiBold" Margin="0,0,0,2"/>
+                                        <ComboBox ItemsSource="{Binding SpanOptions}" DisplayMemberPath="Label" SelectedValuePath="Value"
+                                                  SelectedValue="{Binding Span}" ToolTip="{DynamicResource WizardLoadSpan}"/>
+                                    </StackPanel>
+                                    <WrapPanel>
+                                        <!-- распределённая -->
+                                        <StackPanel Style="{StaticResource Field}" Width="72">
+                                            <StackPanel.Visibility>
+                                                <MultiBinding Converter="{x:Static local:WizardVisibility.AllTrue}">
+                                                    <Binding Path="IsDistributed"/>
+                                                    <Binding Path="Spatial"/>
+                                                </MultiBinding>
+                                            </StackPanel.Visibility>
+                                            <TextBlock Text="{DynamicResource WizardLoadDirection}" Style="{StaticResource FieldCap}"/>
+                                            <ComboBox ItemsSource="{x:Static vm:BeamLoadRowVM.Directions}" DisplayMemberPath="Label"
+                                                      SelectedValuePath="Value" SelectedValue="{Binding Direction}"/>
+                                        </StackPanel>
+                                        <StackPanel Style="{StaticResource Field}" Visibility="{Binding IsDistributed, Converter={StaticResource BoolToVis}}">
+                                            <TextBlock Text="{DynamicResource WizardLoadQ1}" Style="{StaticResource FieldCap}"/>
+                                            <TextBox Text="{Binding Q1, Converter={StaticResource Num}, UpdateSourceTrigger=PropertyChanged, Delay=300}"/>
+                                        </StackPanel>
+                                        <StackPanel Style="{StaticResource Field}" Visibility="{Binding IsDistributed, Converter={StaticResource BoolToVis}}">
+                                            <TextBlock Text="{DynamicResource WizardLoadQ2}" Style="{StaticResource FieldCap}"/>
+                                            <TextBox Text="{Binding Q2, Converter={StaticResource NumOpt}, UpdateSourceTrigger=PropertyChanged, Delay=300}"/>
+                                        </StackPanel>
+                                        <StackPanel Style="{StaticResource Field}" Visibility="{Binding IsDistributed, Converter={StaticResource BoolToVis}}">
+                                            <TextBlock Text="{DynamicResource WizardLoadFrom}" Style="{StaticResource FieldCap}"/>
+                                            <TextBox Text="{Binding From, Converter={StaticResource NumOpt}, UpdateSourceTrigger=PropertyChanged, Delay=300}"/>
+                                        </StackPanel>
+                                        <StackPanel Style="{StaticResource Field}" Visibility="{Binding IsDistributed, Converter={StaticResource BoolToVis}}">
+                                            <TextBlock Text="{DynamicResource WizardLoadTo}" Style="{StaticResource FieldCap}"/>
+                                            <TextBox Text="{Binding To, Converter={StaticResource NumOpt}, UpdateSourceTrigger=PropertyChanged, Delay=300}"/>
+                                        </StackPanel>
+                                        <!-- сосредоточенная -->
+                                        <StackPanel Style="{StaticResource Field}" Visibility="{Binding IsPoint, Converter={StaticResource BoolToVis}}">
+                                            <TextBlock Text="{DynamicResource WizardLoadX}" Style="{StaticResource FieldCap}"/>
+                                            <TextBox Text="{Binding X, Converter={StaticResource Num}, UpdateSourceTrigger=PropertyChanged, Delay=300}"/>
+                                        </StackPanel>
+                                        <StackPanel Style="{StaticResource Field}" Visibility="{Binding IsPoint, Converter={StaticResource BoolToVis}}">
+                                            <TextBlock Text="{DynamicResource WizardLoadFz}" Style="{StaticResource FieldCap}"/>
+                                            <TextBox Text="{Binding Fz, Converter={StaticResource Num}, UpdateSourceTrigger=PropertyChanged, Delay=300}"/>
+                                        </StackPanel>
+                                        <StackPanel Style="{StaticResource Field}" Visibility="{Binding IsPoint, Converter={StaticResource BoolToVis}}">
+                                            <TextBlock Text="{DynamicResource WizardLoadFx}" Style="{StaticResource FieldCap}"/>
+                                            <TextBox Text="{Binding Fx, Converter={StaticResource Num}, UpdateSourceTrigger=PropertyChanged, Delay=300}"/>
+                                        </StackPanel>
+                                        <StackPanel Style="{StaticResource Field}" Visibility="{Binding IsPoint, Converter={StaticResource BoolToVis}}">
+                                            <TextBlock Text="{DynamicResource WizardLoadMy}" Style="{StaticResource FieldCap}"/>
+                                            <TextBox Text="{Binding My, Converter={StaticResource Num}, UpdateSourceTrigger=PropertyChanged, Delay=300}"/>
+                                        </StackPanel>
+                                        <!-- по Y и кручение — только в пространственной схеме -->
+                                        <StackPanel Orientation="Horizontal">
+                                            <StackPanel.Visibility>
+                                                <MultiBinding Converter="{x:Static local:WizardVisibility.AllTrue}">
+                                                    <Binding Path="IsPoint"/>
+                                                    <Binding Path="Spatial"/>
+                                                </MultiBinding>
+                                            </StackPanel.Visibility>
+                                            <StackPanel Style="{StaticResource Field}">
+                                                <TextBlock Text="{DynamicResource WizardLoadFy}" Style="{StaticResource FieldCap}"/>
+                                                <TextBox Text="{Binding Fy, Converter={StaticResource Num}, UpdateSourceTrigger=PropertyChanged, Delay=300}"/>
+                                            </StackPanel>
+                                            <StackPanel Style="{StaticResource Field}">
+                                                <TextBlock Text="{DynamicResource WizardLoadMx}" Style="{StaticResource FieldCap}"/>
+                                                <TextBox Text="{Binding Mx, Converter={StaticResource Num}, UpdateSourceTrigger=PropertyChanged, Delay=300}"/>
+                                            </StackPanel>
+                                            <StackPanel Style="{StaticResource Field}">
+                                                <TextBlock Text="{DynamicResource WizardLoadMz}" Style="{StaticResource FieldCap}"/>
+                                                <TextBox Text="{Binding Mz, Converter={StaticResource Num}, UpdateSourceTrigger=PropertyChanged, Delay=300}"/>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </WrapPanel>
+                                </DockPanel>
+                                <TextBlock Text="{Binding Error}" Style="{StaticResource Err}" Margin="124,0,0,0"/>
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

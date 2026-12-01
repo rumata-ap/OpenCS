@@ -202,6 +202,7 @@ public sealed class BeamWizardLoadCasesVM : FemWizardFieldVM
             _selected = value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(SelectedCaseIndex));
+            OnPropertyChanged(nameof(LoadsTitle));
             RaiseEdited(nameof(SelectedCase));
         }
     }
@@ -248,7 +249,14 @@ public sealed class BeamWizardLoadCasesVM : FemWizardFieldVM
         RaiseEdited("Loads");
     }
 
-    void OnRowEdited(string name) => RaiseEdited(name);
+    void OnRowEdited(string name)
+    {
+        if (name == nameof(BeamLoadCaseRowVM.Tag)) OnPropertyChanged(nameof(LoadsTitle));
+        RaiseEdited(name);
+    }
+
+    /// <summary>Заголовок таблицы нагрузок: имя выбранного загружения.</summary>
+    public string LoadsTitle => _selected == null ? "" : string.Format(Loc.S("WizardLoadsOfCase"), _selected.Tag);
 
     /// <summary>Заменяет загружения; выбирается первое с нагрузками (иначе первое).</summary>
     public void Load(IEnumerable<BeamLoadCaseParams> cases)
@@ -264,7 +272,11 @@ public sealed class BeamWizardLoadCasesVM : FemWizardFieldVM
     {
         foreach (var c in Cases)
             foreach (var l in c.Loads) l.Spatial = spatial;
+        OnPropertyChanged(nameof(Spatial));
     }
+
+    /// <summary>Пространственный режим (поля по Y и моменты Mx, Mz видны).</summary>
+    public bool Spatial => _spatial();
 
     void AddCase()
     {

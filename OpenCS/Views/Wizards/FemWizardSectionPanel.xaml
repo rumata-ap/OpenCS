@@ -1,0 +1,105 @@
+<UserControl x:Class="OpenCS.Views.Wizards.FemWizardSectionPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:u="clr-namespace:OpenCS.Utilites"
+             xmlns:conv="clr-namespace:OpenCS.Converters"
+             xmlns:local="clr-namespace:OpenCS.Views.Wizards">
+    <!-- DataContext — FemWizardSectionVM -->
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis"/>
+        <u:StrictDoubleConverter x:Key="Num"/>
+        <Style x:Key="Err" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="Firebrick"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Margin" Value="0,1,0,3"/>
+            <Setter Property="Visibility" Value="{Binding Text, RelativeSource={RelativeSource Self}, Converter={x:Static local:WizardVisibility.NotEmpty}}"/>
+        </Style>
+        <Style x:Key="Cap" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Margin" Value="0,0,8,0"/>
+        </Style>
+    </UserControl.Resources>
+    <StackPanel>
+        <ComboBox ItemsSource="{Binding Kinds}" DisplayMemberPath="Label" SelectedValuePath="Value"
+                  SelectedValue="{Binding Kind}" Margin="0,0,0,6"/>
+        <TextBlock Text="{Binding KindError}" Style="{StaticResource Err}"/>
+
+        <!-- Сечение проекта -->
+        <Grid Visibility="{Binding IsExisting, Converter={StaticResource BoolToVis}}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="110"/>
+                <ColumnDefinition/>
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <TextBlock Text="{DynamicResource WizardSectionExisting}" Style="{StaticResource Cap}"/>
+            <ComboBox Grid.Column="1" ItemsSource="{Binding ExistingTags}" Text="{Binding ExistingTag, UpdateSourceTrigger=PropertyChanged}"
+                      IsEditable="True"/>
+            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding TagError}" Style="{StaticResource Err}"/>
+        </Grid>
+
+        <!-- ЖБ b × h -->
+        <Grid Visibility="{Binding IsRc, Converter={StaticResource BoolToVis}}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="110"/>
+                <ColumnDefinition Width="90"/>
+                <ColumnDefinition Width="16"/>
+                <ColumnDefinition Width="80"/>
+                <ColumnDefinition Width="90"/>
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <TextBlock Text="{DynamicResource WizardSectionB}" Style="{StaticResource Cap}"/>
+            <TextBox Grid.Column="1" Text="{Binding BMm, Converter={StaticResource Num}, UpdateSourceTrigger=PropertyChanged, Delay=300}"/>
+            <TextBlock Grid.Column="3" Text="{DynamicResource WizardSectionH}" Style="{StaticResource Cap}"/>
+            <TextBox Grid.Column="4" Text="{Binding HMm, Converter={StaticResource Num}, UpdateSourceTrigger=PropertyChanged, Delay=300}"/>
+            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding BError}" Style="{StaticResource Err}"/>
+            <TextBlock Grid.Row="1" Grid.Column="4" Text="{Binding HError}" Style="{StaticResource Err}"/>
+            <TextBlock Grid.Row="2" Text="{DynamicResource WizardConcrete}" Style="{StaticResource Cap}" Margin="0,4,8,0"/>
+            <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding ConcreteClasses}" IsEditable="True" Margin="0,4,0,0"
+                      Text="{Binding Concrete, UpdateSourceTrigger=PropertyChanged, Delay=300}"/>
+            <TextBlock Grid.Row="2" Grid.Column="3" Text="{DynamicResource WizardRebar}" Style="{StaticResource Cap}" Margin="0,4,8,0"/>
+            <ComboBox Grid.Row="2" Grid.Column="4" ItemsSource="{Binding RebarClasses}" IsEditable="True" Margin="0,4,0,0"
+                      Text="{Binding Rebar, UpdateSourceTrigger=PropertyChanged, Delay=300}"/>
+            <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding ConcreteError}" Style="{StaticResource Err}"/>
+            <TextBlock Grid.Row="3" Grid.Column="3" Grid.ColumnSpan="2" Text="{Binding RebarError}" Style="{StaticResource Err}"/>
+        </Grid>
+
+        <!-- Сталь по сортаменту -->
+        <Grid Visibility="{Binding IsSteel, Converter={StaticResource BoolToVis}}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="110"/>
+                <ColumnDefinition/>
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <TextBlock Text="{DynamicResource WizardProfileKind}" Style="{StaticResource Cap}"/>
+            <ComboBox Grid.Column="1" ItemsSource="{Binding ProfileKinds}" DisplayMemberPath="Label" SelectedValuePath="Value"
+                      SelectedValue="{Binding ProfileKind}" IsEnabled="{Binding HasSortament}"/>
+            <TextBlock Grid.Row="1" Text="{DynamicResource WizardStandard}" Style="{StaticResource Cap}" Margin="0,4,8,0"/>
+            <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding Subtypes}" SelectedItem="{Binding Subtype}" Margin="0,4,0,0"
+                      IsEnabled="{Binding HasSortament}"/>
+            <TextBlock Grid.Row="2" Text="{DynamicResource WizardProfile}" Style="{StaticResource Cap}" Margin="0,4,8,0"/>
+            <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding Profiles}" SelectedItem="{Binding Profile}" Margin="0,4,0,0"
+                      IsEnabled="{Binding HasSortament}" MaxDropDownHeight="360"/>
+            <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding ProfileError}" Style="{StaticResource Err}"/>
+            <TextBlock Grid.Row="4" Text="{DynamicResource WizardSteel}" Style="{StaticResource Cap}" Margin="0,4,8,0"/>
+            <ComboBox Grid.Row="4" Grid.Column="1" ItemsSource="{Binding SteelMarks}" IsEditable="True" Margin="0,4,0,0" Width="120"
+                      HorizontalAlignment="Left" Text="{Binding Steel, UpdateSourceTrigger=PropertyChanged, Delay=300}"/>
+            <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding SteelError}" Style="{StaticResource Err}"/>
+        </Grid>
+    </StackPanel>
+</UserControl>

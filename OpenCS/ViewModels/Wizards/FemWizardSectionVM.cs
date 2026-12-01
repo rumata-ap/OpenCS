@@ -144,7 +144,7 @@ public sealed class FemWizardSectionVM : FemWizardFieldVM
             foreach (var p in _sortament.GetSteelCatalogProfiles(_subtype.Id)) Profiles.Add(p);
         Profile = Profiles.FirstOrDefault(p => _profileName != null
             && SteelCatalogSearch.NormalizeProfileName(p.Name) == SteelCatalogSearch.NormalizeProfileName(_profileName))
-            ?? (was ? null : Profiles.FirstOrDefault());
+            ?? (was && _profileName != null ? null : Profiles.FirstOrDefault()); // не найденный при открытии — пусто с ошибкой
         _loading = was;
     }
 
