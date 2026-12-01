@@ -870,7 +870,13 @@ public partial class FemSchemaView3D : UserControl
         }
         if (leaders.Count > 0)
             _valueLabelVisuals.Add(new LinesVisual3D { Points = leaders, Color = PunchingJointLayerVM.NeutralColor, Thickness = 1 });
-        foreach (var v in _valueLabelVisuals) viewport.Children.Add(v);
+        // Раньше заливки пластин: полупрозрачная подложка остальных плит (при мозаике) пишет глубину и, нарисованная
+        // первой, скрыла бы подписи нижней плиты (вид сверху на несколько этажей); после подписей она ложится на них
+        // полупрозрачно. Непрозрачные пластины мозаики не перекрывают подпись своего КЭ — она ближе на DepthOffset.
+        int index = _shellVisuals.Count > 0 ? viewport.Children.IndexOf(_shellVisuals[0]) : -1;
+        if (index < 0) index = viewport.Children.Count;
+        for (int i = 0; i < _valueLabelVisuals.Count; i++)
+            viewport.Children.Insert(index + i, _valueLabelVisuals[i]);
     }
 
     /// <summary>Камера или размер вида изменились — подписи переставить, когда движение утихнет (150 мс).</summary>
