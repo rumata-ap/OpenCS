@@ -17,10 +17,6 @@ sealed partial class CliApp
     readonly Option<string?> _standard = new("--standard");
     readonly Option<string> _steel = new("--steel") { Required = true };
 
-    /// <summary>Строка сортамента в поиске: подтип и профиль.</summary>
-    sealed record CatalogHit(SteelCatalogSubtype Subtype, SteelProfileKind Kind, SteelFabrication Fabrication,
-        SteelCatalogProfileItem Profile);
-
     void DescribeSteelOptions()
     {
         _profileQuery.Description = Loc.S("CliArgProfileQuery");
@@ -49,13 +45,7 @@ sealed partial class CliApp
     }
 
     /// <summary>Имя профиля для сравнения: без пробелов, заглавными, латиница-двойники — кириллицей («30K1» = «30К1»).</summary>
-    internal static string NormalizeProfileName(string name)
-    {
-        const string lat = "ABEKMHOPCTXY", cyr = "АВЕКМНОРСТХУ";
-        var chars = name.Where(c => !char.IsWhiteSpace(c)).Select(char.ToUpperInvariant)
-            .Select(c => lat.IndexOf(c) is >= 0 and var i ? cyr[i] : c).ToArray();
-        return new string(chars).Replace(',', '.');
-    }
+    internal static string NormalizeProfileName(string name) => SteelCatalogSearch.NormalizeProfileName(name);
 
     static T? ParseEnumOption<T>(string? value, string option) where T : struct, Enum
     {
@@ -66,22 +56,13 @@ sealed partial class CliApp
             string.Join(", ", Enum.GetNames<T>().Select(n => n.ToLowerInvariant()))));
     }
 
-    static IEnumerable<CatalogHit> CatalogProfiles(ProfileDB sortament, SteelProfileKind? kind, SteelFabrication? fabrication)
-    {
-        foreach (var k in Enum.GetValues<SteelProfileKind>().Where(k => kind == null || k == kind))
-            foreach (var f in Enum.GetValues<SteelFabrication>().Where(f => fabrication == null || f == fabrication))
-                foreach (var subtype in sortament.GetSteelCatalogSubtypes(k, f))
-                    foreach (var profile in sortament.GetSteelCatalogProfiles(subtype.Id))
-                        yield return new CatalogHit(subtype, k, f, profile);
-    }
-
     Task<int> ListProfilesAsync(CliCall call)
     {
         var p = call.Parse;
         var kind = ParseEnumOption<SteelProfileKind>(p.GetValue(_profileKind), "--kind");
         var fabrication = ParseEnumOption<SteelFabrication>(p.GetValue(_fabrication), "--fabrication");
         string query = NormalizeProfileName(p.GetValue(_profileQuery)!);
-        var hits = CatalogProfiles(OpenSortament(), kind, fabrication)
+        var hits = SteelCatalogSearch.Profiles(OpenSortament(), kind, fabrication)
             .Where(h => NormalizeProfileName(h.Profile.Name).Contains(query, StringComparison.Ordinal))
             .Select(h => new
             {
@@ -107,23 +88,11 @@ sealed partial class CliApp
     /// <summary>Строка сортамента по имени профиля и (необязательно) стандарту; неоднозначность — ошибка со списком.</summary>
     static SteelCatalogEntry FindCatalogEntry(ProfileDB sortament, string profile, string? standard)
     {
-        string name = NormalizeProfileName(profile);
-        var hits = CatalogProfiles(sortament, null, null)
-            .Where(h => NormalizeProfileName(h.Profile.Name) == name).ToList();
-        if (!string.IsNullOrWhiteSpace(standard))
-        {
-            string s = standard.Trim();
-            hits = int.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out int id) && hits.Any(h => h.Subtype.Id == id)
-                ? hits.Where(h => h.Subtype.Id == id).ToList()
-                : hits.Where(h => h.Subtype.Name.Contains(s, StringComparison.OrdinalIgnoreCase)).ToList();
-        }
-        if (hits.Count == 0)
-            throw new CliException(CliExitCode.Usage, string.Format(Loc.S("CliErrProfileNotFound"), profile));
-        if (hits.Count > 1)
+        var found = SteelCatalogSearch.Find(sortament, profile, standard);
+        if (found.Ambiguous.Count > 0)
             throw new CliException(CliExitCode.Usage, string.Format(Loc.S("CliErrProfileAmbiguous"), profile,
-                string.Join("; ", hits.Select(h => $"{h.Subtype.Id} — {h.Subtype.Name}"))));
-        var hit = hits[0];
-        return sortament.GetSteelCatalogEntry(hit.Subtype.Id, hit.Profile.Id)
+                string.Join("; ", found.Ambiguous)));
+        return found.Entry
             ?? throw new CliException(CliExitCode.Usage, string.Format(Loc.S("CliErrProfileNotFound"), profile));
     }
 
