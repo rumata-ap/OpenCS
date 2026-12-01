@@ -26,8 +26,9 @@ public sealed record PunchingJointResultSummary(double? Utilization, string? Uti
 }
 
 /// <summary>
-/// Глиф узла продавливания в 3D-виде схемы: линии на отметке узла, точка подписи (за габаритом контуров и выше
-/// плиты — в косом виде подпись не ложится на узел), начало выноски у угла опоры, результаты.
+/// Глиф узла продавливания в 3D-виде схемы: линии на отметке узла, прежняя точка подписи (за габаритом контуров и выше
+/// плиты; 3D-вид её больше не использует — подпись ставит экранный отбор в свободном от контуров месте), якорь выноски
+/// у угла опоры, результаты.
 /// </summary>
 public sealed record PunchingJointGlyph(int JointId, string Title, IReadOnlyList<PunchingGlyphLine> Lines,
     PunchingGlyphPoint LabelPoint, PunchingJointResultSummary Results, PunchingGlyphPoint LabelAnchor = default);

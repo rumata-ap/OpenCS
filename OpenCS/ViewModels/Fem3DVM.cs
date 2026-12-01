@@ -2186,12 +2186,20 @@ public class Fem3DVM : ViewModelBase
     }
 
     /// <summary>
-    /// Кандидаты в подписи 3D-вида при включённом <see cref="ShowValueLabels"/>: эпюры и реакции, мозаика (стержни
-    /// с показанной эпюрой подписи мозаики не получают — у них подписи эпюры).
+    /// Кандидаты в подписи 3D-вида: узлы продавливания (заголовок всегда, числа — по <see cref="ShowValueLabels"/>;
+    /// подпись обходит габарит контуров узла), при включённом флажке — эпюры и реакции, мозаика (стержни с показанной
+    /// эпюрой подписи мозаики не получают — у них подписи эпюры).
     /// </summary>
     public IReadOnlyList<ValueLabelCandidate> ValueLabelCandidates()
     {
         var result = new List<ValueLabelCandidate>();
+        if (_punchingJoints is { Mode: not PunchingJointDisplayMode.Hidden } layer)
+            foreach (var g in layer.Glyphs.Glyphs)
+            {
+                var avoid = g.Lines.SelectMany(l => l.Points).Select(p => new Point3D(p.X, p.Y, p.Z)).ToList();
+                result.Add(new(new Point3D(g.LabelAnchor.X, g.LabelAnchor.Y, g.LabelAnchor.Z), layer.Label(g),
+                    Colors.Black, LabelGroup.Punching, FontSize: 11, Avoid: avoid));
+            }
         if (!ShowValueLabels) return result;
         foreach (var l in BarDiagram?.Labels ?? [])
             result.Add(new(l.Position, l.Text, l.Positive ? BarDiagramPositiveColor : BarDiagramNegativeColor, LabelGroup.Diagram));

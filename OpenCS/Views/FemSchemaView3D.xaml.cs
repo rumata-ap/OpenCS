@@ -311,15 +311,15 @@ public partial class FemSchemaView3D : UserControl
             UpdatePunchingJointVisuals();
     }
 
-    /// <summary>Узлы продавливания: линии по цветам (определяющий контур — толще) и подписи у опор.</summary>
+    /// <summary>Узлы продавливания: линии по цветам (определяющий контур — толще); подписи у опор ставит общий отбор
+    /// (<see cref="UpdateValueLabels"/>) — в свободном от контуров месте с выноской.</summary>
     void UpdatePunchingJointVisuals()
     {
         foreach (var v in _punchingVisuals) viewport.Children.Remove(v);
         _punchingVisuals.Clear();
+        UpdateValueLabels();
         if (VM?.PunchingJoints is not { Mode: not PunchingJointDisplayMode.Hidden } layer) return;
         var byStyle = new Dictionary<(Color Color, bool Thick), Point3DCollection>();
-        var labelBackground = new SolidColorBrush(Color.FromArgb(0xD8, 0xFF, 0xFF, 0xFF));
-        labelBackground.Freeze();
         foreach (var g in layer.Glyphs.Glyphs)
         {
             foreach (var line in g.Lines)
@@ -334,19 +334,6 @@ public partial class FemSchemaView3D : UserControl
                     pts.Add(new Point3D(line.Points[i + 1].X, line.Points[i + 1].Y, line.Points[i + 1].Z));
                 }
             }
-            // Выноска от угла опоры к поднятой над плитой подписи.
-            var leaderKey = (PunchingJointLayerVM.NeutralColor, false);
-            if (!byStyle.TryGetValue(leaderKey, out var leader)) byStyle[leaderKey] = leader = [];
-            leader.Add(new Point3D(g.LabelAnchor.X, g.LabelAnchor.Y, g.LabelAnchor.Z));
-            leader.Add(new Point3D(g.LabelPoint.X, g.LabelPoint.Y, g.LabelPoint.Z));
-            _punchingVisuals.Add(new BillboardTextVisual3D
-            {
-                Position = new Point3D(g.LabelPoint.X, g.LabelPoint.Y, g.LabelPoint.Z),
-                Text = layer.Label(g),
-                Foreground = Brushes.Black, Background = labelBackground, FontSize = 11,
-                // Левым нижним углом к точке у угла опоры: текст не закрывает сам узел.
-                HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom,
-            });
         }
         foreach (var ((color, thick), pts) in byStyle)
             _punchingVisuals.Insert(0, new LinesVisual3D { Points = pts, Color = color, Thickness = thick ? 2.5 : 1 });
