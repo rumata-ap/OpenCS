@@ -4476,7 +4476,7 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="Fem3DPunchingJointsContours">Контуры</system:String>
     <system:String x:Key="Fem3DPunchingJointsUtilization">Кисп</system:String>
     <system:String x:Key="Fem3DPunchingJointsQsw">Требуемая поперечная арматура</system:String>
-    <system:String x:Key="Fem3DPunchingJointsValues">Подписи значений</system:String>
+    <system:String x:Key="Fem3DValueLabels">Подписи значений</system:String>
     <system:String x:Key="Fem3DPunchingSkippedPrefix">Не показано:</system:String>
     <system:String x:Key="Fem3DPunchingSkippedNoPosition">{0} — нет пары осей или отметки</system:String>
     <system:String x:Key="Fem3DPunchingSkippedLost">{0} — привязка потеряна</system:String>

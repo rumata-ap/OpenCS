@@ -4476,7 +4476,7 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="Fem3DPunchingJointsContours">Contours</system:String>
     <system:String x:Key="Fem3DPunchingJointsUtilization">Utilization</system:String>
     <system:String x:Key="Fem3DPunchingJointsQsw">Required shear reinforcement</system:String>
-    <system:String x:Key="Fem3DPunchingJointsValues">Value labels</system:String>
+    <system:String x:Key="Fem3DValueLabels">Value labels</system:String>
     <system:String x:Key="Fem3DPunchingSkippedPrefix">Not shown:</system:String>
     <system:String x:Key="Fem3DPunchingSkippedNoPosition">{0} — no axis pair or level</system:String>
     <system:String x:Key="Fem3DPunchingSkippedLost">{0} — reference lost</system:String>

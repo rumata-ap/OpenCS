@@ -169,8 +169,8 @@ public partial class FemSchemaView3D : UserControl
         PreviewTextInput             += TransformPreviewTextInput;
         viewport.Focusable = true;
         // Подписи эпюр переставляются по экрану — при движении камеры и смене размера вида.
-        viewport.CameraChanged += (_, _) => ScheduleDiagramLabels();
-        viewport.SizeChanged += (_, _) => ScheduleDiagramLabels();
+        viewport.CameraChanged += (_, _) => ScheduleValueLabels();
+        viewport.SizeChanged += (_, _) => ScheduleValueLabels();
         InitCamera();
         UpdateResultPickButtons();
     }
@@ -442,6 +442,8 @@ public partial class FemSchemaView3D : UserControl
             BuildVisuals();
         else if (e.PropertyName == nameof(Fem3DVM.MosaicShellMeshes) && VM is { IsLoading: false })
             ReplaceMosaicVisuals();
+        else if (e.PropertyName == nameof(Fem3DVM.ShowValueLabels))
+            UpdateValueLabels();
         else if (e.PropertyName == nameof(Fem3DVM.IsResultShown))
         {
             UpdateEditBar();
@@ -551,7 +553,7 @@ public partial class FemSchemaView3D : UserControl
             ? new LinesVisual3D { Points = arrows, Color = Fem3DVM.ReactionColor, Thickness = 2, DepthOffset = 1e-4 }
             : null;
         if (_resultReactionVisual != null) viewport.Children.Add(_resultReactionVisual);
-        UpdateDiagramLabels();
+        UpdateValueLabels();
         UpdateResultSelectionVisuals();
     }
 
@@ -784,12 +786,10 @@ public partial class FemSchemaView3D : UserControl
     static readonly Color DiagramPositiveFill = Color.FromRgb(246, 190, 186);
     /// <summary>Заливка отрицательной части эпюры.</summary>
     static readonly Color DiagramNegativeFill = Color.FromRgb(184, 198, 238);
-    /// <summary>Кандидатов в подписи — не больше (по убыванию |значения|).</summary>
-    const int DiagramLabelCandidates = 300;
 
     readonly List<Visual3D> _diagramVisuals = [];
-    readonly List<Visual3D> _diagramLabelVisuals = [];
-    System.Windows.Threading.DispatcherTimer? _diagramLabelTimer;
+    readonly List<Visual3D> _valueLabelVisuals = [];
+    System.Windows.Threading.DispatcherTimer? _valueLabelTimer;
 
     /// <summary>Перестроить слой эпюр по <see cref="Fem3DVM.BarDiagram"/>.</summary>
     void UpdateDiagramVisuals()
@@ -817,55 +817,86 @@ public partial class FemSchemaView3D : UserControl
             Lines(d.NegativeOutline, Fem3DVM.BarDiagramNegativeColor, 1.4);
         }
         foreach (var v in _diagramVisuals) viewport.Children.Add(v);
-        UpdateDiagramLabels();
+        UpdateValueLabels();
     }
 
     /// <summary>
-    /// Подписи эпюр без наложения: по убыванию |значения| в экранных координатах, налезающая на уже поставленную —
-    /// не ставится. Пересчитываются при повороте и зуме камеры (<see cref="ScheduleDiagramLabels"/>).
+    /// Подписи значений 3D-вида (эпюры и реакции, мозаика) одним отбором без наложения (<see cref="ScreenLabelPlacer"/>):
+    /// кандидаты проецируются одной матрицей, поставленная подпись — на плоскости через якорь, перпендикулярной взгляду
+    /// камеры. Пересчитываются при повороте и зуме камеры (<see cref="ScheduleValueLabels"/>).
     /// </summary>
-    void UpdateDiagramLabels()
+    void UpdateValueLabels()
     {
-        foreach (var v in _diagramLabelVisuals) viewport.Children.Remove(v);
-        _diagramLabelVisuals.Clear();
-        if (VM is not { } vm || viewport.ActualWidth <= 0) return;
-        // Подписи эпюр и значения у стрелок реакций — одним отбором без наложения (эпюры первыми).
-        var candidates = (vm.BarDiagram?.Labels ?? []).Take(DiagramLabelCandidates)
-            .Select(l => new ResultValueLabel(l.Position, l.Text, l.Positive ? Fem3DVM.BarDiagramPositiveColor : Fem3DVM.BarDiagramNegativeColor))
-            .Concat(vm.IsResultShown ? vm.ResultReactionLabels.Take(DiagramLabelCandidates) : []);
-        var bounds = new Rect(0, 0, viewport.ActualWidth, viewport.ActualHeight);
-        var placed = new List<Rect>();
-        foreach (var label in candidates)
+        foreach (var v in _valueLabelVisuals) viewport.Children.Remove(v);
+        _valueLabelVisuals.Clear();
+        if (VM is not { } vm || viewport.ActualWidth <= 0 || viewport.Camera is not { } camera) return;
+        var candidates = vm.ValueLabelCandidates();
+        if (candidates.Count == 0) return;
+        var toScreen = Viewport3DHelper.GetTotalTransform(viewport.Viewport);
+        (Point P, double Depth)? Project(Point3D p)
         {
-            var p = Viewport3DHelper.Point3DtoPoint2D(viewport.Viewport, label.Position);
-            if (double.IsNaN(p.X) || double.IsNaN(p.Y) || !bounds.Contains(p)) continue;
-            // Прямоугольник текста при FontSize 10 с подложкой — по числу знаков.
-            double w = 6.2 * label.Text.Length + 6, h = 15;
-            var rect = new Rect(p.X - w / 2, p.Y - h / 2, w, h);
-            if (placed.Any(r => r.IntersectsWith(rect))) continue;
-            placed.Add(rect);
-            _diagramLabelVisuals.Add(new BillboardTextVisual3D
+            var q = toScreen.Transform(new Point4D(p.X, p.Y, p.Z, 1));
+            return q.W <= 1e-9 ? null : (new Point(q.X / q.W, q.Y / q.W), q.Z / q.W);
+        }
+        var projected = new List<ProjectedLabel>(candidates.Count);
+        for (int i = 0; i < candidates.Count; i++)
+        {
+            var c = candidates[i];
+            if (Project(c.Anchor) is not { } a) continue;
+            Vector? dir = null;
+            if (c.BarStart is { } s && c.BarEnd is { } e && Project(s) is { } ps && Project(e) is { } pe) dir = pe.P - ps.P;
+            Rect? avoid = null;
+            if (c.Avoid is { Count: > 0 } pts)
             {
-                Position = label.Position, Text = label.Text, FontSize = 10,
-                Foreground = new SolidColorBrush(label.Color),
-                Background = new SolidColorBrush(Color.FromArgb(220, 255, 255, 255)),
+                var r = Rect.Empty;
+                foreach (var p in pts) if (Project(p) is { } pp) r.Union(pp.P);
+                if (!r.IsEmpty) avoid = r;
+            }
+            projected.Add(new ProjectedLabel(i, a.P, a.Depth, ScreenLabelPlacer.TextSize(c.Text, c.FontSize), c.Group,
+                c.Value, dir, avoid));
+        }
+        var placed = ScreenLabelPlacer.Place(projected, new Size(viewport.ActualWidth, viewport.ActualHeight),
+            vm.Mosaic.LabelsDiverging);
+        var look = camera.LookDirection;
+        var background = new SolidColorBrush(Color.FromArgb(220, 255, 255, 255));
+        background.Freeze();
+        var brushes = new Dictionary<Color, SolidColorBrush>();
+        var leaders = new Point3DCollection();
+        foreach (var p in placed)
+        {
+            var c = candidates[p.Index];
+            var center = new Point(p.Box.X + p.Box.Width / 2, p.Box.Y + p.Box.Height / 2);
+            var ray = Viewport3DHelper.Point2DtoRay3D(viewport.Viewport, center);
+            if (ray == null || !ray.PlaneIntersection(c.Anchor, look, out var at)) continue;
+            if (!brushes.TryGetValue(c.Color, out var brush))
+            {
+                brushes[c.Color] = brush = new SolidColorBrush(c.Color);
+                brush.Freeze();
+            }
+            _valueLabelVisuals.Add(new BillboardTextVisual3D
+            {
+                Position = at, Text = c.Text, FontSize = c.FontSize,
+                Foreground = brush, Background = background,
                 DepthOffset = LineDepthOffset,
             });
+            if (p.Leader) { leaders.Add(c.Anchor); leaders.Add(at); }
         }
-        foreach (var v in _diagramLabelVisuals) viewport.Children.Add(v);
+        if (leaders.Count > 0)
+            _valueLabelVisuals.Add(new LinesVisual3D { Points = leaders, Color = PunchingJointLayerVM.NeutralColor, Thickness = 1 });
+        foreach (var v in _valueLabelVisuals) viewport.Children.Add(v);
     }
 
-    /// <summary>Камера или размер вида изменились — подписи эпюр переставить, когда движение утихнет.</summary>
-    void ScheduleDiagramLabels()
+    /// <summary>Камера или размер вида изменились — подписи переставить, когда движение утихнет (150 мс).</summary>
+    void ScheduleValueLabels()
     {
-        if (VM?.BarDiagram is not { Labels.Count: > 0 } && VM?.ResultReactionLabels is not { Count: > 0 }) return;
-        if (_diagramLabelTimer == null)
+        if (VM == null) return;
+        if (_valueLabelTimer == null)
         {
-            _diagramLabelTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
-            _diagramLabelTimer.Tick += (_, _) => { _diagramLabelTimer.Stop(); UpdateDiagramLabels(); };
+            _valueLabelTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
+            _valueLabelTimer.Tick += (_, _) => { _valueLabelTimer.Stop(); UpdateValueLabels(); };
         }
-        _diagramLabelTimer.Stop();
-        _diagramLabelTimer.Start();
+        _valueLabelTimer.Stop();
+        _valueLabelTimer.Start();
     }
 
     /// <summary>Заливка пластин: мозаика (по цветам) и остальные КЭ — обычным цветом
@@ -946,7 +977,7 @@ public partial class FemSchemaView3D : UserControl
         foreach (var v in _shellVisuals) viewport.Children.Add(v);
         // Сцена очищена целиком — слой эпюр и подписи заново.
         _diagramVisuals.Clear();
-        _diagramLabelVisuals.Clear();
+        _valueLabelVisuals.Clear();
         UpdateDiagramVisuals();
 
         foreach (var pv in VM.PlanarRegionVisuals)

@@ -30,7 +30,10 @@
                       IsChecked="{Binding ShowDirectionGlyphs, Mode=TwoWay}"/>
             <MenuItem Header="{DynamicResource Fem3DShowLoadValues}" IsCheckable="True"
                       IsChecked="{Binding ShowLoadValues, Mode=TwoWay}"/>
-            <!-- Узлы продавливания проекта: режим и подписи значений; подсказка — сколько узлов не показано -->
+            <!-- Подписи значений: мозаики, эпюры и реакции, числа узлов продавливания — один флажок на сеанс -->
+            <MenuItem Header="{DynamicResource Fem3DValueLabels}" IsCheckable="True"
+                      IsChecked="{Binding ShowValueLabels, Mode=TwoWay}"/>
+            <!-- Узлы продавливания проекта: режим; подсказка — сколько узлов не показано -->
             <MenuItem Header="{DynamicResource Fem3DPunchingJoints}" DataContext="{Binding PunchingJoints}"
                       ToolTip="{Binding MenuTip}"
                       Visibility="{Binding HasJoints, Converter={StaticResource BoolToVisibility}}">
@@ -38,8 +41,6 @@
                 <MenuItem Header="{DynamicResource Fem3DPunchingJointsContours}" IsCheckable="True" IsChecked="{Binding ModeContours, Mode=TwoWay}"/>
                 <MenuItem Header="{DynamicResource Fem3DPunchingJointsUtilization}" IsCheckable="True" IsChecked="{Binding ModeUtilization, Mode=TwoWay}"/>
                 <MenuItem Header="{DynamicResource Fem3DPunchingJointsQsw}" IsCheckable="True" IsChecked="{Binding ModeQsw, Mode=TwoWay}"/>
-                <Separator/>
-                <MenuItem Header="{DynamicResource Fem3DPunchingJointsValues}" IsCheckable="True" IsChecked="{Binding ShowValues, Mode=TwoWay}"/>
             </MenuItem>
         </MenuItem>
     </Menu>
