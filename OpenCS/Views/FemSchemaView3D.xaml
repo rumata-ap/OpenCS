@@ -466,9 +466,11 @@
                            ZoomAroundMouseDownPoint="True"/>
 
         <!-- Легенда мозаики армирования пластин -->
-        <mosaic:PlateRebarMosaicLegend Grid.Row="2" DataContext="{Binding Mosaic}"
-                                       HorizontalAlignment="Right" VerticalAlignment="Top"
-                                       Margin="8" Panel.ZIndex="10"/>
+        <!-- Легенды: мозаика армирования пластин, под ней — узлы продавливания -->
+        <StackPanel Grid.Row="2" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="8" Panel.ZIndex="10">
+            <mosaic:PlateRebarMosaicLegend DataContext="{Binding Mosaic}"/>
+            <local:PunchingJointLegend DataContext="{Binding PunchingJoints}" Margin="0,8,0,0"/>
+        </StackPanel>
 
         <!-- Подписи результата в области 3D (как в ЛИРЕ/RFEM): шапка — расчёт и показанное, низ — min/max и ΣR -->
         <Border Grid.Row="2" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="80,0,80,6" Padding="8,3"

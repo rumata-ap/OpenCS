@@ -8,6 +8,7 @@ using System.Windows.Media.Media3D;
 using CScore.Fem;
 using CScore.Fem.Fragment;
 using HelixToolkit.Wpf;
+using OpenCS.Services;
 using OpenCS.Utilites;
 using OpenCS.ViewModels;
 using OpenCS.ViewModels.FemResult;
@@ -158,7 +159,7 @@ public partial class FemSchemaView3D : UserControl
     {
         InitializeComponent();
         Loaded             += OnLoaded;
-        Unloaded           += (_, _) => WatchGrids(null);
+        Unloaded           += (_, _) => { WatchGrids(null); WatchPunchingJoints(null); };
         DataContextChanged += OnDataContextChanged;
         viewport.MouseLeftButtonDown += Viewport_MouseLeftButtonDown;
         viewport.MouseMove           += Viewport_MouseMove;
@@ -289,6 +290,62 @@ public partial class FemSchemaView3D : UserControl
         foreach (var v in _gridVisuals) viewport.Children.Add(v);
     }
 
+    Action? _unwatchPunchingJoints;
+    readonly List<Visual3D> _punchingVisuals = [];
+    PunchingJointLayerVM? _watchedPunchingLayer;
+
+    /// <summary>Подписка на узлы продавливания, сетки проекта и результаты — только пока вид на экране.</summary>
+    void WatchPunchingJoints(Fem3DVM? vm)
+    {
+        _unwatchPunchingJoints?.Invoke();
+        // Перерисовка — по PropertyChanged слоя: Reload уведомляет о Mode.
+        _unwatchPunchingJoints = vm?.WatchPunchingJoints(static () => { });
+        if (_watchedPunchingLayer is not null) _watchedPunchingLayer.PropertyChanged -= OnPunchingLayerChanged;
+        _watchedPunchingLayer = vm?.PunchingJoints;
+        if (_watchedPunchingLayer is not null) _watchedPunchingLayer.PropertyChanged += OnPunchingLayerChanged;
+    }
+
+    void OnPunchingLayerChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(PunchingJointLayerVM.Mode) or nameof(PunchingJointLayerVM.ShowValues))
+            UpdatePunchingJointVisuals();
+    }
+
+    /// <summary>Узлы продавливания: линии по цветам (определяющий контур — толще) и подписи у опор.</summary>
+    void UpdatePunchingJointVisuals()
+    {
+        foreach (var v in _punchingVisuals) viewport.Children.Remove(v);
+        _punchingVisuals.Clear();
+        if (VM?.PunchingJoints is not { Mode: not PunchingJointDisplayMode.Hidden } layer) return;
+        var byStyle = new Dictionary<(Color Color, bool Thick), Point3DCollection>();
+        var labelBackground = new SolidColorBrush(Color.FromArgb(0xD8, 0xFF, 0xFF, 0xFF));
+        labelBackground.Freeze();
+        foreach (var g in layer.Glyphs.Glyphs)
+        {
+            foreach (var line in g.Lines)
+            {
+                bool thick = layer.IsEmphasized(g, line)
+                    || layer.Mode == PunchingJointDisplayMode.Contours && line.Kind == PunchingGlyphLineKind.Contour;
+                var key = (layer.LineColor(g, line), thick);
+                if (!byStyle.TryGetValue(key, out var pts)) byStyle[key] = pts = [];
+                for (int i = 0; i + 1 < line.Points.Count; i++)
+                {
+                    pts.Add(new Point3D(line.Points[i].X, line.Points[i].Y, line.Points[i].Z));
+                    pts.Add(new Point3D(line.Points[i + 1].X, line.Points[i + 1].Y, line.Points[i + 1].Z));
+                }
+            }
+            _punchingVisuals.Add(new BillboardTextVisual3D
+            {
+                Position = new Point3D(g.LabelPoint.X, g.LabelPoint.Y, g.LabelPoint.Z),
+                Text = layer.Label(g),
+                Foreground = Brushes.Black, Background = labelBackground, FontSize = 11,
+            });
+        }
+        foreach (var ((color, thick), pts) in byStyle)
+            _punchingVisuals.Insert(0, new LinesVisual3D { Points = pts, Color = color, Thickness = thick ? 2.5 : 1 });
+        foreach (var v in _punchingVisuals) viewport.Children.Add(v);
+    }
+
     async void OnLoaded(object sender, RoutedEventArgs e)
     {
         if (VM is not { } vm) return;
@@ -297,6 +354,9 @@ public partial class FemSchemaView3D : UserControl
             // Пока вид был скрыт, сетки могли измениться.
             vm.ReloadGrids();
             WatchGrids(vm);
+            // …а также узлы продавливания и результаты их задач.
+            vm.PunchingJoints.Reload();
+            WatchPunchingJoints(vm);
             // Повторный показ той же VM (например, вернулись со вкладки «Узлы») — TabControl
             // удаляет и заново подключает содержимое неактивной вкладки, вызывая Loaded заново.
             // Не дёргаем БД/сессию повторно — просто перерисовываем уже посчитанное состояние.
@@ -326,6 +386,7 @@ public partial class FemSchemaView3D : UserControl
 
         _activeVm         = vm;
         WatchGrids(vm);
+        WatchPunchingJoints(vm);
         _nodesVisual      = null;
         _shellEdgesVisual = null;
         _meshVisual       = null;
@@ -866,6 +927,8 @@ public partial class FemSchemaView3D : UserControl
 
         _gridVisuals.Clear();
         UpdateGridVisuals();
+        _punchingVisuals.Clear();
+        UpdatePunchingJointVisuals();
 
         _barVisuals = CreateBarVisuals();
         foreach (var v in _barVisuals) viewport.Children.Add(v);
@@ -1111,23 +1174,56 @@ public partial class FemSchemaView3D : UserControl
     /// <summary>Расстояние от курсора до разреза на экране, при котором показывается подсказка, px.</summary>
     const double FragmentCutHoverPx = 8;
 
-    /// <summary>Подсказка разреза под курсором: ближайшая точка конца стержня или отрезок кромки на экране.</summary>
-    void UpdateFragmentCutHover(MouseEventArgs e)
+    /// <summary>Расстояние на экране от точки до отрезка, px.</summary>
+    static double ScreenDistanceToSegment(Point c, Point a, Point b)
     {
-        if (VM is not { ShowFragmentCutGlyphs: true, HasFragmentCuts: true } vm)
-        {
-            fragmentCutTip.Visibility = Visibility.Collapsed;
-            return;
-        }
+        var ab = b - a;
+        double len2 = ab.X * ab.X + ab.Y * ab.Y;
+        double t = len2 > 0 ? Math.Clamp(((c - a).X * ab.X + (c - a).Y * ab.Y) / len2, 0, 1) : 0;
+        return (c - (a + ab * t)).Length;
+    }
+
+    /// <summary>Подсказка у курсора в общей рамке (разрезы фрагмента, узлы продавливания).</summary>
+    void ShowHoverTip(Point cursor, string text)
+    {
+        fragmentCutTipText.Text = text;
+        fragmentCutTip.Visibility = Visibility.Visible;
+        fragmentCutTip.UpdateLayout();
+        double x = cursor.X + 14, y = cursor.Y + 18;
+        if (x + fragmentCutTip.ActualWidth > viewport.ActualWidth) x = cursor.X - 6 - fragmentCutTip.ActualWidth;
+        if (y + fragmentCutTip.ActualHeight > viewport.ActualHeight) y = cursor.Y - 6 - fragmentCutTip.ActualHeight;
+        fragmentCutTip.Margin = new Thickness(Math.Max(0, x), Math.Max(0, y), 0, 0);
+    }
+
+    /// <summary>Узел продавливания под курсором: ближайшая линия глифа на экране не дальше <see cref="FragmentCutHoverPx"/>.</summary>
+    bool UpdatePunchingJointHover(MouseEventArgs e)
+    {
+        if (VM?.PunchingJoints is not { Mode: not PunchingJointDisplayMode.Hidden } layer) return false;
+        var cursor = e.GetPosition(viewport);
+        Point Screen(PunchingGlyphPoint p) => Viewport3DHelper.Point3DtoPoint2D(viewport.Viewport, new Point3D(p.X, p.Y, p.Z));
+        PunchingJointGlyph? best = null;
+        double bestDistance = FragmentCutHoverPx;
+        foreach (var g in layer.Glyphs.Glyphs)
+            foreach (var line in g.Lines)
+                for (int i = 0; i + 1 < line.Points.Count; i++)
+                {
+                    double d = ScreenDistanceToSegment(cursor, Screen(line.Points[i]), Screen(line.Points[i + 1]));
+                    if (double.IsNaN(d) || d > bestDistance) continue;
+                    bestDistance = d;
+                    best = g;
+                }
+        if (best is null) return false;
+        ShowHoverTip(cursor, layer.Tip(best));
+        return true;
+    }
+
+    /// <summary>Подсказка разреза под курсором: ближайшая точка конца стержня или отрезок кромки на экране; false — разреза нет.</summary>
+    bool UpdateFragmentCutHover(MouseEventArgs e)
+    {
+        if (VM is not { ShowFragmentCutGlyphs: true, HasFragmentCuts: true } vm) return false;
         var cursor = e.GetPosition(viewport);
         Point Screen(Point3D p) => Viewport3DHelper.Point3DtoPoint2D(viewport.Viewport, p);
-        static double ToSegment(Point c, Point a, Point b)
-        {
-            var ab = b - a;
-            double len2 = ab.X * ab.X + ab.Y * ab.Y;
-            double t = len2 > 0 ? Math.Clamp(((c - a).X * ab.X + (c - a).Y * ab.Y) / len2, 0, 1) : 0;
-            return (c - (a + ab * t)).Length;
-        }
+        static double ToSegment(Point c, Point a, Point b) => ScreenDistanceToSegment(c, a, b);
         FragmentCutGlyph? best = null;
         double bestDistance = FragmentCutHoverPx;
         foreach (var g in vm.FragmentCutGlyphs)
@@ -1141,18 +1237,9 @@ public partial class FemSchemaView3D : UserControl
             bestDistance = d;
             best = g;
         }
-        if (best == null)
-        {
-            fragmentCutTip.Visibility = Visibility.Collapsed;
-            return;
-        }
-        fragmentCutTipText.Text = best.Tip;
-        fragmentCutTip.Visibility = Visibility.Visible;
-        fragmentCutTip.UpdateLayout();
-        double x = cursor.X + 14, y = cursor.Y + 18;
-        if (x + fragmentCutTip.ActualWidth > viewport.ActualWidth) x = cursor.X - 6 - fragmentCutTip.ActualWidth;
-        if (y + fragmentCutTip.ActualHeight > viewport.ActualHeight) y = cursor.Y - 6 - fragmentCutTip.ActualHeight;
-        fragmentCutTip.Margin = new Thickness(Math.Max(0, x), Math.Max(0, y), 0, 0);
+        if (best == null) return false;
+        ShowHoverTip(cursor, best.Tip);
+        return true;
     }
 
     static readonly Color SpringColor = Color.FromRgb(0x2E, 0x8B, 0x57);
@@ -1962,7 +2049,7 @@ public partial class FemSchemaView3D : UserControl
     void Viewport_MouseMove(object sender, MouseEventArgs e)
     {
         UpdateMosaicHover(e);
-        UpdateFragmentCutHover(e);
+        if (!UpdateFragmentCutHover(e) && !UpdatePunchingJointHover(e)) fragmentCutTip.Visibility = Visibility.Collapsed;
         if (HandleTransformMove(e.GetPosition(viewport))) { ClearBarHover(); return; }
         if (HandleEdgePickMove(e.GetPosition(viewport))) { ClearBarHover(); return; }
         UpdateBarHover(e.GetPosition(viewport));
@@ -2055,7 +2142,7 @@ public partial class FemSchemaView3D : UserControl
         // По фрагменту: тень скрытых в габарит не входит.
         var bounds = Rect3D.Empty;
         foreach (var child in viewport.Children)
-            if (!_ghostVisuals.Contains(child) && !_gridVisuals.Contains(child)) bounds.Union(Visual3DHelper.FindBounds(child, Transform3D.Identity));
+            if (!_ghostVisuals.Contains(child) && !_gridVisuals.Contains(child) && !_punchingVisuals.Contains(child)) bounds.Union(Visual3DHelper.FindBounds(child, Transform3D.Identity));
         if (!bounds.IsEmpty && viewport.Camera is ProjectionCamera camera && camera.LookDirection.Length > 0)
         {
             double diagonal = new Vector3D(bounds.SizeX, bounds.SizeY, bounds.SizeZ).Length;
