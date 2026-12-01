@@ -8372,7 +8372,7 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="CliOptPjRot">Rotation of the joint local x axis, deg</system:String>
    <system:String x:Key="CliArgPjRef">Punching joint: id or name</system:String>
    <system:String x:Key="CliOptPjTask">Punching task: id or name</system:String>
-   <system:String x:Key="CliOptTaskJoint">Punching joint (id or name) — punching and punching_batch only</system:String>
+   <system:String x:Key="CliOptTaskJoint">Punching joint: id, name or location label («В/1, +7,200»; «В/1» if the axis pair is unique) — punching and punching_batch only</system:String>
    <system:String x:Key="CliKindPunchingJoint">Punching joint</system:String>
    <system:String x:Key="CliColPjPosition">Location</system:String>
    <system:String x:Key="CliColPjTasks">Tasks</system:String>
@@ -8423,8 +8423,8 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="CliOptPjdDiameter">Shear reinforcement diameter without a mark, m</system:String>
    <system:String x:Key="CliOptPjdSw">Spacing along the perimeter sw for lines without a mark, m</system:String>
    <system:String x:Key="CliOptPjdSd">Row spacing sd for lines without a mark, m</system:String>
-   <system:String x:Key="CliOptPjdConcrete">Slab concrete (material id or name); default — the only concrete of the project</system:String>
-   <system:String x:Key="CliOptPjdRebarMaterial">Shear reinforcement material (id or name)</system:String>
+   <system:String x:Key="CliOptPjdConcrete">Slab concrete (material id, name or its beginning: «B25»); default — the only concrete of the project</system:String>
+   <system:String x:Key="CliOptPjdRebarMaterial">Shear reinforcement material (id, name or its beginning: «A240» → «A240 (6-40 mm)»)</system:String>
    <system:String x:Key="CliOptPjdOnConflict">A joint with the same position exists: replace — replace geometry, copy — add a copy, skip — skip</system:String>
    <system:String x:Key="CliOptPjdDryRun">Only show the joints found, do not write</system:String>
    <system:String x:Key="CliOptPjdDeleteResults">Delete task results of replaced joints whose input data changed</system:String>

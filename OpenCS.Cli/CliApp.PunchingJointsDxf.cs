@@ -218,7 +218,7 @@ sealed partial class CliApp
         };
         var materials = session.Context.Materials;
         if (p.GetValue(_pjdConcrete) is { } c)
-            slab = slab with { ConcreteMaterialId = CliRefs.Resolve(materials, c, m => m.Id, m => m.Tag, "CliKindMaterial").Id };
+            slab = slab with { ConcreteMaterialId = CliRefs.Resolve(materials, c, m => m.Id, m => m.Tag, "CliKindMaterial", prefix: true).Id };
         else if (slab.ConcreteMaterialId == 0)
         {
             var concretes = materials.Where(m => m.Type == MatType.Concrete).ToList();
@@ -226,7 +226,7 @@ sealed partial class CliApp
                 : throw new CliException(CliExitCode.Usage, Loc.S("CliErrPjdConcrete"));
         }
         int rebarMat = p.GetValue(_pjdRebarMaterial) is { } rm
-            ? CliRefs.Resolve(materials, rm, m => m.Id, m => m.Tag, "CliKindMaterial").Id : t.RebarMaterialId;
+            ? CliRefs.Resolve(materials, rm, m => m.Id, m => m.Tag, "CliKindMaterial", prefix: true).Id : t.RebarMaterialId;
         return t with
         {
             Slab = slab,

@@ -55,8 +55,29 @@ sealed partial class CliApp
     Command ExtractPunchingJointCommand() => EditCommand("punching-joint", "CliCmdExtractPunchingJoint", ExtractPunchingJointAsync, _pjTask);
 
     /// <summary>Узел по id или имени.</summary>
-    static PunchingJoint FindPunchingJoint(DatabaseService db, string spec) =>
-        CliRefs.Resolve(db.GetPunchingJoints(), spec, j => j.Id, j => j.Name, "CliKindPunchingJoint");
+    /// <summary>
+    /// Id, имя, иначе подпись как в дереве и списке («В/1, +7,200»; у потерянной привязки — сохранённая),
+    /// положение или одна пара осей («В/1» — если на других отметках такой пары нет).
+    /// </summary>
+    static PunchingJoint FindPunchingJoint(DatabaseService db, string spec)
+    {
+        var grids = db.GetCoordinateGrids(null).ToDictionary(g => g.Id);
+        CoordinateGrid? GridOf(PunchingJoint j) => j.GridId is { } g ? grids.GetValueOrDefault(g) : null;
+        IEnumerable<string> Aliases(PunchingJoint j)
+        {
+            var g = GridOf(j);
+            yield return PunchingJointLabel.Display(j, g);
+            if (!string.IsNullOrWhiteSpace(j.LabelCache)) yield return j.LabelCache;
+            string pos = PunchingJointLabel.Position(j, g);
+            yield return pos;
+            int comma = pos.IndexOf(", ", StringComparison.Ordinal);
+            string axes = comma < 0 ? pos : pos[..comma];
+            int paren = axes.IndexOf(" (", StringComparison.Ordinal);
+            yield return paren < 0 ? axes : axes[..paren];
+        }
+        return CliRefs.Resolve(db.GetPunchingJoints(), spec, j => j.Id, j => j.Name, "CliKindPunchingJoint",
+            aliases: Aliases, describe: j => $"«{PunchingJointLabel.Display(j, GridOf(j))}»");
+    }
 
     Task<int> ListPunchingJointsAsync(CliCall call)
     {

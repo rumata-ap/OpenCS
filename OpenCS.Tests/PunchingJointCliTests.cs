@@ -89,4 +89,36 @@ public sealed class PunchingJointCliTests : IDisposable
         Assert.Equal(1, back["tasks"]!.GetValue<int>());
         Assert.Equal(CliExitCode.Usage, (await Run("extract", "punching-joint", project, "--task", "П1")).Code);
     }
+
+    /// <summary>У узлов без имени (импорт DXF) — ссылка подписью положения: полной или одной парой осей.</summary>
+    [Fact]
+    public async Task TaskJoint_ByPositionLabel()
+    {
+        string project = Path.Combine(_dir, "p.db");
+        string geom = Path.Combine(_dir, "g.json");
+        File.WriteAllText(geom, """{"area":{"shape":"circle","d":0.5},"slab":{"h":0.25,"rbtOverride":1050},"mu":0.007}""");
+        await Ok("new", project);
+        await Ok("add", "grid", project, "--name", "С1", "--x-steps", "6;6", "--y-steps", "6", "--levels", "3,6;7,2");
+        await Ok("add", "punching-joint", project, "--geometry", geom, "--grid", "С1", "--axes", "Б,3", "--level", "+3,600");
+        await Ok("add", "punching-joint", project, "--geometry", geom, "--grid", "С1", "--axes", "Б,3", "--level", "+7,200");
+        await Ok("add", "punching-joint", project, "--geometry", geom, "--grid", "С1", "--axes", "А,1", "--level", "+7,200");
+        var joints = await Joints(project);
+        int Id(string position) => joints.Single(j => j!["position"]!.GetValue<string>() == position)!["id"]!.GetValue<int>();
+
+        const string forces = """{"forces":{"f":300}}""";
+        await Ok("add", "tasks", project, "--kind", "punching", "--tag", "П1", "--params", forces, "--joint", "Б/3, +7,200");
+        await Ok("add", "tasks", project, "--kind", "punching", "--tag", "П2", "--params", forces, "--joint", "б/3,+3.600");
+        await Ok("add", "tasks", project, "--kind", "punching", "--tag", "П3", "--params", forces, "--joint", "А/1");
+        var amb = await Run("add", "tasks", project, "--kind", "punching", "--tag", "П4", "--params", forces, "--joint", "Б/3");
+        Assert.Equal(CliExitCode.Usage, amb.Code);
+        Assert.Contains("Б/3, +3,600", amb.Err + amb.Out);
+        Assert.Equal(CliExitCode.Usage, (await Run("add", "tasks", project, "--kind", "punching", "--params", forces, "--joint", "Г/9")).Code);
+
+        using var db = Open(project);
+        int JointOf(string tag) => PunchingTaskParams.Parse(db.CalcTasks.Single(t => t.Tag == tag).ParamsJson).JointId!.Value;
+        Assert.Equal(Id("Б/3, +7,200"), JointOf("П1"));
+        Assert.Equal(Id("Б/3, +3,600"), JointOf("П2"));
+        Assert.Equal(Id("А/1, +7,200"), JointOf("П3"));
+        Assert.Equal(3, db.CalcTasks.Count);
+    }
 }

@@ -8372,7 +8372,7 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="CliOptPjRot">Поворот местной оси x узла, град</system:String>
    <system:String x:Key="CliArgPjRef">Узел продавливания: id или имя</system:String>
    <system:String x:Key="CliOptPjTask">Задача продавливания: id или имя</system:String>
-   <system:String x:Key="CliOptTaskJoint">Узел продавливания (id или имя) — только для punching и punching_batch</system:String>
+   <system:String x:Key="CliOptTaskJoint">Узел продавливания: id, имя или подпись положения («В/1, +7,200»; «В/1», если пара осей одна) — только для punching и punching_batch</system:String>
    <system:String x:Key="CliKindPunchingJoint">Узел продавливания</system:String>
    <system:String x:Key="CliColPjPosition">Положение</system:String>
    <system:String x:Key="CliColPjTasks">Задач</system:String>
@@ -8423,8 +8423,8 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="CliOptPjdDiameter">Диаметр поперечной арматуры без марки, м</system:String>
    <system:String x:Key="CliOptPjdSw">Шаг вдоль контура sw для линий без марки, м</system:String>
    <system:String x:Key="CliOptPjdSd">Шаг рядов sd для линий без марки, м</system:String>
-   <system:String x:Key="CliOptPjdConcrete">Бетон плиты (id или имя материала); по умолчанию — единственный бетон проекта</system:String>
-   <system:String x:Key="CliOptPjdRebarMaterial">Материал поперечной арматуры (id или имя)</system:String>
+   <system:String x:Key="CliOptPjdConcrete">Бетон плиты (id, имя материала или его начало: «B25»); по умолчанию — единственный бетон проекта</system:String>
+   <system:String x:Key="CliOptPjdRebarMaterial">Материал поперечной арматуры (id, имя или его начало: «A240» → «A240 (6-40 мм)»)</system:String>
    <system:String x:Key="CliOptPjdOnConflict">Узел с той же привязкой уже есть: replace — заменить геометрию, copy — добавить копией, skip — пропустить</system:String>
    <system:String x:Key="CliOptPjdDryRun">Только показать найденные узлы, не записывать</system:String>
    <system:String x:Key="CliOptPjdDeleteResults">Удалить результаты задач заменённых узлов, у которых изменились исходные данные</system:String>
