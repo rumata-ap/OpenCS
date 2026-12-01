@@ -7865,6 +7865,8 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="CliFemErrSides">нужен непустой массив номеров сторон (с 1)</system:String>
    <system:String x:Key="CliFemErrLineEmpty">связь ничего не задаёт — укажите fix, fixEdgeRotation или springs</system:String>
    <system:String x:Key="CliFemErrRigidBeamOnly">АЖТ примыкания задаётся только у стержня type: beam</system:String>
+   <system:String x:Key="CliFemErrReleaseBeamOnly">шарниры концов задаются только у стержня type: beam</system:String>
+   <system:String x:Key="CliFemErrReleaseDofs">шарниры конца: массив из n, qy, qz, t, my, mz</system:String>
    <system:String x:Key="CliFemErrNoDofs">нужно хотя бы одно направление</system:String>
    <system:String x:Key="CliFemErrLineMember">«{0}» — не пластина схемы с областью</system:String>
    <system:String x:Key="CliFemErrNoHole">у пластины «{1}» нет отверстия {0}</system:String>

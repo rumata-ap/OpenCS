@@ -227,9 +227,20 @@ public sealed class CliFemSchemaTests : IDisposable
     static string BoundarySeed => Seed.Replace("""{ "tag": 2, "x": 0, "y": 0, "z": 3 }""",
             """{ "tag": 2, "x": 0, "y": 0, "z": 3, "fix": ["x", "y"], "springs": { "kz": 5000, "kuy": 120.5 } }""")
         .Replace("""{ "tag": "Р1", "nodes": [2, 3], "section": "Б-1", "meshStepM": 0.25, "torsion": { "gj": 1200 } }""",
-            """{ "tag": "Р1", "nodes": [2, 3], "section": "Б-1", "meshStepM": 0.25, "torsion": { "gj": 1200 }, "rigidJunction": { "mode": "off", "kind": "coupled", "dofs": ["z", "uz"] } }""")
+            """{ "tag": "Р1", "nodes": [2, 3], "section": "Б-1", "meshStepM": 0.25, "torsion": { "gj": 1200 }, "rigidJunction": { "mode": "off", "kind": "coupled", "dofs": ["z", "uz"] }, "releases": { "i": ["my", "mz"], "j": ["t", "my", "mz"] } }""")
         .Replace("""["К1", "К2"] } ] } ] }""",
             """["К1", "К2"] } ], "lineSupports": [ { "member": "П1", "sides": [1, 2], "fix": ["x", "y", "z"], "fixEdgeRotation": true }, { "member": "П1", "hole": 1, "sides": [2], "springs": { "kz": 20000 } } ] } ] }""");
+
+    [Fact]
+    public async Task Apply_Releases_UnknownDof_IsError()
+    {
+        string project = await NewProject("r.db");
+        var bad = BoundarySeed.Replace("""{ "i": ["my", "mz"]""", """{ "i": ["my", "zz"]""");
+        Assert.NotEqual(BoundarySeed, bad);
+        var r = await Run("apply", project, Doc("bad.json", bad));
+        Assert.NotEqual(CliExitCode.Ok, r.Code);
+        Assert.Contains("releases.i[1]", r.Out + r.Err);
+    }
 
     [Fact]
     public async Task Apply_Boundary_SpringsRigidJunctionLineSupports_RoundTripSame()
@@ -255,6 +266,9 @@ public sealed class CliFemSchemaTests : IDisposable
             Assert.Equal(FemMember.RigidJunctionCoupled, r1.RigidJunctionKind);
             Assert.Equal(0b100100, r1.RigidJunctionMask);
             Assert.Null(db.GetFemMembers(s.Id).Single(m => m.ElemTag == "К1").RigidJunctionMode);
+            Assert.Equal(0b110000, r1.ReleaseI);
+            Assert.Equal(0b111000, r1.ReleaseJ);
+            Assert.Null(db.GetFemMembers(s.Id).Single(m => m.ElemTag == "К1").ReleaseI);
 
             var lines = db.GetFemLineSupports(s.Id);
             Assert.Equal(3, lines.Count);
@@ -276,6 +290,9 @@ public sealed class CliFemSchemaTests : IDisposable
         Assert.Equal(5000, (double)exported["nodes"]![1]!["springs"]!["kz"]!);
         Assert.Equal(2, exported["lineSupports"]!.AsArray().Count);
         Assert.Null(exported["members"]!.AsArray().Single(m => (string?)m!["tag"] == "К1")!["rigidJunction"]);
+        var r1Json = exported["members"]!.AsArray().Single(m => (string?)m!["tag"] == "Р1")!;
+        Assert.Equal("""{"i":["my","mz"],"j":["t","my","mz"]}""", r1Json["releases"]!.ToJsonString());
+        Assert.Null(exported["members"]!.AsArray().Single(m => (string?)m!["tag"] == "К1")!["releases"]);
 
         string second = await NewProject("b.db");
         var apply = await Run("apply", second, e1);

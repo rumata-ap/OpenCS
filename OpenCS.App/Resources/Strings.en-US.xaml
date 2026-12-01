@@ -7865,6 +7865,8 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="CliFemErrSides">a non-empty array of side numbers (from 1) is required</system:String>
    <system:String x:Key="CliFemErrLineEmpty">the support sets nothing — give fix, fixEdgeRotation or springs</system:String>
    <system:String x:Key="CliFemErrRigidBeamOnly">a rigid junction is set only for type: beam</system:String>
+   <system:String x:Key="CliFemErrReleaseBeamOnly">end releases are set only for type: beam</system:String>
+   <system:String x:Key="CliFemErrReleaseDofs">end releases: an array of n, qy, qz, t, my, mz</system:String>
    <system:String x:Key="CliFemErrNoDofs">at least one direction is required</system:String>
    <system:String x:Key="CliFemErrLineMember">«{0}» is not a shell member of the schema with a region</system:String>
    <system:String x:Key="CliFemErrNoHole">shell «{1}» has no hole {0}</system:String>

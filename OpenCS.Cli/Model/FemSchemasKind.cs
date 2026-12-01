@@ -28,7 +28,10 @@ sealed partial class FemSchemasKind : IModelKind
     static readonly string[] TopKeys = ["tag", "mesh", "nodes", "members", "groups", "lineSupports", "loadCases", "combinations", "fields"];
     static readonly string[] MeshKeys = ["barStepM", "plateStepM", "autoRigidJunctions", "rigidJunctionAngleDeg"];
     static readonly string[] NodeKeys = ["tag", "x", "y", "z", "fix", "springs"];
-    static readonly string[] BeamKeys = ["tag", "type", "nodes", "section", "rotationDeg", "meshStepM", "torsion", "rigidJunction"];
+    static readonly string[] BeamKeys = ["tag", "type", "nodes", "section", "rotationDeg", "meshStepM", "torsion", "rigidJunction", "releases"];
+    static readonly string[] ReleaseKeys = ["i", "j"];
+    /// <summary>Местные DOF шарниров стержня — биты 0–5 маски <see cref="FemMember.ReleaseI"/>.</summary>
+    static readonly string[] ReleaseDofs = ["n", "qy", "qz", "t", "my", "mz"];
     static readonly string[] RigidKeys = ["mode", "kind", "dofs"];
     static readonly string[] LineKeys = ["member", "hole", "sides", "fix", "fixEdgeRotation", "springs"];
     static readonly string[] ShellKeys = ["tag", "type", "kind", "plateSection", "meshStepM", "region"];
@@ -49,6 +52,24 @@ sealed partial class FemSchemasKind : IModelKind
 
     static JsonArray DofArray(int mask) =>
         new(Dofs.Where((_, i) => (mask & (1 << i)) != 0).Select(d => (JsonNode)d).ToArray());
+
+    static JsonArray ReleaseArray(int mask) =>
+        new(ReleaseDofs.Where((_, i) => (mask & (1 << i)) != 0).Select(d => (JsonNode)d).ToArray());
+
+    /// <summary>Маска шарниров конца из массива имён <c>n qy qz t my mz</c>; пустой массив — 0.</summary>
+    static int ReleaseMask(JsonNode? node, string path, ModelErrors errors)
+    {
+        if (node is not JsonArray a) { errors.Add(path, Loc.S("CliFemErrReleaseDofs")); return 0; }
+        int mask = 0;
+        for (int k = 0; k < a.Count; k++)
+        {
+            int bit = a[k] is JsonValue v && v.TryGetValue(out string? s)
+                ? Array.IndexOf(ReleaseDofs, s.Trim().ToLowerInvariant()) : -1;
+            if (bit < 0) errors.Add($"{path}[{k}]", Loc.S("CliFemErrReleaseDofs"));
+            else mask |= 1 << bit;
+        }
+        return mask;
+    }
 
     /// <summary>Ненулевые жёсткости (Н → кН); все нули — null.</summary>
     static JsonObject? SpringJson(IReadOnlyList<double> k)
@@ -151,6 +172,10 @@ sealed partial class FemSchemasKind : IModelKind
                     if (m.RigidJunctionKind == FemMember.RigidJunctionCoupled) rj["kind"] = "coupled";
                     if (m.RigidJunctionMask is int mask && mask != FemBoundaryDofs.All) rj["dofs"] = DofArray(mask);
                     if (rj.Count > 0) o["rigidJunction"] = rj;
+                    var rel = new JsonObject();
+                    if ((m.ReleaseI ?? 0) != 0) rel["i"] = ReleaseArray(m.ReleaseI!.Value);
+                    if ((m.ReleaseJ ?? 0) != 0) rel["j"] = ReleaseArray(m.ReleaseJ!.Value);
+                    if (rel.Count > 0) o["releases"] = rel;
                 }
                 members.Add(o);
             }
@@ -250,7 +275,7 @@ sealed partial class FemSchemasKind : IModelKind
         PlanarVector3? Normal = null);
     sealed record MemberDoc(string Path, string Tag, string Type, int[] Nodes, string? Section, double Rotation,
         double? MeshStep, string Gj, double? GjKnm2, string? TorsionTask, string? Kind, string? PlateSection, RegionDoc? Region,
-        RigidDoc? Rigid = null);
+        RigidDoc? Rigid = null, int? ReleaseI = null, int? ReleaseJ = null);
     sealed record GroupDoc(string Path, string Tag, string? MemberType, List<string> Members);
     sealed record SchemaDoc(string Path, string Tag, JsonObject? Mesh, List<NodeDoc>? Nodes, List<MemberDoc>? Members,
         List<GroupDoc>? Groups, List<LineDoc>? Lines, List<LoadCaseDoc>? LoadCases = null, List<CombinationDoc>? Combinations = null,
@@ -544,8 +569,18 @@ sealed partial class FemSchemasKind : IModelKind
             rigid = new RigidDoc(mode == "off", kind == "coupled", mask);
         }
         else if (o["rigidJunction"] is not null) errors.Add($"{p}.rigidJunction", Loc.S("CliModelErrNotObject"));
+        int? relI = null, relJ = null;
+        if (o["releases"] is JsonObject relo)
+        {
+            string rp = $"{p}.releases";
+            Unknown(relo, ReleaseKeys, rp, errors);
+            if (type != "beam") errors.Add(rp, Loc.S("CliFemErrReleaseBeamOnly"));
+            if (relo["i"] is not null && ReleaseMask(relo["i"], $"{rp}.i", errors) is var mi && mi != 0) relI = mi;
+            if (relo["j"] is not null && ReleaseMask(relo["j"], $"{rp}.j", errors) is var mj && mj != 0) relJ = mj;
+        }
+        else if (o["releases"] is not null) errors.Add($"{p}.releases", Loc.S("CliModelErrNotObject"));
         return errors.Count > before ? null
-            : new MemberDoc(p, tag!, type, [.. ids], section, rot, step, gj, gjValue, task, null, null, null, rigid);
+            : new MemberDoc(p, tag!, type, [.. ids], section, rot, step, gj, gjValue, task, null, null, null, rigid, relI, relJ);
     }
 
     // ── Геометрия области ───────────────────────────────────────────────────────────────────
@@ -874,6 +909,9 @@ sealed partial class FemSchemasKind : IModelKind
                     member.RigidJunctionMode = m.Rigid?.Off == true ? FemMember.RigidJunctionOff : null;
                     member.RigidJunctionKind = m.Rigid?.Coupled == true ? FemMember.RigidJunctionCoupled : null;
                     member.RigidJunctionMask = m.Rigid is { } rj && rj.Mask != FemBoundaryDofs.All ? rj.Mask : null;
+                    // Шарниры концов: нет в документе — жёсткое примыкание.
+                    member.ReleaseI = m.ReleaseI;
+                    member.ReleaseJ = m.ReleaseJ;
                 }
                 if (added)
                 {

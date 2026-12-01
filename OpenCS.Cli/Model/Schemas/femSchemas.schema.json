@@ -75,6 +75,15 @@
               "dofs": { "$ref": "#/$defs/dofs", "minItems": 1, "description": "Связанные направления (общие оси)" }
             }
           },
+          "releases": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "Стержень beam: шарниры концов в местных осях; нет — жёсткое примыкание. Шарнир — [\"my\", \"mz\"]",
+            "properties": {
+              "i": { "type": "array", "items": { "enum": ["n", "qy", "qz", "t", "my", "mz"] }, "uniqueItems": true, "description": "Освобождённые усилия на конце I" },
+              "j": { "type": "array", "items": { "enum": ["n", "qy", "qz", "t", "my", "mz"] }, "uniqueItems": true, "description": "Освобождённые усилия на конце J" }
+            }
+          },
           "kind": { "enum": ["plate", "wall"], "description": "Пластина: вид вручную; нет — по наклону" },
           "plateSection": { "type": "string", "description": "Пластина: сечение (ключ из plateSections)" },
           "region": {
