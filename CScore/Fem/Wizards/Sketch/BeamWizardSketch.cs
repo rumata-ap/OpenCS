@@ -59,13 +59,13 @@ public static class BeamWizardSketch
             {
                 Add(SketchPointKind.ForceV, l.Fz);
                 Add(SketchPointKind.ForceU, l.Fx);
-                Add(SketchPointKind.Moment, l.My);
+                Add(SketchPointKind.Moment, -l.My); // +My по правилу правой руки — по часовой на виде XZ (взгляд с −Y)
             }
             else
             {
                 Add(SketchPointKind.ForceV, -l.Fy);
                 Add(SketchPointKind.ForceU, l.Fx);
-                Add(SketchPointKind.Moment, l.Mz);
+                Add(SketchPointKind.Moment, l.Mz); // вид XY — взгляд с +Z: +Mz против часовой
             }
             if (p.Spatial) Add(SketchPointKind.Torque, l.Mx);
         }

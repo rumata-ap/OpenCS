@@ -8583,4 +8583,8 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="CliDescribeWizardExample">Образец файла параметров:</system:String>
    <system:String x:Key="CliDescribeWizardFooter">Создать схему: opencs wizard &lt;вид&gt; &lt;проект&gt; --params файл.json [--tag имя] [--run]</system:String>
    <system:String x:Key="CliErrUnknownWizard">Неизвестный мастер «{0}»; есть: {1}</system:String>
+   <system:String x:Key="WizardUnitM">м</system:String>
+   <system:String x:Key="WizardUnitKnM">кН/м</system:String>
+   <system:String x:Key="WizardUnitKn">кН</system:String>
+   <system:String x:Key="WizardUnitKnm">кН·м</system:String>
 </ResourceDictionary>

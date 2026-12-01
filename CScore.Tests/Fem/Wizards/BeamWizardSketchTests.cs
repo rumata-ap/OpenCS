@@ -37,7 +37,7 @@ public class BeamWizardSketchTests
         Assert.Equal(3, a.Items.OfType<SketchDistributed>().Count()); // all → три участка
         var points = a.Items.OfType<SketchPoint>().ToList();
         Assert.Contains(new SketchPoint(7, SketchPointKind.ForceV, 5), points);
-        Assert.Contains(new SketchPoint(7, SketchPointKind.Moment, 2), points);
+        Assert.Contains(new SketchPoint(7, SketchPointKind.Moment, -2), points); // +My — по часовой на экране XZ
 
         var b = BeamWizardSketch.Build(TwoSpans(), 1, SketchView.XZ);
         Assert.Equal(new SketchDistributed(1, 3, 2, 4), Assert.Single(b.Items.OfType<SketchDistributed>()));

@@ -8583,4 +8583,8 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="CliDescribeWizardExample">Sample parameters file:</system:String>
    <system:String x:Key="CliDescribeWizardFooter">Create a schema: opencs wizard &lt;kind&gt; &lt;project&gt; --params file.json [--tag name] [--run]</system:String>
    <system:String x:Key="CliErrUnknownWizard">Unknown wizard “{0}”; available: {1}</system:String>
+   <system:String x:Key="WizardUnitM">m</system:String>
+   <system:String x:Key="WizardUnitKnM">kN/m</system:String>
+   <system:String x:Key="WizardUnitKn">kN</system:String>
+   <system:String x:Key="WizardUnitKnm">kN·m</system:String>
 </ResourceDictionary>
