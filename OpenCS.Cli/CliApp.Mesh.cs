@@ -81,20 +81,16 @@ sealed partial class CliApp
 
     static async Task<CalcResult?> BuildMesh(HeadlessProjectContext ctx, FemSchema schema)
     {
-        var db = ctx.Db;
-        var nodes = db.GetFemNodes(schema.Id);
-        var members = db.GetFemMembers(schema.Id);
-        double? barStep = db.GetFemSchemaMeshSteps(schema.Id).Bar;
-        var service = new FemSchemaMeshService(db, ctx.GmshSettings);
         try
         {
-            var check = await service.CheckAsync(schema.Id, nodes, members, barStep, CancellationToken.None);
-            if (check.IsCurrent == true && !check.HasErrors)
+            var outcome = await new FemSchemaMeshService(ctx.Db, ctx.GmshSettings)
+                .BuildAndSaveAsync(schema, ctx.LogService, CancellationToken.None);
+            if (outcome.WasCurrent)
             {
                 ctx.LogService.Info(string.Format(Loc.S("CliMeshCurrent"), schema.Tag));
                 return new CalcResult { Id = schema.Id, Status = "ok", TaskTag = schema.Tag, TaskKind = "fem_mesh" };
             }
-            var result = await service.BuildAsync(schema.Id, nodes, members, barStep, ctx.LogService.Info, CancellationToken.None);
+            var result = outcome.Result;
             foreach (var d in result.Diagnostics)
                 if (d.IsError) ctx.LogService.Error($"{schema.Tag}: {d.Message}"); else ctx.LogService.Warning($"{schema.Tag}: {d.Message}");
             if (result.Mesh is not { } mesh || result.HasErrors)
@@ -102,9 +98,6 @@ sealed partial class CliApp
                 ctx.LogService.Error(string.Format(Loc.S("CliMeshFailed"), schema.Tag));
                 return null;
             }
-            bool changed = result.Unlock != null || service.DiffersFromStored(schema.Id, mesh);
-            if (changed) service.Save(schema.Id, mesh, result.Unlock);
-            if (changed) service.ReportMeshChanged(schema, ctx.LogService);
             ctx.LogService.Info(string.Format(Loc.S("FemSchemaMeshDone"), mesh.Nodes.Count,
                 mesh.Elements.Count(e => e.ElemType == "beam"), mesh.Elements.Count(e => e.ElemType == "shell"),
                 result.RegionCount, result.RebuiltRegionCount, mesh.SharedNodeCount, mesh.SplitBeamCount));

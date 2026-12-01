@@ -34,6 +34,9 @@ public sealed class FemSchemaMeshBuildResult
     public int LadderStep { get; init; }
 }
 
+/// <summary>Итог <see cref="FemSchemaMeshService.BuildAndSaveAsync"/>: результат проверки или построения; сетка была актуальна.</summary>
+public sealed record FemSchemaMeshSaveOutcome(FemSchemaMeshBuildResult Result, bool WasCurrent);
+
 /// <summary>
 /// «Построить сетку схемы» (CSfea 4г): стержни — <see cref="FemMeshDiscretizer"/>, области своей схемы — снимки Gmsh
 /// (сохранённый снимок переиспользуется, если совпал отпечаток входа), затем <see cref="FemPlanarMeshMaterializer"/>.
@@ -46,6 +49,28 @@ public sealed class FemSchemaMeshBuildResult
 /// </summary>
 public sealed class FemSchemaMeshService(DatabaseService db, GmshSettings gmsh)
 {
+    /// <summary>
+    /// Сетка по записанному составу схемы — как «Построить сетку схемы» при сохранённой сессии: актуальная не трогается
+    /// (<see cref="FemSchemaMeshSaveOutcome.WasCurrent"/>), иначе строится, при отличии от записанной — пишется и
+    /// сообщается в журнал. Диагностику построения пишет вызывающий.
+    /// </summary>
+    public async Task<FemSchemaMeshSaveOutcome> BuildAndSaveAsync(FemSchema schema, ILogService log, CancellationToken ct)
+    {
+        var nodes = db.GetFemNodes(schema.Id);
+        var members = db.GetFemMembers(schema.Id);
+        double? barStep = db.GetFemSchemaMeshSteps(schema.Id).Bar;
+        var check = await CheckAsync(schema.Id, nodes, members, barStep, ct);
+        if (check.IsCurrent == true && !check.HasErrors) return new(check, WasCurrent: true);
+        var result = await BuildAsync(schema.Id, nodes, members, barStep, log.Info, ct);
+        if (result.Mesh is not { } mesh || result.HasErrors) return new(result, false);
+        if (result.Unlock != null || DiffersFromStored(schema.Id, mesh))
+        {
+            Save(schema.Id, mesh, result.Unlock);
+            ReportMeshChanged(schema, log);
+        }
+        return new(result, false);
+    }
+
     /// <summary>Строит сетку схемы и записывает её (если нет ошибок). <paramref name="nodes"/>/<paramref name="members"/> —
     /// конструктивный уровень (сессия редактора или БД).</summary>
     /// <remarks>Фрагмент с сохранённой сеткой родителя: при нарушениях связности — лестница перемешивания
