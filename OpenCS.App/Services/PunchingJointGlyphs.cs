@@ -25,9 +25,12 @@ public sealed record PunchingJointResultSummary(double? Utilization, string? Uti
     public static PunchingJointResultSummary None { get; } = new(null, null, null, null, 0);
 }
 
-/// <summary>Глиф узла продавливания в 3D-виде схемы: линии на отметке узла, точка подписи, результаты.</summary>
+/// <summary>
+/// Глиф узла продавливания в 3D-виде схемы: линии на отметке узла, точка подписи (за габаритом контуров и выше
+/// плиты — в косом виде подпись не ложится на узел), начало выноски у угла опоры, результаты.
+/// </summary>
 public sealed record PunchingJointGlyph(int JointId, string Title, IReadOnlyList<PunchingGlyphLine> Lines,
-    PunchingGlyphPoint LabelPoint, PunchingJointResultSummary Results);
+    PunchingGlyphPoint LabelPoint, PunchingJointResultSummary Results, PunchingGlyphPoint LabelAnchor = default);
 
 /// <summary>Глифы всех показываемых узлов проекта и число пропущенных по причинам.</summary>
 public sealed record PunchingJointGlyphSet(IReadOnlyList<PunchingJointGlyph> Glyphs, int Total, int SkippedNoPosition, int SkippedLost, int SkippedGeometry)
@@ -41,8 +44,10 @@ public sealed record PunchingJointGlyphSet(IReadOnlyList<PunchingJointGlyph> Gly
 /// </summary>
 public static class PunchingJointGlyphs
 {
-    /// <summary>Отступ подписи от угла габарита опоры, м.</summary>
+    /// <summary>Отступ подписи от угла габарита контуров, м.</summary>
     const double LabelGap = 0.1;
+    /// <summary>Подъём подписи над отметкой узла, м.</summary>
+    public const double LabelLift = 0.5;
 
     /// <summary>Глифы узлов проекта.</summary>
     public static PunchingJointGlyphSet Build(DatabaseService db)
@@ -67,14 +72,16 @@ public static class PunchingJointGlyphs
             if (PunchingJointLabel.IsLost(j, grid)) { lost++; continue; }
             if (Placement(j, grid) is not { } place) { noPos++; continue; }
             List<PunchingGlyphLine> lines;
-            PlanPoint labelLocal;
-            try { (lines, labelLocal) = Lines(j, place); }
+            PlanPoint labelLocal, anchorLocal;
+            try { (lines, labelLocal, anchorLocal) = Lines(j, place); }
             catch (ArgumentException) { geom++; continue; }
             catch (InvalidOperationException) { geom++; continue; }
             var results = tasksByJoint.TryGetValue(j.Id, out var ids)
                 ? Summarize(ids.SelectMany(id => resultsByTask.GetValueOrDefault(id, []).Select(json => (id, json))))
                 : PunchingJointResultSummary.None;
-            glyphs.Add(new(j.Id, PunchingJointLabel.Display(j, grid), lines, ToWorld(labelLocal, place), results));
+            var label = ToWorld(labelLocal, place);
+            glyphs.Add(new(j.Id, PunchingJointLabel.Display(j, grid), lines, label with { Z = label.Z + LabelLift }, results,
+                ToWorld(anchorLocal, place)));
         }
         return new(glyphs, joints.Count, noPos, lost, geom);
     }
@@ -100,18 +107,23 @@ public static class PunchingJointGlyphs
         return new(w.X, w.Y, place.Z);
     }
 
-    /// <summary>Опора, капитель и расчётные контуры на h0/2 (все варианты, у капители — и за ней) + точка подписи в осях узла.</summary>
-    static (List<PunchingGlyphLine> Lines, PlanPoint Label) Lines(PunchingJoint j, (PlanPoint Origin, double Z, double AngleDeg) place)
+    /// <summary>
+    /// Опора, капитель и расчётные контуры на h0/2 (все варианты, у капители — и за ней) + в осях узла точка подписи
+    /// (угол габарита всех линий) и начало выноски (угол габарита опоры).
+    /// </summary>
+    static (List<PunchingGlyphLine> Lines, PlanPoint Label, PlanPoint Anchor) Lines(PunchingJoint j, (PlanPoint Origin, double Z, double AngleDeg) place)
     {
         // Прочности — заглушки, как в окне импорта DXF: геометрия от них не зависит.
         var input = j.Geometry.ApplyTo(new PunchingTaskParams()).ToInput(1000, 300000);
         var scene = PunchingScene.FromInput(input);
         var lines = new List<PunchingGlyphLine>();
+        double xmax = double.MinValue, ymax = double.MinValue;
         void Add(PunchingGlyphLineKind kind, IEnumerable<PlanPoint> pts, bool closed, string? id = null)
         {
             var list = new List<PunchingGlyphPoint>();
             foreach (var p in pts)
             {
+                xmax = Math.Max(xmax, p.X); ymax = Math.Max(ymax, p.Y);
                 var w = ToWorld(p, place);
                 if (list.Count == 0 || list[^1] != w) list.Add(w);
             }
@@ -126,10 +138,9 @@ public static class PunchingJointGlyphs
         foreach (var v in cache.Build.Variants.Concat(cache.CapitalPart?.Build.Variants ?? []))
             foreach (var piece in v.Contour.Pieces)
                 Add(PunchingGlyphLineKind.Contour, piece.Elements.SelectMany(PunchingScene.Tessellate), closed: false, v.Id);
-        var label = area.Count > 0
-            ? new PlanPoint(area.Max(p => p.X) + LabelGap, area.Max(p => p.Y) + LabelGap)
-            : new PlanPoint(LabelGap, LabelGap);
-        return (lines, label);
+        var anchor = area.Count > 0 ? new PlanPoint(area.Max(p => p.X), area.Max(p => p.Y)) : new PlanPoint(0, 0);
+        var label = xmax > double.MinValue ? new PlanPoint(xmax + LabelGap, ymax + LabelGap) : anchor + new PlanPoint(LabelGap, LabelGap);
+        return (lines, label, anchor);
     }
 
     /// <summary>Свод результатов (id задачи, DataJson): наибольшие Кисп и qsw с их определяющими вариантами.</summary>

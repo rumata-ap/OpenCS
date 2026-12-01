@@ -334,6 +334,11 @@ public partial class FemSchemaView3D : UserControl
                     pts.Add(new Point3D(line.Points[i + 1].X, line.Points[i + 1].Y, line.Points[i + 1].Z));
                 }
             }
+            // Выноска от угла опоры к поднятой над плитой подписи.
+            var leaderKey = (PunchingJointLayerVM.NeutralColor, false);
+            if (!byStyle.TryGetValue(leaderKey, out var leader)) byStyle[leaderKey] = leader = [];
+            leader.Add(new Point3D(g.LabelAnchor.X, g.LabelAnchor.Y, g.LabelAnchor.Z));
+            leader.Add(new Point3D(g.LabelPoint.X, g.LabelPoint.Y, g.LabelPoint.Z));
             _punchingVisuals.Add(new BillboardTextVisual3D
             {
                 Position = new Point3D(g.LabelPoint.X, g.LabelPoint.Y, g.LabelPoint.Z),

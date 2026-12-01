@@ -84,6 +84,12 @@ public class PunchingJointGlyphsTests : IDisposable
         Assert.Equal("closed", contour.VariantId);
         double rmax = contour.Points.Max(p => Math.Sqrt((p.X - 103) * (p.X - 103) + (p.Y - 206) * (p.Y - 206)));
         Assert.True(rmax > Math.Sqrt(0.3 * 0.3 + 0.2 * 0.2));
+        // Подпись — за габаритом контуров и выше плиты; выноска — от угла опоры на отметке.
+        Assert.Equal(7.7 + PunchingJointGlyphs.LabelLift, glyph.LabelPoint.Z, 9);
+        Assert.True(Math.Sqrt((glyph.LabelPoint.X - 103) * (glyph.LabelPoint.X - 103) + (glyph.LabelPoint.Y - 206) * (glyph.LabelPoint.Y - 206)) > rmax);
+        Assert.Equal(7.7, glyph.LabelAnchor.Z, 9);
+        Assert.Equal(103 + c.X, glyph.LabelAnchor.X, 9);
+        Assert.Equal(206 + c.Y, glyph.LabelAnchor.Y, 9);
         Assert.Null(glyph.Results.Utilization);
         Assert.Equal(0, glyph.Results.TaskCount);
     }
