@@ -183,5 +183,12 @@ public class PunchingJointGlyphsTests : IDisposable
         var r = Assert.Single(PunchingJointGlyphs.Build(db).Glyphs).Results;
         Assert.Equal(0.6, r.Utilization);
         Assert.Equal(1, r.TaskCount);
+
+        // Пакет, не прошедший проверку (статус not_passed), — тоже результат узла.
+        var t3 = NewTask(db, j.Id, "punching_batch");
+        Result(db, t3, """{"utilization":1.345,"utilization_inf":false,"governing_variant":"closed"}""", status: "not_passed");
+        r = Assert.Single(PunchingJointGlyphs.Build(db).Glyphs).Results;
+        Assert.Equal(1.345, r.Utilization);
+        Assert.Equal(2, r.TaskCount);
     }
 }

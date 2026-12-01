@@ -55,7 +55,8 @@ public static class PunchingJointGlyphs
             .Where(x => x.Joint is not null)
             .GroupBy(x => x.Joint!.Value)
             .ToDictionary(g => g.Key, g => g.Select(x => x.Task.Id).ToHashSet());
-        var resultsByTask = db.CalcResults.Where(r => r.Status == "ok").GroupBy(r => r.TaskId)
+        // «not_passed» — тоже результат (узел не проходит); не учитываются только сбои расчёта.
+        var resultsByTask = db.CalcResults.Where(r => r.Status != "error").GroupBy(r => r.TaskId)
             .ToDictionary(g => g.Key, g => g.Select(r => r.DataJson).ToList());
 
         var glyphs = new List<PunchingJointGlyph>();
