@@ -19,7 +19,7 @@ sealed partial class CliApp
         _describeTaskKind.Description = Loc.S("CliArgDescribeTaskKind");
         var task = new Command("task", Loc.S("CliCmdDescribeTask")) { _describeTaskKind };
         task.SetAction((p, ct) => Handle(p, ct, DescribeTaskAsync));
-        return new Command("describe", Loc.S("CliCmdDescribe")) { task };
+        return new Command("describe", Loc.S("CliCmdDescribe")) { task, DescribeWizardCommand() };
     }
 
     Task<int> DescribeTaskAsync(CliCall call)

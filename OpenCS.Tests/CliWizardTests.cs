@@ -1,0 +1,137 @@
+using System.IO;
+using System.Text.Json.Nodes;
+using CScore.Fem.Wizards;
+using OpenCS.Cli;
+using OpenCS.Services;
+using OpenCS.Utilites;
+using Xunit;
+
+namespace OpenCS.Tests;
+
+/// <summary>Консоль мастеров схем: <c>wizard beam</c> (та же служба, что окно) и <c>describe wizard</c>.</summary>
+[Collection("Loc language")]
+public sealed class CliWizardTests : IDisposable
+{
+    readonly string _dir = Path.Combine(Path.GetTempPath(), $"opencs_cli_wizard_{Guid.NewGuid():N}");
+    public CliWizardTests()
+    {
+        Directory.CreateDirectory(_dir);
+        Loc.SetLanguage("ru-RU");
+    }
+    public void Dispose()
+    {
+        Loc.SetLanguage(null);
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        try { Directory.Delete(_dir, recursive: true); } catch (IOException) { }
+    }
+
+    static async Task<(int Code, string Out, string Err)> Run(params string[] args)
+    {
+        var stdout = new StringWriter();
+        var stderr = new StringWriter();
+        int code = await CliApp.RunAsync(args, stdout, stderr);
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        return (code, stdout.ToString(), stderr.ToString());
+    }
+
+    string PathOf(string name) => Path.Combine(_dir, name);
+
+    string Doc(string name, string json)
+    {
+        string path = PathOf(name);
+        File.WriteAllText(path, json);
+        return path;
+    }
+
+    async Task<string> NewProject()
+    {
+        string project = PathOf("p.db");
+        Assert.Equal(CliExitCode.Ok, (await Run("new", project)).Code);
+        return project;
+    }
+
+    const string Beam = """
+        { "spans": [6, 6], "consoleRight": 1.5,
+          "section": { "kind": "rcRectangle", "b": 0.3, "h": 0.5, "concrete": "B25", "rebar": "A500" },
+          "loadCases": [
+            { "tag": "G", "kind": "permanent", "selfWeight": true },
+            { "tag": "Q", "kind": "shortTerm", "loads": [ { "span": "all", "q1": 12 }, { "kind": "point", "span": 2, "x": 2, "fz": 30 } ] } ] }
+        """;
+
+    [Fact]
+    public async Task WizardBeam_CreatesSchemaWithMesh_AndRuns()
+    {
+        string project = await NewProject();
+        var r = await Run("--json", "wizard", "beam", project, "--params", Doc("beam.json", Beam), "--tag", "Балка", "--run");
+        Assert.True(r.Code == CliExitCode.Ok, r.Err);
+        var o = JsonNode.Parse(r.Out)!;
+        Assert.Equal("Балка", o["schema"]!.GetValue<string>());
+        Assert.Equal(5, o["nodes"]!.GetValue<int>());      // 0, 6, 8, 12, 13.5
+        Assert.Equal(4, o["members"]!.GetValue<int>());
+        Assert.True(o["meshElements"]!.GetValue<int>() > 20);
+        Assert.Equal("ok", o["status"]!.GetValue<string>());
+        Assert.Contains("Линейный", (await Run("list", "analyses", project)).Out);
+    }
+
+    [Fact]
+    public async Task WizardBeam_SameAsService()
+    {
+        string project = await NewProject();
+        var cli = await Run("wizard", "beam", project, "--params", Doc("b.json", Beam), "--tag", "CLI");
+        Assert.True(cli.Code == CliExitCode.Ok, cli.Err);
+        using (var ctx = HeadlessProjectContext.Open(project, new TestLog(), new RecordingNotifier(), new RecordingBusyHost()))
+        {
+            var r = await FemWizardAuthoring.CreateBeamAsync(ctx, FemWizardJson.Read<BeamWizardParams>(Beam), "Служба", false,
+                null, CancellationToken.None);
+            Assert.True(r.Ok);
+        }
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        var ex = await Run("export", "model", project, "--to", PathOf("e.json"), "--only", "femSchemas");
+        Assert.True(ex.Code == CliExitCode.Ok, ex.Err);
+        var schemas = JsonNode.Parse(File.ReadAllText(PathOf("e.json")))!["femSchemas"]!.AsArray();
+        string Body(string tag)
+        {
+            var s = schemas.Single(x => x!["tag"]!.GetValue<string>() == tag)!.DeepClone().AsObject();
+            s.Remove("tag");
+            return s.ToJsonString();
+        }
+        Assert.Equal(Body("CLI"), Body("Служба"));
+    }
+
+    [Fact]
+    public async Task WizardBeam_FieldErrors_UsageAndNothingWritten()
+    {
+        string project = await NewProject();
+        var r = await Run("wizard", "beam", project, "--params", Doc("bad.json", """{ "spans": [0], "loadCases": [] }"""));
+        Assert.Equal(CliExitCode.Usage, r.Code);
+        Assert.Contains("spans[0]", r.Err);
+        Assert.Contains("loadCases", r.Err);
+        Assert.Empty(JsonNode.Parse((await Run("--json", "list", "schemas", project)).Out)!.AsArray());
+
+        var broken = await Run("wizard", "beam", project, "--params", Doc("broken.json", """{ "spanz": [6] }"""));
+        Assert.Equal(CliExitCode.Usage, broken.Code);
+        Assert.Contains("spanz", broken.Err);
+    }
+
+    [Fact]
+    public async Task DescribeWizard_ListAndBeamWithExample()
+    {
+        var list = await Run("describe", "wizard");
+        Assert.Equal(CliExitCode.Ok, list.Code);
+        Assert.Contains("beam", list.Out);
+
+        var beam = await Run("--json", "describe", "wizard", "beam");
+        Assert.Equal(CliExitCode.Ok, beam.Code);
+        var o = JsonNode.Parse(beam.Out)!;
+        var names = o["params"]![0]!["fields"]!.AsArray().Select(f => f!["name"]!.GetValue<string>()).ToList();
+        Assert.Contains("spans", names);
+        Assert.Contains("loadCases", names);
+        // Образец читается обратно как параметры и проходит проверку ядра.
+        var sample = FemWizardJson.Read<BeamWizardParams>(o["example"]!.ToJsonString());
+        Assert.Empty(BeamWizardValidator.Validate(sample));
+
+        var text = await Run("describe", "wizard", "beam");
+        Assert.Contains("loadCases[].loads[].q1", text.Out);
+        Assert.Equal(CliExitCode.Usage, (await Run("describe", "wizard", "dome")).Code);
+    }
+}

@@ -49,6 +49,7 @@ public sealed class BeamLoadParams
 public sealed class BeamLoadCaseParams : FemWizardLoadCaseParams
 {
     /// <summary>Нагрузки загружения.</summary>
+    [JsonPropertyOrder(1)]
     public List<BeamLoadParams> Loads { get; set; } = [];
 }
 

@@ -50,6 +50,10 @@ public static class CalcTaskParamsCatalog
         }).ToList();
     });
 
+    /// <summary>Поля произвольного класса параметров (мастера схем) по его JSON-опциям и XML-документации.</summary>
+    public static CalcTaskParamGroup DescribeType(Type type, JsonSerializerOptions options) =>
+        new(type.Name, XmlDocs.Summary(type), Fields(type, options, Defaults(type, options), 0, [type]));
+
     /// <summary>Имена полей верхнего уровня (без устаревших), по алфавиту — для сообщения о неизвестном параметре.</summary>
     public static IReadOnlyList<string> ParamNames(string kind) =>
         Describe(kind).SelectMany(g => g.Fields).Select(f => f.Name).Distinct(StringComparer.Ordinal)
@@ -106,7 +110,7 @@ public static class CalcTaskParamsCatalog
     {
         var t = System.Nullable.GetUnderlyingType(declared) ?? declared;
         if (t.IsEnum)
-            return new(name, "string", nullable, def, Enum.GetNames(t), description, null, null);
+            return new(name, "string", nullable, def, EnumNames(t, opts), description, null, null);
         if (Scalar(t) is { } scalar)
             return new(name, scalar, nullable, def, null, description, null, null);
         if (typeof(IDictionary).IsAssignableFrom(t) || ImplementsGeneric(t, typeof(IDictionary<,>)) || t == typeof(JsonObject)
@@ -116,7 +120,7 @@ public static class CalcTaskParamsCatalog
         {
             var itemType = System.Nullable.GetUnderlyingType(item) ?? item;
             if (itemType.IsEnum)
-                return new(name, "array", nullable, def, Enum.GetNames(itemType), description, null, "string");
+                return new(name, "array", nullable, def, EnumNames(itemType, opts), description, null, "string");
             if (Scalar(itemType) is { } itemScalar)
                 return new(name, "array", nullable, def, null, description, null, itemScalar);
             var itemFields = depth < MaxDepth && stack.Add(itemType)
@@ -137,6 +141,10 @@ public static class CalcTaskParamsCatalog
         try { return body(); }
         finally { stack.Remove(t); }
     }
+
+    /// <summary>Варианты перечисления в виде, в котором их пишет JSON: по политике имён опций (у задач — как есть).</summary>
+    static string[] EnumNames(Type t, JsonSerializerOptions opts) =>
+        Enum.GetNames(t).Select(n => opts.PropertyNamingPolicy?.ConvertName(n) ?? n).ToArray();
 
     static string? Scalar(Type t)
     {

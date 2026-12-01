@@ -1,0 +1,132 @@
+using System.CommandLine;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using CScore.Fem.Wizards;
+using OpenCS.Services;
+using OpenCS.Tasks;
+using OpenCS.Utilites;
+
+namespace OpenCS.Cli;
+
+/// <summary>Мастера схем: <c>wizard beam</c> — схема по файлу параметров; <c>describe wizard</c> — поля и образец.</summary>
+sealed partial class CliApp
+{
+    readonly Option<string> _wizardParams = new("--params") { Required = true };
+    readonly Option<string?> _wizardTag = new("--tag");
+    readonly Option<bool> _wizardRun = new("--run");
+    readonly Argument<string?> _describeWizardKind = new("kind") { Arity = ArgumentArity.ZeroOrOne };
+
+    /// <summary>Мастера: вид → тип параметров, ключ описания, образец.</summary>
+    static readonly (string Kind, Type Type, string DescriptionKey, Func<object> Example)[] Wizards =
+    [
+        ("beam", typeof(BeamWizardParams), "CliDescribeWizardBeam", () => FemWizardDefaults.Beam()),
+    ];
+
+    void DescribeWizardOptions()
+    {
+        _wizardParams.Description = Loc.S("CliOptWizardParams");
+        _wizardTag.Description = Loc.S("CliOptWizardTag");
+        _wizardRun.Description = Loc.S("CliOptWizardRun");
+        _describeWizardKind.Description = Loc.S("CliArgDescribeWizardKind");
+    }
+
+    Command WizardCommand() => new("wizard", Loc.S("CliCmdWizard"))
+    {
+        EditCommand("beam", "CliCmdWizardBeam", WizardBeamAsync, _wizardParams, _wizardTag, _wizardRun),
+    };
+
+    Command DescribeWizardCommand()
+    {
+        var wizard = new Command("wizard", Loc.S("CliCmdDescribeWizard")) { _describeWizardKind };
+        wizard.SetAction((p, ct) => Handle(p, ct, DescribeWizardAsync));
+        return wizard;
+    }
+
+    /// <summary>
+    /// <c>opencs wizard beam</c> — как окно «Мастер схемы → Балка»: та же служба <see cref="FemWizardAuthoring"/>. Ошибки
+    /// разбора и полей — Usage, проект не меняется; расчёт по <c>--run</c> не удался — Failed, схема остаётся.
+    /// </summary>
+    Task<int> WizardBeamAsync(CliCall call)
+    {
+        BeamWizardParams p;
+        try
+        {
+            p = FemWizardJson.Read<BeamWizardParams>(File.ReadAllText(call.Parse.GetValue(_wizardParams)!));
+        }
+        catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
+        {
+            throw new CliException(CliExitCode.Usage, string.Format(Loc.S("CliWizardParamsBroken"), e.Message));
+        }
+        string? tag = call.Parse.GetValue(_wizardTag);
+        bool run = call.Parse.GetValue(_wizardRun);
+        var sortament = p.Section.Kind == FemWizardSectionKind.SteelCatalog ? OpenSortament() : null;
+
+        return EditAsync(call, async session =>
+        {
+            var ctx = session.Context;
+            var db = ctx.Db;
+            var r = await FemWizardAuthoring.CreateBeamAsync(ctx, p, tag, run, sortament, call.Token);
+            if (!r.Ok)
+                throw new CliException(CliExitCode.Usage, string.Join(Environment.NewLine, r.Errors.Select(e => $"{e.Path}: {e.Message}")));
+            var schema = r.Schema!;
+            string? status = null;
+            if (r.Analysis is { } a) status = (await FemAnalysisExecutor.RunAndSaveAsync(ctx, a))?.Status ?? "not_run";
+            int nodes = db.GetFemNodes(schema.Id).Count, members = db.GetFemMembers(schema.Id).Count;
+            int cases = db.GetFemLoadCases(schema.Id).Count;
+            int meshNodes = db.GetFemMeshNodes(schema.Id).Count, meshElements = db.GetFemMeshElements(schema.Id).Count;
+            if (call.Json)
+                CliOutput.WriteJson(call.Out, new
+                {
+                    Schema = schema.Tag, SchemaId = schema.Id, Nodes = nodes, Members = members, LoadCases = cases,
+                    MeshNodes = meshNodes, MeshElements = meshElements, SectionsCreated = r.Created.Sections,
+                    SectionsReused = r.Created.ReusedSections, MaterialsCreated = r.Created.Materials,
+                    Analysis = r.Analysis?.Tag, Status = status,
+                });
+            else
+            {
+                call.Out.WriteLine(string.Format(Loc.S("CliWizardCreated"), schema.Tag, nodes, members, cases, meshNodes, meshElements));
+                if (r.Analysis is { } an) call.Out.WriteLine(string.Format(Loc.S("CliWizardAnalysis"), an.Tag, cases, status));
+            }
+            return status is null || CompletedStatuses.Contains(status) ? CliExitCode.Ok : CliExitCode.Failed;
+        });
+    }
+
+    /// <summary><c>opencs describe wizard [вид]</c>: список мастеров или поля параметров вида с умолчаниями и образец файла.</summary>
+    Task<int> DescribeWizardAsync(CliCall call)
+    {
+        string? kind = call.Parse.GetValue(_describeWizardKind)?.Trim();
+        if (string.IsNullOrEmpty(kind))
+        {
+            if (call.Json)
+                CliOutput.WriteJson(call.Out, Wizards.Select(w => new { w.Kind, Description = Loc.S(w.DescriptionKey) }));
+            else
+                CliOutput.WriteTable(call.Out, [Loc.S("CliDescribeColKind"), Loc.S("CliDescribeColDescription")],
+                    Wizards.Select(w => new[] { w.Kind, Loc.S(w.DescriptionKey) }));
+            return Task.FromResult(CliExitCode.Ok);
+        }
+        var wz = Wizards.FirstOrDefault(w => w.Kind == kind);
+        if (wz.Kind == null)
+            throw new CliException(CliExitCode.Usage, string.Format(Loc.S("CliErrUnknownWizard"), kind,
+                string.Join(", ", Wizards.Select(w => w.Kind))));
+        var group = CalcTaskParamsCatalog.DescribeType(wz.Type, FemWizardJson.Options);
+        string example = JsonSerializer.Serialize(wz.Example(), wz.Type, FemWizardJson.Options);
+        if (call.Json)
+        {
+            CliOutput.WriteJson(call.Out, new { Kind = wz.Kind, Params = new[] { group }, Example = JsonNode.Parse(example) });
+            return Task.FromResult(CliExitCode.Ok);
+        }
+        var o = call.Out;
+        o.WriteLine(Loc.S(wz.DescriptionKey));
+        o.WriteLine();
+        var rows = new List<string[]>();
+        Flatten(group.Fields, "", rows);
+        CliOutput.WriteTable(o, [Loc.S("CliDescribeColParam"), Loc.S("CliDescribeColType"), Loc.S("CliDescribeColDefault"),
+            Loc.S("CliDescribeColDescription")], rows);
+        o.WriteLine();
+        o.WriteLine(Loc.S("CliDescribeWizardExample"));
+        o.WriteLine(example);
+        o.WriteLine();
+        o.WriteLine(Loc.S("CliDescribeWizardFooter"));
+        return Task.FromResult(CliExitCode.Ok);
+    }
+}

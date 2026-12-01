@@ -78,14 +78,23 @@ sealed partial class CliApp
     /// Правка проекта: сам файл или копия с сохранением в --out. Ошибка в <paramref name="body"/> — копия в --out
     /// не сохраняется (проверки ввода идут до записи в БД, поэтому сам файл при ошибке не меняется).
     /// </summary>
-    Task<int> Edit(CliCall call, Action<ProjectSession> body)
+    Task<int> Edit(CliCall call, Action<ProjectSession> body) =>
+        EditAsync(call, session =>
+        {
+            body(session);
+            return Task.FromResult(CliExitCode.Ok);
+        });
+
+    /// <summary>Асинхронная правка проекта: тело возвращает код; исключение — проект не записывается.</summary>
+    async Task<int> EditAsync(CliCall call, Func<ProjectSession, Task<int>> body)
     {
         string? outPath = call.Parse.GetValue(_editOut);
         using var session = call.OpenProject(new ProjectSessionOptions(InPlace: outPath == null, OutPath: outPath,
             Force: call.Parse.GetValue(_editForce)));
+        int code;
         try
         {
-            body(session);
+            code = await body(session);
         }
         catch
         {
@@ -95,7 +104,7 @@ sealed partial class CliApp
         string? saved = session.Close();
         if (outPath != null && saved != null)
             call.Err.WriteLine(string.Format(Loc.S("CliSavedTo"), saved));
-        return Task.FromResult(CliExitCode.Ok);
+        return code;
     }
 
     static int NextNum<T>(IEnumerable<T> items, Func<T, int> num) => items.Select(num).DefaultIfEmpty(0).Max() + 1;

@@ -8569,4 +8569,18 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="WizardCasePermanent">Постоянная</system:String>
    <system:String x:Key="WizardCaseLive">Полезная</system:String>
    <system:String x:Key="WizardSchemaCreated">Схема «{0}» создана мастером: узлов {1}, КонЭ {2}, загружений {3}</system:String>
+   <system:String x:Key="CliCmdWizard">Создать МКЭ-схему мастером по параметрам</system:String>
+   <system:String x:Key="CliCmdWizardBeam">Балка вдоль X: пролёты, консоли, опоры, сечение, загружения</system:String>
+   <system:String x:Key="CliOptWizardParams">Файл параметров мастера (JSON; образец — describe wizard &lt;вид&gt;)</system:String>
+   <system:String x:Key="CliOptWizardTag">Имя новой схемы (по умолчанию — свободное «Схема N»)</system:String>
+   <system:String x:Key="CliOptWizardRun">Создать линейный расчёт CSfea по всем загружениям и посчитать</system:String>
+   <system:String x:Key="CliWizardParamsBroken">Файл параметров: {0}</system:String>
+   <system:String x:Key="CliWizardCreated">Схема «{0}»: узлов {1}, КонЭ {2}, загружений {3}; сетка: узлов {4}, КЭ {5}</system:String>
+   <system:String x:Key="CliWizardAnalysis">Постановка «{0}» (линейный CSfea, загружений {1}): {2}</system:String>
+   <system:String x:Key="CliCmdDescribeWizard">Параметры мастера схем: поля, умолчания, образец файла</system:String>
+   <system:String x:Key="CliArgDescribeWizardKind">Вид мастера (beam); без него — список</system:String>
+   <system:String x:Key="CliDescribeWizardBeam">Балка вдоль X: пролёты, консоли, опоры, сечение, загружения</system:String>
+   <system:String x:Key="CliDescribeWizardExample">Образец файла параметров:</system:String>
+   <system:String x:Key="CliDescribeWizardFooter">Создать схему: opencs wizard &lt;вид&gt; &lt;проект&gt; --params файл.json [--tag имя] [--run]</system:String>
+   <system:String x:Key="CliErrUnknownWizard">Неизвестный мастер «{0}»; есть: {1}</system:String>
 </ResourceDictionary>

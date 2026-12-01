@@ -123,6 +123,7 @@ sealed partial class CliApp
         DescribeGeometryOptions();
         DescribeTaskOptions();
         DescribeModelOptions();
+        DescribeWizardOptions();
         DescribeGridOptions();
         DescribePunchingJointOptions();
         DescribePunchingJointsDxfOptions();
@@ -175,7 +176,7 @@ sealed partial class CliApp
 
         var root = new RootCommand(Loc.S("CliRootDescription"))
         {
-            _lang, _json, _quiet, NewCommand(), add, copy, delete, extract, import, convert, split, combine, FragmentCommand(), ApplyCommand(), SchemaCommand(),
+            _lang, _json, _quiet, NewCommand(), add, copy, delete, extract, import, convert, split, combine, FragmentCommand(), ApplyCommand(), SchemaCommand(), WizardCommand(),
             DescribeCommand(), info, list, run, export, tools
         };
         ConfigureHelp(root);
