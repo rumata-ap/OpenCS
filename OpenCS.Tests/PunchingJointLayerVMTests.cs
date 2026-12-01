@@ -11,8 +11,12 @@ public sealed class PunchingJointLayerVMTests : IDisposable
 {
     readonly string _path = Path.Combine(Path.GetTempPath(), $"opencs-pjlayer-{Guid.NewGuid():N}.db");
 
+    // Выбор режима запоминается на сеанс (статически) — каждый тест начинает с умолчаний.
+    public PunchingJointLayerVMTests() => PunchingJointLayerVM.ResetSession();
+
     public void Dispose()
     {
+        PunchingJointLayerVM.ResetSession();
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         try { if (File.Exists(_path)) File.Delete(_path); } catch (IOException) { }
     }
@@ -66,6 +70,24 @@ public sealed class PunchingJointLayerVMTests : IDisposable
             vm.SetShown(true);
             Assert.Equal(PunchingJointDisplayMode.Qsw, vm.Mode);
             Assert.True(vm.ModeQsw);
+        });
+    }
+
+    [Fact]
+    public void ModeAndValues_SurviveReopeningView_WithoutGlyphsDoesNot()
+    {
+        OnSta(() =>
+        {
+            var first = new PunchingJointLayerVM(() => Set(Glyph(1, 0.5, 0)));
+            first.Mode = PunchingJointDisplayMode.Utilization;
+            first.ShowValues = false;
+            first.Disable();                                   // страница КонЭ — выбор сеанса не трогает
+            var reopened = new PunchingJointLayerVM(() => Set(Glyph(1, 0.5, 0)));
+            Assert.Equal(PunchingJointDisplayMode.Utilization, reopened.Mode);
+            Assert.False(reopened.ShowValues);
+            reopened.SetShown(false);
+            reopened.SetShown(true);
+            Assert.Equal(PunchingJointDisplayMode.Utilization, reopened.Mode);
         });
     }
 

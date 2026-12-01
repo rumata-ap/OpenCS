@@ -24,11 +24,24 @@ public sealed class PunchingJointLayerVM : ViewModelBase
     /// <summary>Полоса «0» (Кисп 0, «не требуется»): белая полоса мозаик на белом фоне не видна.</summary>
     public static Color ZeroBandColor => Color.FromRgb(0x1A, 0x98, 0x50);
 
+    // Выбор пользователя в этом сеансе: новый 3D-вид (повторное открытие схемы) начинает с него, а не с умолчания.
+    static PunchingJointDisplayMode? s_mode;
+    static PunchingJointDisplayMode s_lastShown = PunchingJointDisplayMode.Contours;
+    static bool s_showValues = true;
+
+    /// <summary>Забыть выбор сеанса (тесты).</summary>
+    internal static void ResetSession()
+    {
+        s_mode = null;
+        s_lastShown = PunchingJointDisplayMode.Contours;
+        s_showValues = true;
+    }
+
     readonly Func<PunchingJointGlyphSet> _load;
     PunchingJointGlyphSet? _glyphs;
-    PunchingJointDisplayMode? _mode;
-    PunchingJointDisplayMode _lastShown = PunchingJointDisplayMode.Contours;
-    bool _showValues = true;
+    PunchingJointDisplayMode? _mode = s_mode;
+    PunchingJointDisplayMode _lastShown = s_lastShown;
+    bool _showValues = s_showValues;
     PlateRebarMosaicScale? _scale;
     Color[] _bandColors = [];
 
@@ -47,8 +60,8 @@ public sealed class PunchingJointLayerVM : ViewModelBase
         set
         {
             if (_mode == value) return;
-            _mode = value;
-            if (value != PunchingJointDisplayMode.Hidden) _lastShown = value;
+            _mode = s_mode = value;
+            if (value != PunchingJointDisplayMode.Hidden) _lastShown = s_lastShown = value;
             _scale = null;
             RaiseAll();
         }
@@ -64,17 +77,17 @@ public sealed class PunchingJointLayerVM : ViewModelBase
     public bool ShowValues
     {
         get => _showValues;
-        set { if (_showValues == value) return; _showValues = value; OnPropertyChanged(); }
+        set { if (_showValues == value) return; _showValues = s_showValues = value; OnPropertyChanged(); }
     }
 
     /// <summary>«Показать все» — последний показанный режим (по умолчанию «Контуры»), «Скрыть все» — «Не показывать».</summary>
     public void SetShown(bool show)
     {
-        if (!show) { if (Mode != PunchingJointDisplayMode.Hidden) _lastShown = Mode; Mode = PunchingJointDisplayMode.Hidden; }
+        if (!show) { if (Mode != PunchingJointDisplayMode.Hidden) _lastShown = s_lastShown = Mode; Mode = PunchingJointDisplayMode.Hidden; }
         else Mode = _lastShown; // без узлов рисовать нечего, подменю скрыто
     }
 
-    /// <summary>Вид без глифов (страницы КонЭ и узла): слой выключен до загрузки, без уведомлений.</summary>
+    /// <summary>Вид без глифов (страницы КонЭ и узла): слой выключен до загрузки, без уведомлений; выбор сеанса не меняется.</summary>
     public void Disable() => _mode = PunchingJointDisplayMode.Hidden;
 
     /// <summary>Перечитать узлы, сетки и результаты.</summary>
