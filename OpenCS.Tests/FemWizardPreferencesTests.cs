@@ -1,0 +1,27 @@
+using CScore.Fem.Wizards;
+using OpenCS.Utilites;
+using Xunit;
+
+namespace OpenCS.Tests;
+
+public sealed class FemWizardPreferencesTests : IDisposable
+{
+    readonly string _path = Path.Combine(Path.GetTempPath(), $"opencs_wiz_{Guid.NewGuid():N}", "wizards.json");
+    public void Dispose() { try { Directory.Delete(Path.GetDirectoryName(_path)!, true); } catch (IOException) { } }
+
+    [Fact]
+    public void SaveLoad_RoundTrip_AndBrokenFileIsEmpty()
+    {
+        Assert.Null(FemWizardPreferences.Load(_path).Beam);
+        var prefs = new FemWizardPreferences { Beam = new BeamWizardParams { Spans = [4, 5], ConsoleLeft = 1 } };
+        Assert.True(prefs.Save(_path));
+        var back = FemWizardPreferences.Load(_path).Beam!;
+        Assert.Equal([4.0, 5], back.Spans);
+        Assert.Equal(1, back.ConsoleLeft);
+
+        File.WriteAllText(_path, """{ "beam": { "spans": [3], "removedField": 1 } }""");
+        Assert.Equal([3.0], FemWizardPreferences.Load(_path).Beam!.Spans);   // лишнее поле не мешает
+        File.WriteAllText(_path, "{ broken");
+        Assert.Null(FemWizardPreferences.Load(_path).Beam);
+    }
+}
