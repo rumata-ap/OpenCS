@@ -264,6 +264,33 @@ public sealed class FemMeshDiscretizerTests
         Assert.Empty(mesh.Elements);
     }
 
+    [Fact]
+    public void MemberReleasesGoToEndElementsOnly()
+    {
+        var nodes = Nodes((1, "1", 0), (2, "2", 6), (3, "3", 2));
+        var member = Member("7", "[1,2]", targetLength: 1.0);
+        member.ReleaseI = 0b110000; // My, Mz
+        member.ReleaseJ = 0b111000; // T, My, Mz
+
+        var mesh = FemMeshDiscretizer.Discretize(4, nodes, [member], null);
+
+        Assert.Equal(6, mesh.Elements.Count);
+        Assert.Equal(0b110000, mesh.Elements[0].ReleaseI);
+        Assert.Null(mesh.Elements[0].ReleaseJ);
+        Assert.All(mesh.Elements.Skip(1).SkipLast(1), e => { Assert.Null(e.ReleaseI); Assert.Null(e.ReleaseJ); });
+        Assert.Null(mesh.Elements[^1].ReleaseI);
+        Assert.Equal(0b111000, mesh.Elements[^1].ReleaseJ);
+    }
+
+    [Fact]
+    public void ZeroMaskReleaseIsNotTransferred()
+    {
+        var member = Member("7", "[1,2]");
+        member.ReleaseI = 0;
+        var mesh = FemMeshDiscretizer.Discretize(4, Nodes((1, "1", 0), (2, "2", 3)), [member], null);
+        Assert.Null(mesh.Elements[0].ReleaseI);
+    }
+
     static FemNode[] Nodes(params (int Id, string Tag, double X)[] sourceNodes) =>
         sourceNodes.Select(node => new FemNode
         {

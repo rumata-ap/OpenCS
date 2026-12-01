@@ -151,6 +151,8 @@ public sealed class PasteFragmentCommand(FemFragmentSnapshot snapshot, double dx
         PlateSectionId = member.PlateSectionId,
         DesignParamsJson = member.DesignParamsJson,
         RotationDeg = member.RotationDeg,
+        ReleaseI = member.ReleaseI,
+        ReleaseJ = member.ReleaseJ,
         Kind = member.Kind,
         KindSource = member.KindSource,
         RigidJunctionMode = member.RigidJunctionMode,

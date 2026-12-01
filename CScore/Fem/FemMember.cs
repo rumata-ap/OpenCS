@@ -43,6 +43,17 @@ public class FemMember : IFemCheckable
     /// угол — поворот по правилу правой руки вокруг локальной X (от узла I к узлу J).</summary>
     public double RotationDeg { get; set; }
 
+    /// <summary>Освобождения (шарниры) конца I стержня в местных осях: биты 0–5 — N, Qy, Qz, T, My, Mz (как
+    /// <see cref="FemElement.ReleaseI"/>). Null или 0 — жёсткое примыкание. При построении сетки переходит на первый КЭ
+    /// КонЭ; у КонЭ с импортированной сеткой не используется (шарниры — у его КЭ).</summary>
+    public int? ReleaseI { get; set; }
+
+    /// <summary>Освобождения конца J стержня — как <see cref="ReleaseI"/>; переходят на последний КЭ КонЭ.</summary>
+    public int? ReleaseJ { get; set; }
+
+    /// <summary>Хотя бы один конец освобождён.</summary>
+    public bool HasReleases => (ReleaseI ?? 0) != 0 || (ReleaseJ ?? 0) != 0;
+
     /// <summary>FK → planar_regions.id. Геометрическая привязка плоского конструктивного
     /// элемента (плита/стена). Null для элементов без PlanarRegion (стержни, старые импорты).</summary>
     public int?   PlanarRegionId { get; set; }

@@ -35,7 +35,9 @@ public static class StoreyFragmentFingerprint
         Section("members", s.Members.Select(m => J(m.ElemTag, m.ElemType, m.NodeIdsJson, m.SectionTag, m.MaterialTag,
             D(m.ThicknessM), I(m.CrossSectionId), m.GjStrategy, D(m.GjManualValue), D(m.TargetMeshLengthM), D(m.RotationDeg),
             m.PlanarRegionId is int r ? regionPrint.GetValueOrDefault(r, "?") : "", m.Kind, m.RigidJunctionMode,
-            I(m.RigidJunctionMask), m.RigidJunctionKind, m.RigidJunctionTraceJson)));
+            I(m.RigidJunctionMask), m.RigidJunctionKind, m.RigidJunctionTraceJson)
+            // Шарниры — только когда заданы: отпечатки прежних фрагментов (без шарниров) не меняются.
+            + (m.HasReleases ? "|rel:" + J(I(m.ReleaseI), I(m.ReleaseJ)) : "")));
         Section("mesh_nodes", s.MeshNodes.Select(n => J(n.NodeTag, D(n.X), D(n.Y), D(n.Z))));
         Section("mesh_elements", s.MeshElements.Select(e => J(e.ElemTag, e.ElemType, e.NodeIdsJson, e.SourceMemberTag,
             e.SectionTag, I(e.StiffnessNum), e.MaterialTag, D(e.ThicknessM), e.ReinforcementTypeIds, D(e.LocalAxisAngleDeg),

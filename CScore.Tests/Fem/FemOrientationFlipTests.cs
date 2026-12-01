@@ -94,6 +94,15 @@ public class FemOrientationFlipTests
     };
 
     [Fact]
+    public void FlipBarMember_SwapsReleases()
+    {
+        var m = new FemMember { ElemTag = "1", NodeIdsJson = "[1,2]", ReleaseI = 0b110000, ReleaseJ = null };
+        FemOrientationFlip.FlipBarMember(m);
+        Assert.Null(m.ReleaseI);
+        Assert.Equal(0b110000, m.ReleaseJ);
+    }
+
+    [Fact]
     public void Bar_SwapsEndsNegatesRotationAndLocalLoads()
     {
         var input = Input();

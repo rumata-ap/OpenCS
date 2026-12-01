@@ -66,6 +66,9 @@ public static partial class StoreyFragmentBuilder
             // Имена — снизу вверх: у стержня, идущего вниз, первая часть — верхняя.
             string name = names[d.Z < 0 ? count - 1 - k : k];
             var part = CopyPart(s.Member, name, [int.Parse(nodes[k].NodeTag), int.Parse(nodes[k + 1].NodeTag)]);
+            // Шарнир остаётся только на исходном конце стержня (станции — от узла I к узлу J).
+            part.ReleaseI = stations[k] == 0 ? s.Member.ReleaseI : null;
+            part.ReleaseJ = stations[k + 1] == 1 ? s.Member.ReleaseJ : null;
             part.CrossSectionId ??= SectionOnPart(c, s.Member.ElemTag, At(a, d, stations[k]), At(a, d, stations[k + 1]), name);
             // Поворот своего КЭ (импорт ЛИРЫ/SCAD: оси программы у КЭ, у КонЭ — 0) — у части, иначе сечение развернётся.
             if (RotationOnPart(c, s.Member.ElemTag, At(a, d, stations[k]), At(a, d, stations[k + 1]), name) is { } rotation)

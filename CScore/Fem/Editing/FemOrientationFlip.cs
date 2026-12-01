@@ -153,11 +153,12 @@ public static class FemOrientationFlip
 
     // ── Стержень ────────────────────────────────────────────────────────────────────────────
 
-    /// <summary>Узлы I ↔ J и β → −β.</summary>
+    /// <summary>Узлы I ↔ J, β → −β, шарниры I ↔ J.</summary>
     public static void FlipBarMember(FemMember m)
     {
         m.NodeIdsJson = Reversed(m.NodeIdsJson);
         m.RotationDeg = Negate(m.RotationDeg);
+        (m.ReleaseI, m.ReleaseJ) = (m.ReleaseJ, m.ReleaseI);
     }
 
     /// <summary>Нагрузка на стержень длиной <paramref name="length"/> после разворота его оси.</summary>

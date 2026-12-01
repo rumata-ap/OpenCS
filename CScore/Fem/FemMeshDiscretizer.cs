@@ -75,6 +75,7 @@ public static class FemMeshDiscretizer
                     ref nextNodeTag))
                 .ToArray();
 
+            int firstElement = meshElements.Count;
             var targetLength = SelectTargetLength(member.TargetMeshLengthM, defaultTargetLengthM);
             for (var pointIndex = 0; pointIndex < points.Length - 1; pointIndex++)
             {
@@ -117,6 +118,13 @@ public static class FemMeshDiscretizer
                         ref nextElementTag);
                     previousNodeTag = int.Parse(currentNode.NodeTag);
                 }
+            }
+
+            // Шарниры КонЭ — только на крайних КЭ (элементы идут от узла I к узлу J).
+            if (meshElements.Count > firstElement)
+            {
+                if ((member.ReleaseI ?? 0) != 0) meshElements[firstElement].ReleaseI = member.ReleaseI;
+                if ((member.ReleaseJ ?? 0) != 0) meshElements[^1].ReleaseJ = member.ReleaseJ;
             }
         }
 
