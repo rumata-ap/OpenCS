@@ -47,6 +47,9 @@ public sealed record PlateRebarMosaicAggregateOption(ForceRowAggregate Aggregate
 /// <summary>Строка легенды мозаики: цвет, диапазон и число КЭ.</summary>
 public sealed record PlateRebarMosaicLegendItem(Brush Brush, string Label, int Count);
 
+/// <summary>Подпись значения КЭ мозаики: текст, цвет, признак отказа, число (для отбора экстремумов), стержень ли.</summary>
+public sealed record MosaicValueLabel(string Tag, string Text, Color Color, bool Failure, double Value, bool Bar);
+
 /// <summary>Раскраска КЭ: цвет по тегу КЭ; КЭ без данных в словарь не попадают.</summary>
 /// <param name="Bars">Раскрашены стержни (иначе — пластины).</param>
 public sealed record PlateRebarMosaicColoring(IReadOnlyDictionary<string, Color> ColorByTag, bool Bars = false)
@@ -145,6 +148,11 @@ public sealed class PlateRebarMosaicVM : ViewModelBase
    Color[] _bandColors = [];
    readonly Dictionary<string, string> _thresholdsByKey = [];
    Field? _field;
+   /// <summary>Теги стержней последней раскраски: у поля «и пластины, и стержни» значения в одном словаре.</summary>
+   HashSet<string> _barTagSet = [];
+   /// <summary>Значения стержней своим списком (эпюры выключены) и их шкала; null — стержни идут по основному полю.</summary>
+   Dictionary<string, double>? _barLabelValues;
+   PlateRebarMosaicScale? _barLabelScale;
 
    /// <summary>Настройки изменились — раскраску нужно пересчитать.</summary>
    public event EventHandler? Changed;
@@ -366,6 +374,7 @@ public sealed class PlateRebarMosaicVM : ViewModelBase
          kv => Math.Abs(kv.Value.J) > Math.Abs(kv.Value.I) ? kv.Value.J : kv.Value.I, StringComparer.Ordinal);
       double min = values.Values.Min(), max = values.Values.Max();
       var scale = PlateRebarMosaicScale.Auto(values.Values.ToList(), diverging: true);
+      (_barLabelValues, _barLabelScale) = (values, scale);
       var colors = BandColors(scale, Palette.Forces);
       var counts = new int[scale.Bands.Count];
       var byTag = new Dictionary<string, Color>(coloring.ColorByTag, StringComparer.Ordinal);
@@ -400,6 +409,7 @@ public sealed class PlateRebarMosaicVM : ViewModelBase
    {
       double min = values.Values.Min(), max = values.Values.Max();
       var scale = PlateRebarMosaicScale.Auto(values.Values.ToList(), diverging: false);
+      (_barLabelValues, _barLabelScale) = (values, scale);
       var colors = BandColors(scale, Palette.Rebar);
       var counts = new int[scale.Bands.Count];
       var byTag = new Dictionary<string, Color>(coloring.ColorByTag, StringComparer.Ordinal);
@@ -1600,7 +1610,10 @@ public sealed class PlateRebarMosaicVM : ViewModelBase
    /// <param name="barTags">Теги стержневых КЭ вида; null — стержни не показываются.</param>
    public PlateRebarMosaicColoring? Compute(IEnumerable<string> shellTags, IEnumerable<string>? barTags = null)
    {
-      _field = BuildField(shellTags, barTags ?? []);
+      _barTagSet = new HashSet<string>(barTags ?? [], StringComparer.Ordinal);
+      _field = BuildField(shellTags, _barTagSet);
+      _barLabelValues = null;
+      _barLabelScale = null;
       HoverText = "";
       if (_field is not { } field)
       {
@@ -1758,6 +1771,58 @@ public sealed class PlateRebarMosaicVM : ViewModelBase
          text = categories[k].Label;
       else text = v.Value!.Value.ToString("0.###", CultureInfo.CurrentCulture);
       HoverText = $"{Loc.S("MosaicElement")} {elemTag}: {text}" + UtilizationBySections(elemTag);
+   }
+
+   /// <summary>Цвет числа подписи значения (на светлой подложке).</summary>
+   public static Color LabelTextColor => Color.FromRgb(30, 30, 30);
+   /// <summary>Цвет знака отказа «✕» в подписи значения.</summary>
+   public static Color LabelFailureColor => Color.FromRgb(200, 0, 0);
+   /// <summary>Шкала текущей мозаики знакопеременная — при отборе подписей выделять и минимум.</summary>
+   public bool LabelsDiverging => _scale?.IsDiverging == true;
+
+   /// <summary>Формат числа подписи: знаков после запятой на один больше, чем у шага порогов шкалы (0…3 + 1).</summary>
+   internal static string LabelFormat(PlateRebarMosaicScale? scale)
+   {
+      var t = scale?.Thresholds ?? [];
+      double step = t.Count == 1 ? Math.Abs(t[0]) : double.PositiveInfinity;
+      for (int i = 1; i < t.Count; i++) step = Math.Min(step, t[i] - t[i - 1]);
+      int d = double.IsFinite(step) && step > 0 ? Math.Clamp((int)Math.Ceiling(-Math.Log10(step) - 1e-9), 0, 3) + 1 : 2;
+      return "0." + new string('#', d);
+   }
+
+   /// <summary>
+   /// Подписи значений КЭ последней раскраски (<see cref="Compute"/>): число с точностью по шкале, отказ «✕»,
+   /// «не проверено» и «не сошлось» — «?», категории — их подписью; КЭ без данных — без подписи. Стержни, окрашенные
+   /// своим списком (усилия, жёсткость, трещины при выключенных эпюрах), — по этому списку.
+   /// </summary>
+   public IReadOnlyList<MosaicValueLabel> ValueLabels()
+   {
+      if (_field is not { } field) return [];
+      var result = new List<MosaicValueLabel>(field.Values.Count);
+      string format = LabelFormat(_scale);
+      foreach (var (tag, v) in field.Values)
+      {
+         bool bar = field.Bars || field.Both && _barTagSet.Contains(tag);
+         if (bar && _barLabelValues != null || v.IsMissing) continue;
+         if (v.FailureCode is int code)
+         {
+            bool notChecked = FailureStyle(field.Palette, code).Color == NotCheckedColor;
+            result.Add(new(tag, notChecked ? "?" : "✕", notChecked ? NotCheckedColor : LabelFailureColor, true, 0, bar));
+         }
+         else if (field.Categories is { } categories)
+         {
+            int k = (int)v.Value!.Value;
+            if (k >= 0 && k < categories.Count) result.Add(new(tag, categories[k].Label, LabelTextColor, false, k, bar));
+         }
+         else result.Add(new(tag, v.Value!.Value.ToString(format, CultureInfo.CurrentCulture), LabelTextColor, false, v.Value.Value, bar));
+      }
+      if (_barLabelValues != null)
+      {
+         string barFormat = LabelFormat(_barLabelScale);
+         foreach (var (tag, x) in _barLabelValues)
+            result.Add(new(tag, x.ToString(barFormat, CultureInfo.CurrentCulture), LabelTextColor, false, x, true));
+      }
+      return result;
    }
 
    /// <summary>Кисп стержня по его сечениям — строками подсказки; пусто — мозаика не Кисп стержней или сечение одно.</summary>

@@ -324,6 +324,63 @@ public class PlateRebarMosaicVmTests
     }
 
     [Fact]
+    public void ValueLabels_TextByScaleStep_MissingWithoutLabel()
+    {
+        var vm = new PlateRebarMosaicVM();
+        vm.Apply(Data([ShellSet("Собственный вес", Shell(1, mx: 40.123), Shell(2, mx: -12.5))]));
+        Select(vm, PlateRebarMosaicSourceKind.Forces);
+        SelectComponent(vm, ShellForceComponent.Mx);
+        vm.Compute(["1", "2", "3"], ["10"]);
+
+        var labels = vm.ValueLabels();
+
+        Assert.Equal(["1", "2"], labels.Select(l => l.Tag).Order());          // КЭ 3 без данных — без подписи
+        var one = labels.Single(l => l.Tag == "1");
+        Assert.Equal(40.123, one.Value, 9);
+        Assert.False(one.Failure);
+        Assert.False(one.Bar);
+        // Точность — по шагу автошкалы; число читается обратно.
+        Assert.InRange(double.Parse(one.Text, System.Globalization.CultureInfo.CurrentCulture), 40.0, 40.2);
+        Assert.Equal(PlateRebarMosaicVM.LabelTextColor, one.Color);
+        Assert.True(vm.LabelsDiverging);
+    }
+
+    [Fact]
+    public void LabelFormat_OneDigitMoreThanStep()
+    {
+        Assert.Equal("0.##", PlateRebarMosaicVM.LabelFormat(PlateRebarMosaicScale.Manual([0.25, 0.5, 0.75], false)));
+        Assert.Equal("0.#", PlateRebarMosaicVM.LabelFormat(PlateRebarMosaicScale.Manual([5, 10, 15], false)));
+        Assert.Equal("0.###", PlateRebarMosaicVM.LabelFormat(PlateRebarMosaicScale.Manual([0.05, 0.1], false)));
+        Assert.Equal("0.##", PlateRebarMosaicVM.LabelFormat(null));
+    }
+
+    [Fact]
+    public void ValueLabels_Utilization_FailureCrossAndNotCheckedQuestion()
+    {
+        var vm = new PlateRebarMosaicVM();
+        vm.Apply(Data(checks:
+        [
+            Check("rc_plate_check",
+                new { elemTag = "1", rebarSource = "assigned", status = "ok", utilMax = 0.6 },
+                new { elemTag = "3", rebarSource = "assigned", status = "failed", utilMax = (double?)null },
+                new { elemTag = "4", rebarSource = "assigned", status = "no_forces", utilMax = (double?)null }),
+        ]));
+        Select(vm, PlateRebarMosaicSourceKind.Utilization);
+        SelectComponent(vm, "assigned");
+        vm.Compute(["1", "3", "4"]);
+
+        var labels = vm.ValueLabels().ToDictionary(l => l.Tag);
+
+        Assert.False(labels["1"].Failure);
+        Assert.Equal("✕", labels["3"].Text);
+        Assert.Equal(PlateRebarMosaicVM.LabelFailureColor, labels["3"].Color);
+        Assert.True(labels["3"].Failure);
+        Assert.Equal("?", labels["4"].Text);
+        Assert.Equal(PlateRebarMosaicVM.NotCheckedColor, labels["4"].Color);
+        Assert.False(vm.LabelsDiverging);
+    }
+
+    [Fact]
     public void Utilization_ColorsByThresholdOneAndMarksUnchecked()
     {
         var vm = new PlateRebarMosaicVM();
