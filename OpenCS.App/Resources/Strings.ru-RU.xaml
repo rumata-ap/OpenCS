@@ -4471,6 +4471,25 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="Fem3DShowLoads">Нагрузки</system:String>
     <system:String x:Key="Fem3DShowSectionGlyphs">Контуры сечений и локальные оси</system:String>
     <system:String x:Key="Fem3DShowLoadValues">Значения нагрузок</system:String>
+    <system:String x:Key="Fem3DPunchingJoints">Узлы продавливания</system:String>
+    <system:String x:Key="Fem3DPunchingJointsHidden">Не показывать</system:String>
+    <system:String x:Key="Fem3DPunchingJointsContours">Контуры</system:String>
+    <system:String x:Key="Fem3DPunchingJointsUtilization">Кисп</system:String>
+    <system:String x:Key="Fem3DPunchingJointsQsw">Требуемая поперечная арматура</system:String>
+    <system:String x:Key="Fem3DPunchingJointsValues">Подписи значений</system:String>
+    <system:String x:Key="Fem3DPunchingSkippedPrefix">Не показано:</system:String>
+    <system:String x:Key="Fem3DPunchingSkippedNoPosition">{0} — нет пары осей или отметки</system:String>
+    <system:String x:Key="Fem3DPunchingSkippedLost">{0} — привязка потеряна</system:String>
+    <system:String x:Key="Fem3DPunchingSkippedGeometry">{0} — ошибка в геометрии узла</system:String>
+    <system:String x:Key="Fem3DPunchingLegendUtilization">Узлы продавливания: Кисп</system:String>
+    <system:String x:Key="Fem3DPunchingLegendQsw">Узлы продавливания: qsw,req, кН/м</system:String>
+    <system:String x:Key="Fem3DPunchingNoData">нет данных</system:String>
+    <system:String x:Key="Fem3DPunchingQswNotRequired">не требуется</system:String>
+    <system:String x:Key="Fem3DPunchingQswNotEnsured">не обеспечить</system:String>
+    <system:String x:Key="Fem3DPunchingQswLabel">qsw = {0} кН/м</system:String>
+    <system:String x:Key="Fem3DPunchingTipUtilization">Кисп: {0}</system:String>
+    <system:String x:Key="Fem3DPunchingTipQsw">qsw,req: {0}</system:String>
+    <system:String x:Key="Fem3DPunchingTipTasks">Задач с результатами: {0}</system:String>
     <system:String x:Key="Fem3DGlyphsShowAll">Показать всё</system:String>
     <system:String x:Key="Fem3DGlyphsHideAll">Скрыть всё</system:String>
     <system:String x:Key="FemUnitKN">кН</system:String>

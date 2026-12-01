@@ -283,6 +283,7 @@ public class Fem3DVM : ViewModelBase
     {
         ShowSupportGlyphs = ShowSpringGlyphs = ShowHingeGlyphs = ShowRigidBodyGlyphs = ShowFragmentCutGlyphs = show;
         ShowLoadGlyphs = ShowSectionGlyphs = ShowLoadValues = ShowDirectionGlyphs = show;
+        PunchingJoints.SetShown(show);
     }
 
     /// <summary>
@@ -295,7 +296,40 @@ public class Fem3DVM : ViewModelBase
         _showSupportGlyphs = _showSpringGlyphs = _showHingeGlyphs = _showRigidBodyGlyphs = _showFragmentCutGlyphs = false;
         _showLoadGlyphs = _showSectionGlyphs = _showDirectionGlyphs = _showLoadValues = false;
         ShowGrids = false;
+        PunchingJoints.Disable();
         return this;
+    }
+
+    PunchingJointLayerVM? _punchingJoints;
+
+    /// <summary>Слой узлов продавливания проекта (узлы не принадлежат схеме; положение — по сеткам проекта).</summary>
+    public PunchingJointLayerVM PunchingJoints => _punchingJoints ??= new(() => PunchingJointGlyphs.Build(_db));
+
+    /// <summary>
+    /// Следить за узлами, сетками проекта и результатами задач продавливания; результат — отписка. Вызывается видом,
+    /// пока он на экране (как <see cref="WatchGrids"/>). Результаты пишутся в потоке UI.
+    /// </summary>
+    public Action WatchPunchingJoints(Action changed)
+    {
+        void Reload() { PunchingJoints.Reload(); changed(); }
+        void Joints() => Reload();
+        void Grids(int? owner) { if (owner is null) Reload(); }
+        void Results(object? s, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+        {
+            static bool Punching(System.Collections.IList? items) => items?.OfType<CalcResult>()
+                .Any(r => OpenCS.Tasks.PunchingBatchRunner.IsPunchingKind(r.TaskKind)) == true;
+            if (e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Reset || Punching(e.NewItems) || Punching(e.OldItems))
+                Reload();
+        }
+        _db.PunchingJointsChanged += Joints;
+        _db.CoordinateGridsChanged += Grids;
+        _db.CalcResults.CollectionChanged += Results;
+        return () =>
+        {
+            _db.PunchingJointsChanged -= Joints;
+            _db.CoordinateGridsChanged -= Grids;
+            _db.CalcResults.CollectionChanged -= Results;
+        };
     }
 
     List<CScore.Grids.CoordinateGrid>? _grids;

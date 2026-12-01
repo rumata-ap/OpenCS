@@ -4471,6 +4471,25 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="Fem3DShowLoads">Loads</system:String>
     <system:String x:Key="Fem3DShowSectionGlyphs">Section contours and local axes</system:String>
     <system:String x:Key="Fem3DShowLoadValues">Load values</system:String>
+    <system:String x:Key="Fem3DPunchingJoints">Punching joints</system:String>
+    <system:String x:Key="Fem3DPunchingJointsHidden">Hide</system:String>
+    <system:String x:Key="Fem3DPunchingJointsContours">Contours</system:String>
+    <system:String x:Key="Fem3DPunchingJointsUtilization">Utilization</system:String>
+    <system:String x:Key="Fem3DPunchingJointsQsw">Required shear reinforcement</system:String>
+    <system:String x:Key="Fem3DPunchingJointsValues">Value labels</system:String>
+    <system:String x:Key="Fem3DPunchingSkippedPrefix">Not shown:</system:String>
+    <system:String x:Key="Fem3DPunchingSkippedNoPosition">{0} — no axis pair or level</system:String>
+    <system:String x:Key="Fem3DPunchingSkippedLost">{0} — reference lost</system:String>
+    <system:String x:Key="Fem3DPunchingSkippedGeometry">{0} — joint geometry error</system:String>
+    <system:String x:Key="Fem3DPunchingLegendUtilization">Punching joints: utilization</system:String>
+    <system:String x:Key="Fem3DPunchingLegendQsw">Punching joints: qsw,req, kN/m</system:String>
+    <system:String x:Key="Fem3DPunchingNoData">no data</system:String>
+    <system:String x:Key="Fem3DPunchingQswNotRequired">not required</system:String>
+    <system:String x:Key="Fem3DPunchingQswNotEnsured">cannot be ensured</system:String>
+    <system:String x:Key="Fem3DPunchingQswLabel">qsw = {0} kN/m</system:String>
+    <system:String x:Key="Fem3DPunchingTipUtilization">Utilization: {0}</system:String>
+    <system:String x:Key="Fem3DPunchingTipQsw">qsw,req: {0}</system:String>
+    <system:String x:Key="Fem3DPunchingTipTasks">Tasks with results: {0}</system:String>
     <system:String x:Key="Fem3DGlyphsShowAll">Show all</system:String>
     <system:String x:Key="Fem3DGlyphsHideAll">Hide all</system:String>
     <system:String x:Key="FemUnitKN">kN</system:String>
