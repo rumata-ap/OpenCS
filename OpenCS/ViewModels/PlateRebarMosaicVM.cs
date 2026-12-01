@@ -1791,6 +1791,13 @@ public sealed class PlateRebarMosaicVM : ViewModelBase
       return d == 0 ? "0" : "0." + new string('#', d);
    }
 
+   /// <summary>Текст числа подписи; малое отрицательное, округлённое до нуля, — «0», а не «-0».</summary>
+   internal static string LabelText(double value, string format, IFormatProvider culture)
+   {
+      string s = value.ToString(format, culture);
+      return value < 0 && double.TryParse(s, NumberStyles.Float, culture, out double r) && r == 0 ? s.TrimStart('-') : s;
+   }
+
    /// <summary>
    /// Подписи значений КЭ последней раскраски (<see cref="Compute"/>): число с точностью по шкале, отказ «✕»,
    /// «не проверено» и «не сошлось» — «?», категории — их подписью; КЭ без данных — без подписи. Стержни, окрашенные
@@ -1815,13 +1822,13 @@ public sealed class PlateRebarMosaicVM : ViewModelBase
             int k = (int)v.Value!.Value;
             if (k >= 0 && k < categories.Count) result.Add(new(tag, categories[k].Label, LabelTextColor, false, k, bar));
          }
-         else result.Add(new(tag, v.Value!.Value.ToString(format, CultureInfo.CurrentCulture), LabelTextColor, false, v.Value.Value, bar));
+         else result.Add(new(tag, LabelText(v.Value!.Value, format, CultureInfo.CurrentCulture), LabelTextColor, false, v.Value.Value, bar));
       }
       if (_barLabelValues != null)
       {
          string barFormat = LabelFormat(_barLabelScale);
          foreach (var (tag, x) in _barLabelValues)
-            result.Add(new(tag, x.ToString(barFormat, CultureInfo.CurrentCulture), LabelTextColor, false, x, true));
+            result.Add(new(tag, LabelText(x, barFormat, CultureInfo.CurrentCulture), LabelTextColor, false, x, true));
       }
       return result;
    }

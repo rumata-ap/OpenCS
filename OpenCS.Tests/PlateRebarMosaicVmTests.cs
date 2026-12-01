@@ -358,6 +358,16 @@ public class PlateRebarMosaicVmTests
     }
 
     [Fact]
+    public void LabelText_NegativeRoundedToZero_WithoutMinus()
+    {
+        var ru = System.Globalization.CultureInfo.GetCultureInfo("ru-RU");
+        Assert.Equal("0", PlateRebarMosaicVM.LabelText(-0.3, "0", ru));
+        Assert.Equal("0", PlateRebarMosaicVM.LabelText(-0.004, "0.##", ru));
+        Assert.Equal("-1", PlateRebarMosaicVM.LabelText(-0.6, "0", ru));
+        Assert.Equal("2,5", PlateRebarMosaicVM.LabelText(2.5, "0.#", ru));
+    }
+
+    [Fact]
     public void ValueLabels_Utilization_FailureCrossAndNotCheckedQuestion()
     {
         var vm = new PlateRebarMosaicVM();

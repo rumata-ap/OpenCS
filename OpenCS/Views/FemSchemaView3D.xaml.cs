@@ -968,9 +968,9 @@ public partial class FemSchemaView3D : UserControl
 
         _shellVisuals = CreateShellVisuals(isHighlight);
         foreach (var v in _shellVisuals) viewport.Children.Add(v);
-        // Сцена очищена целиком — слой эпюр и подписи заново.
+        // Сцена очищена целиком — слой эпюр и подписи заново. Список подписей не очищать: UpdatePunchingJointVisuals
+        // выше уже поставил их в сцену, UpdateValueLabels сам уберёт прежние (иначе они остаются в сцене навсегда).
         _diagramVisuals.Clear();
-        _valueLabelVisuals.Clear();
         UpdateDiagramVisuals();
 
         foreach (var pv in VM.PlanarRegionVisuals)
