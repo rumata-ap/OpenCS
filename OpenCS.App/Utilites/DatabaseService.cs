@@ -33,7 +33,7 @@ namespace OpenCS.Utilites
          WriteIndented = false
       };
 
-      const int CurrentSchemaVersion = 105;
+      const int CurrentSchemaVersion = 106;
 
       /// <summary>
       /// Шаги миграции схемы: ключ — версия БД ДО шага, значение — переход к версии «ключ + 1».
@@ -125,6 +125,7 @@ namespace OpenCS.Utilites
          [102] = MigrateV103,
          [103] = MigrateV104,
             [104] = MigrateV105,
+            [105] = MigrateV106,
       };
 
       /// <summary>Текущая версия схемы БД.</summary>
@@ -603,7 +604,9 @@ namespace OpenCS.Utilites
                 rigid_junction_mode       TEXT,
                 rigid_junction_mask       INTEGER,
                 rigid_junction_kind       TEXT,
-                rigid_junction_trace_json TEXT
+                rigid_junction_trace_json TEXT,
+                release_i                 INTEGER,
+                release_j                 INTEGER
             );
             CREATE TABLE IF NOT EXISTS fem_mesh_nodes (
                 id               INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -5831,9 +5834,10 @@ namespace OpenCS.Utilites
                                             cross_section_id, gj_strategy, gj_manual_value, gj_torsion_task_id,
                                             target_mesh_length_m, rotation_deg, plate_section_id, force_set_id,
                                             design_params_json, planar_region_id, kind, kind_source, mesh_source,
-                                            rigid_junction_mode, rigid_junction_mask, rigid_junction_kind, rigid_junction_trace_json)
+                                            rigid_junction_mode, rigid_junction_mask, rigid_junction_kind, rigid_junction_trace_json,
+                                            release_i, release_j)
                   VALUES (@sid, @tag, @etype, @nids, @stag, @mtag, @thk, @csid, @gjs, @gjv, @gjt, @tml, @rot,
-                          @psid, @fsid, @dp, @prid, @kind, @ksrc, @msrc, @rjm, @rjk, @rjv, @rjt);
+                          @psid, @fsid, @dp, @prid, @kind, @ksrc, @msrc, @rjm, @rjk, @rjv, @rjt, @ri, @rj);
                   SELECT last_insert_rowid();
                """;
                elemCmd.Parameters.Add("@sid",  Microsoft.Data.Sqlite.SqliteType.Integer);
@@ -5860,6 +5864,8 @@ namespace OpenCS.Utilites
                elemCmd.Parameters.Add("@rjk",  Microsoft.Data.Sqlite.SqliteType.Integer);
                elemCmd.Parameters.Add("@rjv",  Microsoft.Data.Sqlite.SqliteType.Text);
                elemCmd.Parameters.Add("@rjt",  Microsoft.Data.Sqlite.SqliteType.Text);
+               elemCmd.Parameters.Add("@ri",   Microsoft.Data.Sqlite.SqliteType.Integer);
+               elemCmd.Parameters.Add("@rj",   Microsoft.Data.Sqlite.SqliteType.Integer);
                foreach (var e in members)
                {
                   elemCmd.Parameters["@sid"].Value   = schemaId;
@@ -5886,6 +5892,8 @@ namespace OpenCS.Utilites
                   elemCmd.Parameters["@rjk"].Value   = (object?)e.RigidJunctionMask ?? DBNull.Value;
                   elemCmd.Parameters["@rjv"].Value   = (object?)e.RigidJunctionKind ?? DBNull.Value;
                   elemCmd.Parameters["@rjt"].Value   = (object?)e.RigidJunctionTraceJson ?? DBNull.Value;
+                  elemCmd.Parameters["@ri"].Value    = (object?)e.ReleaseI ?? DBNull.Value;
+                  elemCmd.Parameters["@rj"].Value    = (object?)e.ReleaseJ ?? DBNull.Value;
                   int newId = (int)(long)elemCmd.ExecuteScalar()!;
                   newMemberIdByOld[e.Id] = newId;
                   e.Id = newId;
@@ -6357,12 +6365,14 @@ namespace OpenCS.Utilites
                                             target_mesh_length_m, plate_section_id, force_set_id, design_params_json, rotation_deg,
                                             kind, kind_source, mesh_source,
                                             rigid_junction_mode, rigid_junction_mask, rigid_junction_kind, rigid_junction_trace_json,
-                                            planar_region_id)
+                                            planar_region_id, release_i, release_j)
                   VALUES (@sid, @tag, @etype, @nids, @stag, @mtag, @thk, @csid, @gjs, @gjv, @gjt, @tml, @psid, @fsid, @dp, @rot,
-                          @kind, @ksrc, @msrc, @rjm, @rjk, @rjv, @rjt, @prid);
+                          @kind, @ksrc, @msrc, @rjm, @rjk, @rjv, @rjt, @prid, @ri, @rj);
                   SELECT last_insert_rowid();
                """;
                memberCmd.Parameters.Add("@prid", Microsoft.Data.Sqlite.SqliteType.Integer);
+               memberCmd.Parameters.Add("@ri",   Microsoft.Data.Sqlite.SqliteType.Integer);
+               memberCmd.Parameters.Add("@rj",   Microsoft.Data.Sqlite.SqliteType.Integer);
                memberCmd.Parameters.Add("@sid",  Microsoft.Data.Sqlite.SqliteType.Integer);
                memberCmd.Parameters.Add("@tag",  Microsoft.Data.Sqlite.SqliteType.Text);
                memberCmd.Parameters.Add("@etype",Microsoft.Data.Sqlite.SqliteType.Text);
@@ -6411,6 +6421,8 @@ namespace OpenCS.Utilites
                   memberCmd.Parameters["@rjk"].Value   = (object?)m.RigidJunctionMask ?? DBNull.Value;
                   memberCmd.Parameters["@rjv"].Value   = (object?)m.RigidJunctionKind ?? DBNull.Value;
                   memberCmd.Parameters["@rjt"].Value   = (object?)m.RigidJunctionTraceJson ?? DBNull.Value;
+                  memberCmd.Parameters["@ri"].Value    = (object?)m.ReleaseI ?? DBNull.Value;
+                  memberCmd.Parameters["@rj"].Value    = (object?)m.ReleaseJ ?? DBNull.Value;
                   memberCmd.Parameters["@prid"].Value  = m.PlanarRegionId is int rid && newRegionIdByOld.TryGetValue(rid, out int newRid)
                      ? newRid : DBNull.Value;
                   int newId = (int)(long)memberCmd.ExecuteScalar()!;
@@ -6721,7 +6733,7 @@ namespace OpenCS.Utilites
       {
          var result = new List<CScore.Fem.FemMember>();
          using var cmd = _connection.CreateCommand();
-         cmd.CommandText = "SELECT id, elem_tag, elem_type, node_ids_json, section_tag, material_tag, thickness_m, cross_section_id, gj_strategy, gj_manual_value, gj_torsion_task_id, target_mesh_length_m, plate_section_id, force_set_id, design_params_json, rotation_deg, planar_region_id, kind, kind_source, mesh_source, rigid_junction_mode, rigid_junction_mask, rigid_junction_kind, rigid_junction_trace_json FROM fem_members WHERE schema_id=@sid";
+         cmd.CommandText = "SELECT id, elem_tag, elem_type, node_ids_json, section_tag, material_tag, thickness_m, cross_section_id, gj_strategy, gj_manual_value, gj_torsion_task_id, target_mesh_length_m, plate_section_id, force_set_id, design_params_json, rotation_deg, planar_region_id, kind, kind_source, mesh_source, rigid_junction_mode, rigid_junction_mask, rigid_junction_kind, rigid_junction_trace_json, release_i, release_j FROM fem_members WHERE schema_id=@sid";
          cmd.Parameters.AddWithValue("@sid", schemaId);
          using var rdr = cmd.ExecuteReader();
          while (rdr.Read())
@@ -6752,6 +6764,8 @@ namespace OpenCS.Utilites
                RigidJunctionMask      = rdr.IsDBNull(21) ? null : rdr.GetInt32(21),
                RigidJunctionKind      = rdr.IsDBNull(22) ? null : rdr.GetString(22),
                RigidJunctionTraceJson = rdr.IsDBNull(23) ? null : rdr.GetString(23),
+               ReleaseI               = rdr.IsDBNull(24) ? null : rdr.GetInt32(24),
+               ReleaseJ               = rdr.IsDBNull(25) ? null : rdr.GetInt32(25),
             });
          return result;
       }
@@ -7726,6 +7740,8 @@ namespace OpenCS.Utilites
       public void SaveFemMember(CScore.Fem.FemMember m)
       {
          using var cmd = _connection.CreateCommand();
+         cmd.Parameters.AddWithValue("@ri", (object?)m.ReleaseI ?? DBNull.Value);
+         cmd.Parameters.AddWithValue("@rj", (object?)m.ReleaseJ ?? DBNull.Value);
          if (m.Id == 0)
          {
             cmd.CommandText = """
@@ -7733,9 +7749,10 @@ namespace OpenCS.Utilites
                                          cross_section_id, gj_strategy, gj_manual_value, gj_torsion_task_id,
                                          target_mesh_length_m, plate_section_id, force_set_id, design_params_json, rotation_deg,
                                          planar_region_id, kind, kind_source, mesh_source,
-                                         rigid_junction_mode, rigid_junction_mask, rigid_junction_kind, rigid_junction_trace_json)
+                                         rigid_junction_mode, rigid_junction_mask, rigid_junction_kind, rigid_junction_trace_json,
+                                         release_i, release_j)
                VALUES (@sid, @tag, @etype, @nids, @stag, @mtag, @thk, @csid, @gjs, @gjv, @gjt, @tml, @psid, @fsid, @dp, @rot,
-                       @prid, @kind, @ksrc, @msrc, @rjm, @rjk, @rjv, @rjt);
+                       @prid, @kind, @ksrc, @msrc, @rjm, @rjk, @rjv, @rjt, @ri, @rj);
                SELECT last_insert_rowid();
             """;
             cmd.Parameters.AddWithValue("@sid",   m.SchemaId);
@@ -7772,7 +7789,7 @@ namespace OpenCS.Utilites
                gj_torsion_task_id=@gjt, target_mesh_length_m=@tml, plate_section_id=@psid, force_set_id=@fsid,
                design_params_json=@dp, rotation_deg=@rot, planar_region_id=@prid, kind=@kind, kind_source=@ksrc,
                mesh_source=@msrc, rigid_junction_mode=@rjm, rigid_junction_mask=@rjk, rigid_junction_kind=@rjv,
-               rigid_junction_trace_json=@rjt
+               rigid_junction_trace_json=@rjt, release_i=@ri, release_j=@rj
                WHERE id=@id
             """;
             cmd.Parameters.AddWithValue("@tag",   m.ElemTag);
