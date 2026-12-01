@@ -19,6 +19,9 @@ public sealed record BarDiagramViewLabel(Point3D Position, string Text, bool Pos
 /// <summary>Подпись значения у глифа результата (стрелки реакции): положение, текст, цвет.</summary>
 public sealed record ResultValueLabel(Point3D Position, string Text, Color Color);
 
+/// <summary>Якорь подписи значения КЭ мозаики: центр пластины или первый конец стержня (BarEnd — второй).</summary>
+public sealed record MosaicLabelAnchor(string Tag, Point3D Point, Point3D? BarEnd);
+
 /// <summary>Эпюры на стержнях — отдельным слоем 3D-вида: заливка и линии по знаку, ординаты, подписи экстремумов
 /// (по убыванию |значения| — порядок отбора без наложения).</summary>
 public sealed record BarDiagramView(
@@ -86,6 +89,22 @@ public class Fem3DVM : ViewModelBase
     /// <summary>Стержни, раскрашенные мозаикой: тег КЭ и концы — для поиска стержня под курсором
     /// (пусто — мозаика стержней выключена).</summary>
     public IReadOnlyList<(string Tag, Point3D P1, Point3D P2)> MosaicBarSegments { get; private set; } = [];
+    /// <summary>Якоря подписей текущей мозаики по тегам КЭ (пусто — мозаика выключена).</summary>
+    public IReadOnlyList<MosaicLabelAnchor> MosaicLabelAnchors { get; private set; } = [];
+
+    /// <summary>Подписи значений (мозаики, эпюры и реакции, числа узлов продавливания) — флажок «Показать», на сеанс;
+    /// общий с <see cref="PunchingJointLayerVM.ShowValues"/>.</summary>
+    public bool ShowValueLabels
+    {
+        get => PunchingJointLayerVM.SessionShowValues;
+        set
+        {
+            if (PunchingJointLayerVM.SessionShowValues == value) return;
+            PunchingJointLayerVM.SessionShowValues = value;
+            if (_punchingJoints != null) _punchingJoints.ShowValues = value;
+            OnPropertyChanged();
+        }
+    }
     /// <summary>Эпюры текущей мозаики на стержнях (заливка, контур, ординаты, подписи); null — эпюр нет или они
     /// ступенчатые (Кисп — линиями в <see cref="BarGroups"/>).</summary>
     public BarDiagramView? BarDiagram { get; private set; }
@@ -1377,6 +1396,10 @@ public class Fem3DVM : ViewModelBase
             HiShellMesh = null;
             (ShellMesh, MosaicShellMeshes) = BuildMosaicShells(shellColoring, mosaicNodeMap, mosaicShells);
         }
+        // Пластины мозаики по сетке могут лежать на своей карте узлов (C1/пружины по КЭ сетки), стержни — на карте схемы.
+        MosaicLabelAnchors = [
+            .. shellColoring != null && MosaicShellMeshes.Count > 0 ? BuildLabelAnchors(mosaicNodeMap, mosaicShells, []) : [],
+            .. coloring is { Bars: true } ? BuildLabelAnchors(_mosaicNodeMap, [], _mosaicBars) : []];
     }
 
     /// <summary>Мозаика C1/пружин родной схемы нарисована по КЭ сетки, заливка плоских областей скрыта.</summary>
@@ -1511,6 +1534,8 @@ public class Fem3DVM : ViewModelBase
             BarGroups = [.. BarGroups, .. BuildBarDiagrams()];
         HiShellMesh = null;
         (ShellMesh, MosaicShellMeshes) = BuildMosaicShells(coloring, nodeMap, shells);
+        MosaicLabelAnchors = coloring == null ? []
+            : BuildLabelAnchors(nodeMap, shells, coloring.Bars || coloring.Both ? bars : []);
         ResultOriginalLines = !result.DeformedShown || !result.ShowOriginal ? null
             : originalMap == null ? result.OriginalLines
             : FragmentOriginalLines(originalMap, shells, bars);
@@ -2130,6 +2155,65 @@ public class Fem3DVM : ViewModelBase
             if (pair.HasValue) { pts.Add(pair.Value.p1); pts.Add(pair.Value.p2); }
         }
         return pts;
+    }
+
+    /// <summary>Якоря подписей: пластина — среднее узлов, стержень — концы; КЭ с неизвестным узлом пропускается.</summary>
+    internal static List<MosaicLabelAnchor> BuildLabelAnchors(Dictionary<string, Point3D> nodeMap,
+        IEnumerable<FemMember> shells, IEnumerable<FemMember> bars)
+    {
+        static string Key(int id) => id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var result = new List<MosaicLabelAnchor>();
+        foreach (var e in shells)
+        {
+            var ids = NodeIds(e.NodeIdsJson);
+            if (ids.Length == 0) continue;
+            double x = 0, y = 0, z = 0;
+            bool ok = true;
+            foreach (int id in ids)
+            {
+                if (!nodeMap.TryGetValue(Key(id), out var p)) { ok = false; break; }
+                x += p.X; y += p.Y; z += p.Z;
+            }
+            if (ok) result.Add(new(e.ElemTag.Trim(), new Point3D(x / ids.Length, y / ids.Length, z / ids.Length), null));
+        }
+        foreach (var e in bars)
+        {
+            var ids = NodeIds(e.NodeIdsJson);
+            if (ids.Length >= 2 && nodeMap.TryGetValue(Key(ids[0]), out var a) && nodeMap.TryGetValue(Key(ids[^1]), out var b))
+                result.Add(new(e.ElemTag.Trim(), a, b));
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// Кандидаты в подписи 3D-вида при включённом <see cref="ShowValueLabels"/>: эпюры и реакции, мозаика (стержни
+    /// с показанной эпюрой подписи мозаики не получают — у них подписи эпюры).
+    /// </summary>
+    public IReadOnlyList<ValueLabelCandidate> ValueLabelCandidates()
+    {
+        var result = new List<ValueLabelCandidate>();
+        if (!ShowValueLabels) return result;
+        foreach (var l in BarDiagram?.Labels ?? [])
+            result.Add(new(l.Position, l.Text, l.Positive ? BarDiagramPositiveColor : BarDiagramNegativeColor, LabelGroup.Diagram));
+        if (IsResultShown)
+            foreach (var l in ResultReactionLabels)
+                result.Add(new(l.Position, l.Text, l.Color, LabelGroup.Diagram));
+        if (!Mosaic.IsActive || MosaicLabelAnchors.Count == 0) return result;
+        var anchors = new Dictionary<string, MosaicLabelAnchor>(StringComparer.Ordinal);
+        foreach (var a in MosaicLabelAnchors) anchors[a.Tag] = a;
+        bool barDiagram = BarDiagram != null;
+        foreach (var m in Mosaic.ValueLabels())
+        {
+            if (!anchors.TryGetValue(m.Tag, out var a) || m.Bar && barDiagram) continue;
+            var group = m.Failure ? LabelGroup.MosaicFailure : LabelGroup.Mosaic;
+            if (a.BarEnd is { } end)
+            {
+                var mid = new Point3D((a.Point.X + end.X) / 2, (a.Point.Y + end.Y) / 2, (a.Point.Z + end.Z) / 2);
+                result.Add(new(mid, m.Text, m.Color, group, Value: m.Value, BarStart: a.Point, BarEnd: end));
+            }
+            else result.Add(new(a.Point, m.Text, m.Color, group, Value: m.Value));
+        }
+        return result;
     }
 
     /// <summary>

@@ -14,6 +14,14 @@ public sealed class PunchingJointLayerVMTests : IDisposable
     // Выбор режима запоминается на сеанс (статически) — каждый тест начинает с умолчаний.
     public PunchingJointLayerVMTests() => PunchingJointLayerVM.ResetSession();
 
+    /// <summary>Флажок «Подписи значений» общий с 3D-видом (Fem3DVM.ShowValueLabels): новый слой берёт выбор сеанса.</summary>
+    [Fact]
+    public void SessionShowValues_SharedWithNewLayer()
+    {
+        PunchingJointLayerVM.SessionShowValues = false;
+        Assert.False(new PunchingJointLayerVM(() => PunchingJointGlyphSet.Empty).ShowValues);
+    }
+
     public void Dispose()
     {
         PunchingJointLayerVM.ResetSession();

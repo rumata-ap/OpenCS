@@ -27,21 +27,21 @@ public sealed class PunchingJointLayerVM : ViewModelBase
     // Выбор пользователя в этом сеансе: новый 3D-вид (повторное открытие схемы) начинает с него, а не с умолчания.
     static PunchingJointDisplayMode? s_mode;
     static PunchingJointDisplayMode s_lastShown = PunchingJointDisplayMode.Contours;
-    static bool s_showValues = true;
+    internal static bool SessionShowValues = true;
 
     /// <summary>Забыть выбор сеанса (тесты).</summary>
     internal static void ResetSession()
     {
         s_mode = null;
         s_lastShown = PunchingJointDisplayMode.Contours;
-        s_showValues = true;
+        SessionShowValues = true;
     }
 
     readonly Func<PunchingJointGlyphSet> _load;
     PunchingJointGlyphSet? _glyphs;
     PunchingJointDisplayMode? _mode = s_mode;
     PunchingJointDisplayMode _lastShown = s_lastShown;
-    bool _showValues = s_showValues;
+    bool _showValues = SessionShowValues;
     PlateRebarMosaicScale? _scale;
     Color[] _bandColors = [];
 
@@ -77,7 +77,7 @@ public sealed class PunchingJointLayerVM : ViewModelBase
     public bool ShowValues
     {
         get => _showValues;
-        set { if (_showValues == value) return; _showValues = s_showValues = value; OnPropertyChanged(); }
+        set { if (_showValues == value) return; _showValues = SessionShowValues = value; OnPropertyChanged(); }
     }
 
     /// <summary>«Показать все» — последний показанный режим (по умолчанию «Контуры»), «Скрыть все» — «Не показывать».</summary>
