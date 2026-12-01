@@ -339,6 +339,8 @@ public partial class FemSchemaView3D : UserControl
                 Position = new Point3D(g.LabelPoint.X, g.LabelPoint.Y, g.LabelPoint.Z),
                 Text = layer.Label(g),
                 Foreground = Brushes.Black, Background = labelBackground, FontSize = 11,
+                // Левым нижним углом к точке у угла опоры: текст не закрывает сам узел.
+                HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom,
             });
         }
         foreach (var ((color, thick), pts) in byStyle)

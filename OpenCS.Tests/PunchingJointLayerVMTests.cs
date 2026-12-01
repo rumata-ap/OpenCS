@@ -105,6 +105,7 @@ public sealed class PunchingJointLayerVMTests : IDisposable
             Assert.Equal(PunchingJointLayerVM.NoDataColor, vm.LineColor(none, none.Lines[1]));
             Assert.Equal(3, vm.Legend.Sum(i => i.Count));
             Assert.Contains(vm.Legend, i => i.Label == Loc.S("Fem3DPunchingNoData") && i.Count == 1);
+            Assert.Equal("> 2", vm.Legend.Last(i => i.Label != Loc.S("Fem3DPunchingNoData")).Label);
             Assert.Equal("0,5", vm.Label(a).Split('\n')[0]);
             vm.ShowValues = false;
             Assert.Equal("У1", vm.Label(a));

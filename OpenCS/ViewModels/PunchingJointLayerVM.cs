@@ -226,9 +226,11 @@ public sealed class PunchingJointLayerVM : ViewModelBase
             var items = new List<PlateRebarMosaicLegendItem>();
             for (int i = 0; i < scale.Bands.Count; i++)
             {
-                string label = scale.Bands[i].IsZero && Mode == PunchingJointDisplayMode.Qsw
-                    ? Loc.S("Fem3DPunchingQswNotRequired")
-                    : PlateRebarMosaicVM.BandLabel(scale.Bands[i], min, max);
+                var band = scale.Bands[i];
+                string label = band.IsZero && Mode == PunchingJointDisplayMode.Qsw ? Loc.S("Fem3DPunchingQswNotRequired")
+                    // Верхняя открытая полоса выше всех значений: «> 2», а не «2 … 2».
+                    : double.IsPositiveInfinity(band.Upper) && max <= band.Lower ? "> " + F(band.Lower)
+                    : PlateRebarMosaicVM.BandLabel(band, min, max);
                 items.Add(new(PlateRebarMosaicVM.Freeze(_bandColors[i]), label, counts[i]));
             }
             if (inf > 0) items.Add(new(PlateRebarMosaicVM.Freeze(PlateRebarMosaicVM.FailureColor), Loc.S("Fem3DPunchingQswNotEnsured"), inf));
