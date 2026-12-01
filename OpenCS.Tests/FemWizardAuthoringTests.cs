@@ -1,0 +1,143 @@
+using CScore.Fem;
+using CScore.Fem.Wizards;
+using CScore.ParametricSteel;
+using CScore.Sp16;
+using OpenCS.Services;
+using OpenCS.Tasks;
+using OpenCS.Utilites;
+using Xunit;
+
+namespace OpenCS.Tests;
+
+/// <summary>Служба мастеров схем (срез 1а): схема, сечения проекта, сетка и линейная постановка; ошибки — по полям.</summary>
+[Collection("Loc language")]
+public sealed class FemWizardAuthoringTests : IDisposable
+{
+    readonly string _path = Path.Combine(Path.GetTempPath(), $"opencs_wizard_{Guid.NewGuid():N}.db");
+
+    public FemWizardAuthoringTests() => Loc.SetLanguage("ru-RU");
+    public void Dispose()
+    {
+        Loc.SetLanguage(null);
+        TestProjectDb.Delete(_path);
+    }
+
+    HeadlessProjectContext Open()
+    {
+        TestProjectDb.Create(_path);
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        return HeadlessProjectContext.Open(_path, new TestLog(), new RecordingNotifier(), new RecordingBusyHost());
+    }
+
+    sealed class OneProfile : ISteelSortament
+    {
+        static readonly SteelCatalogSubtype S = new(18, "Двутавры", "Двутавр по ГОСТ Р 57837-2017");
+        public static readonly SteelCatalogEntry Entry = new("Двутавры", S.Name, 18, 7, "30Б1", SteelProfileKind.IBeam,
+            SteelFabrication.Rolled, 0.296, 0.14, 0.0058, 0.0085, 0.015, 0, 0, 41.92, 6328, 390);
+        public IReadOnlyList<SteelCatalogSubtype> GetSteelCatalogSubtypes(SteelProfileKind kind, SteelFabrication fabrication) =>
+            kind == SteelProfileKind.IBeam && fabrication == SteelFabrication.Rolled ? [S] : [];
+        public IReadOnlyList<SteelCatalogProfileItem> GetSteelCatalogProfiles(int subtypeId) =>
+            subtypeId == S.Id ? [new(Entry.Id, Entry.Name)] : [];
+        public SteelCatalogEntry? GetSteelCatalogEntry(int subtypeId, int profileId) =>
+            subtypeId == S.Id && profileId == Entry.Id ? Entry : null;
+    }
+
+    static string Text(FemWizardResult r) => string.Join("; ", r.Errors.Select(e => $"{e.Path}: {e.Message}"));
+
+    [Fact]
+    public async Task Defaults_CreateSchemaMeshAndLinearAnalysis_ThatRuns()
+    {
+        using var ctx = Open();
+        var r = await FemWizardAuthoring.CreateBeamAsync(ctx, FemWizardDefaults.Beam(), "Балка", withAnalysis: true,
+            sortament: null, CancellationToken.None);
+
+        Assert.True(r.Ok, Text(r));
+        var schema = r.Schema!;
+        Assert.Equal("Балка", schema.Tag);
+        Assert.Equal(2, ctx.Db.GetFemNodes(schema.Id).Count);
+        var member = Assert.Single(ctx.Db.GetFemMembers(schema.Id));
+        var section = ctx.Db.CrossSections.Single(s => s.Id == member.CrossSectionId);
+        Assert.Contains("300×600", section.Tag);
+        Assert.Equal(2, ctx.Db.GetFemLoadCases(schema.Id).Count);
+        Assert.Single(ctx.Db.GetFemMemberLoads(schema.Id));
+        Assert.True(ctx.Db.GetFemMeshElements(schema.Id).Count >= 12); // 6 м / 0,5 м
+        Assert.Equal(0.5, ctx.Db.GetFemSchemaMeshSteps(schema.Id).Bar);
+
+        var a = r.Analysis!;
+        Assert.Equal(FemCsfeaRunner.LinearAnalysisKind, a.Kind);
+        Assert.Equal(2, FemAnalysisParams.Parse(a.ParamsJson).Stages.Count);
+        var done = await FemAnalysisExecutor.RunAndSaveAsync(ctx, a);
+        Assert.NotNull(done);
+        Assert.Equal("ok", done!.Status);
+    }
+
+    [Fact]
+    public async Task SecondCreate_ReusesEqualRcSection_AndFreeTag()
+    {
+        using var ctx = Open();
+        var p = FemWizardDefaults.Beam();
+        var r1 = await FemWizardAuthoring.CreateBeamAsync(ctx, p, null, false, null, CancellationToken.None);
+        int sections = ctx.Db.CrossSections.Count;
+        var r2 = await FemWizardAuthoring.CreateBeamAsync(ctx, p, null, false, null, CancellationToken.None);
+        Assert.True(r1.Ok && r2.Ok, Text(r1) + Text(r2));
+        Assert.Equal(sections, ctx.Db.CrossSections.Count);
+        Assert.Single(r2.Created.ReusedSections);
+        Assert.NotEqual(r1.Schema!.Tag, r2.Schema!.Tag);
+        Assert.Null(r2.Analysis);
+    }
+
+    [Fact]
+    public async Task ExistingSection_ByTag_AndMissingTagIsFieldError()
+    {
+        using var ctx = Open();
+        var first = ctx.Db.CrossSections[0];
+        var p = FemWizardDefaults.Beam();
+        p.Section = new() { Kind = FemWizardSectionKind.Existing, Tag = first.Tag };
+        var r = await FemWizardAuthoring.CreateBeamAsync(ctx, p, null, false, null, CancellationToken.None);
+        Assert.True(r.Ok, Text(r));
+        Assert.Equal(first.Id, ctx.Db.GetFemMembers(r.Schema!.Id)[0].CrossSectionId);
+
+        p.Section.Tag = "Нет такого";
+        int schemas = ctx.Db.FemSchemas.Count;
+        var bad = await FemWizardAuthoring.CreateBeamAsync(ctx, p, null, false, null, CancellationToken.None);
+        Assert.False(bad.Ok);
+        Assert.Contains(bad.Errors, e => e.Path == "section.tag");
+        Assert.Equal(schemas, ctx.Db.FemSchemas.Count); // ничего не создано
+    }
+
+    [Fact]
+    public void DuplicateSchemaTag_AndMechanism_AreFieldErrors()
+    {
+        using var ctx = Open();
+        FemSchemaAuthoring.CreateNew(ctx.Db, "Занято");
+        var p = FemWizardDefaults.Beam();
+        p.Spatial = true;
+        p.Supports = [BeamSupportPresets.Tz, BeamSupportPresets.Tz];
+        var errors = FemWizardAuthoring.Validate(ctx.Db, p, "Занято", null);
+        Assert.Contains(errors, e => e.Path == "tag");
+        Assert.Contains(errors, e => e.Path == "supports" && e.Message.Contains("X"));
+    }
+
+    [Fact]
+    public async Task SteelFromCatalog_CreatesMaterialAndSection()
+    {
+        using var ctx = Open();
+        var p = FemWizardDefaults.Beam();
+        p.Section = new() { Kind = FemWizardSectionKind.SteelCatalog, Profile = "30Б1", Steel = "С255" };
+        var r = await FemWizardAuthoring.CreateBeamAsync(ctx, p, null, false, new OneProfile(), CancellationToken.None);
+        Assert.True(r.Ok, Text(r));
+        var section = ctx.Db.CrossSections.Single(s => s.Id == ctx.Db.GetFemMembers(r.Schema!.Id)[0].CrossSectionId);
+        Assert.Equal("30Б1", section.Tag);
+        Assert.Contains(r.Created.Materials, m => m.StartsWith("С255"));
+
+        p.Section.Profile = "99Б9";
+        Assert.Contains(FemWizardAuthoring.Validate(ctx.Db, p, null, new OneProfile()), e => e.Path == "section.profile");
+    }
+
+    [Fact]
+    public void Localize_FormatsArgs()
+    {
+        var e = FemWizardAuthoring.Localize([new FemWizardIssue("loadCases[1].tag", "WizardErrTagDuplicate", "Снег")]);
+        Assert.Equal(("loadCases[1].tag", "Имя «Снег» уже есть"), (e[0].Path, e[0].Message));
+    }
+}
