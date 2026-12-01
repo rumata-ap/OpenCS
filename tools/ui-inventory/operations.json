@@ -1,6 +1,6 @@
 {
   "sections": ["common", "materials", "diagrams", "sections", "forces", "tasks", "fire", "schema", "fem-calc",
-               "fragments", "import", "settings", "results"],
+               "fragments", "import", "settings", "results", "grids"],
   "closedSections": ["materials", "diagrams", "sections", "forces", "tasks", "fire", "schema", "fem-calc", "results", "import", "common", "settings", "fragments"],
   "operations": [
     { "window": "MaterialPage", "kind": "page", "section": "materials", "xaml": ["OpenCS/Views/MaterialPage.xaml"], "tables": ["materials"], "service": "MaterialAuthoring", "audit": "done", "cli": "apply/export model: materials", "note": "Страница материала: C/CL/N/NL, огнестойкость, custom" },
@@ -110,6 +110,10 @@
     { "window": "FemPlateSectionStateWindow", "kind": "window", "section": "results", "xaml": ["OpenCS/Views/FemPlateSectionStateWindow.xaml"], "tables": [], "service": null, "audit": "done", "cli": null, "note": "8а: НДС сечения пластины CSfea — просмотр результата, единицы через Loc, Esc закрывает" },
     { "window": "FemSectionStateWindow", "kind": "window", "section": "results", "xaml": ["OpenCS/Views/FemSectionStateWindow.xaml"], "tables": [], "service": null, "audit": "done", "cli": null, "note": "8а: НДС сечения в точке КЭ — просмотр результата, Esc закрывает" },
     { "window": "SectionCutDiagramWindow", "kind": "window", "section": "results", "xaml": ["OpenCS/Views/SectionCutDiagramWindow.xaml"], "tables": [], "service": null, "audit": "done", "cli": null, "note": "8а: эпюра разреза — просмотр; Esc отменяет точку, затем закрывает окно" },
-    { "window": "SectionCutExportDialogWindow", "kind": "window", "section": "results", "xaml": ["OpenCS/Views/SectionCutExportDialogWindow.xaml"], "tables": [], "service": null, "audit": "done", "cli": null, "note": "8а: формат и «как на экране» запоминаются (SectionCutWindowSettings)" }
+    { "window": "SectionCutExportDialogWindow", "kind": "window", "section": "results", "xaml": ["OpenCS/Views/SectionCutExportDialogWindow.xaml"], "tables": [], "service": null, "audit": "done", "cli": null, "note": "8а: формат и «как на экране» запоминаются (SectionCutWindowSettings)" },
+    { "window": "CoordinateGridDialog", "kind": "window", "section": "grids", "xaml": ["OpenCS/Views/CoordinateGridDialog.xaml"], "tables": ["coordinate_grids"], "service": "GridBuilder", "audit": "pending", "cli": "list grids; add grid; delete grid", "note": "Мастер сетки осей: создание и правка в проекте или схеме" },
+    { "window": "CoordinateGridImportDialog", "kind": "window", "section": "grids", "xaml": ["OpenCS/Views/CoordinateGridImportDialog.xaml"], "tables": ["coordinate_grids"], "service": "CoordinateGridImportService", "audit": "pending", "cli": "copy grid", "note": "Сетки других узлов (проект и схемы) — копирование в текущий" },
+    { "window": "CoordinateGridDxfImportDialog", "kind": "window", "section": "grids", "xaml": ["OpenCS/Views/CoordinateGridDxfImportDialog.xaml"], "tables": ["coordinate_grids"], "service": "DxfGridReader", "audit": "pending", "cli": "import grid-dxf", "note": "Сетка осей и отметок из DXF по слоям" },
+    { "window": "CoordinateGridConflictDialog", "kind": "window", "section": "grids", "xaml": [], "tables": ["coordinate_grids"], "service": "CoordinateGridImportService", "audit": "pending", "cli": "copy grid --replace", "note": "Имя сетки занято: заменить, копия или пропустить (окно в коде, без XAML)" }
   ]
 }
