@@ -132,4 +132,48 @@ public sealed class FemWizardWindowTests : IDisposable
         thread.Join();
         Assert.Null(error);
     }
+
+    [Fact]
+    public void Window_SwitchToTruss_ShowsTrussPage_LabelsToggle()
+    {
+        TestProjectDb.Create(DbPath);
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        Exception? error = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                using var ctx = HeadlessProjectContext.Open(DbPath, new TestLog(), new RecordingNotifier(), new RecordingBusyHost());
+                var vm = new FemWizardWindowVM(ctx, null, Path.Combine(_dir, "wizards.json"));
+                var window = new FemWizardWindow(vm);
+                window.Measure(new Size(1180, 760));
+                window.Arrange(new Rect(0, 0, 1180, 760));
+                window.UpdateLayout();
+                Pump();
+                var host = Assert.IsType<System.Windows.Controls.ContentControl>(window.FindName("PageHost"));
+                vm.Kind = "truss";
+                window.UpdateLayout();
+                Pump();
+                Layout(host);
+                Assert.NotNull(Find<TrussWizardPage>(host));
+                var canvas = Assert.IsType<WizardSketchCanvas>(window.FindName("SketchCanvas"));
+                Assert.True(canvas.Sketch!.IsPlane);
+                Assert.Contains(canvas.Sketch.Items.OfType<SketchLabel>(), l => l.Text == "BC1");
+                Assert.True(canvas.ShowNodeLabels);
+                vm.Truss.ShowNodeLabels = false;
+                Pump();
+                Assert.False(canvas.ShowNodeLabels);
+                Assert.True(canvas.ShowMemberLabels);
+                window.Close();
+            }
+            catch (Exception ex)
+            {
+                error = ex;
+            }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+        Assert.Null(error);
+    }
 }

@@ -33,6 +33,9 @@
         <DataTemplate DataType="{x:Type vm:FrameWizardVM}">
             <local:FrameWizardPage/>
         </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:TrussWizardVM}">
+            <local:TrussWizardPage/>
+        </DataTemplate>
         <!-- шапка эскиза: у балки — выбор плоскости, у рамы — подсказка о плоскости XZ -->
         <DataTemplate x:Key="BeamSketchHead" DataType="{x:Type vm:BeamWizardVM}">
             <StackPanel Orientation="Horizontal">
@@ -46,7 +49,17 @@
         <DataTemplate x:Key="FrameSketchHead" DataType="{x:Type vm:FrameWizardVM}">
             <TextBlock Text="{DynamicResource WizardFrameHint}" Foreground="DimGray" VerticalAlignment="Center" Height="20"/>
         </DataTemplate>
-        <local:WizardSketchHeadSelector x:Key="SketchHead" Beam="{StaticResource BeamSketchHead}" Frame="{StaticResource FrameSketchHead}"/>
+        <DataTemplate x:Key="TrussSketchHead" DataType="{x:Type vm:TrussWizardVM}">
+            <StackPanel Orientation="Horizontal" Height="20">
+                <CheckBox Content="{DynamicResource WizardShowNodeLabels}" IsChecked="{Binding ShowNodeLabels}" VerticalAlignment="Center"
+                          Margin="0,0,12,0"/>
+                <CheckBox Content="{DynamicResource WizardShowMemberLabels}" IsChecked="{Binding ShowMemberLabels}" VerticalAlignment="Center"
+                          Margin="0,0,12,0"/>
+                <TextBlock Text="{DynamicResource WizardTrussHint}" Foreground="DimGray" VerticalAlignment="Center"/>
+            </StackPanel>
+        </DataTemplate>
+        <local:WizardSketchHeadSelector x:Key="SketchHead" Beam="{StaticResource BeamSketchHead}" Frame="{StaticResource FrameSketchHead}"
+                                        Truss="{StaticResource TrussSketchHead}"/>
     </Window.Resources>
     <Window.Style>
         <Style TargetType="Window">
@@ -107,7 +120,9 @@
                 </Grid.RowDefinitions>
                 <ContentControl Content="{Binding}" ContentTemplateSelector="{StaticResource SketchHead}" Focusable="False" Margin="0,0,0,4"/>
                 <Border Grid.Row="1" BorderBrush="#CCC" BorderThickness="1">
-                    <h:WizardSketchCanvas x:Name="SketchCanvas" Sketch="{Binding Sketch}"/>
+                    <h:WizardSketchCanvas x:Name="SketchCanvas" Sketch="{Binding Sketch}"
+                                          ShowNodeLabels="{Binding ShowNodeLabels, FallbackValue=True}"
+                                          ShowMemberLabels="{Binding ShowMemberLabels, FallbackValue=True}"/>
                 </Border>
                 <TextBlock Grid.Row="2" Text="{DynamicResource WizardVerticalHint}" Foreground="Gray" TextWrapping="Wrap" FontSize="11"
                            Margin="0,3,0,0"/>

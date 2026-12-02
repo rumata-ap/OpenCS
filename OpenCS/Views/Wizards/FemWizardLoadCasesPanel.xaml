@@ -277,6 +277,47 @@
                             </StackPanel>
                         </Border>
                     </DataTemplate>
+                    <DataTemplate DataType="{x:Type vm:TrussLoadRowVM}">
+                        <Border BorderBrush="#DDD" BorderThickness="0,0,0,1" Padding="0,3">
+                            <StackPanel>
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource SmallBtn}" VerticalAlignment="Bottom" Margin="4,0,0,2"
+                                            ToolTip="{DynamicResource WizardRemoveLoad}"
+                                            Command="{Binding DataContext.RemoveLoadCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                            CommandParameter="{Binding}"/>
+                                    <StackPanel DockPanel.Dock="Left" Width="118" Margin="0,0,6,2">
+                                        <TextBlock Text="{Binding KindLabel}" FontWeight="SemiBold" Margin="0,0,0,2"/>
+                                        <ComboBox ItemsSource="{x:Static vm:TrussWizardVM.ChordOptions}" DisplayMemberPath="Label" SelectedValuePath="Value"
+                                                  SelectedValue="{Binding Chord}" ToolTip="{DynamicResource WizardLoadChord}"/>
+                                    </StackPanel>
+                                    <WrapPanel>
+                                        <!-- узловая -->
+                                        <StackPanel Style="{StaticResource Field}" Width="150" Visibility="{Binding IsNode, Converter={StaticResource BoolToVis}}">
+                                            <TextBlock Text="{DynamicResource WizardLoadNode}" Style="{StaticResource FieldCap}"/>
+                                            <ComboBox ItemsSource="{Binding NodeOptions}" DisplayMemberPath="Label" SelectedValuePath="Value"
+                                                      SelectedValue="{Binding Node}"/>
+                                        </StackPanel>
+                                        <StackPanel Style="{StaticResource Field}" Visibility="{Binding IsNode, Converter={StaticResource BoolToVis}}">
+                                            <TextBlock Text="{DynamicResource WizardLoadFx}" Style="{StaticResource FieldCap}"/>
+                                            <TextBox Text="{Binding Fx, Converter={StaticResource Num}, UpdateSourceTrigger=PropertyChanged, Delay=300}"/>
+                                        </StackPanel>
+                                        <StackPanel Style="{StaticResource Field}" Visibility="{Binding IsNode, Converter={StaticResource BoolToVis}}">
+                                            <TextBlock Text="{DynamicResource WizardLoadFz}" Style="{StaticResource FieldCap}"/>
+                                            <TextBox Text="{Binding Fz, Converter={StaticResource Num}, UpdateSourceTrigger=PropertyChanged, Delay=300}"/>
+                                        </StackPanel>
+                                        <!-- на пояс -->
+                                        <StackPanel Style="{StaticResource Field}" Visibility="{Binding IsDistributed, Converter={StaticResource BoolToVis}}">
+                                            <TextBlock Text="{DynamicResource WizardLoadQ}" Style="{StaticResource FieldCap}"/>
+                                            <TextBox Text="{Binding Q, Converter={StaticResource Num}, UpdateSourceTrigger=PropertyChanged, Delay=300}"/>
+                                        </StackPanel>
+                                        <CheckBox Content="{DynamicResource WizardLoadToNodes}" IsChecked="{Binding ToNodes}" VerticalAlignment="Bottom"
+                                                  Margin="4,0,8,5" Visibility="{Binding IsDistributed, Converter={StaticResource BoolToVis}}"/>
+                                    </WrapPanel>
+                                </DockPanel>
+                                <TextBlock Text="{Binding Error}" Style="{StaticResource Err}" Margin="124,0,0,0"/>
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
                 </ItemsControl.Resources>
             </ItemsControl>
         </ScrollViewer>

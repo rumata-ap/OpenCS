@@ -8617,6 +8617,7 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="WizardTrussHint">Truss in the XZ plane; restrained out of plane at the supports</system:String>
    <system:String x:Key="WizardShowNodeLabels">Node numbers</system:String>
    <system:String x:Key="WizardShowMemberLabels">Member tags</system:String>
+   <system:String x:Key="WizardTrussJointsHead">Joints and supports</system:String>
    <system:String x:Key="WizardCaseSnow">Snow</system:String>
    <system:String x:Key="CliCmdWizardTruss">Plane XZ truss from a parameters file (as the “Schema wizard → Truss” window)</system:String>
    <system:String x:Key="CliDescribeWizardTruss">Plane XZ truss: outline, web, span and panels, pinned or rigid joints or continuous chords, point hinges, supports on the bottom or top chord, chord and web sections, nodal and distributed chord loads</system:String>

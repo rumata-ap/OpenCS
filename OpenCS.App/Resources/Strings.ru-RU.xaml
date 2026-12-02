@@ -8617,6 +8617,7 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="WizardTrussHint">Ферма в плоскости XZ; из плоскости закреплена в опорах</system:String>
    <system:String x:Key="WizardShowNodeLabels">Номера узлов</system:String>
    <system:String x:Key="WizardShowMemberLabels">Теги стержней</system:String>
+   <system:String x:Key="WizardTrussJointsHead">Узлы и опоры</system:String>
    <system:String x:Key="WizardCaseSnow">Снег</system:String>
    <system:String x:Key="CliCmdWizardTruss">Плоская ферма XZ по файлу параметров (как окно «Мастер схемы → Ферма»)</system:String>
    <system:String x:Key="CliDescribeWizardTruss">Плоская ферма XZ: очертание, решётка, пролёт и панели, шарнирные, жёсткие узлы или неразрезные пояса, точечные шарниры, опоры по нижнему или верхнему поясу, сечения поясов и решётки, узловые и погонные нагрузки на пояса</system:String>
