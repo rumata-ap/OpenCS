@@ -61,8 +61,8 @@ public static class PlateWizardSketch
             AddChain(s, ColumnChain(cols.X0, cols.StepX, cols.CountX, a), horizontal: true);
             AddChain(s, ColumnChain(cols.Y0, cols.StepY, cols.CountY, b), horizontal: false);
         }
-        s.Items.Add(new SketchDimension(0, a, p.Columns != null ? 1 : 0, a));
-        s.Items.Add(new SketchDimensionV(0, b, p.Columns != null ? 1 : 0, b));
+        s.Items.Add(new SketchDimension(0, a, s.Items.OfType<SketchDimension>().Any() ? 1 : 0, a));
+        s.Items.Add(new SketchDimensionV(0, b, s.Items.OfType<SketchDimensionV>().Any() ? 1 : 0, b));
 
         if (hasLoad)
             foreach (var l in p.LoadCases[loadCaseIndex].Loads)
@@ -84,6 +84,7 @@ public static class PlateWizardSketch
 
     static void AddChain(WizardSketch s, List<double> points, bool horizontal)
     {
+        if (points.Count < 3) return;   // один участок совпал бы с общим размером
         for (int i = 1; i < points.Count; i++)
         {
             double d = points[i] - points[i - 1];

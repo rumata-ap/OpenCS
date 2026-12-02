@@ -36,6 +36,9 @@
         <DataTemplate DataType="{x:Type vm:TrussWizardVM}">
             <local:TrussWizardPage/>
         </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:PlateWizardVM}">
+            <local:PlateWizardPage/>
+        </DataTemplate>
         <!-- шапка эскиза: у балки — выбор плоскости, у рамы — подсказка о плоскости XZ -->
         <DataTemplate x:Key="BeamSketchHead" DataType="{x:Type vm:BeamWizardVM}">
             <StackPanel Orientation="Horizontal">
@@ -58,8 +61,15 @@
                 <TextBlock Text="{DynamicResource WizardTrussHint}" Foreground="DimGray" VerticalAlignment="Center"/>
             </StackPanel>
         </DataTemplate>
+        <DataTemplate x:Key="PlateSketchHead" DataType="{x:Type vm:PlateWizardVM}">
+            <StackPanel Orientation="Horizontal" Height="20">
+                <CheckBox Content="{DynamicResource WizardShowNodeLabels}" IsChecked="{Binding ShowNodeLabels}" VerticalAlignment="Center"
+                          Margin="0,0,12,0"/>
+                <TextBlock Text="{DynamicResource WizardPlateHint}" Foreground="DimGray" VerticalAlignment="Center"/>
+            </StackPanel>
+        </DataTemplate>
         <local:WizardSketchHeadSelector x:Key="SketchHead" Beam="{StaticResource BeamSketchHead}" Frame="{StaticResource FrameSketchHead}"
-                                        Truss="{StaticResource TrussSketchHead}"/>
+                                        Truss="{StaticResource TrussSketchHead}" Plate="{StaticResource PlateSketchHead}"/>
     </Window.Resources>
     <Window.Style>
         <Style TargetType="Window">

@@ -106,6 +106,11 @@ public sealed partial class WizardSketchCanvas : FrameworkElement
         dc.DrawRectangle(Brushes.White, null, new Rect(0, 0, Math.Max(w, 0), Math.Max(h, 0)));
         var s = Sketch;
         if (s == null || w <= 2 * SideMargin || h <= 0 || !(s.UMax > s.UMin)) return;
+        if (s.IsPlan)
+        {
+            RenderPlan(dc, s, w, h);
+            return;
+        }
         if (s.IsPlane)
         {
             RenderPlane(dc, s, w, h);

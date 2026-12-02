@@ -318,6 +318,41 @@
                             </StackPanel>
                         </Border>
                     </DataTemplate>
+                    <DataTemplate DataType="{x:Type vm:PlateLoadRowVM}">
+                        <Border BorderBrush="#DDD" BorderThickness="0,0,0,1" Padding="0,3">
+                            <StackPanel>
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource SmallBtn}" VerticalAlignment="Bottom" Margin="4,0,0,2"
+                                            ToolTip="{DynamicResource WizardRemoveLoad}"
+                                            Command="{Binding DataContext.RemoveLoadCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                            CommandParameter="{Binding}"/>
+                                    <TextBlock DockPanel.Dock="Left" Width="118" Margin="0,0,6,5" Text="{Binding KindLabel}" FontWeight="SemiBold"
+                                               VerticalAlignment="Bottom" TextWrapping="Wrap"/>
+                                    <WrapPanel>
+                                        <!-- равномерная -->
+                                        <StackPanel Style="{StaticResource Field}" Visibility="{Binding IsUniform, Converter={StaticResource BoolToVis}}">
+                                            <TextBlock Text="{DynamicResource WizardPlateLoadQ}" Style="{StaticResource FieldCap}"/>
+                                            <TextBox Text="{Binding Q, Converter={StaticResource Num}, UpdateSourceTrigger=PropertyChanged, Delay=300}"/>
+                                        </StackPanel>
+                                        <!-- сила в точке -->
+                                        <StackPanel Style="{StaticResource Field}" Visibility="{Binding IsPoint, Converter={StaticResource BoolToVis}}">
+                                            <TextBlock Text="{DynamicResource WizardPlateLoadX}" Style="{StaticResource FieldCap}"/>
+                                            <TextBox Text="{Binding X, Converter={StaticResource Num}, UpdateSourceTrigger=PropertyChanged, Delay=300}"/>
+                                        </StackPanel>
+                                        <StackPanel Style="{StaticResource Field}" Visibility="{Binding IsPoint, Converter={StaticResource BoolToVis}}">
+                                            <TextBlock Text="{DynamicResource WizardPlateLoadY}" Style="{StaticResource FieldCap}"/>
+                                            <TextBox Text="{Binding Y, Converter={StaticResource Num}, UpdateSourceTrigger=PropertyChanged, Delay=300}"/>
+                                        </StackPanel>
+                                        <StackPanel Style="{StaticResource Field}" Visibility="{Binding IsPoint, Converter={StaticResource BoolToVis}}">
+                                            <TextBlock Text="{DynamicResource WizardPlateLoadF}" Style="{StaticResource FieldCap}"/>
+                                            <TextBox Text="{Binding F, Converter={StaticResource Num}, UpdateSourceTrigger=PropertyChanged, Delay=300}"/>
+                                        </StackPanel>
+                                    </WrapPanel>
+                                </DockPanel>
+                                <TextBlock Text="{Binding Error}" Style="{StaticResource Err}" Margin="124,0,0,0"/>
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
                 </ItemsControl.Resources>
             </ItemsControl>
         </ScrollViewer>

@@ -176,4 +176,74 @@ public sealed class FemWizardWindowTests : IDisposable
         thread.Join();
         Assert.Null(error);
     }
+
+    /// <summary>Плита: страница, эскиз плана, сохранение PNG окна при <c>OPENCS_WIZARD_PNG</c> (папка) — для просмотра.</summary>
+    [Fact]
+    public void Window_SwitchToPlate_ShowsPlatePage_PlanSketch()
+    {
+        TestProjectDb.Create(DbPath);
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        Exception? error = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                using var ctx = HeadlessProjectContext.Open(DbPath, new TestLog(), new RecordingNotifier(), new RecordingBusyHost());
+                var vm = new FemWizardWindowVM(ctx, null, Path.Combine(_dir, "wizards.json"));
+                var p = FemWizardDefaults.Plate();
+                p.A = 9;
+                p.Edges = new() { Bottom = CScore.Fem.Wizards.PlateEdgeSupport.Fixed, Top = CScore.Fem.Wizards.PlateEdgeSupport.Free };
+                p.Columns = new() { CountX = 2, CountY = 1, StepX = 3, X0 = 3, Y0 = 6 };
+                p.LoadCases[1].Loads.Add(new() { Kind = CScore.Fem.Wizards.PlateLoadKind.Point, X = 4.5, Y = 3, F = 20 });
+                vm.Plate.Load(p);
+                vm.Kind = "plate";
+                var window = new FemWizardWindow(vm);
+                window.Measure(new Size(1180, 760));
+                window.Arrange(new Rect(0, 0, 1180, 760));
+                window.UpdateLayout();
+                Pump();
+                var host = Assert.IsType<System.Windows.Controls.ContentControl>(window.FindName("PageHost"));
+                Layout(host);
+                Assert.NotNull(Find<PlateWizardPage>(host));
+                var canvas = Assert.IsType<WizardSketchCanvas>(window.FindName("SketchCanvas"));
+                Assert.True(canvas.Sketch!.IsPlan);
+                Assert.Equal(2, canvas.Sketch.Items.OfType<SketchColumn>().Count());
+                vm.Plate.LoadCases.SelectedCase = vm.Plate.LoadCases.Cases[1];
+                Pump();
+                Assert.Single(canvas.Sketch!.Items.OfType<SketchNormalForce>());
+                if (Environment.GetEnvironmentVariable("OPENCS_WIZARD_PNG") is { Length: > 0 } dir)
+                {
+                    window.UpdateLayout();
+                    Pump();
+                    var root = (FrameworkElement)window.Content;
+                    root.Measure(new Size(1160, 740));
+                    root.Arrange(new Rect(0, 0, 1160, 740));
+                    root.UpdateLayout();
+                    Pump();
+                    var bmp = new System.Windows.Media.Imaging.RenderTargetBitmap((int)root.ActualWidth, (int)root.ActualHeight, 96, 96,
+                        System.Windows.Media.PixelFormats.Pbgra32);
+                    var visual = new System.Windows.Media.DrawingVisual();
+                    using (var dc = visual.RenderOpen())
+                    {
+                        dc.DrawRectangle(System.Windows.Media.Brushes.White, null, new Rect(0, 0, root.ActualWidth, root.ActualHeight));
+                        dc.DrawRectangle(new System.Windows.Media.VisualBrush(root), null, new Rect(0, 0, root.ActualWidth, root.ActualHeight));
+                    }
+                    bmp.Render(visual);
+                    var png = new System.Windows.Media.Imaging.PngBitmapEncoder();
+                    png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bmp));
+                    using var fs = File.Create(Path.Combine(dir, "wizard-plate.png"));
+                    png.Save(fs);
+                }
+                window.Close();
+            }
+            catch (Exception ex)
+            {
+                error = ex;
+            }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+        Assert.Null(error);
+    }
 }

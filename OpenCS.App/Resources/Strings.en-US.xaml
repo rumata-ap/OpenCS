@@ -8625,6 +8625,46 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="CliDescribeWizardPlate">Rectangular a × b slab in the XY plane: plate section (project or thickness + concrete + rebar), edge supports (free, pinned, fixed), column grid, mesh step, uniform and point loads</system:String>
    <system:String x:Key="WizardKindPlate">Slab</system:String>
    <system:String x:Key="WizardPlateSectionTag">Slab h={0} {1}</system:String>
+   <system:String x:Key="WizardMenuPlate">Slab…</system:String>
+   <system:String x:Key="WizardPlateHint">XY plan; slab normal points up (+Z), loads are positive downward</system:String>
+   <system:String x:Key="WizardPlateA">Size a along X, m</system:String>
+   <system:String x:Key="WizardPlateB">Size b along Y, m</system:String>
+   <system:String x:Key="WizardPlateMeshStep">Mesh step, m</system:String>
+   <system:String x:Key="WizardPlateSection">Slab section</system:String>
+   <system:String x:Key="WizardPlateKindNew">New: thickness, concrete, rebar</system:String>
+   <system:String x:Key="WizardPlateKindExisting">Project plate section</system:String>
+   <system:String x:Key="WizardPlateExistingTag">Plate section</system:String>
+   <system:String x:Key="WizardPlateH">Thickness h, m</system:String>
+   <system:String x:Key="WizardPlateSectionHint">The section is created without rebar layers (elastic slab); an equal existing one is reused. Set reinforcement later in the slab properties</system:String>
+   <system:String x:Key="WizardPlateEdges">Edge supports</system:String>
+   <system:String x:Key="WizardPlateAllEdges">All edges</system:String>
+   <system:String x:Key="WizardPlateEdgeBottom">Bottom (y = 0)</system:String>
+   <system:String x:Key="WizardPlateEdgeRight">Right (x = a)</system:String>
+   <system:String x:Key="WizardPlateEdgeTop">Top (y = b)</system:String>
+   <system:String x:Key="WizardPlateEdgeLeft">Left (x = 0)</system:String>
+   <system:String x:Key="WizardPlateEdgeFree">Free</system:String>
+   <system:String x:Key="WizardPlateEdgePinned">Pinned</system:String>
+   <system:String x:Key="WizardPlateEdgeFixed">Fixed</system:String>
+   <system:String x:Key="WizardPlateEdgesHint">Pinned fixes deflection and rotation along the edge; fixed fixes deflection and both rotations. In its plane the slab is held by nodes 1 and 2 without thrust</system:String>
+   <system:String x:Key="WizardPlateHasColumns">Columns (point supports)</system:String>
+   <system:String x:Key="WizardPlateColumns">Columns</system:String>
+   <system:String x:Key="WizardPlateCountX">Count along X</system:String>
+   <system:String x:Key="WizardPlateCountY">Count along Y</system:String>
+   <system:String x:Key="WizardPlateStepX">Step along X, m</system:String>
+   <system:String x:Key="WizardPlateStepY">Step along Y, m</system:String>
+   <system:String x:Key="WizardPlateX0">First: x, m</system:String>
+   <system:String x:Key="WizardPlateY0">First: y, m</system:String>
+   <system:String x:Key="WizardPlateColumnSupport">Support</system:String>
+   <system:String x:Key="WizardPlateColumnPinned">Pinned</system:String>
+   <system:String x:Key="WizardPlateColumnFixed">Fixed</system:String>
+   <system:String x:Key="WizardPlateColumnsHint">A column is a schema node in the mesh: pinned fixes deflection, fixed fixes deflection and rotations. Columns on an edge or corner are allowed</system:String>
+   <system:String x:Key="WizardAddPlateUniform">Uniform</system:String>
+   <system:String x:Key="WizardAddPlatePoint">Point force</system:String>
+   <system:String x:Key="WizardPlateLoadsHint">Uniform acts on the whole slab, kPa; a force acts at point (x; y), kN; positive is downward. Self-weight is a load case checkbox</system:String>
+   <system:String x:Key="WizardPlateLoadQ">q, kPa</system:String>
+   <system:String x:Key="WizardPlateLoadX">x, m</system:String>
+   <system:String x:Key="WizardPlateLoadY">y, m</system:String>
+   <system:String x:Key="WizardPlateLoadF">F, kN</system:String>
    <system:String x:Key="WizardErrPlateSectionMissing">Plate section “{0}” is not in the project — choose again</system:String>
    <system:String x:Key="WizardErrPlateMeshCoarse">Mesh step exceeds half the shorter slab side — the mesh is too coarse</system:String>
    <system:String x:Key="WizardErrPlateMeshFine">Mesh too fine: more than {0} elements. Increase the step</system:String>
@@ -8669,6 +8709,7 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="WizardUnitM">m</system:String>
    <system:String x:Key="WizardUnitKnM">kN/m</system:String>
    <system:String x:Key="WizardUnitKn">kN</system:String>
+   <system:String x:Key="WizardUnitKpa">kPa</system:String>
    <system:String x:Key="WizardUnitKnm">kN·m</system:String>
    <system:String x:Key="WizardWindowTitle">Schema wizard</system:String>
    <system:String x:Key="WizardKind">Wizard</system:String>

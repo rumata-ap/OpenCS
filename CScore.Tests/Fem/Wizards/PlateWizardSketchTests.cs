@@ -61,6 +61,15 @@ public class PlateWizardSketchTests
     }
 
     [Fact]
+    public void ColumnsOnEdge_NoChainDuplicatingTotal()
+    {
+        var s = PlateWizardSketch.Build(P(p => p.Columns = new() { CountX = 2, CountY = 1, StepX = 3, X0 = 1.5, Y0 = 6 }), 0);
+        Assert.Equal(6.0, Assert.Single(s.Items.OfType<SketchDimensionV>()).Value);
+        Assert.Equal(0, s.Items.OfType<SketchDimensionV>().Single().Col);
+        Assert.Equal(3, s.Items.OfType<SketchDimension>().Count(d => d.Row == 0));
+    }
+
+    [Fact]
     public void FineMesh_NoGrid_OtherCase_NoLoads()
     {
         var s = PlateWizardSketch.Build(P(p => p.MeshStepM = 0.04), 5);

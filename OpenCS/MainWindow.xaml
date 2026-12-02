@@ -1376,6 +1376,8 @@
                                   Command="{Binding OpenFemWizardCommand}" CommandParameter="frame"/>
                         <MenuItem helpers:CommandIcons.Header="WizardMenuTruss"
                                   Command="{Binding OpenFemWizardCommand}" CommandParameter="truss"/>
+                        <MenuItem helpers:CommandIcons.Header="WizardMenuPlate"
+                                  Command="{Binding OpenFemWizardCommand}" CommandParameter="plate"/>
                      </MenuItem>
                   </ContextMenu>
                </TreeView.ContextMenu>

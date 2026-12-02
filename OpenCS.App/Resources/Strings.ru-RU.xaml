@@ -8625,6 +8625,46 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="CliDescribeWizardPlate">Прямоугольная плита a × b в плане XY: сечение пластины (проекта или толщина + бетон + арматура), опирание кромок (свободна, шарнир, защемление), сетка колонн, шаг сетки, равномерные и сосредоточенные нагрузки</system:String>
    <system:String x:Key="WizardKindPlate">Плита</system:String>
    <system:String x:Key="WizardPlateSectionTag">Плита h={0} {1}</system:String>
+   <system:String x:Key="WizardMenuPlate">Плита…</system:String>
+   <system:String x:Key="WizardPlateHint">План XY; нормаль плиты — вверх (+Z), нагрузки «плюс вниз»</system:String>
+   <system:String x:Key="WizardPlateA">Размер a вдоль X, м</system:String>
+   <system:String x:Key="WizardPlateB">Размер b вдоль Y, м</system:String>
+   <system:String x:Key="WizardPlateMeshStep">Шаг сетки КЭ, м</system:String>
+   <system:String x:Key="WizardPlateSection">Сечение плиты</system:String>
+   <system:String x:Key="WizardPlateKindNew">Новое: толщина, бетон, арматура</system:String>
+   <system:String x:Key="WizardPlateKindExisting">Сечение пластины проекта</system:String>
+   <system:String x:Key="WizardPlateExistingTag">Сечение пластины</system:String>
+   <system:String x:Key="WizardPlateH">Толщина h, м</system:String>
+   <system:String x:Key="WizardPlateSectionHint">Сечение создаётся без слоёв армирования (упругая плита); равное существующее берётся повторно. Армирование задаётся потом в свойствах плиты</system:String>
+   <system:String x:Key="WizardPlateEdges">Опирание кромок</system:String>
+   <system:String x:Key="WizardPlateAllEdges">Все кромки</system:String>
+   <system:String x:Key="WizardPlateEdgeBottom">Нижняя (y = 0)</system:String>
+   <system:String x:Key="WizardPlateEdgeRight">Правая (x = a)</system:String>
+   <system:String x:Key="WizardPlateEdgeTop">Верхняя (y = b)</system:String>
+   <system:String x:Key="WizardPlateEdgeLeft">Левая (x = 0)</system:String>
+   <system:String x:Key="WizardPlateEdgeFree">Свободна</system:String>
+   <system:String x:Key="WizardPlateEdgePinned">Шарнир</system:String>
+   <system:String x:Key="WizardPlateEdgeFixed">Защемление</system:String>
+   <system:String x:Key="WizardPlateEdgesHint">Шарнир — закреплены прогиб и поворот вдоль кромки; защемление — прогиб и оба поворота. В своей плоскости плита закреплена узлами 1 и 2 без распора</system:String>
+   <system:String x:Key="WizardPlateHasColumns">Колонны (точечные опоры)</system:String>
+   <system:String x:Key="WizardPlateColumns">Колонны</system:String>
+   <system:String x:Key="WizardPlateCountX">Число вдоль X</system:String>
+   <system:String x:Key="WizardPlateCountY">Число вдоль Y</system:String>
+   <system:String x:Key="WizardPlateStepX">Шаг вдоль X, м</system:String>
+   <system:String x:Key="WizardPlateStepY">Шаг вдоль Y, м</system:String>
+   <system:String x:Key="WizardPlateX0">Первая: x, м</system:String>
+   <system:String x:Key="WizardPlateY0">Первая: y, м</system:String>
+   <system:String x:Key="WizardPlateColumnSupport">Опирание</system:String>
+   <system:String x:Key="WizardPlateColumnPinned">Шарнир</system:String>
+   <system:String x:Key="WizardPlateColumnFixed">Защемление</system:String>
+   <system:String x:Key="WizardPlateColumnsHint">Колонна — узел схемы в сетке: шарнир закрепляет прогиб, защемление — прогиб и повороты. Колонны на кромке и в углу допустимы</system:String>
+   <system:String x:Key="WizardAddPlateUniform">Равномерная</system:String>
+   <system:String x:Key="WizardAddPlatePoint">Сила в точке</system:String>
+   <system:String x:Key="WizardPlateLoadsHint">Равномерная — на всю плиту, кПа; сила — в точке (x; y), кН; плюс — вниз. Собственный вес — флажком загружения</system:String>
+   <system:String x:Key="WizardPlateLoadQ">q, кПа</system:String>
+   <system:String x:Key="WizardPlateLoadX">x, м</system:String>
+   <system:String x:Key="WizardPlateLoadY">y, м</system:String>
+   <system:String x:Key="WizardPlateLoadF">F, кН</system:String>
    <system:String x:Key="WizardErrPlateSectionMissing">Сечения пластины «{0}» нет в проекте — выберите заново</system:String>
    <system:String x:Key="WizardErrPlateMeshCoarse">Шаг сетки больше половины меньшей стороны плиты — сетка слишком грубая</system:String>
    <system:String x:Key="WizardErrPlateMeshFine">Сетка слишком мелкая: больше {0} КЭ. Увеличьте шаг</system:String>
@@ -8669,6 +8709,7 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="WizardUnitM">м</system:String>
    <system:String x:Key="WizardUnitKnM">кН/м</system:String>
    <system:String x:Key="WizardUnitKn">кН</system:String>
+   <system:String x:Key="WizardUnitKpa">кПа</system:String>
    <system:String x:Key="WizardUnitKnm">кН·м</system:String>
    <system:String x:Key="WizardWindowTitle">Мастер схемы</system:String>
    <system:String x:Key="WizardKind">Мастер</system:String>

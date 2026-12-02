@@ -24,7 +24,8 @@ public sealed class FemWizardWindowVM : ViewModelBase
         _app = app;
         _sortament = sortament;
         _prefsPath = prefsPath;
-        Kinds = [new("beam", Loc.S("WizardKindBeam")), new("frame", Loc.S("WizardKindFrame")), new("truss", Loc.S("WizardKindTruss"))];
+        Kinds = [new("beam", Loc.S("WizardKindBeam")), new("frame", Loc.S("WizardKindFrame")), new("truss", Loc.S("WizardKindTruss")),
+            new("plate", Loc.S("WizardKindPlate"))];
         var sections = app.Db.CrossSections.Select(s => s.Tag).OrderBy(t => t, StringComparer.CurrentCultureIgnoreCase).ToList();
         var gamma = app.CalcSettings.ToSp20GammaDefaults();
         var prefs = FemWizardPreferences.Load(prefsPath);
@@ -34,7 +35,10 @@ public sealed class FemWizardWindowVM : ViewModelBase
         Frame.Load(prefs.Frame ?? FemWizardDefaults.Frame());
         Truss = new TrussWizardVM(sections, sortament, gamma, p => FemWizardAuthoring.Validate(app.Db, p, null, sortament));
         Truss.Load(prefs.Truss ?? FemWizardDefaults.Truss());
-        foreach (IFemWizardPageVM page in new IFemWizardPageVM[] { Beam, Frame, Truss })
+        var plates = app.Db.PlateSections.Select(s => s.Tag).OrderBy(t => t, StringComparer.CurrentCultureIgnoreCase).ToList();
+        Plate = new PlateWizardVM(plates, gamma, p => FemWizardAuthoring.Validate(app.Db, p, null, sortament));
+        Plate.Load(prefs.Plate ?? FemWizardDefaults.Plate());
+        foreach (IFemWizardPageVM page in new IFemWizardPageVM[] { Beam, Frame, Truss, Plate })
             page.Changed += () =>
             {
                 if (page != Current) return;
@@ -46,7 +50,7 @@ public sealed class FemWizardWindowVM : ViewModelBase
         CreateCommand = new RelayCommand(async _ => await CreateAsync(), _ => CanCreate);
     }
 
-    /// <summary>Виды мастеров: балка, рама, ферма.</summary>
+    /// <summary>Виды мастеров: балка, рама, ферма, плита.</summary>
     public IReadOnlyList<WizardOption<string>> Kinds { get; }
 
     /// <summary>Вид мастера; смена показывает его страницу (параметры другой страницы сохраняются до закрытия окна).</summary>
@@ -55,9 +59,9 @@ public sealed class FemWizardWindowVM : ViewModelBase
         get => _kind;
         set
         {
-            if (_kind == value || value is not ("beam" or "frame" or "truss")) return;
+            if (_kind == value || value is not ("beam" or "frame" or "truss" or "plate")) return;
             _kind = value;
-            _current = value switch { "frame" => Frame, "truss" => Truss, _ => Beam };
+            _current = value switch { "frame" => Frame, "truss" => Truss, "plate" => Plate, _ => Beam };
             _failure = null;
             OnPropertyChanged();
             OnPropertyChanged(nameof(Current));
@@ -70,6 +74,7 @@ public sealed class FemWizardWindowVM : ViewModelBase
     public BeamWizardVM Beam { get; }
     public FrameWizardVM Frame { get; }
     public TrussWizardVM Truss { get; }
+    public PlateWizardVM Plate { get; }
     public RelayCommand CreateCommand { get; }
 
     /// <summary>Создан: схема, сетка, постановка; окно закрывается, результат показывает хозяин.</summary>
@@ -156,6 +161,13 @@ public sealed class FemWizardWindowVM : ViewModelBase
             errors = FemWizardAuthoring.Validate(_app.Db, p, tag, _sortament);
             create = () => FemWizardAuthoring.CreateFrameAsync(_app, p, tag, _createAnalysis, _sortament, CancellationToken.None);
             save = () => FemWizardPreferences.Update(x => x.Frame = p, _prefsPath);
+        }
+        else if (_kind == "plate")
+        {
+            var p = Plate.ToParams();
+            errors = FemWizardAuthoring.Validate(_app.Db, p, tag, _sortament);
+            create = () => FemWizardAuthoring.CreatePlateAsync(_app, p, tag, _createAnalysis, _sortament, CancellationToken.None);
+            save = () => FemWizardPreferences.Update(x => x.Plate = p, _prefsPath);
         }
         else if (_kind == "truss")
         {

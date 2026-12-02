@@ -27,6 +27,10 @@ public sealed class FemWizardPreferences
     [JsonPropertyName("truss")]
     public TrussWizardParams? Truss { get; set; }
 
+    /// <summary>Мастер плиты; null — не запускался.</summary>
+    [JsonPropertyName("plate")]
+    public PlateWizardParams? Plate { get; set; }
+
     /// <summary>Читает файл, меняет параметры одного мастера и записывает: остальные мастера сохраняются.</summary>
     public static bool Update(Action<FemWizardPreferences> change, string? path = null)
     {
