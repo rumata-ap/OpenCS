@@ -1797,6 +1797,8 @@ namespace OpenCS
             try { using var p = System.Diagnostics.Process.GetProcessById(pid); return !p.HasExited; }
             catch (ArgumentException) { return false; }
             catch (InvalidOperationException) { return false; }
+            // чужой или защищённый процесс с тем же pid: доступа нет — файл не трогаем
+            catch (System.ComponentModel.Win32Exception) { return true; }
          }
       }
 
