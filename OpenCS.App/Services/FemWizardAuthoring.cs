@@ -56,6 +56,71 @@ public static class FemWizardAuthoring
         string? catalogDirectory = null) =>
         Validate(db, TrussWizardValidator.Validate(p), tag, sortament, catalogDirectory, ("chords", p.Chords), ("web", p.Web));
 
+    /// <summary>Полная проверка плиты: параметры, имя схемы, сечение пластины (проекта или классы материалов нового).</summary>
+    public static List<FieldError> Validate(DatabaseService db, PlateWizardParams p, string? tag, ISteelSortament? sortament,
+        string? catalogDirectory = null)
+    {
+        var e = Validate(db, PlateWizardValidator.Validate(p), tag, sortament, catalogDirectory);
+        if (!e.Any(x => x.Path.StartsWith("plate.", StringComparison.Ordinal)))
+            e.AddRange(PlateErrors(db, p.Plate, catalogDirectory));
+        return e;
+    }
+
+    static IEnumerable<FieldError> PlateErrors(DatabaseService db, FemWizardPlateChoice c, string? dir)
+    {
+        if (c.Kind == FemWizardPlateKind.Existing)
+        {
+            if (FindPlate(db, c.Tag!) == null)
+                yield return new("plate.tag", string.Format(Loc.S("WizardErrPlateSectionMissing"), c.Tag!.Trim()));
+            yield break;
+        }
+        if (Concrete(db, c.Concrete, dir) == null)
+            yield return new("plate.concrete", string.Format(Loc.S("WizardErrConcreteClass"), c.Concrete));
+        if (Rebar(db, c.Rebar, dir) == null)
+            yield return new("plate.rebar", string.Format(Loc.S("WizardErrRebarClass"), c.Rebar));
+    }
+
+    static PlateSection? FindPlate(DatabaseService db, string tag) =>
+        db.PlateSections.FirstOrDefault(s => string.Equals(s.Tag.Trim(), tag.Trim(), StringComparison.CurrentCultureIgnoreCase));
+
+    /// <summary>
+    /// Id сечения пластины (параметры проверены <see cref="Validate(DatabaseService, PlateWizardParams, string?, ISteelSortament?, string?)"/>):
+    /// проекта по имени; новое — равное существующее (толщина, бетон, арматура, без слоёв, не «своё» для области) или новое
+    /// «Плита h=… бетон» без слоёв армирования (упругая плита; армирование — потом в свойствах плиты).
+    /// </summary>
+    public static int ResolvePlateSection(DatabaseService db, FemWizardPlateChoice c, string? catalogDirectory,
+        FemWizardCreatedItems created)
+    {
+        if (c.Kind == FemWizardPlateKind.Existing) return FindPlate(db, c.Tag!)!.Id;
+        var concrete = Ensure(db, Concrete(db, c.Concrete, catalogDirectory)!, created);
+        var rebar = Ensure(db, Rebar(db, c.Rebar, catalogDirectory)!, created);
+        foreach (var s in db.PlateSections)
+            if (Math.Abs(s.H - c.H) < 1e-9 && s.ConcreteMaterialId == concrete.Id && s.RebarMaterialId == rebar.Id
+                && s.RebarLayers.Count == 0 && s.GeneratedForRegionId == null)
+            {
+                if (!created.Sections.Contains(s.Tag)) created.ReusedSections.Add(s.Tag);
+                return s.Id;
+            }
+        string tag = string.Format(CultureInfo.CurrentCulture, Loc.S("WizardPlateSectionTag"),
+            (c.H * 1000).ToString("0.#", CultureInfo.CurrentCulture), concrete.Tag);
+        var section = new PlateSection
+        {
+            Num = db.PlateSections.Select(s => s.Num).DefaultIfEmpty(0).Max() + 1, Tag = FreePlateTag(db, tag), H = c.H,
+            ConcreteMaterialId = concrete.Id, RebarMaterialId = rebar.Id,
+        };
+        db.SavePlateSection(section);
+        created.Sections.Add(section.Tag);
+        return section.Id;
+    }
+
+    static string FreePlateTag(DatabaseService db, string tag)
+    {
+        bool Taken(string t) => db.PlateSections.Any(s => string.Equals(s.Tag.Trim(), t, StringComparison.CurrentCultureIgnoreCase));
+        if (!Taken(tag)) return tag;
+        for (int n = 2; ; n++)
+            if (!Taken($"{tag} ({n})")) return $"{tag} ({n})";
+    }
+
     /// <summary>Ошибки ядра + имя схемы + ссылки сечений ролей (сечение роли с ошибками ядра в проекте не ищется).</summary>
     static List<FieldError> Validate(DatabaseService db, IEnumerable<FemWizardIssue> issues, string? tag, ISteelSortament? sortament,
         string? dir, params (string Prefix, FemWizardSectionChoice Choice)[] sections)
@@ -194,13 +259,17 @@ public static class FemWizardAuthoring
     /// стержней модели. Отказ проверки — схема удаляется, <see cref="InvalidOperationException"/> с текстом.
     /// </summary>
     public static FemSchema CreateSchema(DatabaseService db, FemWizardModel model, IReadOnlyDictionary<string, int> sectionIdsByRole,
-        string? tag)
+        string? tag, IReadOnlyDictionary<string, int>? plateSectionIdsByRole = null)
     {
         var schema = FemSchemaAuthoring.CreateNew(db, tag);
         schema.MeshBarStepM = model.MeshBarStepM;
+        schema.MeshPlateStepM = model.MeshPlateStepM;
         db.UpdateFemSchemaMeshSteps(schema);
+        // Областей нет в сессии: пишутся сразу (удаление схемы при отказе убирает их вместе с ней).
+        var regionIds = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var region in model.Regions) regionIds[region.Tag] = db.AddPlanarRegion(region, schema.Id);
         var session = new FemSchemaEditSession(schema);
-        session.Execute(new ApplyWizardModelCommand(model, sectionIdsByRole));
+        session.Execute(new ApplyWizardModelCommand(model, sectionIdsByRole, plateSectionIdsByRole, regionIds));
         if (!FemSchemaAuthoring.Save(db, session, out var diagnostics))
         {
             db.DeleteFemSchema(schema);
@@ -256,11 +325,18 @@ public static class FemWizardAuthoring
         CreateCoreAsync(app, Validate(app.Db, p, tag, sortament, catalogDirectory), () => TrussWizard.Generate(p),
             [(TrussWizard.RoleChord, p.Chords), (TrussWizard.RoleWeb, p.Web)], tag, withAnalysis, sortament, catalogDirectory, ct);
 
+    /// <summary>Мастер плиты целиком — как <see cref="CreateBeamAsync"/>; сечение пластины проекта или новое; сетка —
+    /// Gmsh по настройкам проекта.</summary>
+    public static Task<FemWizardResult> CreatePlateAsync(IProjectContext app, PlateWizardParams p, string? tag,
+        bool withAnalysis, ISteelSortament? sortament, CancellationToken ct, string? catalogDirectory = null) =>
+        CreateCoreAsync(app, Validate(app.Db, p, tag, sortament, catalogDirectory), () => PlateWizard.Generate(p),
+            [], tag, withAnalysis, sortament, catalogDirectory, ct, [(PlateWizard.RolePlate, p.Plate)]);
+
     /// <summary>Общий конвейер мастеров: ошибки полей — ничего не создаётся; иначе сечения ролей по порядку → модель →
     /// схема → сетка → (по флажку) постановка.</summary>
     static async Task<FemWizardResult> CreateCoreAsync(IProjectContext app, List<FieldError> errors, Func<FemWizardModel> generate,
         IReadOnlyList<(string Role, FemWizardSectionChoice Choice)> roles, string? tag, bool withAnalysis, ISteelSortament? sortament,
-        string? catalogDirectory, CancellationToken ct)
+        string? catalogDirectory, CancellationToken ct, IReadOnlyList<(string Role, FemWizardPlateChoice Choice)>? plateRoles = null)
     {
         var created = new FemWizardCreatedItems();
         if (errors.Count > 0) return new(null, errors, null, null, created);
@@ -268,7 +344,9 @@ public static class FemWizardAuthoring
         var model = generate();
         var sectionIds = new Dictionary<string, int>();
         foreach (var (role, choice) in roles) sectionIds[role] = ResolveSection(app.Db, choice, sortament, catalogDirectory, created);
-        var schema = CreateSchema(app.Db, model, sectionIds, tag);
+        var plateIds = new Dictionary<string, int>();
+        foreach (var (role, choice) in plateRoles ?? []) plateIds[role] = ResolvePlateSection(app.Db, choice, catalogDirectory, created);
+        var schema = CreateSchema(app.Db, model, sectionIds, tag, plateIds);
         app.LogService.Info(string.Format(Loc.S("WizardSchemaCreated"), schema.Tag, model.Nodes.Count, model.Members.Count,
             model.LoadCases.Count));
 

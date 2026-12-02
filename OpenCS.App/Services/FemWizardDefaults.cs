@@ -41,6 +41,17 @@ public static class FemWizardDefaults
         ],
     };
 
+    /// <summary>Плита 6 × 6 м, h = 0,2 м (B25, A500), шарнир по контуру, шаг сетки 0,25 м: «Постоянная» (собственный вес)
+    /// и «Полезная» 5 кПа.</summary>
+    public static PlateWizardParams Plate() => new()
+    {
+        LoadCases =
+        [
+            new() { Tag = Loc.S("WizardCasePermanent"), Kind = FemWizardLoadCaseKind.Permanent, SelfWeight = true },
+            new() { Tag = Loc.S("WizardCaseLive"), Kind = FemWizardLoadCaseKind.ShortTerm, Loads = [new() { Q = 5 }] },
+        ],
+    };
+
     /// <summary>Ферма по умолчанию: параллельные пояса, раскосная решётка, шарнирные узлы, 12 м × 6 панелей × 1,5 м,
     /// трубы 140×5 и 100×4; собственный вес и снег 6 кН/м по верхнему поясу в узлы.</summary>
     public static TrussWizardParams Truss() => new()

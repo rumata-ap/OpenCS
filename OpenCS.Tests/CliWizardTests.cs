@@ -164,6 +164,42 @@ public sealed class CliWizardTests : IDisposable
         Assert.Contains("loadCases[].loads[].toNodes", (await Run("describe", "wizard", "truss")).Out);
     }
 
+    const string Plate = """
+        { "a": 6, "b": 4, "meshStepM": 1, "edges": { "top": "free" },
+          "plate": { "kind": "new", "h": 0.18, "concrete": "B25", "rebar": "A500" },
+          "loadCases": [ { "tag": "q", "loads": [ { "q": 5 }, { "kind": "point", "x": 3, "y": 2, "f": 10 } ] } ] }
+        """;
+
+    [Fact]
+    public async Task WizardPlate_CreatesSchema_AndRuns()
+    {
+        string project = await NewProject();
+        var r = await Run("--json", "wizard", "plate", project, "--params", Doc("plate.json", Plate), "--tag", "Плита", "--run");
+        Assert.True(r.Code == CliExitCode.Ok, r.Err);
+        var o = JsonNode.Parse(r.Out)!;
+        Assert.Equal(5, o["nodes"]!.GetValue<int>());   // 4 угла + точка силы
+        Assert.Equal(1, o["members"]!.GetValue<int>());
+        Assert.True(o["meshElements"]!.GetValue<int>() >= 24);
+        Assert.Equal("ok", o["status"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task WizardPlate_FieldErrors_AndDescribe()
+    {
+        string project = await NewProject();
+        var bad = await Run("wizard", "plate", project, "--params", Doc("bad.json",
+            """{ "a": 0, "edges": { "bottom": "free", "right": "free", "top": "free", "left": "free" }, "loadCases": [ { "tag": "q" } ] }"""));
+        Assert.Equal(CliExitCode.Usage, bad.Code);
+        Assert.Contains("a:", bad.Err);
+        Assert.Empty(JsonNode.Parse((await Run("--json", "list", "schemas", project)).Out)!.AsArray());
+
+        Assert.Contains("plate", (await Run("describe", "wizard")).Out);
+        var json = await Run("--json", "describe", "wizard", "plate");
+        var sample = FemWizardJson.Read<PlateWizardParams>(JsonNode.Parse(json.Out)!["example"]!.ToJsonString());
+        Assert.Empty(PlateWizardValidator.Validate(sample));
+        Assert.Contains("edges.bottom", (await Run("describe", "wizard", "plate")).Out);
+    }
+
     const string Frame = """
         { "spans": [6, 4], "storeys": [4, 3], "consoleRight": 1.5, "joints": "pinned",
           "columns": { "kind": "rcRectangle", "b": 0.4, "h": 0.4, "concrete": "B25", "rebar": "A500" },

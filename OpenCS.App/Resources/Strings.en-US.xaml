@@ -8621,6 +8621,17 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="WizardCaseSnow">Snow</system:String>
    <system:String x:Key="CliCmdWizardTruss">Plane XZ truss from a parameters file (as the “Schema wizard → Truss” window)</system:String>
    <system:String x:Key="CliDescribeWizardTruss">Plane XZ truss: outline, web, span and panels, pinned or rigid joints or continuous chords, point hinges, supports on the bottom or top chord, chord and web sections, nodal and distributed chord loads</system:String>
+   <system:String x:Key="CliCmdWizardPlate">Rectangular slab from a parameter file (as the “Schema wizard → Slab” window)</system:String>
+   <system:String x:Key="CliDescribeWizardPlate">Rectangular a × b slab in the XY plane: plate section (project or thickness + concrete + rebar), edge supports (free, pinned, fixed), column grid, mesh step, uniform and point loads</system:String>
+   <system:String x:Key="WizardKindPlate">Slab</system:String>
+   <system:String x:Key="WizardPlateSectionTag">Slab h={0} {1}</system:String>
+   <system:String x:Key="WizardErrPlateSectionMissing">Plate section “{0}” is not in the project — choose again</system:String>
+   <system:String x:Key="WizardErrPlateMeshCoarse">Mesh step exceeds half the shorter slab side — the mesh is too coarse</system:String>
+   <system:String x:Key="WizardErrPlateMeshFine">Mesh too fine: more than {0} elements. Increase the step</system:String>
+   <system:String x:Key="WizardErrPlateColumnCount">Column count must be at least 1</system:String>
+   <system:String x:Key="WizardErrPlateColumnOutside">Columns fall outside the slab — check the first column, steps and counts</system:String>
+   <system:String x:Key="WizardErrPlateMechanism">The slab is a mechanism: it needs a fixed edge or column, or three non-collinear support points (two pinned edges, an edge and a column, three columns)</system:String>
+   <system:String x:Key="WizardErrPlatePointOutside">Force point is outside the slab</system:String>
    <system:String x:Key="WizardErrStoreyUnknown">No storey “{0}”</system:String>
    <system:String x:Key="WizardErrAxisUnknown">No axis “{0}”</system:String>
    <system:String x:Key="WizardErrPointNeedsSpan">A point load needs a specific span or cantilever</system:String>

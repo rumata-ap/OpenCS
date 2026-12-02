@@ -1,0 +1,308 @@
+using System.Collections.ObjectModel;
+using System.Globalization;
+using System.Text.Json;
+using CScore;
+using CScore.Fem;
+using CScore.Fem.Wizards;
+using CScore.Planar;
+using CSfea.CScoreBridge.Structural;
+using CSfea.Core;
+using OpenCS.Services;
+using OpenCS.Tasks;
+using OpenCS.Utilites;
+using Xunit.Abstractions;
+
+namespace OpenCS.Gmsh.Tests;
+
+/// <summary>Проект во временной папке с Gmsh (Quads, алгоритм 8) для мастера плиты.</summary>
+sealed class PlateWizardProject : IDisposable
+{
+    const string GmshPath = @"C:\Tools\gmsh-4.15.2-Windows64\gmsh.exe";
+    readonly string _root = Path.Combine(Path.GetTempPath(), $"opencs-plate-wizard-{Guid.NewGuid():N}");
+
+    public HeadlessProjectContext Context { get; }
+    public ListLog Log { get; } = new();
+
+    public PlateWizardProject(PlanarMeshElementMode mode = PlanarMeshElementMode.Quads, int algorithm = 8)
+    {
+        Directory.CreateDirectory(_root);
+        string path = Path.Combine(_root, "test.db");
+        using (var db = new DatabaseService(path))
+            db.SaveGmshSettings(new GmshSettings
+            {
+                ExecutablePath = GmshPath, ArtifactsPath = Path.Combine(_root, "gmsh"), KeepArtifacts = false,
+                ElementMode = mode, Algorithm = algorithm,
+            });
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        Context = HeadlessProjectContext.Open(path, Log, new Quiet(), new Idle());
+    }
+
+    public static string CatalogDirectory()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "OpenCS.sln"))) dir = dir.Parent;
+        return Path.Combine(dir!.FullName, "OpenCS.App", "DataSource");
+    }
+
+    public Task<FemWizardResult> CreateAsync(PlateWizardParams p, bool withAnalysis = false, string? tag = null) =>
+        FemWizardAuthoring.CreatePlateAsync(Context, p, tag, withAnalysis, null, CancellationToken.None, CatalogDirectory());
+
+    public void Dispose()
+    {
+        Context.Dispose();
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        try { if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true); }
+        catch (IOException) { }
+    }
+
+    public sealed class ListLog : ILogService
+    {
+        public ObservableCollection<LogEntry> LogEntries { get; } = [];
+        public void Info(string message) => LogEntries.Add(new(message, LogLevel.Info, DateTime.Now));
+        public void Warning(string message) => LogEntries.Add(new(message, LogLevel.Warning, DateTime.Now));
+        public void Error(string message) => LogEntries.Add(new(message, LogLevel.Error, DateTime.Now));
+    }
+
+    sealed class Quiet : IUserNotifier
+    {
+        public void Info(string message, string? title = null) { }
+        public void Warning(string message, string? title = null) { }
+        public void Error(string message, string? title = null) { }
+        public bool Confirm(string message, string? title = null) => true;
+    }
+
+    sealed class Idle : IBusyHost
+    {
+        public bool IsBusy => false;
+        public CancellationTokenSource BeginBusyWithCancellation(string message, bool indeterminate = true) => new();
+        public void ReportBusyProgress(double fraction, string? message = null) { }
+        public void EndBusy(string? message = null) { }
+    }
+}
+
+/// <summary>Служба мастера плиты (срез 4а): схема, сечение пластины, область, кромки, сетка Gmsh, постановка CSfea.</summary>
+[Collection("Loc language")]
+public sealed class PlateWizardServiceTests : IDisposable
+{
+    public PlateWizardServiceTests() => Loc.SetLanguage("ru-RU");
+    public void Dispose() => Loc.SetLanguage(null);
+
+    static string Text(FemWizardResult r) => string.Join("; ", r.Errors.Select(e => $"{e.Path}: {e.Message}"));
+
+    [Fact]
+    public async Task Defaults_CreateSchemaMeshAndAnalysis_ThatRuns()
+    {
+        using var project = new PlateWizardProject();
+        var ctx = project.Context;
+        var r = await project.CreateAsync(FemWizardDefaults.Plate(), withAnalysis: true, tag: "Плита");
+
+        Assert.True(r.Ok, Text(r));
+        var schema = r.Schema!;
+        Assert.Equal(0.25, ctx.Db.GetFemSchemaMeshSteps(schema.Id).Plate);
+        Assert.Equal(4, ctx.Db.GetFemNodes(schema.Id).Count);
+        var member = Assert.Single(ctx.Db.GetFemMembers(schema.Id));
+        Assert.Equal(("P1", "shell"), (member.ElemTag, member.ElemType));
+        Assert.NotNull(member.PlanarRegionId);
+        var plate = ctx.Db.PlateSections.Single(s => s.Id == member.PlateSectionId);
+        Assert.Equal(0.2, plate.H);
+        Assert.Contains("200", plate.Tag);
+        Assert.Equal(["Плита h=200 B25"], r.Created.Sections);
+        Assert.Equal(4, ctx.Db.GetFemLineSupports(schema.Id).Count);
+        Assert.Single(ctx.Db.GetFemElementLoads(schema.Id));
+        Assert.True(r.Mesh!.Result.Diagnostics.All(d => !d.IsError), string.Join("; ", r.Mesh.Result.Diagnostics));
+        Assert.True(ctx.Db.GetFemMeshElements(schema.Id).Count(e => e.ElemType == "shell") >= 500); // 6 × 6 / 0,25²
+
+        var done = await FemAnalysisExecutor.RunAndSaveAsync(ctx, r.Analysis!);
+        Assert.Equal("ok", done!.Status);
+    }
+
+    [Fact]
+    public async Task SecondCreate_ReusesPlateSection_ExistingMissingFails()
+    {
+        using var project = new PlateWizardProject();
+        var ctx = project.Context;
+        var p = FemWizardDefaults.Plate();
+        p.MeshStepM = 1;
+        var r1 = await project.CreateAsync(p);
+        var r2 = await project.CreateAsync(p);
+        Assert.True(r2.Ok, Text(r2));
+        Assert.Equal(["Плита h=200 B25"], r2.Created.ReusedSections);
+        Assert.Single(ctx.Db.PlateSections);
+        Assert.NotEqual(r1.Schema!.Tag, r2.Schema!.Tag);
+
+        int schemas = ctx.Db.FemSchemas.Count;
+        p.Plate = new() { Kind = FemWizardPlateKind.Existing, Tag = "Нет такой" };
+        var r3 = await project.CreateAsync(p);
+        Assert.False(r3.Ok);
+        Assert.Contains(r3.Errors, e => e.Path == "plate.tag");
+        Assert.Equal(schemas, ctx.Db.FemSchemas.Count);
+
+        p.Plate.Tag = "плита H=200 b25";
+        var r4 = await project.CreateAsync(p);
+        Assert.True(r4.Ok, Text(r4));
+        Assert.Equal(ctx.Db.PlateSections.Single().Id, ctx.Db.GetFemMembers(r4.Schema!.Id).Single().PlateSectionId);
+    }
+}
+
+/// <summary>
+/// TEST-WIZ-04: плита мастера (Миндлин, CSfea линейно, Gmsh Quads) против Кирхгофа: шарнирное опирание по контуру — ряд
+/// Навье; защемление по контуру (квадрат) — таблицы Тимошенко. h/a = 1/50; прогиб и моменты в точке — квадратичная
+/// аппроксимация значений узлов (прогиб) и центров КЭ (моменты) в круге около точки. Знак OpenCS: плюс M растягивает
+/// верх, под нагрузкой вниз в пролёте M &lt; 0.
+/// </summary>
+[Collection("Loc language")]
+public sealed class PlateWizardAnalyticTests(ITestOutputHelper output) : IDisposable
+{
+    const double H = 0.12, Q = 10, Nu = 0.2;   // м, кПа
+
+    public void Dispose() => Loc.SetLanguage(null);
+
+    sealed record Solved(double D, Func<double, double, double> W, Func<double, double, int, double> M);
+
+    async Task<Solved> Solve(PlateWizardProject project, double a, double b, PlateEdgeSupport edges)
+    {
+        Loc.SetLanguage("ru-RU");
+        var p = new PlateWizardParams
+        {
+            A = a, B = b, MeshStepM = 0.25, Plate = new() { H = H, Concrete = "B25", Rebar = "A500" },
+            Edges = new() { Bottom = edges, Right = edges, Top = edges, Left = edges },
+            LoadCases = [new() { Tag = "q", Loads = [new() { Q = Q }] }],
+        };
+        var r = await project.CreateAsync(p, withAnalysis: false);
+        Assert.True(r.Ok, string.Join("; ", r.Errors.Select(e => e.Message)));
+        var db = project.Context.Db;
+        int schemaId = r.Schema!.Id;
+        var lc = db.GetFemLoadCases(schemaId).Single();
+        var stage = new FemAnalysisStage
+        {
+            Tag = "q", LoadFactorStep = 1, MaxLoadFactor = 1, LoadExpressionJson = FemAnalysisAuthoring.SingleCase(lc.Id),
+        };
+        var input = FemCsfeaInputBuilder.Build(db, schemaId, new FemCsfeaSetup { Stages = [stage] });
+        Assert.DoesNotContain(input.Diagnostics, x => x.IsError);
+        var adapted = FemRcModelAdapter.Adapt(input);
+        Assert.False(adapted.HasErrors, string.Join("; ", adapted.Report));
+        var run = RcSecantAnalysis.Run(adapted.Model, new RcSecantOptions
+        {
+            PhysicallyLinear = true, Solver = new SecantPicardOptions { TolDisplacement = 1e-12 },
+        });
+        Assert.True(run.Result.Completed, run.Result.Message ?? "");
+        var f = run.LastConvergedFields()!;
+
+        var nodes = db.GetFemMeshNodes(schemaId).ToDictionary(n => n.NodeTag);
+        var nodePoints = f.NodeIds.Select((id, k) =>
+        {
+            var n = nodes[id.ToString(CultureInfo.InvariantCulture)];
+            return (n.X, n.Y, V: f.Displacements[k * RcSecantStepFields.NodeComponents + 2]);
+        }).ToList();
+        var elements = db.GetFemMeshElements(schemaId).Where(e => e.ElemType == "shell")
+            .ToDictionary(e => int.Parse(e.ElemTag, CultureInfo.InvariantCulture));
+        var centroids = f.ShellIds.Select(id =>
+        {
+            var tags = JsonSerializer.Deserialize<int[]>(elements[id].NodeIdsJson)!;
+            var pts = tags.Select(t => nodes[t.ToString(CultureInfo.InvariantCulture)]).ToList();
+            return (X: pts.Average(n => n.X), Y: pts.Average(n => n.Y));
+        }).ToList();
+
+        var concrete = db.Materials.First(m => m.Id == db.PlateSections.Single().ConcreteMaterialId);
+        double d = concrete.E * 1e3 * H * H * H / (12 * (1 - Nu * Nu));   // Material.E — кПа
+        return new Solved(d,
+            (x, y) => Fit(nodePoints, x, y, 0.6),
+            (x, y, c) => Fit(centroids.Select((q, i) =>
+                (q.X, q.Y, f.ShellForces[i * RcSecantStepFields.ShellForceComponents + c])).ToList(), x, y, 0.8));
+    }
+
+    /// <summary>Значение в (x0; y0) по квадратичной аппроксимации точек круга радиуса r (МНК).</summary>
+    static double Fit(IReadOnlyList<(double X, double Y, double V)> points, double x0, double y0, double r)
+    {
+        var m = new double[6, 7];
+        int count = 0;
+        foreach (var (x, y, v) in points)
+        {
+            double dx = x - x0, dy = y - y0;
+            if (dx * dx + dy * dy > r * r) continue;
+            count++;
+            double[] phi = [1, dx, dy, dx * dx, dx * dy, dy * dy];
+            for (int i = 0; i < 6; i++)
+            {
+                for (int j = 0; j < 6; j++) m[i, j] += phi[i] * phi[j];
+                m[i, 6] += phi[i] * v;
+            }
+        }
+        Assert.True(count >= 10, $"мало точек для аппроксимации: {count}");
+        for (int c = 0; c < 6; c++)
+        {
+            int pivot = Enumerable.Range(c, 6 - c).MaxBy(i => Math.Abs(m[i, c]));
+            for (int j = 0; j < 7; j++) (m[c, j], m[pivot, j]) = (m[pivot, j], m[c, j]);
+            for (int i = 0; i < 6; i++)
+            {
+                if (i == c) continue;
+                double k = m[i, c] / m[c, c];
+                for (int j = c; j < 7; j++) m[i, j] -= k * m[c, j];
+            }
+        }
+        return m[0, 6] / m[0, 0];
+    }
+
+    /// <summary>Ряд Навье (Кирхгоф): прогиб и моменты Mx, My в центре шарнирной плиты a × b под q (вниз — плюс).</summary>
+    static (double W, double Mx, double My) Navier(double q, double a, double b, double d)
+    {
+        double w = 0, kx = 0, ky = 0;
+        for (int m = 1; m < 400; m += 2)
+            for (int n = 1; n < 400; n += 2)
+            {
+                double sign = ((m - 1) / 2 + (n - 1) / 2) % 2 == 0 ? 1 : -1;   // sin(mπ/2)·sin(nπ/2)
+                double den = m * n * Math.Pow(m * m / (a * a) + n * n / (b * b), 2);
+                double amn = 16 * q / (Math.Pow(Math.PI, 6) * d) / den * sign;
+                w += amn;
+                kx += amn * Math.Pow(m * Math.PI / a, 2);
+                ky += amn * Math.Pow(n * Math.PI / b, 2);
+            }
+        // кривизны −w,xx = kx: момент, растягивающий низ, D(kx + ν ky)
+        return (w, d * (kx + Nu * ky), d * (ky + Nu * kx));
+    }
+
+    void Report(string name, double got, double reference) =>
+        output.WriteLine(string.Create(CultureInfo.InvariantCulture,
+            $"{name}: CSfea {got:0.#####}, эталон {reference:0.#####}, отношение {got / reference:0.####}"));
+
+    [Theory]
+    [InlineData(6.0, 6.0, PlanarMeshElementMode.Quads, 8)]
+    [InlineData(6.0, 6.0, PlanarMeshElementMode.Mixed, 6)]
+    [InlineData(6.0, 9.0, PlanarMeshElementMode.Quads, 8)]
+    public async Task Pinned_Navier(double a, double b, PlanarMeshElementMode mode, int algorithm)
+    {
+        using var project = new PlateWizardProject(mode, algorithm);
+        var s = await Solve(project, a, b, PlateEdgeSupport.Pinned);
+        double q = Q * 1e3;
+        var (w, mx, my) = Navier(q, a, b, s.D);
+        double gotW = -s.W(a / 2, b / 2), gotMx = -s.M(a / 2, b / 2, 3), gotMy = -s.M(a / 2, b / 2, 4);
+        Report("w, м", gotW, w);
+        Report("Mx, Н·м/м", gotMx, mx);
+        Report("My, Н·м/м", gotMy, my);
+        Assert.InRange(gotW / w, 0.98, 1.02);
+        Assert.InRange(gotMx / mx, 0.97, 1.03);
+        Assert.InRange(gotMy / my, 0.97, 1.03);
+    }
+
+    /// <summary>
+    /// Квадрат, защемление по контуру (Тимошенко, Войновский-Кригер, «Пластинки и оболочки», табл. 35): w = 0,00126 qa⁴/D,
+    /// момент в середине кромки −0,0513 qa² (от ν не зависит), в центре 0,0231 qa² при ν = 0,3 → ×(1 + ν)/1,3.
+    /// </summary>
+    [Fact]
+    public async Task Fixed_Square_Timoshenko()
+    {
+        const double a = 6;
+        using var project = new PlateWizardProject();
+        var s = await Solve(project, a, a, PlateEdgeSupport.Fixed);
+        double q = Q * 1e3;
+        double w = 0.00126 * q * Math.Pow(a, 4) / s.D;
+        double mc = 0.0231 * q * a * a * (1 + Nu) / 1.3, me = 0.0513 * q * a * a;
+        double gotW = -s.W(a / 2, a / 2), gotMc = -s.M(a / 2, a / 2, 3), gotMe = s.M(a / 2, 0, 4);
+        Report("w, м", gotW, w);
+        Report("M центр, Н·м/м", gotMc, mc);
+        Report("M кромки, Н·м/м", gotMe, me);
+        Assert.InRange(gotW / w, 0.97, 1.03);
+        Assert.InRange(gotMc / mc, 0.97, 1.03);
+        Assert.InRange(gotMe / me, 0.95, 1.05);
+    }
+}
