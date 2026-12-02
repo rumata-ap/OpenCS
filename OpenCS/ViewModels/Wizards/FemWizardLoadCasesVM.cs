@@ -7,8 +7,22 @@ using OpenCS.Utilites;
 
 namespace OpenCS.ViewModels.Wizards;
 
+/// <summary>Строка нагрузки мастера (балка, рама…): подпись вида, режим пространственной схемы, предупреждение о
+/// неучтённых в плоской схеме компонентах.</summary>
+public abstract class FemWizardLoadRowVM : FemWizardFieldVM
+{
+    /// <summary>Подпись вида в таблице.</summary>
+    public abstract string KindLabel { get; }
+
+    /// <summary>Пространственный режим (у мастеров без него не используется).</summary>
+    public virtual bool Spatial { get; set; }
+
+    /// <summary>В плоской схеме нагрузка (или её часть) не попадёт в расчёт.</summary>
+    public virtual bool IgnoredInPlane => false;
+}
+
 /// <summary>Строка нагрузки мастера балки: все поля <see cref="BeamLoadParams"/>; поля другого вида неактивны.</summary>
-public sealed class BeamLoadRowVM : FemWizardFieldVM
+public sealed class BeamLoadRowVM : FemWizardLoadRowVM
 {
     BeamLoadKind _kind;
     string _span = "all";
@@ -42,10 +56,10 @@ public sealed class BeamLoadRowVM : FemWizardFieldVM
     public bool IsDistributed => _kind == BeamLoadKind.Distributed;
     public bool IsPoint => _kind == BeamLoadKind.Point;
     /// <summary>Подпись вида в таблице.</summary>
-    public string KindLabel => Loc.S(IsDistributed ? "WizardAddDistributed" : "WizardAddPoint");
+    public override string KindLabel => Loc.S(IsDistributed ? "WizardAddDistributed" : "WizardAddPoint");
 
     /// <summary>Пространственный режим: поля по Y и моменты Mx, Mz доступны.</summary>
-    public bool Spatial
+    public override bool Spatial
     {
         get => _spatial;
         set
@@ -61,7 +75,7 @@ public sealed class BeamLoadRowVM : FemWizardFieldVM
     /// В плоской схеме нагрузка (или её часть) не попадёт в расчёт: распределённая по Y, у сосредоточенной — Fy, Mx, Mz.
     /// Поля по Y скрыты, поэтому строка предупреждает об этом сама.
     /// </summary>
-    public bool IgnoredInPlane => !_spatial && (IsDistributed ? _direction == BeamLoadDirection.Y : _fy != 0 || _mx != 0 || _mz != 0);
+    public override bool IgnoredInPlane => !_spatial && (IsDistributed ? _direction == BeamLoadDirection.Y : _fy != 0 || _mx != 0 || _mz != 0);
 
     /// <summary>Участок; null от списка при его замене игнорируется.</summary>
     public string? Span
@@ -100,7 +114,7 @@ public sealed class BeamLoadRowVM : FemWizardFieldVM
 }
 
 /// <summary>Строка загружения мастера: имя, вид, γf (пусто — по умолчанию проекта), собственный вес, нагрузки.</summary>
-public sealed class BeamLoadCaseRowVM : FemWizardFieldVM
+public sealed class FemWizardLoadCaseRowVM : FemWizardFieldVM
 {
     readonly Sp20GammaDefaults _gamma;
     string _tag = "";
@@ -108,7 +122,7 @@ public sealed class BeamLoadCaseRowVM : FemWizardFieldVM
     double? _gammaF;
     bool _selfWeight, _hasLoadErrors;
 
-    public BeamLoadCaseRowVM(Sp20GammaDefaults gamma) => _gamma = gamma;
+    public FemWizardLoadCaseRowVM(Sp20GammaDefaults gamma) => _gamma = gamma;
 
     /// <summary>Виды загружений.</summary>
     public static IReadOnlyList<WizardOption<FemWizardLoadCaseKind>> Kinds =>
@@ -138,8 +152,8 @@ public sealed class BeamLoadCaseRowVM : FemWizardFieldVM
         _ => _gamma.ShortTermUnfav,
     };
 
-    /// <summary>Нагрузки загружения.</summary>
-    public ObservableCollection<BeamLoadRowVM> Loads { get; } = [];
+    /// <summary>Нагрузки загружения (строки мастера своего вида).</summary>
+    public ObservableCollection<FemWizardLoadRowVM> Loads { get; } = [];
 
     /// <summary>В нагрузках загружения есть ошибки (видно и у невыбранного загружения).</summary>
     public bool HasLoadErrors
@@ -153,55 +167,66 @@ public sealed class BeamLoadCaseRowVM : FemWizardFieldVM
         }
     }
 
-    public BeamLoadCaseParams ToParams() => new()
-    {
-        Tag = _tag, Kind = _kind, GammaF = _gammaF, SelfWeight = _selfWeight, Loads = Loads.Select(l => l.ToParams()).ToList(),
-    };
+    /// <summary>Шапка загружения в параметры мастера <typeparamref name="TCase"/> (нагрузки добавляет мастер).</summary>
+    public TCase Header<TCase>() where TCase : FemWizardLoadCaseParams, new() =>
+        new() { Tag = _tag, Kind = _kind, GammaF = _gammaF, SelfWeight = _selfWeight };
 
-    public static BeamLoadCaseRowVM Create(BeamLoadCaseParams p, Sp20GammaDefaults gamma, ObservableCollection<WizardOption<string>> spans,
-        bool spatial)
+    /// <summary>Строка по шапке загружения и готовым строкам нагрузок.</summary>
+    public static FemWizardLoadCaseRowVM Create(FemWizardLoadCaseParams p, Sp20GammaDefaults gamma, IEnumerable<FemWizardLoadRowVM> loads)
     {
-        var row = new BeamLoadCaseRowVM(gamma) { _tag = p.Tag, _kind = p.Kind, _gammaF = p.GammaF, _selfWeight = p.SelfWeight };
-        foreach (var l in p.Loads) row.Loads.Add(BeamLoadRowVM.Create(l, spans, spatial));
+        var row = new FemWizardLoadCaseRowVM(gamma) { _tag = p.Tag, _kind = p.Kind, _gammaF = p.GammaF, _selfWeight = p.SelfWeight };
+        foreach (var l in loads) row.Loads.Add(l);
         return row;
     }
 }
 
 /// <summary>
-/// Загружения мастера балки и таблица нагрузок выбранного: добавление и удаление загружений и нагрузок. Любая правка
-/// строк — событие <see cref="Edited"/> (хозяин перепроверяет параметры и перерисовывает эскиз).
+/// Загружения мастера и таблица нагрузок выбранного: добавление и удаление загружений и нагрузок (вид новой нагрузки —
+/// из <see cref="AddKinds"/>, строку создаёт мастер). Любая правка строк — событие <see cref="FemWizardFieldVM.Edited"/>
+/// (хозяин перепроверяет параметры и перерисовывает эскиз).
 /// </summary>
-public sealed class BeamWizardLoadCasesVM : FemWizardFieldVM
+public sealed class FemWizardLoadCasesVM : FemWizardFieldVM
 {
     readonly Sp20GammaDefaults _gamma;
-    readonly ObservableCollection<WizardOption<string>> _spans;
+    readonly Func<string, FemWizardLoadRowVM> _newRow;
     readonly Func<bool> _spatial;
-    BeamLoadCaseRowVM? _selected;
-    BeamLoadRowVM? _selectedLoad;
+    FemWizardLoadCaseRowVM? _selected;
+    FemWizardLoadRowVM? _selectedLoad;
 
-    public BeamWizardLoadCasesVM(Sp20GammaDefaults gamma, ObservableCollection<WizardOption<string>> spans, Func<bool> spatial)
+    /// <param name="gamma">γf по умолчанию проекта (подсказки).</param>
+    /// <param name="addKinds">Виды новой нагрузки: ключ для <paramref name="newRow"/> и подпись кнопки.</param>
+    /// <param name="newRow">Новая строка нагрузки вида со значениями по умолчанию.</param>
+    /// <param name="spatial">Пространственный режим мастера (у мастеров без него — false).</param>
+    public FemWizardLoadCasesVM(Sp20GammaDefaults gamma, IReadOnlyList<WizardOption<string>> addKinds,
+        Func<string, FemWizardLoadRowVM> newRow, Func<bool>? spatial = null)
     {
         _gamma = gamma;
-        _spans = spans;
-        _spatial = spatial;
+        _newRow = newRow;
+        _spatial = spatial ?? (() => false);
+        AddKinds = addKinds;
         Cases.CollectionChanged += OnCasesChanged;
         AddCaseCommand = new RelayCommand(_ => AddCase());
-        RemoveCaseCommand = new RelayCommand(p => RemoveCase(p as BeamLoadCaseRowVM ?? _selected), p => (p ?? _selected) != null);
-        AddDistributedCommand = new RelayCommand(_ => AddLoad(BeamLoadKind.Distributed), _ => _selected != null);
-        AddPointCommand = new RelayCommand(_ => AddLoad(BeamLoadKind.Point), _ => _selected != null);
-        RemoveLoadCommand = new RelayCommand(p => RemoveLoad(p as BeamLoadRowVM ?? _selectedLoad), p => (p ?? _selectedLoad) != null);
+        RemoveCaseCommand = new RelayCommand(p => RemoveCase(p as FemWizardLoadCaseRowVM ?? _selected), p => (p ?? _selected) != null);
+        AddLoadCommand = new RelayCommand(p => AddLoad(p as string), p => _selected != null && p is string);
+        RemoveLoadCommand = new RelayCommand(p => RemoveLoad(p as FemWizardLoadRowVM ?? _selectedLoad), p => (p ?? _selectedLoad) != null);
     }
 
-    public ObservableCollection<BeamLoadCaseRowVM> Cases { get; } = [];
+    public ObservableCollection<FemWizardLoadCaseRowVM> Cases { get; } = [];
+
+    /// <summary>Подсказка над таблицей нагрузок (смысл пустых полей мастера).</summary>
+    public string LoadsHint { get; init; } = "";
+
+    /// <summary>Виды новой нагрузки (кнопки над таблицей).</summary>
+    public IReadOnlyList<WizardOption<string>> AddKinds { get; }
 
     public RelayCommand AddCaseCommand { get; }
     public RelayCommand RemoveCaseCommand { get; }
-    public RelayCommand AddDistributedCommand { get; }
-    public RelayCommand AddPointCommand { get; }
+    /// <summary>Добавить нагрузку вида-параметра (ключ из <see cref="AddKinds"/>) в выбранное загружение.</summary>
+    public RelayCommand AddLoadCommand { get; }
     public RelayCommand RemoveLoadCommand { get; }
 
     /// <summary>Выбранное загружение (его нагрузки — в таблице и на эскизе).</summary>
-    public BeamLoadCaseRowVM? SelectedCase
+    public FemWizardLoadCaseRowVM? SelectedCase
     {
         get => _selected;
         set
@@ -218,7 +243,7 @@ public sealed class BeamWizardLoadCasesVM : FemWizardFieldVM
     /// <summary>Номер выбранного загружения; −1 — нет.</summary>
     public int SelectedCaseIndex => _selected == null ? -1 : Cases.IndexOf(_selected);
 
-    public BeamLoadRowVM? SelectedLoad
+    public FemWizardLoadRowVM? SelectedLoad
     {
         get => _selectedLoad;
         set
@@ -230,20 +255,20 @@ public sealed class BeamWizardLoadCasesVM : FemWizardFieldVM
 
     void OnCasesChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
-        if (e.NewItems != null) foreach (BeamLoadCaseRowVM c in e.NewItems) Attach(c);
-        if (e.OldItems != null) foreach (BeamLoadCaseRowVM c in e.OldItems) Detach(c);
+        if (e.NewItems != null) foreach (FemWizardLoadCaseRowVM c in e.NewItems) Attach(c);
+        if (e.OldItems != null) foreach (FemWizardLoadCaseRowVM c in e.OldItems) Detach(c);
         OnPropertyChanged(nameof(SelectedCaseIndex));
         RaiseEdited(nameof(Cases));
     }
 
-    void Attach(BeamLoadCaseRowVM c)
+    void Attach(FemWizardLoadCaseRowVM c)
     {
         c.Edited += OnRowEdited;
         c.Loads.CollectionChanged += OnLoadsChanged;
         foreach (var l in c.Loads) l.Edited += OnRowEdited;
     }
 
-    void Detach(BeamLoadCaseRowVM c)
+    void Detach(FemWizardLoadCaseRowVM c)
     {
         c.Edited -= OnRowEdited;
         c.Loads.CollectionChanged -= OnLoadsChanged;
@@ -252,28 +277,31 @@ public sealed class BeamWizardLoadCasesVM : FemWizardFieldVM
 
     void OnLoadsChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
-        if (e.NewItems != null) foreach (BeamLoadRowVM l in e.NewItems) l.Edited += OnRowEdited;
-        if (e.OldItems != null) foreach (BeamLoadRowVM l in e.OldItems) l.Edited -= OnRowEdited;
+        if (e.NewItems != null) foreach (FemWizardLoadRowVM l in e.NewItems) l.Edited += OnRowEdited;
+        if (e.OldItems != null) foreach (FemWizardLoadRowVM l in e.OldItems) l.Edited -= OnRowEdited;
         RaiseEdited("Loads");
     }
 
     void OnRowEdited(string name)
     {
-        if (name == nameof(BeamLoadCaseRowVM.Tag)) OnPropertyChanged(nameof(LoadsTitle));
+        if (name == nameof(FemWizardLoadCaseRowVM.Tag)) OnPropertyChanged(nameof(LoadsTitle));
         RaiseEdited(name);
     }
 
     /// <summary>Заголовок таблицы нагрузок: имя выбранного загружения.</summary>
     public string LoadsTitle => _selected == null ? "" : string.Format(Loc.S("WizardLoadsOfCase"), _selected.Tag);
 
-    /// <summary>Заменяет загружения; выбирается первое с нагрузками (иначе первое).</summary>
-    public void Load(IEnumerable<BeamLoadCaseParams> cases)
+    /// <summary>Заменяет загружения (строки — <see cref="Row"/>); выбирается первое с нагрузками (иначе первое).</summary>
+    public void Load(IEnumerable<FemWizardLoadCaseRowVM> cases)
     {
         Cases.Clear();
-        bool spatial = _spatial();
-        foreach (var c in cases) Cases.Add(BeamLoadCaseRowVM.Create(c, _gamma, _spans, spatial));
+        foreach (var c in cases) Cases.Add(c);
         SelectedCase = Cases.FirstOrDefault(c => c.Loads.Count > 0) ?? Cases.FirstOrDefault();
     }
+
+    /// <summary>Строка загружения: шапка и строки нагрузок.</summary>
+    public FemWizardLoadCaseRowVM Row(FemWizardLoadCaseParams header, IEnumerable<FemWizardLoadRowVM> loads) =>
+        FemWizardLoadCaseRowVM.Create(header, _gamma, loads);
 
     /// <summary>Режим пространственной схемы для строк нагрузок.</summary>
     public void SetSpatial(bool spatial)
@@ -292,12 +320,12 @@ public sealed class BeamWizardLoadCasesVM : FemWizardFieldVM
         string tag;
         do tag = string.Format(Loc.S("WizardCaseNew"), n++);
         while (Cases.Any(c => string.Equals(c.Tag.Trim(), tag, StringComparison.CurrentCultureIgnoreCase)));
-        var row = new BeamLoadCaseRowVM(_gamma) { Kind = FemWizardLoadCaseKind.ShortTerm, Tag = tag };
+        var row = new FemWizardLoadCaseRowVM(_gamma) { Kind = FemWizardLoadCaseKind.ShortTerm, Tag = tag };
         Cases.Add(row);
         SelectedCase = row;
     }
 
-    void RemoveCase(BeamLoadCaseRowVM? row)
+    void RemoveCase(FemWizardLoadCaseRowVM? row)
     {
         if (row == null) return;
         int i = Cases.IndexOf(row);
@@ -305,21 +333,16 @@ public sealed class BeamWizardLoadCasesVM : FemWizardFieldVM
         if (_selected == row) SelectedCase = Cases.Count == 0 ? null : Cases[Math.Min(i, Cases.Count - 1)];
     }
 
-    void AddLoad(BeamLoadKind kind)
+    void AddLoad(string? kind)
     {
-        if (_selected == null) return;
-        // сосредоточенная — в первый пролёт (участок «все» для неё недопустим)
-        string span = kind == BeamLoadKind.Point ? _spans.Select(o => o.Value).FirstOrDefault(v => v != "all" && v != "left" && v != "right")
-            ?? _spans.Select(o => o.Value).FirstOrDefault(v => v != "all") ?? "1" : "all";
-        var row = new BeamLoadRowVM(_spans) { Spatial = _spatial() };
-        row.Kind = kind;
-        row.Span = span;
-        if (kind == BeamLoadKind.Distributed) row.Q1 = 10; else row.Fz = 10;
+        if (_selected == null || kind == null) return;
+        var row = _newRow(kind);
+        row.Spatial = _spatial();
         _selected.Loads.Add(row);
         SelectedLoad = row;
     }
 
-    void RemoveLoad(BeamLoadRowVM? row)
+    void RemoveLoad(FemWizardLoadRowVM? row)
     {
         if (row == null) return;
         foreach (var c in Cases)

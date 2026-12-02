@@ -161,7 +161,9 @@ public sealed class BeamWizardVM : ViewModelBase
             if (SectionCheckTriggers.Contains(name)) _sectionDirty = true;
             Revalidate();
         };
-        LoadCases = new BeamWizardLoadCasesVM(gammaDefaults, SpanOptions, () => _spatial);
+        LoadCases = new FemWizardLoadCasesVM(gammaDefaults,
+            [new("distributed", Loc.S("WizardAddDistributed")), new("point", Loc.S("WizardAddPoint"))], NewLoadRow, () => _spatial)
+        { LoadsHint = Loc.S("WizardLoadsHint") };
         LoadCases.Edited += _ => Revalidate();
         Spans.CollectionChanged += (_, e) =>
         {
@@ -187,7 +189,22 @@ public sealed class BeamWizardVM : ViewModelBase
     /// <summary>Участки для нагрузок (меняются на месте при смене пролётов и консолей).</summary>
     public ObservableCollection<WizardOption<string>> SpanOptions { get; } = [];
     public FemWizardSectionVM Section { get; }
-    public BeamWizardLoadCasesVM LoadCases { get; }
+    public FemWizardLoadCasesVM LoadCases { get; }
+
+    /// <summary>Новая нагрузка балки: распределённая — по всем участкам 10 кН/м; сосредоточенная — в первом пролёте
+    /// (участок «все» для неё недопустим), Fz = 10 кН.</summary>
+    FemWizardLoadRowVM NewLoadRow(string kind)
+    {
+        bool point = kind == "point";
+        var row = new BeamLoadRowVM(SpanOptions) { Spatial = _spatial };
+        row.Kind = point ? BeamLoadKind.Point : BeamLoadKind.Distributed;
+        row.Span = point
+            ? SpanOptions.Select(o => o.Value).FirstOrDefault(v => v is not ("all" or "left" or "right"))
+              ?? SpanOptions.Select(o => o.Value).FirstOrDefault(v => v != "all") ?? "1"
+            : "all";
+        if (point) row.Fz = 10; else row.Q1 = 10;
+        return row;
+    }
     public RelayCommand AddSpanCommand { get; }
     public RelayCommand RemoveSpanCommand { get; }
 
@@ -299,7 +316,12 @@ public sealed class BeamWizardVM : ViewModelBase
         RotationDeg = RotationDeg,
         MeshStepM = MeshStepM,
         Section = Section.ToChoice(),
-        LoadCases = LoadCases.Cases.Select(c => c.ToParams()).ToList(),
+        LoadCases = LoadCases.Cases.Select(c =>
+        {
+            var lc = c.Header<BeamLoadCaseParams>();
+            lc.Loads = c.Loads.OfType<BeamLoadRowVM>().Select(l => l.ToParams()).ToList();
+            return lc;
+        }).ToList(),
     };
 
     /// <summary>Заполняет окно параметрами (недостающие маски опор — по умолчанию).</summary>
@@ -324,7 +346,8 @@ public sealed class BeamWizardVM : ViewModelBase
             Renumber();
             SyncSpanOptions();
             Section.Load(p.Section);
-            LoadCases.Load(p.LoadCases);
+            LoadCases.Load(p.LoadCases.Select(c =>
+                LoadCases.Row(c, c.Loads.Select(l => BeamLoadRowVM.Create(l, SpanOptions, _spatial)))).ToList());
             foreach (var n in new[] { nameof(HasConsoleLeft), nameof(ConsoleLeft), nameof(HasConsoleRight), nameof(ConsoleRight),
                          nameof(Spatial), nameof(RotationDeg), nameof(MeshStepM), nameof(SketchView), nameof(ViewXZ), nameof(ViewXY) })
                 OnPropertyChanged(n);

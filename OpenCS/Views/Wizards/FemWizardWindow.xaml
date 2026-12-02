@@ -87,7 +87,7 @@
                 <TextBlock Grid.Row="2" Text="{DynamicResource WizardVerticalHint}" Foreground="Gray" TextWrapping="Wrap" FontSize="11"
                            Margin="0,3,0,0"/>
                 <GridSplitter Grid.Row="3" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Background="Transparent"/>
-                <local:BeamWizardLoadCasesPanel Grid.Row="4" DataContext="{Binding LoadCases}" Margin="0,4,0,0"/>
+                <local:FemWizardLoadCasesPanel Grid.Row="4" DataContext="{Binding LoadCases}" Margin="0,4,0,0"/>
             </Grid>
         </Grid>
 

@@ -1,11 +1,11 @@
-<UserControl x:Class="OpenCS.Views.Wizards.BeamWizardLoadCasesPanel"
+<UserControl x:Class="OpenCS.Views.Wizards.FemWizardLoadCasesPanel"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:u="clr-namespace:OpenCS.Utilites"
              xmlns:conv="clr-namespace:OpenCS.Converters"
              xmlns:vm="clr-namespace:OpenCS.ViewModels.Wizards"
              xmlns:local="clr-namespace:OpenCS.Views.Wizards">
-    <!-- DataContext — BeamWizardLoadCasesVM: загружения сверху, нагрузки выбранного ниже -->
+    <!-- DataContext — FemWizardLoadCasesVM: загружения сверху, нагрузки выбранного ниже -->
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis"/>
         <u:StrictDoubleConverter x:Key="Num"/>
@@ -84,7 +84,7 @@
             <ListBox Grid.Row="1" ItemsSource="{Binding Cases}" SelectedItem="{Binding SelectedCase}" MaxHeight="150"
                      HorizontalContentAlignment="Stretch" BorderThickness="0" Padding="0">
                 <ListBox.ItemTemplate>
-                    <DataTemplate DataType="{x:Type vm:BeamLoadCaseRowVM}">
+                    <DataTemplate DataType="{x:Type vm:FemWizardLoadCaseRowVM}">
                         <StackPanel>
                             <Grid>
                                 <Grid.ColumnDefinitions>
@@ -101,7 +101,7 @@
                                              Visibility="{Binding HasLoadErrors, Converter={StaticResource BoolToVis}}"/>
                                     <TextBox Text="{Binding Tag, UpdateSourceTrigger=PropertyChanged, Delay=300}" Margin="0,1"/>
                                 </DockPanel>
-                                <ComboBox Grid.Column="1" ItemsSource="{x:Static vm:BeamLoadCaseRowVM.Kinds}" DisplayMemberPath="Label"
+                                <ComboBox Grid.Column="1" ItemsSource="{x:Static vm:FemWizardLoadCaseRowVM.Kinds}" DisplayMemberPath="Label"
                                           SelectedValuePath="Value" SelectedValue="{Binding Kind}" Margin="0,1,6,1"/>
                                 <TextBox Grid.Column="2" ToolTip="{Binding GammaFHint}" Margin="0,1,6,1"
                                          Text="{Binding GammaF, Converter={StaticResource NumOpt}, UpdateSourceTrigger=PropertyChanged, Delay=300}"/>
@@ -120,17 +120,25 @@
 
         <!-- Нагрузки выбранного загружения -->
         <DockPanel Grid.Row="3" Margin="0,10,0,4">
-            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                <Button Content="{DynamicResource WizardAddDistributed}" Padding="8,1" Margin="0,0,6,0" Command="{Binding AddDistributedCommand}"/>
-                <Button Content="{DynamicResource WizardAddPoint}" Padding="8,1" Command="{Binding AddPointCommand}"/>
-            </StackPanel>
+            <ItemsControl DockPanel.Dock="Right" ItemsSource="{Binding AddKinds}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Button Content="{Binding Label}" Padding="8,1" Margin="6,0,0,0" CommandParameter="{Binding Value}"
+                                Command="{Binding DataContext.AddLoadCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"/>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
             <TextBlock Text="{Binding LoadsTitle}" Style="{StaticResource Head}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
         </DockPanel>
-        <TextBlock Grid.Row="4" Text="{DynamicResource WizardLoadsHint}" Foreground="Gray" TextWrapping="Wrap" FontSize="11" Margin="0,0,0,4"/>
+        <TextBlock Grid.Row="4" Text="{Binding LoadsHint}" Foreground="Gray" TextWrapping="Wrap" FontSize="11" Margin="0,0,0,4"/>
 
         <ScrollViewer Grid.Row="5" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <ItemsControl ItemsSource="{Binding SelectedCase.Loads}">
-                <ItemsControl.ItemTemplate>
+                <ItemsControl.Resources>
+                    <!-- строки нагрузок — по типу строки мастера -->
                     <DataTemplate DataType="{x:Type vm:BeamLoadRowVM}">
                         <Border BorderBrush="#DDD" BorderThickness="0,0,0,1" Padding="0,3">
                             <StackPanel>
@@ -219,7 +227,7 @@
                             </StackPanel>
                         </Border>
                     </DataTemplate>
-                </ItemsControl.ItemTemplate>
+                </ItemsControl.Resources>
             </ItemsControl>
         </ScrollViewer>
     </Grid>

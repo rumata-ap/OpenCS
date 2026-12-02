@@ -3,7 +3,7 @@ using System.Windows.Controls;
 namespace OpenCS.Views.Wizards;
 
 /// <summary>Загружения мастера балки и нагрузки выбранного загружения.</summary>
-public partial class BeamWizardLoadCasesPanel : UserControl
+public partial class FemWizardLoadCasesPanel : UserControl
 {
-    public BeamWizardLoadCasesPanel() => InitializeComponent();
+    public FemWizardLoadCasesPanel() => InitializeComponent();
 }

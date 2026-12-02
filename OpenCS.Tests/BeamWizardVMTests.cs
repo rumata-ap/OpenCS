@@ -91,12 +91,12 @@ public sealed class BeamWizardVMTests : IDisposable
     {
         var vm = New();
         var live = vm.LoadCases.Cases[1];
-        live.Loads[0].To = 99;
+        ((BeamLoadRowVM)live.Loads[0]).To = 99;
         Assert.Contains("до, м", live.Loads[0].Error);
         Assert.True(live.HasLoadErrors);
         vm.LoadCases.SelectedCase = vm.LoadCases.Cases[0];
         Assert.True(live.HasLoadErrors);
-        live.Loads[0].To = null;
+        ((BeamLoadRowVM)live.Loads[0]).To = null;
         Assert.False(live.HasLoadErrors);
     }
 
@@ -129,8 +129,8 @@ public sealed class BeamWizardVMTests : IDisposable
     {
         var vm = New();
         vm.AddSpanCommand.Execute(null);
-        vm.LoadCases.AddPointCommand.Execute(null);
-        var row = vm.LoadCases.SelectedCase!.Loads[^1];
+        vm.LoadCases.AddLoadCommand.Execute("point");
+        var row = (BeamLoadRowVM)vm.LoadCases.SelectedCase!.Loads[^1];
         Assert.Equal("1", row.Span);
         row.Span = "2";
         row.X = 1;
@@ -146,7 +146,7 @@ public sealed class BeamWizardVMTests : IDisposable
         vm.HasConsoleRight = true;
         Assert.Same(options, vm.SpanOptions);
         Assert.Equal(["all", "1", "right"], vm.SpanOptions.Select(o => o.Value));
-        var load = vm.LoadCases.Cases[1].Loads[0];
+        var load = (BeamLoadRowVM)vm.LoadCases.Cases[1].Loads[0];
         load.Span = "right";
         vm.HasConsoleRight = false;
         Assert.Equal("right", load.Span);
@@ -158,10 +158,10 @@ public sealed class BeamWizardVMTests : IDisposable
     {
         var vm = New();
         vm.Spatial = true;
-        var q = vm.LoadCases.Cases[1].Loads[0];
+        var q = (BeamLoadRowVM)vm.LoadCases.Cases[1].Loads[0];
         q.Direction = BeamLoadDirection.Y;
-        vm.LoadCases.AddPointCommand.Execute(null);
-        var f = vm.LoadCases.SelectedCase!.Loads[^1];
+        vm.LoadCases.AddLoadCommand.Execute("point");
+        var f = (BeamLoadRowVM)vm.LoadCases.SelectedCase!.Loads[^1];
         f.Fz = 5;
         Assert.False(q.IgnoredInPlane);
         Assert.False(f.IgnoredInPlane);
