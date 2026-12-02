@@ -69,12 +69,12 @@ public class TrussWizardLayoutTests
         var p = new TrussWizardParams
         {
             Outline = TrussOutline.Gable, Lattice = TrussLattice.Triangular, Supports = TrussChord.Top,
-            Span = 18, Panels = 12, Height = 2, RidgeHeight = 2.135,
+            Span = 18, Panels = 12, Height = 1.04, RidgeHeight = 1.94,
         };
         var t = TrussWizard.Layout(p);
         Assert.Equal([0.0, 3, 6, 9, 12, 15, 18], t.Top.Select(i => t.Nodes[i].X));
         Assert.Equal([1.5, 4.5, 7.5, 10.5, 13.5, 16.5], t.Bottom.Select(i => t.Nodes[i].X));
-        Assert.Equal(2.135, t.Nodes[t.Top[3]].Z, 12);                 // узел конька
+        Assert.Equal(1.94, t.Nodes[t.Top[3]].Z, 12);                   // узел конька
         Assert.Equal(23, t.Bars.Count);                                // 2·13 − 3
         Assert.Equal((t.Top[0], t.Top[^1]), TrussWizard.SupportNodes(t, p));
     }
