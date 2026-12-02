@@ -20,6 +20,7 @@ sealed partial class CliApp
     static readonly (string Kind, Type Type, string DescriptionKey, Func<object> Example)[] Wizards =
     [
         ("beam", typeof(BeamWizardParams), "CliDescribeWizardBeam", () => FemWizardDefaults.Beam()),
+        ("frame", typeof(FrameWizardParams), "CliDescribeWizardFrame", () => FemWizardDefaults.Frame()),
     ];
 
     void DescribeWizardOptions()
@@ -32,8 +33,18 @@ sealed partial class CliApp
 
     Command WizardCommand() => new("wizard", Loc.S("CliCmdWizard"))
     {
-        EditCommand("beam", "CliCmdWizardBeam", WizardBeamAsync, _wizardParams, _wizardTag, _wizardRun),
+        EditCommand("beam", "CliCmdWizardBeam", c => WizardAsync<BeamWizardParams>(c,
+            p => p.Section.Kind == FemWizardSectionKind.SteelCatalog, FemWizardAuthoring.CreateBeamAsync),
+            _wizardParams, _wizardTag, _wizardRun),
+        EditCommand("frame", "CliCmdWizardFrame", c => WizardAsync<FrameWizardParams>(c,
+            p => p.Columns.Kind == FemWizardSectionKind.SteelCatalog || p.Beams.Kind == FemWizardSectionKind.SteelCatalog,
+            FemWizardAuthoring.CreateFrameAsync),
+            _wizardParams, _wizardTag, _wizardRun),
     };
+
+    /// <summary>Создание схемы мастером: контекст проекта, параметры, имя, расчёт, сортамент, отмена.</summary>
+    delegate Task<FemWizardResult> WizardCreate<in T>(IProjectContext ctx, T p, string? tag, bool withAnalysis,
+        ISteelSortament? sortament, CancellationToken ct, string? catalogDirectory = null);
 
     Command DescribeWizardCommand()
     {
@@ -43,15 +54,15 @@ sealed partial class CliApp
     }
 
     /// <summary>
-    /// <c>opencs wizard beam</c> — как окно «Мастер схемы → Балка»: та же служба <see cref="FemWizardAuthoring"/>. Ошибки
+    /// <c>opencs wizard beam|frame</c> — как окно «Мастер схемы»: та же служба <see cref="FemWizardAuthoring"/>. Ошибки
     /// разбора и полей — Usage, проект не меняется; расчёт по <c>--run</c> не удался — Failed, схема остаётся.
     /// </summary>
-    Task<int> WizardBeamAsync(CliCall call)
+    Task<int> WizardAsync<T>(CliCall call, Func<T, bool> needsSortament, WizardCreate<T> create) where T : class
     {
-        BeamWizardParams p;
+        T p;
         try
         {
-            p = FemWizardJson.Read<BeamWizardParams>(File.ReadAllText(call.Parse.GetValue(_wizardParams)!));
+            p = FemWizardJson.Read<T>(File.ReadAllText(call.Parse.GetValue(_wizardParams)!));
         }
         catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
         {
@@ -59,13 +70,13 @@ sealed partial class CliApp
         }
         string? tag = call.Parse.GetValue(_wizardTag);
         bool run = call.Parse.GetValue(_wizardRun);
-        var sortament = p.Section.Kind == FemWizardSectionKind.SteelCatalog ? OpenSortament() : null;
+        var sortament = needsSortament(p) ? OpenSortament() : null;
 
         return EditAsync(call, async session =>
         {
             var ctx = session.Context;
             var db = ctx.Db;
-            var r = await FemWizardAuthoring.CreateBeamAsync(ctx, p, tag, run, sortament, call.Token);
+            var r = await create(ctx, p, tag, run, sortament, call.Token);
             if (!r.Ok)
                 throw new CliException(CliExitCode.Usage, string.Join(Environment.NewLine, r.Errors.Select(e => $"{e.Path}: {e.Message}")));
             var schema = r.Schema!;

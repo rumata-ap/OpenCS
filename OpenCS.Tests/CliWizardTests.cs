@@ -134,4 +134,42 @@ public sealed class CliWizardTests : IDisposable
         Assert.Contains("loadCases[].loads[].q1", text.Out);
         Assert.Equal(CliExitCode.Usage, (await Run("describe", "wizard", "dome")).Code);
     }
+
+    const string Frame = """
+        { "spans": [6, 4], "storeys": [4, 3], "consoleRight": 1.5, "joints": "pinned",
+          "columns": { "kind": "rcRectangle", "b": 0.4, "h": 0.4, "concrete": "B25", "rebar": "A500" },
+          "beams": { "kind": "rcRectangle", "b": 0.3, "h": 0.6, "concrete": "B25", "rebar": "A500" },
+          "loadCases": [
+            { "tag": "Q", "kind": "shortTerm", "loads": [ { "q": 10 } ] },
+            { "tag": "W", "kind": "wind", "loads": [ { "kind": "node", "storey": "all", "axis": 1, "fx": 5 } ] } ] }
+        """;
+
+    [Fact]
+    public async Task WizardFrame_CreatesSchema_AndRuns()
+    {
+        string project = await NewProject();
+        var r = await Run("--json", "wizard", "frame", project, "--params", Doc("frame.json", Frame), "--tag", "Рама", "--run");
+        Assert.True(r.Code == CliExitCode.Ok, r.Err);
+        var o = JsonNode.Parse(r.Out)!;
+        Assert.Equal("Рама", o["schema"]!.GetValue<string>());
+        Assert.Equal(11, o["nodes"]!.GetValue<int>());
+        Assert.Equal(12, o["members"]!.GetValue<int>());
+        Assert.Equal(2, o["loadCases"]!.GetValue<int>());
+        Assert.Equal(2, o["sectionsCreated"]!.AsArray().Count);
+        Assert.Equal("ok", o["status"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task DescribeWizard_ListsFrame_AndShowsItsFields()
+    {
+        Assert.Contains("frame", (await Run("describe", "wizard")).Out);
+        var json = await Run("--json", "describe", "wizard", "frame");
+        Assert.Equal(CliExitCode.Ok, json.Code);
+        var sample = FemWizardJson.Read<FrameWizardParams>(JsonNode.Parse(json.Out)!["example"]!.ToJsonString());
+        Assert.Empty(FrameWizardValidator.Validate(sample));
+        var text = await Run("describe", "wizard", "frame");
+        Assert.Contains("storeys", text.Out);
+        Assert.Contains("joints", text.Out);
+        Assert.Contains("loadCases[].loads[].axis", text.Out);
+    }
 }

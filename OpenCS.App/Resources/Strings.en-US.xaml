@@ -8583,6 +8583,7 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="WizardSchemaCreated">Schema “{0}” created by the wizard: {1} nodes, {2} members, {3} load cases</system:String>
    <system:String x:Key="CliCmdWizard">Create an FE schema with a wizard from parameters</system:String>
    <system:String x:Key="CliCmdWizardBeam">Beam along X: spans, cantilevers, supports, section, load cases</system:String>
+   <system:String x:Key="CliCmdWizardFrame">Plane XZ frame from a parameters file (like the “Schema wizard → Frame” window)</system:String>
    <system:String x:Key="CliOptWizardParams">Wizard parameters file (JSON; sample — describe wizard &lt;kind&gt;)</system:String>
    <system:String x:Key="CliOptWizardTag">New schema name (default — free “Schema N”)</system:String>
    <system:String x:Key="CliOptWizardRun">Create a CSfea linear analysis of all load cases and run it</system:String>
@@ -8592,6 +8593,7 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="CliCmdDescribeWizard">Schema wizard parameters: fields, defaults, sample file</system:String>
    <system:String x:Key="CliArgDescribeWizardKind">Wizard kind (beam); none — the list</system:String>
    <system:String x:Key="CliDescribeWizardBeam">Beam along X: spans, cantilevers, supports, section, load cases</system:String>
+   <system:String x:Key="CliDescribeWizardFrame">Plane XZ frame: spans, storeys, beam cantilevers, column bases, pinned or rigid joints, column and beam sections, beam and nodal loads</system:String>
    <system:String x:Key="CliDescribeWizardExample">Sample parameters file:</system:String>
    <system:String x:Key="CliDescribeWizardFooter">Create a schema: opencs wizard &lt;kind&gt; &lt;project&gt; --params file.json [--tag name] [--run]</system:String>
    <system:String x:Key="CliErrUnknownWizard">Unknown wizard “{0}”; available: {1}</system:String>
