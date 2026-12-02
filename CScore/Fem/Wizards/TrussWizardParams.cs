@@ -108,12 +108,12 @@ public sealed class TrussWizardParams
     /// <summary>Сечение поясов.</summary>
     public FemWizardSectionChoice Chords { get; set; } = new()
     {
-        Kind = FemWizardSectionKind.SteelCatalog, Profile = "140 x 5", Standard = "30245",
+        Kind = FemWizardSectionKind.SteelCatalog, Profile = "140 x 5", Standard = "30245-2012",
     };
     /// <summary>Сечение решётки.</summary>
     public FemWizardSectionChoice Web { get; set; } = new()
     {
-        Kind = FemWizardSectionKind.SteelCatalog, Profile = "100 x 4", Standard = "30245",
+        Kind = FemWizardSectionKind.SteelCatalog, Profile = "100 x 4", Standard = "30245-2012",
     };
     /// <summary>Шаг сетки стержней, м.</summary>
     public double MeshStepM { get; set; } = 0.5;

@@ -134,6 +134,41 @@ public sealed class FemWizardAuthoringTests : IDisposable
         Assert.Contains(FemWizardAuthoring.Validate(ctx.Db, p, null, new OneProfile()), e => e.Path == "section.profile");
     }
 
+    static ProfileDB Sortament()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "OpenCS.sln"))) dir = dir.Parent;
+        return new ProfileDB(Path.Combine(dir!.FullName, "OpenCS.App", "DataSource", "Sortamenty.db3"));
+    }
+
+    [Fact]
+    public async Task Truss_Defaults_SchemaTwoSteelSectionsMeshAnalysis()
+    {
+        using var ctx = Open();
+        var r = await FemWizardAuthoring.CreateTrussAsync(ctx, FemWizardDefaults.Truss(), "Ферма", true, Sortament(),
+            CancellationToken.None);
+        Assert.True(r.Ok, Text(r));
+        var members = ctx.Db.GetFemMembers(r.Schema!.Id);
+        Assert.Equal(25, members.Count);
+        Assert.Equal(2, members.Select(m => m.CrossSectionId).Distinct().Count());
+        Assert.All(members, m => Assert.Equal(TrussWizard.InPlaneHinge, m.ReleaseI));
+        Assert.Equal(2, ctx.Db.GetFemLoadCases(r.Schema.Id).Count);
+        Assert.NotEmpty(ctx.Db.GetFemMeshElements(r.Schema.Id));
+        var done = await FemAnalysisExecutor.RunAndSaveAsync(ctx, r.Analysis!);
+        Assert.Equal("ok", done!.Status);
+    }
+
+    [Fact]
+    public void Truss_UnknownHingeTag_IsFieldError()
+    {
+        using var ctx = Open();
+        var p = FemWizardDefaults.Truss();
+        p.HingedMembers = ["W99"];
+        var e = Assert.Single(FemWizardAuthoring.Validate(ctx.Db, p, null, Sortament()));
+        Assert.Equal("hingedMembers[0]", e.Path);
+        Assert.Contains("W99", e.Message);
+    }
+
     [Fact]
     public void Localize_FormatsArgs()
     {

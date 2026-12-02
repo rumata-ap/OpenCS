@@ -40,4 +40,19 @@ public static class FemWizardDefaults
             },
         ],
     };
+
+    /// <summary>Ферма по умолчанию: параллельные пояса, раскосная решётка, шарнирные узлы, 12 м × 6 панелей × 1,5 м,
+    /// трубы 140×5 и 100×4; собственный вес и снег 6 кН/м по верхнему поясу в узлы.</summary>
+    public static TrussWizardParams Truss() => new()
+    {
+        LoadCases =
+        [
+            new() { Tag = Loc.S("WizardCasePermanent"), Kind = FemWizardLoadCaseKind.Permanent, SelfWeight = true },
+            new()
+            {
+                Tag = Loc.S("WizardCaseSnow"), Kind = FemWizardLoadCaseKind.Snow,
+                Loads = [new() { Kind = TrussLoadKind.Distributed, Chord = TrussChord.Top, Q = 6 }],
+            },
+        ],
+    };
 }

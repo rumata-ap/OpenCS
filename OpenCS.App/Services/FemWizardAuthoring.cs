@@ -51,6 +51,11 @@ public static class FemWizardAuthoring
         string? catalogDirectory = null) =>
         Validate(db, FrameWizardValidator.Validate(p), tag, sortament, catalogDirectory, ("columns", p.Columns), ("beams", p.Beams));
 
+    /// <summary>Полная проверка фермы: параметры, имя схемы, сечения поясов и решётки.</summary>
+    public static List<FieldError> Validate(DatabaseService db, TrussWizardParams p, string? tag, ISteelSortament? sortament,
+        string? catalogDirectory = null) =>
+        Validate(db, TrussWizardValidator.Validate(p), tag, sortament, catalogDirectory, ("chords", p.Chords), ("web", p.Web));
+
     /// <summary>Ошибки ядра + имя схемы + ссылки сечений ролей (сечение роли с ошибками ядра в проекте не ищется).</summary>
     static List<FieldError> Validate(DatabaseService db, IEnumerable<FemWizardIssue> issues, string? tag, ISteelSortament? sortament,
         string? dir, params (string Prefix, FemWizardSectionChoice Choice)[] sections)
@@ -243,6 +248,13 @@ public static class FemWizardAuthoring
         bool withAnalysis, ISteelSortament? sortament, CancellationToken ct, string? catalogDirectory = null) =>
         CreateCoreAsync(app, Validate(app.Db, p, tag, sortament, catalogDirectory), () => FrameWizard.Generate(p),
             [(FrameWizard.RoleColumn, p.Columns), (FrameWizard.RoleBeam, p.Beams)], tag, withAnalysis, sortament, catalogDirectory, ct);
+
+    /// <summary>Мастер фермы целиком — как <see cref="CreateBeamAsync"/>; сечения поясов и решётки (одинаковый выбор —
+    /// одно сечение).</summary>
+    public static Task<FemWizardResult> CreateTrussAsync(IProjectContext app, TrussWizardParams p, string? tag,
+        bool withAnalysis, ISteelSortament? sortament, CancellationToken ct, string? catalogDirectory = null) =>
+        CreateCoreAsync(app, Validate(app.Db, p, tag, sortament, catalogDirectory), () => TrussWizard.Generate(p),
+            [(TrussWizard.RoleChord, p.Chords), (TrussWizard.RoleWeb, p.Web)], tag, withAnalysis, sortament, catalogDirectory, ct);
 
     /// <summary>Общий конвейер мастеров: ошибки полей — ничего не создаётся; иначе сечения ролей по порядку → модель →
     /// схема → сетка → (по флажку) постановка.</summary>
