@@ -5,9 +5,12 @@ namespace CScore.Fem.Editing;
 /// <summary>
 /// Вносит модель мастера в сессию одной отменой: копии узлов, КонЭ, загружений и нагрузок с Id сессии (временные
 /// отрицательные), Id схемы и сечениями по ролям; ссылки нагрузок перешиваются. Модель не меняется. Слияние с
-/// существующими узлами («Вставить мастером…») — отдельный срез.
+/// существующими узлами («Вставить мастером…») — отдельный срез. Пластины: Id областей (записаны службой) — по тегу КонЭ
+/// (<paramref name="regionIdsByTag"/>), сечения пластин — по ролям <see cref="FemWizardModel.PlateRoles"/>; линейные связи
+/// и нагрузки на КЭ копируются с Id схемы и загружений сессии.
 /// </summary>
-public sealed class ApplyWizardModelCommand(FemWizardModel model, IReadOnlyDictionary<string, int> sectionIdsByRole)
+public sealed class ApplyWizardModelCommand(FemWizardModel model, IReadOnlyDictionary<string, int> sectionIdsByRole,
+    IReadOnlyDictionary<string, int>? plateSectionIdsByRole = null, IReadOnlyDictionary<string, int>? regionIdsByTag = null)
     : IFemEditCommand
 {
     List<FemNode>? _nodes;
@@ -15,6 +18,8 @@ public sealed class ApplyWizardModelCommand(FemWizardModel model, IReadOnlyDicti
     List<FemLoadCase> _cases = [];
     List<FemMemberLoad> _memberLoads = [];
     List<FemNodeLoad> _nodeLoads = [];
+    List<FemLineSupport> _lineSupports = [];
+    List<FemElementLoad> _elementLoads = [];
 
     public void Do(FemSchemaEditSession session)
     {
@@ -24,10 +29,14 @@ public sealed class ApplyWizardModelCommand(FemWizardModel model, IReadOnlyDicti
         session.LoadCases.AddRange(_cases);
         session.MemberLoads.AddRange(_memberLoads);
         session.NodeLoads.AddRange(_nodeLoads);
+        session.LineSupports.AddRange(_lineSupports);
+        session.ElementLoads.AddRange(_elementLoads);
     }
 
     public void Undo(FemSchemaEditSession session)
     {
+        foreach (var x in _elementLoads) session.ElementLoads.Remove(x);
+        foreach (var x in _lineSupports) session.LineSupports.Remove(x);
         foreach (var x in _nodeLoads) session.NodeLoads.Remove(x);
         foreach (var x in _memberLoads) session.MemberLoads.Remove(x);
         foreach (var x in _cases) session.LoadCases.Remove(x);
@@ -59,6 +68,10 @@ public sealed class ApplyWizardModelCommand(FemWizardModel model, IReadOnlyDicti
             copy.SchemaId = schemaId;
             copy.CrossSectionId = model.MemberRoles.TryGetValue(m.ElemTag, out var role)
                 && sectionIdsByRole.TryGetValue(role, out int sid) ? sid : null;
+            if (model.PlateRoles.TryGetValue(m.ElemTag, out var plateRole) && plateSectionIdsByRole != null
+                && plateSectionIdsByRole.TryGetValue(plateRole, out int pid))
+                copy.PlateSectionId = pid;
+            if (regionIdsByTag != null && regionIdsByTag.TryGetValue(m.ElemTag, out int rid)) copy.PlanarRegionId = rid;
             memberIds[m.Id] = copy.Id;
             return copy;
         }).ToList();
@@ -89,6 +102,26 @@ public sealed class ApplyWizardModelCommand(FemWizardModel model, IReadOnlyDicti
         {
             SchemaId = schemaId, LoadCaseId = caseIds[l.LoadCaseId], NodeId = nodeIds[l.NodeId],
             Fx = l.Fx, Fy = l.Fy, Fz = l.Fz, Mx = l.Mx, My = l.My, Mz = l.Mz,
+        }).ToList();
+
+        _lineSupports = model.LineSupports.Select(s =>
+        {
+            var copy = s.Clone();
+            copy.Id = 0;
+            copy.SchemaId = schemaId;
+            return copy;
+        }).ToList();
+
+        _elementLoads = model.ElementLoads.Select(l =>
+        {
+            var copy = new FemElementLoad
+            {
+                SchemaId = schemaId, LoadCaseId = caseIds[l.LoadCaseId], Origin = l.Origin, TargetKind = l.TargetKind,
+                GroupId = l.GroupId, LoadKind = l.LoadKind, CoordinateSystem = l.CoordinateSystem, Axis = l.Axis,
+            };
+            copy.SetTargetTags(l.TargetTags);
+            copy.SetValues(l.Values);
+            return copy;
         }).ToList();
     }
 }

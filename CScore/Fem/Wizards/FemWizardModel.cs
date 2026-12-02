@@ -1,3 +1,5 @@
+using CScore.Planar;
+
 namespace CScore.Fem.Wizards;
 
 /// <summary>
@@ -17,4 +19,15 @@ public sealed class FemWizardModel
     public List<FemNodeLoad> NodeLoads { get; } = [];
     /// <summary>Шаг сетки стержней схемы, м (<see cref="FemSchema.MeshBarStepM"/>).</summary>
     public double? MeshBarStepM { get; set; }
+    /// <summary>Шаг сетки пластин схемы, м (<see cref="FemSchema.MeshPlateStepM"/>).</summary>
+    public double? MeshPlateStepM { get; set; }
+
+    /// <summary>Плоские области пластинчатых КонЭ (тег области = тег КонЭ); Id назначает служба при записи в БД.</summary>
+    public List<PlanarRegion> Regions { get; } = [];
+    /// <summary>Тег пластинчатого КонЭ → роль сечения пластины (<see cref="PlateWizard.RolePlate"/>); Id назначает служба.</summary>
+    public Dictionary<string, string> PlateRoles { get; } = new(StringComparer.Ordinal);
+    /// <summary>Линейные связи граней пластин (тег КонЭ, сторона контура, маска).</summary>
+    public List<FemLineSupport> LineSupports { get; } = [];
+    /// <summary>Нагрузки на КЭ с целью «теги КонЭ»; <c>LoadCaseId</c> — Id загружения модели.</summary>
+    public List<FemElementLoad> ElementLoads { get; } = [];
 }

@@ -52,4 +52,43 @@ public class ApplyWizardModelCommandTests
         Assert.Equal(4, session.Nodes.Count);
         Assert.Equal(lc, Assert.Single(session.LoadCases));
     }
+
+    [Fact]
+    public void Do_PlateParts_RegionAndPlateSectionIds_LineSupportsAndElementLoads()
+    {
+        var model = new FemWizardModel();
+        model.Members.Add(new FemMember { Id = -1, ElemTag = "P1", ElemType = "shell", NodeIdsJson = "[]", Kind = "plate" });
+        model.PlateRoles["P1"] = "plate";
+        model.LoadCases.Add(new FemLoadCase { Id = -1, Tag = "q" });
+        var support = new FemLineSupport { MemberTag = "P1", StartVertex = 2, Mask = 4, FixEdgeRotation = true, X2 = 6 };
+        model.LineSupports.Add(support);
+        var load = new FemElementLoad { LoadCaseId = -1, TargetKind = FemLoadTargetKinds.Members, Axis = "z" };
+        load.SetTargetTags(["P1"]);
+        load.SetValues([-5000]);
+        model.ElementLoads.Add(load);
+
+        var session = new FemSchemaEditSession(new FemSchema { Id = 9 });
+        session.Execute(new ApplyWizardModelCommand(model, new Dictionary<string, int>(),
+            new Dictionary<string, int> { ["plate"] = 3 }, new Dictionary<string, int> { ["P1"] = 7 }));
+
+        var m = Assert.Single(session.Members);
+        Assert.Equal((7, 3), (m.PlanarRegionId!.Value, m.PlateSectionId!.Value));
+        Assert.Null(m.CrossSectionId);
+        var s = Assert.Single(session.LineSupports);
+        Assert.NotSame(support, s);
+        Assert.Equal((9, "P1", 2, 4, true, 6.0), (s.SchemaId, s.MemberTag, s.StartVertex, s.Mask, s.FixEdgeRotation, s.X2));
+        var lc = Assert.Single(session.LoadCases);
+        var l = Assert.Single(session.ElementLoads);
+        Assert.NotSame(load, l);
+        Assert.Equal((9, lc.Id, "z", FemLoadTargetKinds.Members), (l.SchemaId, l.LoadCaseId, l.Axis, l.TargetKind));
+        Assert.Equal(["P1"], l.TargetTags);
+        Assert.Equal([-5000.0], l.Values);
+        Assert.Equal(-1, load.LoadCaseId); // модель не тронута
+        Assert.Equal(0, support.SchemaId);
+
+        session.Undo();
+        Assert.Empty(session.LineSupports);
+        Assert.Empty(session.ElementLoads);
+        Assert.Empty(session.Members);
+    }
 }
