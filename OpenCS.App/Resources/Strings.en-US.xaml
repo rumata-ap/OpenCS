@@ -8564,6 +8564,16 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="WizardErrFrameSpansEmpty">At least one span is required</system:String>
    <system:String x:Key="WizardErrStoreysEmpty">At least one storey is required</system:String>
    <system:String x:Key="WizardErrFrameMechanism">Pinned joints on pinned bases make the frame a mechanism (it sways). Fix the column bases or make the joints rigid</system:String>
+   <system:String x:Key="WizardErrTrussPanelsMin">At least two panels are needed</system:String>
+   <system:String x:Key="WizardErrTrussPanelsEven">The number of panels must be even: a ridge node or a triangular web</system:String>
+   <system:String x:Key="WizardErrTrussPanelsWarrenRidge">A triangular web with a ridge needs half the number of panels to be odd (2, 6, 10…), otherwise there is no ridge node</system:String>
+   <system:String x:Key="WizardErrTrussPanelsWarrenRidgeTop">A triangular web with a ridge and top-chord supports needs half the number of panels to be even (4, 8, 12…), otherwise there is no ridge node</system:String>
+   <system:String x:Key="WizardErrChordNodeUnknown">This chord has no node “{0}”</system:String>
+   <system:String x:Key="WizardErrTrussMemberUnknown">The truss has no member “{0}” (tags are on the sketch: BC, TC, W)</system:String>
+   <system:String x:Key="WizardErrTrussNodeUnknown">The truss has no node “{0}” (numbers are on the sketch)</system:String>
+   <system:String x:Key="WizardCaseSnow">Snow</system:String>
+   <system:String x:Key="CliCmdWizardTruss">Plane XZ truss from a parameters file (as the “Schema wizard → Truss” window)</system:String>
+   <system:String x:Key="CliDescribeWizardTruss">Plane XZ truss: outline, web, span and panels, pinned or rigid joints or continuous chords, point hinges, supports on the bottom or top chord, chord and web sections, nodal and distributed chord loads</system:String>
    <system:String x:Key="WizardErrStoreyUnknown">No storey “{0}”</system:String>
    <system:String x:Key="WizardErrAxisUnknown">No axis “{0}”</system:String>
    <system:String x:Key="WizardErrPointNeedsSpan">A point load needs a specific span or cantilever</system:String>

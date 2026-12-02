@@ -8,7 +8,7 @@ using OpenCS.Utilites;
 
 namespace OpenCS.Cli;
 
-/// <summary>Мастера схем: <c>wizard beam</c> — схема по файлу параметров; <c>describe wizard</c> — поля и образец.</summary>
+/// <summary>Мастера схем: <c>wizard beam|frame|truss</c> — схема по файлу параметров; <c>describe wizard</c> — поля и образец.</summary>
 sealed partial class CliApp
 {
     readonly Option<string> _wizardParams = new("--params") { Required = true };
@@ -21,6 +21,7 @@ sealed partial class CliApp
     [
         ("beam", typeof(BeamWizardParams), "CliDescribeWizardBeam", () => FemWizardDefaults.Beam()),
         ("frame", typeof(FrameWizardParams), "CliDescribeWizardFrame", () => FemWizardDefaults.Frame()),
+        ("truss", typeof(TrussWizardParams), "CliDescribeWizardTruss", () => FemWizardDefaults.Truss()),
     ];
 
     void DescribeWizardOptions()
@@ -40,6 +41,10 @@ sealed partial class CliApp
             p => p.Columns.Kind == FemWizardSectionKind.SteelCatalog || p.Beams.Kind == FemWizardSectionKind.SteelCatalog,
             FemWizardAuthoring.CreateFrameAsync),
             _wizardParams, _wizardTag, _wizardRun),
+        EditCommand("truss", "CliCmdWizardTruss", c => WizardAsync<TrussWizardParams>(c,
+            p => p.Chords.Kind == FemWizardSectionKind.SteelCatalog || p.Web.Kind == FemWizardSectionKind.SteelCatalog,
+            FemWizardAuthoring.CreateTrussAsync),
+            _wizardParams, _wizardTag, _wizardRun),
     };
 
     /// <summary>Создание схемы мастером: контекст проекта, параметры, имя, расчёт, сортамент, отмена.</summary>
@@ -54,7 +59,7 @@ sealed partial class CliApp
     }
 
     /// <summary>
-    /// <c>opencs wizard beam|frame</c> — как окно «Мастер схемы»: та же служба <see cref="FemWizardAuthoring"/>. Ошибки
+    /// <c>opencs wizard beam|frame|truss</c> — как окно «Мастер схемы»: та же служба <see cref="FemWizardAuthoring"/>. Ошибки
     /// разбора и полей — Usage, проект не меняется; расчёт по <c>--run</c> не удался — Failed, схема остаётся.
     /// </summary>
     Task<int> WizardAsync<T>(CliCall call, Func<T, bool> needsSortament, WizardCreate<T> create) where T : class

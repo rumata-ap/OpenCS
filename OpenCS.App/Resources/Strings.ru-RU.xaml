@@ -8564,6 +8564,16 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="WizardErrFrameSpansEmpty">Нужен хотя бы один пролёт</system:String>
    <system:String x:Key="WizardErrStoreysEmpty">Нужен хотя бы один этаж</system:String>
    <system:String x:Key="WizardErrFrameMechanism">Шарнирные узлы на шарнирных опорах — рама изменяема (сдвигается вбок). Защемите колонны или сделайте узлы жёсткими</system:String>
+   <system:String x:Key="WizardErrTrussPanelsMin">Нужно не меньше двух панелей</system:String>
+   <system:String x:Key="WizardErrTrussPanelsEven">Число панелей должно быть чётным: узел в коньке или треугольная решётка</system:String>
+   <system:String x:Key="WizardErrTrussPanelsWarrenRidge">У треугольной решётки с коньком половина числа панелей должна быть нечётной (2, 6, 10…) — иначе в коньке нет узла</system:String>
+   <system:String x:Key="WizardErrTrussPanelsWarrenRidgeTop">У треугольной решётки с коньком и опорами по верхнему поясу половина числа панелей должна быть чётной (4, 8, 12…) — иначе в коньке нет узла</system:String>
+   <system:String x:Key="WizardErrChordNodeUnknown">Нет узла «{0}» у этого пояса</system:String>
+   <system:String x:Key="WizardErrTrussMemberUnknown">В ферме нет стержня «{0}» (теги — на эскизе: BC, TC, W)</system:String>
+   <system:String x:Key="WizardErrTrussNodeUnknown">В ферме нет узла «{0}» (номера — на эскизе)</system:String>
+   <system:String x:Key="WizardCaseSnow">Снег</system:String>
+   <system:String x:Key="CliCmdWizardTruss">Плоская ферма XZ по файлу параметров (как окно «Мастер схемы → Ферма»)</system:String>
+   <system:String x:Key="CliDescribeWizardTruss">Плоская ферма XZ: очертание, решётка, пролёт и панели, шарнирные, жёсткие узлы или неразрезные пояса, точечные шарниры, опоры по нижнему или верхнему поясу, сечения поясов и решётки, узловые и погонные нагрузки на пояса</system:String>
    <system:String x:Key="WizardErrStoreyUnknown">Этажа «{0}» нет</system:String>
    <system:String x:Key="WizardErrAxisUnknown">Оси «{0}» нет</system:String>
    <system:String x:Key="WizardErrPointNeedsSpan">Сосредоточенная нагрузка задаётся на конкретном пролёте или консоли</system:String>

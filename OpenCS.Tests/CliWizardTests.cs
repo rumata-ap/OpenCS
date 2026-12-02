@@ -135,6 +135,35 @@ public sealed class CliWizardTests : IDisposable
         Assert.Equal(CliExitCode.Usage, (await Run("describe", "wizard", "dome")).Code);
     }
 
+    const string Truss = """
+        { "outline": "gable", "lattice": "triangularPosts", "span": 18, "panels": 6, "height": 1.2, "ridgeHeight": 2.4,
+          "chords": { "kind": "rcRectangle", "b": 0.3, "h": 0.3, "concrete": "B30", "rebar": "A500" },
+          "web": { "kind": "rcRectangle", "b": 0.2, "h": 0.2, "concrete": "B30", "rebar": "A500" },
+          "loadCases": [ { "tag": "S", "kind": "snow", "loads": [ { "kind": "distributed", "q": 6 } ] } ] }
+        """;
+
+    [Fact]
+    public async Task WizardTruss_CreatesSchema_AndRuns()
+    {
+        string project = await NewProject();
+        var r = await Run("--json", "wizard", "truss", project, "--params", Doc("truss.json", Truss), "--tag", "Ферма", "--run");
+        Assert.True(r.Code == CliExitCode.Ok, r.Err);
+        var o = JsonNode.Parse(r.Out)!;
+        Assert.Equal(14, o["nodes"]!.GetValue<int>());
+        Assert.Equal(25, o["members"]!.GetValue<int>());
+        Assert.Equal("ok", o["status"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task DescribeWizard_ShowsTruss()
+    {
+        Assert.Contains("truss", (await Run("describe", "wizard")).Out);
+        var json = await Run("--json", "describe", "wizard", "truss");
+        var sample = FemWizardJson.Read<TrussWizardParams>(JsonNode.Parse(json.Out)!["example"]!.ToJsonString());
+        Assert.Empty(TrussWizardValidator.Validate(sample));
+        Assert.Contains("loadCases[].loads[].toNodes", (await Run("describe", "wizard", "truss")).Out);
+    }
+
     const string Frame = """
         { "spans": [6, 4], "storeys": [4, 3], "consoleRight": 1.5, "joints": "pinned",
           "columns": { "kind": "rcRectangle", "b": 0.4, "h": 0.4, "concrete": "B25", "rebar": "A500" },
