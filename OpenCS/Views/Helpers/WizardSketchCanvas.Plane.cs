@@ -43,10 +43,17 @@ public sealed partial class WizardSketchCanvas
         var loads = s.Items.OfType<SketchDistributed>().ToList();
         double qMax = loads.Select(l => Math.Max(Math.Abs(l.Q1), Math.Abs(l.Q2))).DefaultIfEmpty(0).Max();
         var points = s.Items.OfType<SketchPoint>().ToList();
+        // подписи нагрузок обходят стойки (вертикальные стержни) так же, как сосредоточенные воздействия
+        var columnXs = s.Items.OfType<SketchMember>().Where(m => Math.Abs(m.U1 - m.U2) < 1e-9).Select(m => X(m.U1)).Distinct().ToList();
+        // нагрузка с подписью не должна доставать до ригеля этажом выше: высота — по наименьшему шагу уровней
+        var levels = s.Items.OfType<SketchMember>().SelectMany(m => new[] { m.V1, m.V2 }).Select(v => Math.Round(v, 9))
+            .Distinct().Order().ToList();
+        double gapPx = levels.Zip(levels.Skip(1), (a, b) => (b - a) * k).DefaultIfEmpty(double.MaxValue).Min();
+        double loadH = Math.Clamp(gapPx - LabelH - 10, 2 * LoadMinH, LoadMaxH);
         foreach (var level in loads.GroupBy(l => Math.Round(l.V, 9)))
         {
-            var placed = Stack(level.SelectMany(Split).ToList(), qMax);
-            var pointXs = points.Where(p => Math.Abs(p.V - level.Key) < 1e-9).Select(p => X(p.U)).ToList();
+            var placed = Stack(level.SelectMany(Split).ToList(), qMax, loadH);
+            var pointXs = points.Where(p => Math.Abs(p.V - level.Key) < 1e-9).Select(p => X(p.U)).Concat(columnXs).ToList();
             for (int i = 0; i < placed.Count; i++)
             {
                 var p = placed[i];
@@ -73,7 +80,8 @@ public sealed partial class WizardSketchCanvas
 
         double baseY = Y(s.VMin);
         foreach (var d in s.Items.OfType<SketchDimension>())
-            DrawDimension(dc, X(d.U1), X(d.U2), baseY + SupportH + DimGap + d.Row * DimRow, baseY, Number(d.Value) + " " + Loc.S("WizardUnitM"), Text);
+            DrawDimension(dc, X(d.U1), X(d.U2), baseY + SupportH + DimGap + d.Row * DimRow, baseY, Number(d.Value) + " " + Loc.S("WizardUnitM"), Text,
+                EdgeSide(s, d));
         double rightX = X(s.UMax);
         foreach (var d in s.Items.OfType<SketchDimensionV>())
             DrawDimensionV(dc, Y(d.V1), Y(d.V2), rightX + DimGap + d.Col * DimRow, rightX, Number(d.Value) + " " + Loc.S("WizardUnitM"), Text);

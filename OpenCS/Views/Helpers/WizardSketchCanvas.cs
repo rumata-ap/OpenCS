@@ -145,7 +145,7 @@ public sealed partial class WizardSketchCanvas : FrameworkElement
         foreach (var sup in s.Items.OfType<SketchSupport>())
             DrawSupport(dc, sup.Glyph, X(sup.U), axisY, sup.U - s.UMin <= s.UMax - sup.U);
         foreach (var d in s.Items.OfType<SketchDimension>())
-            DrawDimension(dc, X(d.U1), X(d.U2), dimY0 + d.Row * DimRow, axisY, Number(d.Value) + " " + Loc.S("WizardUnitM"), Text);
+            DrawDimension(dc, X(d.U1), X(d.U2), dimY0 + d.Row * DimRow, axisY, Number(d.Value) + " " + Loc.S("WizardUnitM"), Text, EdgeSide(s, d));
         foreach (var g in groups)
             foreach (var p in g.Items) DrawPoint(dc, g, p, X(p.U), axisY, Label);
     }
@@ -160,6 +160,15 @@ public sealed partial class WizardSketchCanvas : FrameworkElement
         return candidates.Where(c => c >= x1 && c <= x2).DefaultIfEmpty(mid)
             .Select(c => (c, d: pointXs.Min(px => Math.Abs(px - c))))
             .Aggregate((a, b) => b.d > a.d + 30 ? b : a).c;
+    }
+
+    /// <summary>Сторона ряда размеров, у края которой стоит размер: +1 — правый край, −1 — левый, 0 — в середине.</summary>
+    static int EdgeSide(WizardSketch s, SketchDimension d)
+    {
+        var row = s.Items.OfType<SketchDimension>().Where(x => x.Row == d.Row).ToList();
+        if (d.U2 >= row.Max(x => x.U2) - 1e-9) return 1;
+        if (d.U1 <= row.Min(x => x.U1) + 1e-9) return -1;
+        return 0;
     }
 
     static double ForceVLength(PointGroup g) => Math.Max(PointArrow, g.SlotsTop + 6);
@@ -184,9 +193,9 @@ public sealed partial class WizardSketchCanvas : FrameworkElement
 Math.Abs(prev.U2 - cur.U1) < 1e-9 && prev.Q1 == prev.Q2 && cur.Q1 == cur.Q2 && prev.Q1 == cur.Q1;
 
     /// <summary>Ярусы: часть той же стороны, перекрывающая уже размещённую, ставится дальше от оси (над её подписью).</summary>
-    static List<PlacedLoad> Stack(List<LoadPiece> pieces, double qMax)
+    static List<PlacedLoad> Stack(List<LoadPiece> pieces, double qMax, double maxH = LoadMaxH)
     {
-        double H(double q) => q == 0 || qMax <= 0 ? 0 : Math.Max(LoadMinH, LoadMaxH * Math.Abs(q) / qMax);
+        double H(double q) => q == 0 || qMax <= 0 ? 0 : Math.Max(LoadMinH, maxH * Math.Abs(q) / qMax);
         var placed = new List<PlacedLoad>();
         foreach (var l in pieces)
         {
@@ -262,8 +271,9 @@ Math.Abs(prev.U2 - cur.U1) < 1e-9 && prev.Q1 == prev.Q2 && cur.Q1 == cur.Q2 && p
             dc.DrawLine(SupportPen, new Point(hx + 4, baseY), new Point(hx, baseY + 5));
     }
 
+    /// <param name="outside">Узкий размер у края ряда: +1 — подпись справа от него, −1 — слева, 0 — без подписи.</param>
     static void DrawDimension(DrawingContext dc, double x1, double x2, double y, double axisY, string text,
-        Func<string, Brush, FormattedText> make)
+        Func<string, Brush, FormattedText> make, int outside = 0)
     {
         dc.DrawLine(DimPen, new Point(x1, y), new Point(x2, y));
         foreach (double x in new[] { x1, x2 })
@@ -272,7 +282,13 @@ Math.Abs(prev.U2 - cur.U1) < 1e-9 && prev.Q1 == prev.Q2 && cur.Q1 == cur.Q2 && p
             dc.DrawLine(DimPen, new Point(x - 3, y + 3), new Point(x + 3, y - 3));
         }
         var ft = make(text, DimBrush);
-        if (ft.Width + 4 > x2 - x1 && x2 - x1 < 30) return; // слишком тесно — без подписи
+        if (ft.Width + 4 > x2 - x1 && x2 - x1 < 30)
+        {
+            // слишком тесно: у края ряда — подпись снаружи, иначе без подписи
+            if (outside > 0) dc.DrawText(ft, new Point(x2 + 4, y - ft.Height - 1));
+            else if (outside < 0) dc.DrawText(ft, new Point(x1 - 4 - ft.Width, y - ft.Height - 1));
+            return;
+        }
         dc.DrawText(ft, new Point((x1 + x2) / 2 - ft.Width / 2, y - ft.Height - 1));
     }
 
