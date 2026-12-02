@@ -24,7 +24,7 @@ public sealed class FemWizardWindowVM : ViewModelBase
         _app = app;
         _sortament = sortament;
         _prefsPath = prefsPath;
-        Kinds = [new("beam", Loc.S("WizardKindBeam")), new("frame", Loc.S("WizardKindFrame"))];
+        Kinds = [new("beam", Loc.S("WizardKindBeam")), new("frame", Loc.S("WizardKindFrame")), new("truss", Loc.S("WizardKindTruss"))];
         var sections = app.Db.CrossSections.Select(s => s.Tag).OrderBy(t => t, StringComparer.CurrentCultureIgnoreCase).ToList();
         var gamma = app.CalcSettings.ToSp20GammaDefaults();
         var prefs = FemWizardPreferences.Load(prefsPath);
@@ -32,7 +32,9 @@ public sealed class FemWizardWindowVM : ViewModelBase
         Beam.Load(prefs.Beam ?? FemWizardDefaults.Beam());
         Frame = new FrameWizardVM(sections, sortament, gamma, p => FemWizardAuthoring.Validate(app.Db, p, null, sortament));
         Frame.Load(prefs.Frame ?? FemWizardDefaults.Frame());
-        foreach (IFemWizardPageVM page in new IFemWizardPageVM[] { Beam, Frame })
+        Truss = new TrussWizardVM(sections, sortament, gamma, p => FemWizardAuthoring.Validate(app.Db, p, null, sortament));
+        Truss.Load(prefs.Truss ?? FemWizardDefaults.Truss());
+        foreach (IFemWizardPageVM page in new IFemWizardPageVM[] { Beam, Frame, Truss })
             page.Changed += () =>
             {
                 if (page != Current) return;
@@ -44,7 +46,7 @@ public sealed class FemWizardWindowVM : ViewModelBase
         CreateCommand = new RelayCommand(async _ => await CreateAsync(), _ => CanCreate);
     }
 
-    /// <summary>Виды мастеров: балка, рама.</summary>
+    /// <summary>Виды мастеров: балка, рама, ферма.</summary>
     public IReadOnlyList<WizardOption<string>> Kinds { get; }
 
     /// <summary>Вид мастера; смена показывает его страницу (параметры другой страницы сохраняются до закрытия окна).</summary>
@@ -53,9 +55,9 @@ public sealed class FemWizardWindowVM : ViewModelBase
         get => _kind;
         set
         {
-            if (_kind == value || value is not ("beam" or "frame")) return;
+            if (_kind == value || value is not ("beam" or "frame" or "truss")) return;
             _kind = value;
-            _current = value == "frame" ? Frame : Beam;
+            _current = value switch { "frame" => Frame, "truss" => Truss, _ => Beam };
             _failure = null;
             OnPropertyChanged();
             OnPropertyChanged(nameof(Current));
@@ -67,6 +69,7 @@ public sealed class FemWizardWindowVM : ViewModelBase
     public IFemWizardPageVM Current => _current;
     public BeamWizardVM Beam { get; }
     public FrameWizardVM Frame { get; }
+    public TrussWizardVM Truss { get; }
     public RelayCommand CreateCommand { get; }
 
     /// <summary>Создан: схема, сетка, постановка; окно закрывается, результат показывает хозяин.</summary>
@@ -153,6 +156,13 @@ public sealed class FemWizardWindowVM : ViewModelBase
             errors = FemWizardAuthoring.Validate(_app.Db, p, tag, _sortament);
             create = () => FemWizardAuthoring.CreateFrameAsync(_app, p, tag, _createAnalysis, _sortament, CancellationToken.None);
             save = () => FemWizardPreferences.Update(x => x.Frame = p, _prefsPath);
+        }
+        else if (_kind == "truss")
+        {
+            var p = Truss.ToParams();
+            errors = FemWizardAuthoring.Validate(_app.Db, p, tag, _sortament);
+            create = () => FemWizardAuthoring.CreateTrussAsync(_app, p, tag, _createAnalysis, _sortament, CancellationToken.None);
+            save = () => FemWizardPreferences.Update(x => x.Truss = p, _prefsPath);
         }
         else
         {

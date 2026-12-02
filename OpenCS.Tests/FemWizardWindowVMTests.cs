@@ -121,4 +121,30 @@ public sealed class FemWizardWindowVMTests : IDisposable
         Assert.Equal([4.0], back.Beam!.Spans);
         Assert.Equal(CScore.Fem.Wizards.FrameJoints.Pinned, back.Frame!.Joints);
     }
+
+    [Fact]
+    public async Task SwitchToTruss_CreateMakesTruss()
+    {
+        using var ctx = Open();
+        string prefs = Path.Combine(_dir, "wizards.json");
+        var vm = new FemWizardWindowVM(ctx, null, prefs);
+        // трубы умолчания требуют сортамента — без него ЖБ-сечения
+        var p = FemWizardDefaults.Truss();
+        p.Chords = new() { Kind = CScore.Fem.Wizards.FemWizardSectionKind.RcRectangle, B = 0.2, H = 0.2, Concrete = "B25", Rebar = "A500" };
+        p.Web = new() { Kind = CScore.Fem.Wizards.FemWizardSectionKind.RcRectangle, B = 0.2, H = 0.2, Concrete = "B25", Rebar = "A500" };
+        vm.Truss.Load(p);
+        vm.Kind = "truss";
+        Assert.Same(vm.Truss, vm.Current);
+        Assert.True(vm.CanCreate, vm.CreateHint);
+
+        FemWizardResult? got = null;
+        vm.Created += r => got = r;
+        await vm.CreateAsync();
+        Assert.True(got!.Ok);
+        var tags = ctx.Db.GetFemMembers(got.Schema!.Id).Select(m => m.ElemTag).ToList();
+        Assert.Contains("BC1", tags);
+        Assert.Contains("TC1", tags);
+        Assert.Contains("W1", tags);
+        Assert.Equal(12, FemWizardPreferences.Load(prefs).Truss!.Span);
+    }
 }

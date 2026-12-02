@@ -23,6 +23,10 @@ public sealed class FemWizardPreferences
     [JsonPropertyName("frame")]
     public FrameWizardParams? Frame { get; set; }
 
+    /// <summary>Мастер фермы; null — не запускался.</summary>
+    [JsonPropertyName("truss")]
+    public TrussWizardParams? Truss { get; set; }
+
     /// <summary>Читает файл, меняет параметры одного мастера и записывает: остальные мастера сохраняются.</summary>
     public static bool Update(Action<FemWizardPreferences> change, string? path = null)
     {

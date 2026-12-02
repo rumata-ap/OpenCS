@@ -34,4 +34,14 @@ public sealed class FemWizardPreferencesTests : IDisposable
         Assert.Equal([4.0], back.Beam!.Spans);
         Assert.Equal([3.0, 3], back.Frame!.Storeys);
     }
+
+    [Fact]
+    public void Update_Truss_KeepsBeam()
+    {
+        Assert.True(FemWizardPreferences.Update(x => x.Beam = OpenCS.Services.FemWizardDefaults.Beam(), _path));
+        Assert.True(FemWizardPreferences.Update(x => x.Truss = OpenCS.Services.FemWizardDefaults.Truss(), _path));
+        var back = FemWizardPreferences.Load(_path);
+        Assert.NotNull(back.Beam);
+        Assert.Equal(12, back.Truss!.Span);
+    }
 }
