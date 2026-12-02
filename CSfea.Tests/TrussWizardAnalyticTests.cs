@@ -139,7 +139,7 @@ public class TrussWizardAnalyticTests
         Assert.Equal(40, Math.Abs(Axial(r, "BC3")), 0.03 * 40);
     }
 
-    /// <summary>Таблицы усилий от единичных нагрузок серии 1.460.3-23.98 вып. 1 (листы КМ-60, КМ-61), загружение № 1:
+    /// <summary>Таблицы усилий от единичных нагрузок серии 1.460.3-23.98 вып. 1 (листы КМ-60…КМ-62), загружение № 1:
     /// S0 в узлах верхнего пояса, 0,5·S0 в крайних. Оси: 1040 мм на опоре, уклон 0,1; усилия в долях S0, растяжение «+»,
     /// в таблице округлены до 0,1.</summary>
     public static TheoryData<double, int, double, double[], double[], double[]> MolodechnoSeries() => new()
@@ -148,6 +148,9 @@ public class TrussWizardAnalyticTests
           [3.8, -3.3, 1.3, -1.2, -0.3, 0.3, 0.3, -0.3, -1.2, 1.3, -3.3, 3.8] },
         { 24, 16, 2.24, [-4.4, -9.6, -11.3, -11.2, -11.2, -11.3, -9.6, -4.4], [7.8, 10.9, 11.6, 10.7, 11.6, 10.9, 7.8],
           [5.4, -4.6, 2.3, -2.1, 0.6, -0.5, -0.8, 0.7, 0.7, -0.8, -0.5, 0.6, -2.1, 2.3, -4.6, 5.4] },
+        { 30, 20, 2.54, [-5.7, -12.6, -15.5, -16.2, -15.5, -15.5, -16.2, -15.5, -12.6, -5.7],
+          [10.0, 14.6, 16.2, 16.0, 14.8, 16.0, 16.2, 14.6, 10.0],
+          [6.9, -5.9, 3.4, -3.1, 1.3, -1.3, -0.2, 0.2, -1.2, 1.2, 1.2, -1.2, 0.2, -0.2, -1.3, 1.3, -3.1, 3.4, -5.9, 6.9] },
     };
 
     [Theory]
@@ -175,7 +178,7 @@ public class TrussWizardAnalyticTests
         var bad = rows.Where(x => Math.Abs(x.Table - x.Fem) > Tol).Select(x => $"{x.Tag}: {x.Table} / {x.Fem:F3}").ToList();
         Assert.True(bad.Count == 0, string.Join("; ", bad));
         if (span == 18) Assert.Equal(-6.5763, tension * Axial(r, "TC2"), 1e-4);
-        else Assert.Equal(0.4996, tension * Axial(r, "W5"), 1e-4);
+        else if (span == 24) Assert.Equal(0.4996, tension * Axial(r, "W5"), 1e-4);
         Assert.Equal(panels / 2, SumRz(r), 1e-6 * panels);       // Rл + Rпр
     }
 
