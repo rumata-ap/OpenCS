@@ -21,4 +21,23 @@ public static class FemWizardDefaults
             },
         ],
     };
+
+    /// <summary>Однопролётная одноэтажная рама 6 × 3,3 м, защемление, жёсткие узлы; колонны ЖБ 400×400, ригели 300×600
+    /// (B25, A500); «Постоянная» (собственный вес), «Полезная» 10 кН/м на все ригели, «Ветер» 5 кН по оси 1 на всех этажах.</summary>
+    public static FrameWizardParams Frame() => new()
+    {
+        Spans = [6.0], Storeys = [3.3],
+        Columns = new() { Kind = FemWizardSectionKind.RcRectangle, B = 0.4, H = 0.4, Concrete = "B25", Rebar = "A500" },
+        Beams = new() { Kind = FemWizardSectionKind.RcRectangle, B = 0.3, H = 0.6, Concrete = "B25", Rebar = "A500" },
+        LoadCases =
+        [
+            new() { Tag = Loc.S("WizardCasePermanent"), Kind = FemWizardLoadCaseKind.Permanent, SelfWeight = true },
+            new() { Tag = Loc.S("WizardCaseLive"), Kind = FemWizardLoadCaseKind.ShortTerm, Loads = [new() { Q = 10 }] },
+            new()
+            {
+                Tag = Loc.S("WizardCaseWind"), Kind = FemWizardLoadCaseKind.Wind,
+                Loads = [new() { Kind = FrameLoadKind.Node, Storey = "all", Axis = "1", Fx = 5 }],
+            },
+        ],
+    };
 }

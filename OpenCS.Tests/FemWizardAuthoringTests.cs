@@ -140,4 +140,50 @@ public sealed class FemWizardAuthoringTests : IDisposable
         var e = FemWizardAuthoring.Localize([new FemWizardIssue("loadCases[1].tag", "WizardErrTagDuplicate", "Снег")]);
         Assert.Equal(("loadCases[1].tag", "Имя «Снег» уже есть"), (e[0].Path, e[0].Message));
     }
+
+    [Fact]
+    public async Task Frame_Defaults_SchemaTwoSectionsMeshAnalysis()
+    {
+        using var ctx = Open();
+        var r = await FemWizardAuthoring.CreateFrameAsync(ctx, FemWizardDefaults.Frame(), "Рама", true, null, CancellationToken.None);
+        Assert.True(r.Ok, Text(r));
+        var members = ctx.Db.GetFemMembers(r.Schema!.Id);
+        Assert.Equal(["B1", "C1", "C2"], members.Select(m => m.ElemTag).Order());
+        var col = ctx.Db.CrossSections.Single(s => s.Id == members.Single(m => m.ElemTag == "C1").CrossSectionId);
+        var beam = ctx.Db.CrossSections.Single(s => s.Id == members.Single(m => m.ElemTag == "B1").CrossSectionId);
+        Assert.Contains("400×400", col.Tag);
+        Assert.Contains("300×600", beam.Tag);
+        Assert.Equal(3, ctx.Db.GetFemLoadCases(r.Schema.Id).Count);
+        Assert.Single(ctx.Db.GetFemNodeLoads(r.Schema.Id));
+        Assert.NotEmpty(ctx.Db.GetFemMeshElements(r.Schema.Id));
+        var done = await FemAnalysisExecutor.RunAndSaveAsync(ctx, r.Analysis!);
+        Assert.Equal("ok", done!.Status);
+    }
+
+    [Fact]
+    public async Task Frame_SameChoiceForBothRoles_OneSection()
+    {
+        using var ctx = Open();
+        var p = FemWizardDefaults.Frame();
+        p.Beams = p.Columns;
+        var r = await FemWizardAuthoring.CreateFrameAsync(ctx, p, null, false, null, CancellationToken.None);
+        Assert.True(r.Ok, Text(r));
+        Assert.Single(r.Created.Sections);
+        Assert.Empty(r.Created.ReusedSections);
+        Assert.Single(ctx.Db.GetFemMembers(r.Schema!.Id).Select(m => m.CrossSectionId).Distinct());
+    }
+
+    [Fact]
+    public async Task Frame_RoleErrors_HavePrefix_NothingCreated()
+    {
+        using var ctx = Open();
+        var p = FemWizardDefaults.Frame();
+        p.Columns = new() { Kind = FemWizardSectionKind.Existing, Tag = "нет такого" };
+        p.Beams.Concrete = "B999";
+        int before = ctx.Db.FemSchemas.Count;
+        var r = await FemWizardAuthoring.CreateFrameAsync(ctx, p, null, false, null, CancellationToken.None);
+        Assert.False(r.Ok);
+        Assert.Equal(["beams.concrete", "columns.tag"], r.Errors.Select(e => e.Path).Order());
+        Assert.Equal(before, ctx.Db.FemSchemas.Count);
+    }
 }

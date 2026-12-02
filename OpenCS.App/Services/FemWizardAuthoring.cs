@@ -43,43 +43,55 @@ public static class FemWizardAuthoring
 
     /// <summary>Полная проверка перед созданием: параметры, имя схемы (пусто — будет свободное), сечение.</summary>
     public static List<FieldError> Validate(DatabaseService db, BeamWizardParams p, string? tag, ISteelSortament? sortament,
-        string? catalogDirectory = null)
+        string? catalogDirectory = null) =>
+        Validate(db, BeamWizardValidator.Validate(p), tag, sortament, catalogDirectory, ("section", p.Section));
+
+    /// <summary>Полная проверка рамы: параметры, имя схемы, сечения колонн и ригелей.</summary>
+    public static List<FieldError> Validate(DatabaseService db, FrameWizardParams p, string? tag, ISteelSortament? sortament,
+        string? catalogDirectory = null) =>
+        Validate(db, FrameWizardValidator.Validate(p), tag, sortament, catalogDirectory, ("columns", p.Columns), ("beams", p.Beams));
+
+    /// <summary>Ошибки ядра + имя схемы + ссылки сечений ролей (сечение роли с ошибками ядра в проекте не ищется).</summary>
+    static List<FieldError> Validate(DatabaseService db, IEnumerable<FemWizardIssue> issues, string? tag, ISteelSortament? sortament,
+        string? dir, params (string Prefix, FemWizardSectionChoice Choice)[] sections)
     {
-        var e = Localize(BeamWizardValidator.Validate(p));
+        var e = Localize(issues);
         if (!string.IsNullOrWhiteSpace(tag) && FemSchemaAuthoring.TagError(db, tag) is { } te) e.Add(new("tag", te));
-        if (!e.Any(x => x.Path.StartsWith("section.", StringComparison.Ordinal)))
-            e.AddRange(SectionErrors(db, p.Section, sortament, catalogDirectory));
+        foreach (var (prefix, choice) in sections)
+            if (!e.Any(x => x.Path.StartsWith(prefix + ".", StringComparison.Ordinal)))
+                e.AddRange(SectionErrors(db, choice, prefix, sortament, dir));
         return e;
     }
 
-    static IEnumerable<FieldError> SectionErrors(DatabaseService db, FemWizardSectionChoice c, ISteelSortament? sortament, string? dir)
+    static IEnumerable<FieldError> SectionErrors(DatabaseService db, FemWizardSectionChoice c, string prefix, ISteelSortament? sortament,
+        string? dir)
     {
         switch (c.Kind)
         {
             case FemWizardSectionKind.Existing:
                 if (FindSection(db, c.Tag!) == null)
-                    yield return new("section.tag", string.Format(Loc.S("WizardErrSectionMissing"), c.Tag!.Trim()));
+                    yield return new($"{prefix}.tag", string.Format(Loc.S("WizardErrSectionMissing"), c.Tag!.Trim()));
                 break;
             case FemWizardSectionKind.RcRectangle:
                 if (Concrete(db, c.Concrete, dir) == null)
-                    yield return new("section.concrete", string.Format(Loc.S("WizardErrConcreteClass"), c.Concrete));
+                    yield return new($"{prefix}.concrete", string.Format(Loc.S("WizardErrConcreteClass"), c.Concrete));
                 if (Rebar(db, c.Rebar, dir) == null)
-                    yield return new("section.rebar", string.Format(Loc.S("WizardErrRebarClass"), c.Rebar));
+                    yield return new($"{prefix}.rebar", string.Format(Loc.S("WizardErrRebarClass"), c.Rebar));
                 break;
             case FemWizardSectionKind.SteelCatalog:
                 if (sortament == null)
                 {
-                    yield return new("section.profile", Loc.S("WizardErrSortamentMissing"));
+                    yield return new($"{prefix}.profile", Loc.S("WizardErrSortamentMissing"));
                     break;
                 }
                 var found = SteelCatalogSearch.Find(sortament, c.Profile!, c.Standard);
                 if (found.Ambiguous.Count > 0)
-                    yield return new("section.profile",
+                    yield return new($"{prefix}.profile",
                         string.Format(Loc.S("WizardErrProfileAmbiguous"), c.Profile, string.Join("; ", found.Ambiguous)));
                 else if (found.Entry is not { } entry)
-                    yield return new("section.profile", string.Format(Loc.S("WizardErrProfileNotFound"), c.Profile));
+                    yield return new($"{prefix}.profile", string.Format(Loc.S("WizardErrProfileNotFound"), c.Profile));
                 else if (Steel(entry, c.Steel, dir) == null)
-                    yield return new("section.steel", string.Format(Loc.S("WizardErrSteelMark"), c.Steel,
+                    yield return new($"{prefix}.steel", string.Format(Loc.S("WizardErrSteelMark"), c.Steel,
                         (Math.Max(entry.Tf, entry.Tw) * 1000).ToString("0.#", CultureInfo.CurrentCulture)));
                 break;
         }
@@ -125,7 +137,7 @@ public static class FemWizardAuthoring
                 foreach (var s in db.CrossSections)
                     if (rc.TryGetDefinition(s, out var d) && RcSectionBuilder.Matches(d, key))
                     {
-                        created.ReusedSections.Add(s.Tag);
+                        if (!created.Sections.Contains(s.Tag)) created.ReusedSections.Add(s.Tag);
                         return s.Id;
                     }
                 var (definition, reason) = RcSectionBuilder.Build(profile, concrete.Id, rebar.Id, $"{concrete.Tag} {rebar.Tag}");
@@ -148,7 +160,7 @@ public static class FemWizardAuthoring
                     if (steelService.TryGetDefinition(s, out var d) && d.MaterialId == steel.Id
                         && d.Catalog is { } cat && cat.Name == entry.Name && cat.Standard == entry.Standard)
                     {
-                        created.ReusedSections.Add(s.Tag);
+                        if (!created.Sections.Contains(s.Tag)) created.ReusedSections.Add(s.Tag);
                         return s.Id;
                     }
                 var section = new CrossSection { Num = NextNum(db) };
@@ -220,16 +232,31 @@ public static class FemWizardAuthoring
     /// Мастер балки целиком: проверка → сечение → модель → схема → сетка → (по флажку) постановка. Ошибки полей —
     /// ничего не создаётся. Сбой сетки не отменяет схему (диагностика — в <see cref="FemWizardResult.Mesh"/> и журнале).
     /// </summary>
-    public static async Task<FemWizardResult> CreateBeamAsync(IProjectContext app, BeamWizardParams p, string? tag,
-        bool withAnalysis, ISteelSortament? sortament, CancellationToken ct, string? catalogDirectory = null)
+    public static Task<FemWizardResult> CreateBeamAsync(IProjectContext app, BeamWizardParams p, string? tag,
+        bool withAnalysis, ISteelSortament? sortament, CancellationToken ct, string? catalogDirectory = null) =>
+        CreateCoreAsync(app, Validate(app.Db, p, tag, sortament, catalogDirectory), () => BeamWizard.Generate(p),
+            [(BeamWizard.RoleBeam, p.Section)], tag, withAnalysis, sortament, catalogDirectory, ct);
+
+    /// <summary>Мастер рамы целиком — как <see cref="CreateBeamAsync"/>; сечения колонн и ригелей (одинаковый выбор —
+    /// одно сечение).</summary>
+    public static Task<FemWizardResult> CreateFrameAsync(IProjectContext app, FrameWizardParams p, string? tag,
+        bool withAnalysis, ISteelSortament? sortament, CancellationToken ct, string? catalogDirectory = null) =>
+        CreateCoreAsync(app, Validate(app.Db, p, tag, sortament, catalogDirectory), () => FrameWizard.Generate(p),
+            [(FrameWizard.RoleColumn, p.Columns), (FrameWizard.RoleBeam, p.Beams)], tag, withAnalysis, sortament, catalogDirectory, ct);
+
+    /// <summary>Общий конвейер мастеров: ошибки полей — ничего не создаётся; иначе сечения ролей по порядку → модель →
+    /// схема → сетка → (по флажку) постановка.</summary>
+    static async Task<FemWizardResult> CreateCoreAsync(IProjectContext app, List<FieldError> errors, Func<FemWizardModel> generate,
+        IReadOnlyList<(string Role, FemWizardSectionChoice Choice)> roles, string? tag, bool withAnalysis, ISteelSortament? sortament,
+        string? catalogDirectory, CancellationToken ct)
     {
         var created = new FemWizardCreatedItems();
-        var errors = Validate(app.Db, p, tag, sortament, catalogDirectory);
         if (errors.Count > 0) return new(null, errors, null, null, created);
 
-        var model = BeamWizard.Generate(p);
-        int sectionId = ResolveSection(app.Db, p.Section, sortament, catalogDirectory, created);
-        var schema = CreateSchema(app.Db, model, new Dictionary<string, int> { [BeamWizard.RoleBeam] = sectionId }, tag);
+        var model = generate();
+        var sectionIds = new Dictionary<string, int>();
+        foreach (var (role, choice) in roles) sectionIds[role] = ResolveSection(app.Db, choice, sortament, catalogDirectory, created);
+        var schema = CreateSchema(app.Db, model, sectionIds, tag);
         app.LogService.Info(string.Format(Loc.S("WizardSchemaCreated"), schema.Tag, model.Nodes.Count, model.Members.Count,
             model.LoadCases.Count));
 

@@ -8579,6 +8579,7 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="WizardAnalysisTag">Linear</system:String>
    <system:String x:Key="WizardCasePermanent">Permanent</system:String>
    <system:String x:Key="WizardCaseLive">Live</system:String>
+   <system:String x:Key="WizardCaseWind">Wind</system:String>
    <system:String x:Key="WizardSchemaCreated">Schema “{0}” created by the wizard: {1} nodes, {2} members, {3} load cases</system:String>
    <system:String x:Key="CliCmdWizard">Create an FE schema with a wizard from parameters</system:String>
    <system:String x:Key="CliCmdWizardBeam">Beam along X: spans, cantilevers, supports, section, load cases</system:String>

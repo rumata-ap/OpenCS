@@ -8579,6 +8579,7 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="WizardAnalysisTag">Линейный</system:String>
    <system:String x:Key="WizardCasePermanent">Постоянная</system:String>
    <system:String x:Key="WizardCaseLive">Полезная</system:String>
+   <system:String x:Key="WizardCaseWind">Ветер</system:String>
    <system:String x:Key="WizardSchemaCreated">Схема «{0}» создана мастером: узлов {1}, КонЭ {2}, загружений {3}</system:String>
    <system:String x:Key="CliCmdWizard">Создать МКЭ-схему мастером по параметрам</system:String>
    <system:String x:Key="CliCmdWizardBeam">Балка вдоль X: пролёты, консоли, опоры, сечение, загружения</system:String>
