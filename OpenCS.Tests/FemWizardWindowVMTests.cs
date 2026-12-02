@@ -94,4 +94,31 @@ public sealed class FemWizardWindowVMTests : IDisposable
         Assert.True(vm.Beam.HasConsoleRight);
         Assert.Equal(3, vm.Beam.Supports.Count);
     }
+
+    [Fact]
+    public async Task SwitchToFrame_CreateMakesFrame_KeepsBeamPrefs()
+    {
+        using var ctx = Open();
+        string prefs = Path.Combine(_dir, "wizards.json");
+        FemWizardPreferences.Update(x => x.Beam = new CScore.Fem.Wizards.BeamWizardParams { Spans = [4] }, prefs);
+        var vm = new FemWizardWindowVM(ctx, null, prefs);
+        vm.Kind = "frame";
+        Assert.Same(vm.Frame, vm.Current);
+        Assert.True(vm.CanCreate, vm.CreateHint);
+        vm.Frame.Joints = CScore.Fem.Wizards.FrameJoints.Pinned;
+        vm.Frame.BaseSupport = CScore.Fem.Wizards.FrameBaseSupport.Pinned;
+        Assert.False(vm.CanCreate);
+        Assert.Contains("Узлы ригелей", vm.CreateHint);
+        vm.Frame.BaseSupport = CScore.Fem.Wizards.FrameBaseSupport.Fixed;
+        Assert.True(vm.CanCreate, vm.CreateHint);
+
+        FemWizardResult? got = null;
+        vm.Created += r => got = r;
+        await vm.CreateAsync();
+        Assert.True(got!.Ok);
+        Assert.Equal(["B1", "C1", "C2"], ctx.Db.GetFemMembers(got.Schema!.Id).Select(m => m.ElemTag).Order());
+        var back = FemWizardPreferences.Load(prefs);
+        Assert.Equal([4.0], back.Beam!.Spans);
+        Assert.Equal(CScore.Fem.Wizards.FrameJoints.Pinned, back.Frame!.Joints);
+    }
 }

@@ -13,13 +13,19 @@ namespace OpenCS.ViewModels.Wizards;
 /// <summary>Пресет опоры в окне: шарнирно-неподвижная, шарнирно-подвижная, защемление или своя маска.</summary>
 public enum SupportPreset { PinnedFixed, PinnedSliding, Fixed, Custom }
 
-/// <summary>Строка пролёта: длина, м.</summary>
+/// <summary>Строка длины (пролёт, этаж): длина, м; подпись — по ключу строки с номером.</summary>
 public sealed class SpanRowVM : FemWizardFieldVM
 {
     double _length;
     int _index;
 
-    public SpanRowVM(double length) => _length = length;
+    readonly string _titleKey;
+
+    public SpanRowVM(double length, string titleKey = "WizardSpanN")
+    {
+        _length = length;
+        _titleKey = titleKey;
+    }
 
     /// <summary>Номер пролёта с 1.</summary>
     public int Index
@@ -34,7 +40,7 @@ public sealed class SpanRowVM : FemWizardFieldVM
         }
     }
 
-    public string Title => string.Format(Loc.S("WizardSpanN"), _index);
+    public string Title => string.Format(Loc.S(_titleKey), _index);
     public double Length { get => _length; set => Set(ref _length, value); }
 }
 
@@ -134,7 +140,7 @@ public sealed class SupportRowVM : FemWizardFieldVM
 /// геометрии и нагрузок — новый эскиз, иначе остаётся последний верный. Существование сечения и классов проверяет
 /// <c>sectionCheck</c> (служба) — только при смене вида сечения, имён и классов.
 /// </summary>
-public sealed class BeamWizardVM : ViewModelBase
+public sealed class BeamWizardVM : ViewModelBase, IFemWizardPageVM
 {
     static readonly HashSet<string> SectionCheckTriggers =
         [nameof(FemWizardSectionVM.Kind), nameof(FemWizardSectionVM.ExistingTag), nameof(FemWizardSectionVM.Concrete),

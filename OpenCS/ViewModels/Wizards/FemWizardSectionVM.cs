@@ -204,20 +204,20 @@ public sealed class FemWizardSectionVM : FemWizardFieldVM
     public string? ProfileError { get => _profileError; private set { _profileError = value; OnPropertyChanged(); } }
     public string? SteelError { get => _steelError; private set { _steelError = value; OnPropertyChanged(); } }
 
-    /// <summary>Ошибки путей <c>section.*</c> — под полями.</summary>
-    public void ApplyErrors(IEnumerable<FieldError> errors)
+    /// <summary>Ошибки путей <c>{prefix}.*</c> (сечение балки — section, рамы — columns и beams) — под полями.</summary>
+    public void ApplyErrors(IEnumerable<FieldError> errors, string prefix = "section")
     {
-        var by = errors.Where(e => e.Path.StartsWith("section", StringComparison.Ordinal))
+        var by = errors.Where(e => e.Path.StartsWith(prefix, StringComparison.Ordinal))
             .GroupBy(e => e.Path).ToDictionary(g => g.Key, g => Join(g.Select(e => e.Message)));
         string? Get(string path) => by.TryGetValue(path, out var m) ? m : null;
-        KindError = Get("section.kind") ?? Get("section");
-        TagError = Get("section.tag");
-        BError = Get("section.b");
-        HError = Get("section.h");
-        ConcreteError = Get("section.concrete");
-        RebarError = Get("section.rebar");
-        ProfileError = Get("section.profile") ?? Get("section.standard");
-        SteelError = Get("section.steel");
+        KindError = Get(prefix + ".kind") ?? Get(prefix);
+        TagError = Get(prefix + ".tag");
+        BError = Get(prefix + ".b");
+        HError = Get(prefix + ".h");
+        ConcreteError = Get(prefix + ".concrete");
+        RebarError = Get(prefix + ".rebar");
+        ProfileError = Get(prefix + ".profile") ?? Get(prefix + ".standard");
+        SteelError = Get(prefix + ".steel");
         Error = Join(new[] { KindError, TagError, BError, HError, ConcreteError, RebarError, ProfileError, SteelError }
             .Where(x => x != null)!);
     }

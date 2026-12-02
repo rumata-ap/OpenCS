@@ -16,30 +16,57 @@ public sealed class FemWizardWindowVM : ViewModelBase
     string _schemaTag;
     string? _tagError, _failure;
     bool _createAnalysis = true, _isBusy;
+    string _kind = "beam";
+    IFemWizardPageVM _current;
 
     public FemWizardWindowVM(IProjectContext app, ISteelSortament? sortament, string? prefsPath)
     {
         _app = app;
         _sortament = sortament;
         _prefsPath = prefsPath;
-        Kinds = [new("beam", Loc.S("WizardKindBeam"))];
-        Beam = new BeamWizardVM(app.Db.CrossSections.Select(s => s.Tag).OrderBy(t => t, StringComparer.CurrentCultureIgnoreCase).ToList(),
-            sortament, app.CalcSettings.ToSp20GammaDefaults(),
-            p => FemWizardAuthoring.Validate(app.Db, p, null, sortament));
-        Beam.Load(FemWizardPreferences.Load(prefsPath).Beam ?? FemWizardDefaults.Beam());
-        Beam.Changed += () =>
-        {
-            _failure = null;
-            RaiseState();
-        };
+        Kinds = [new("beam", Loc.S("WizardKindBeam")), new("frame", Loc.S("WizardKindFrame"))];
+        var sections = app.Db.CrossSections.Select(s => s.Tag).OrderBy(t => t, StringComparer.CurrentCultureIgnoreCase).ToList();
+        var gamma = app.CalcSettings.ToSp20GammaDefaults();
+        var prefs = FemWizardPreferences.Load(prefsPath);
+        Beam = new BeamWizardVM(sections, sortament, gamma, p => FemWizardAuthoring.Validate(app.Db, p, null, sortament));
+        Beam.Load(prefs.Beam ?? FemWizardDefaults.Beam());
+        Frame = new FrameWizardVM(sections, sortament, gamma, p => FemWizardAuthoring.Validate(app.Db, p, null, sortament));
+        Frame.Load(prefs.Frame ?? FemWizardDefaults.Frame());
+        foreach (IFemWizardPageVM page in new IFemWizardPageVM[] { Beam, Frame })
+            page.Changed += () =>
+            {
+                if (page != Current) return;
+                _failure = null;
+                RaiseState();
+            };
+        _current = Beam;
         _schemaTag = FemSchemaAuthoring.DefaultTag(app.Db);
         CreateCommand = new RelayCommand(async _ => await CreateAsync(), _ => CanCreate);
     }
 
-    /// <summary>Виды мастеров (срез 1 — только балка).</summary>
+    /// <summary>Виды мастеров: балка, рама.</summary>
     public IReadOnlyList<WizardOption<string>> Kinds { get; }
-    public string Kind { get; set; } = "beam";
+
+    /// <summary>Вид мастера; смена показывает его страницу (параметры другой страницы сохраняются до закрытия окна).</summary>
+    public string Kind
+    {
+        get => _kind;
+        set
+        {
+            if (_kind == value || value is not ("beam" or "frame")) return;
+            _kind = value;
+            _current = value == "frame" ? Frame : Beam;
+            _failure = null;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(Current));
+            RaiseState();
+        }
+    }
+
+    /// <summary>Страница выбранного мастера.</summary>
+    public IFemWizardPageVM Current => _current;
     public BeamWizardVM Beam { get; }
+    public FrameWizardVM Frame { get; }
     public RelayCommand CreateCommand { get; }
 
     /// <summary>Создан: схема, сетка, постановка; окно закрывается, результат показывает хозяин.</summary>
@@ -90,7 +117,7 @@ public sealed class FemWizardWindowVM : ViewModelBase
         }
     }
 
-    public bool CanCreate => !_isBusy && Beam.Errors.Count == 0 && _tagError == null;
+    public bool CanCreate => !_isBusy && _current.Errors.Count == 0 && _tagError == null;
 
     /// <summary>Подсказка у «Создать»: первая ошибка с подписью поля или отказ службы.</summary>
     public string CreateHint
@@ -99,8 +126,8 @@ public sealed class FemWizardWindowVM : ViewModelBase
         {
             if (_failure != null) return _failure;
             if (_tagError != null) return string.Format(Loc.S("WizardFixHint"), $"{Loc.S("WizardSchemaTag")} — {_tagError}");
-            var first = Beam.Errors.FirstOrDefault();
-            return first == null ? "" : string.Format(Loc.S("WizardFixHint"), $"{Beam.PathLabel(first.Path)} — {first.Message}");
+            var first = _current.Errors.FirstOrDefault();
+            return first == null ? "" : string.Format(Loc.S("WizardFixHint"), $"{_current.PathLabel(first.Path)} — {first.Message}");
         }
     }
 
@@ -115,9 +142,25 @@ public sealed class FemWizardWindowVM : ViewModelBase
     public async Task CreateAsync()
     {
         if (_isBusy) return;
-        var p = Beam.ToParams();
         string? tag = string.IsNullOrWhiteSpace(_schemaTag) ? null : _schemaTag.Trim();
-        var errors = FemWizardAuthoring.Validate(_app.Db, p, tag, _sortament);
+        // по виду: полная проверка, создание и запись параметров в wizards.json после успеха
+        List<FieldError> errors;
+        Func<Task<FemWizardResult>> create;
+        Action save;
+        if (_kind == "frame")
+        {
+            var p = Frame.ToParams();
+            errors = FemWizardAuthoring.Validate(_app.Db, p, tag, _sortament);
+            create = () => FemWizardAuthoring.CreateFrameAsync(_app, p, tag, _createAnalysis, _sortament, CancellationToken.None);
+            save = () => FemWizardPreferences.Update(x => x.Frame = p, _prefsPath);
+        }
+        else
+        {
+            var p = Beam.ToParams();
+            errors = FemWizardAuthoring.Validate(_app.Db, p, tag, _sortament);
+            create = () => FemWizardAuthoring.CreateBeamAsync(_app, p, tag, _createAnalysis, _sortament, CancellationToken.None);
+            save = () => FemWizardPreferences.Update(x => x.Beam = p, _prefsPath);
+        }
         if (errors.Count > 0)
         {
             Show(errors);
@@ -126,13 +169,13 @@ public sealed class FemWizardWindowVM : ViewModelBase
         IsBusy = true;
         try
         {
-            var r = await FemWizardAuthoring.CreateBeamAsync(_app, p, tag, _createAnalysis, _sortament, CancellationToken.None);
+            var r = await create();
             if (!r.Ok)
             {
                 Show(r.Errors);
                 return;
             }
-            FemWizardPreferences.Update(x => x.Beam = p, _prefsPath);
+            save();
             Created?.Invoke(r);
         }
         catch (InvalidOperationException ex)
@@ -148,10 +191,10 @@ public sealed class FemWizardWindowVM : ViewModelBase
 
     void Show(IReadOnlyList<FieldError> errors)
     {
-        Beam.ApplyErrors(errors);
+        _current.ApplyErrors(errors);
         TagError = errors.FirstOrDefault(e => e.Path == "tag")?.Message;
         var first = errors.FirstOrDefault(e => e.Path != "tag");
-        _failure = first == null ? null : string.Format(Loc.S("WizardFixHint"), $"{Beam.PathLabel(first.Path)} — {first.Message}");
+        _failure = first == null ? null : string.Format(Loc.S("WizardFixHint"), $"{_current.PathLabel(first.Path)} — {first.Message}");
         RaiseState();
     }
 }
