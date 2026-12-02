@@ -3870,7 +3870,7 @@ namespace OpenCS
       Views.Wizards.FemWizardWindow? _femWizard;
 
       /// <summary>
-      /// «Создать мастером → вид…»: одно немодальное окно мастера (повторный вызов — показать его). После «Создать»
+      /// «Создать мастером → вид…»: одно немодальное окно мастера (повторный вызов — показать его на выбранном виде). После «Создать»
       /// схема открывается в редакторе, а при флажке расчёта линейная постановка считается тем же путём, что «Запустить»,
       /// и результат показывается в схеме.
       /// </summary>
@@ -3878,6 +3878,7 @@ namespace OpenCS
       {
          if (_femWizard is { IsLoaded: true })
          {
+            if (_femWizard.DataContext is ViewModels.Wizards.FemWizardWindowVM open) open.Kind = kind;
             if (_femWizard.WindowState == WindowState.Minimized) _femWizard.WindowState = WindowState.Normal;
             _femWizard.Activate();
             return;

@@ -530,6 +530,9 @@ public class Fem3DVM : ViewModelBase
 
     (Point3DCollection? Lines, IReadOnlyList<MeshGeometry3D> Shells, int Visible, int Total) _topologyGhost = (null, [], 0, 0);
     (List<FemNode> Nodes, List<FemMember> Elements)? _lastTopology;
+
+    /// <summary>Узлы показанной топологии (пусто — ещё не загружена).</summary>
+    public IReadOnlyList<FemNode> TopologyNodes => _lastTopology?.Nodes ?? [];
     /// <summary>Фрагмент, заказанный до загрузки вида (из дерева проекта) — применяется после неё.</summary>
     Action? _pendingFragment;
     bool _zoomOnFragment;

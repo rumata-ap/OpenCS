@@ -1034,7 +1034,10 @@ public partial class FemSchemaView3D : UserControl
         }
 
         if (zoom && (VM.BarGroups.Count > 0 || VM.ShellMesh != null))
+        {
+            FaceFlatSchemaOnce(VM);
             ZoomToModel();
+        }
 
         // BuildEditProxies — раньше глифов нагрузок: их прозрачные (но пишущие в z-buffer)
         // сферы-прокси для клика иначе перекрывают ещё не нарисованные видимые сферы узлов/труб
@@ -2170,6 +2173,25 @@ public partial class FemSchemaView3D : UserControl
     /// ближняя к зрителю часть срезалась плоскостью поперёк взгляда. Камера отводится за габарит модели —
     /// в ортогональной проекции расстояние на изображение не влияет.
     /// </summary>
+    /// <summary>Модель вида, уже открытая фасадом (повторные вписывания направление взгляда не меняют).</summary>
+    Fem3DVM? _facedVm;
+
+    /// <summary>
+    /// Плоская схема XZ (балка, рама, ферма) при первом вписывании открывается видом сбоку: взгляд вдоль +Y (с −Y),
+    /// X вправо, Z вверх. Дальше пользователь вращает вид как обычно.
+    /// </summary>
+    void FaceFlatSchemaOnce(Fem3DVM vm)
+    {
+        if (ReferenceEquals(_facedVm, vm) || vm.TopologyNodes.Count == 0) return;
+        _facedVm = vm;
+        if (!CScore.Fem.FemViewPresets.IsPlaneXz(vm.TopologyNodes) || viewport.Camera is not ProjectionCamera camera) return;
+        double d = Math.Max(camera.LookDirection.Length, 1);
+        var target = camera.Position + camera.LookDirection;
+        camera.LookDirection = new Vector3D(0, d, 0);
+        camera.UpDirection = new Vector3D(0, 0, 1);
+        camera.Position = target - camera.LookDirection;
+    }
+
     void ZoomToModel()
     {
         // По фрагменту: тень скрытых в габарит не входит.

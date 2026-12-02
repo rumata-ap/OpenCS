@@ -8712,4 +8712,5 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="WizardVerticalHint">Вертикальные нагрузки — плюс вниз; эскиз — нагрузки выбранного загружения</system:String>
    <system:String x:Key="WizardMenuCreate">Создать мастером</system:String>
    <system:String x:Key="WizardMenuBeam">Балка…</system:String>
+   <system:String x:Key="WizardMenuFrame">Рама…</system:String>
 </ResourceDictionary>

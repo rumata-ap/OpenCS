@@ -8712,4 +8712,5 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="WizardVerticalHint">Vertical loads are positive downward; the sketch shows loads of the selected load case</system:String>
    <system:String x:Key="WizardMenuCreate">Create with wizard</system:String>
    <system:String x:Key="WizardMenuBeam">Beam…</system:String>
+   <system:String x:Key="WizardMenuFrame">Frame…</system:String>
 </ResourceDictionary>
