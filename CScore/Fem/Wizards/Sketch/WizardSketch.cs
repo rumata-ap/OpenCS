@@ -54,3 +54,10 @@ public sealed record SketchHinge(double U, double V, double DU, double DV) : Ske
 
 /// <summary>Вертикальный размер от V1 до V2 в столбце Col справа от схемы (0 — этажи, 1 — общий), значение — м.</summary>
 public sealed record SketchDimensionV(double V1, double V2, int Col, double Value) : SketchItem;
+
+/// <summary>Вид подписи эскиза: номер узла или тег стержня.</summary>
+public enum SketchLabelKind { Node, Member }
+
+/// <summary>Подпись в точке (U; V), м: номер узла (<see cref="Below"/> — под узлом, иначе над) или тег стержня в его
+/// середине.</summary>
+public sealed record SketchLabel(double U, double V, string Text, SketchLabelKind Kind, bool Below = false) : SketchItem;

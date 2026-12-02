@@ -30,8 +30,7 @@ public static partial class TrussWizard
 
         // Стержни топологии уже упорядочены: нижний пояс, верхний, решётка — теги BarTags.
         var barTags = BarTags(t);
-        var hingedMembers = p.HingedMembers.Select(s => s.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var hingedNodes = p.HingedNodes.Select(s => int.Parse(s.Trim(), CultureInfo.InvariantCulture) - 1).ToHashSet();
+        var (hingedMembers, hingedNodes) = HingeSets(p);
         var memberOf = new FemMember[t.Bars.Count];
         for (int b = 0; b < t.Bars.Count; b++)
         {
@@ -41,10 +40,9 @@ public static partial class TrussWizard
                 Id = -(b + 1), ElemTag = barTags[b], ElemType = "beam",
                 NodeIdsJson = $"[{model.Nodes[bar.A].NodeTag},{model.Nodes[bar.B].NodeTag}]",
             };
-            bool whole = p.Joints == TrussJoints.Pinned || p.Joints == TrussJoints.ContinuousChords && bar.Kind == TrussBarKind.Web
-                || hingedMembers.Contains(m.ElemTag);
-            if (whole || hingedNodes.Contains(bar.A)) m.ReleaseI = InPlaneHinge;
-            if (whole || hingedNodes.Contains(bar.B)) m.ReleaseJ = InPlaneHinge;
+            var (relI, relJ) = Released(p, t, b, barTags[b], hingedMembers, hingedNodes);
+            if (relI) m.ReleaseI = InPlaneHinge;
+            if (relJ) m.ReleaseJ = InPlaneHinge;
             model.Members.Add(m);
             model.MemberRoles[m.ElemTag] = bar.Kind == TrussBarKind.Web ? RoleWeb : RoleChord;
             memberOf[b] = m;
@@ -99,6 +97,22 @@ public static partial class TrussWizard
             model.NodeLoads.AddRange(nodeLoads.Values.OrderBy(n => -n.NodeId));
         }
         return model;
+    }
+
+    /// <summary>Множества точечных шарниров проверенных параметров: теги стержней (без учёта регистра) и индексы узлов
+    /// (номер − 1).</summary>
+    internal static (HashSet<string> Members, HashSet<int> Nodes) HingeSets(TrussWizardParams p) =>
+        (p.HingedMembers.Select(s => s.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase),
+         p.HingedNodes.Select(s => int.Parse(s.Trim(), CultureInfo.InvariantCulture) - 1).ToHashSet());
+
+    /// <summary>Освобождены ли концы I и J стержня bar: режим узлов, шарниры стержней (оба конца) и узлов.</summary>
+    internal static (bool I, bool J) Released(TrussWizardParams p, TrussLayout t, int bar, string tag,
+        ISet<string> hingedMembers, ISet<int> hingedNodes)
+    {
+        var b = t.Bars[bar];
+        bool whole = p.Joints == TrussJoints.Pinned || p.Joints == TrussJoints.ContinuousChords && b.Kind == TrussBarKind.Web
+            || hingedMembers.Contains(tag);
+        return (whole || hingedNodes.Contains(b.A), whole || hingedNodes.Contains(b.B));
     }
 
     static double Length(TrussLayout t, TrussLayoutBar b) =>
