@@ -82,6 +82,36 @@ public class WizardSketchCanvasTests
         });
     }
 
+    /// <summary>Число «чернильных» пикселей (непрозрачных и не белых) рендера холста w×h.</summary>
+    static int InkPixels(WizardSketchCanvas canvas, int w = 700, int h = 400)
+    {
+        canvas.Measure(new Size(w, h));
+        canvas.Arrange(new Rect(0, 0, w, h));
+        var bmp = new RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32);
+        bmp.Render(canvas);
+        var px = new byte[w * h * 4];
+        bmp.CopyPixels(px, w * 4, 0);
+        int n = 0;
+        for (int i = 0; i < px.Length; i += 4)
+            if (px[i + 3] > 0 && (px[i] < 230 || px[i + 1] < 230 || px[i + 2] < 230)) n++;
+        return n;
+    }
+
+    [Fact]
+    public void Truss_LabelsToggleChangesPixels()
+    {
+        RunSta(() =>
+        {
+            var p = new TrussWizardParams { LoadCases = [new() { Tag = "S", Loads = [new() { Kind = TrussLoadKind.Distributed, Q = 6 }] }] };
+            TrussWizardPresets.ApplyMolodechno(p, 18);
+            var sketch = TrussWizardSketch.Build(p, 0);
+            int all = InkPixels(new WizardSketchCanvas { Sketch = sketch });
+            int none = InkPixels(new WizardSketchCanvas { Sketch = sketch, ShowNodeLabels = false, ShowMemberLabels = false });
+            Assert.True(none > 0);
+            Assert.True(all > none + 200, $"{all} vs {none}");
+        });
+    }
+
     static void RunSta(Action action)
     {
         Exception? error = null;

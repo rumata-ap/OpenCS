@@ -23,6 +23,28 @@ public sealed partial class WizardSketchCanvas : FrameworkElement
         set => SetValue(SketchProperty, value);
     }
 
+    /// <summary>Показывать номера узлов (<see cref="SketchLabelKind.Node"/>).</summary>
+    public static readonly DependencyProperty ShowNodeLabelsProperty = DependencyProperty.Register(nameof(ShowNodeLabels),
+        typeof(bool), typeof(WizardSketchCanvas), new FrameworkPropertyMetadata(true, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    /// <summary>Показывать номера узлов.</summary>
+    public bool ShowNodeLabels
+    {
+        get => (bool)GetValue(ShowNodeLabelsProperty);
+        set => SetValue(ShowNodeLabelsProperty, value);
+    }
+
+    /// <summary>Показывать теги стержней (<see cref="SketchLabelKind.Member"/>).</summary>
+    public static readonly DependencyProperty ShowMemberLabelsProperty = DependencyProperty.Register(nameof(ShowMemberLabels),
+        typeof(bool), typeof(WizardSketchCanvas), new FrameworkPropertyMetadata(true, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    /// <summary>Показывать теги стержней.</summary>
+    public bool ShowMemberLabels
+    {
+        get => (bool)GetValue(ShowMemberLabelsProperty);
+        set => SetValue(ShowMemberLabelsProperty, value);
+    }
+
     const double SideMargin = 40, LoadMaxH = 40, LoadMinH = 8, ArrowStep = 25, PointArrow = 45, SupportH = 14,
         DimGap = 30, DimRow = 25, TextSize = 12, LabelH = 16, MomentR = 12;
 

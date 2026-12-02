@@ -19,7 +19,9 @@ public sealed partial class WizardSketchCanvas
         int rows = s.Items.OfType<SketchDimension>().Select(d => d.Row).DefaultIfEmpty(-1).Max() + 1;
         int cols = s.Items.OfType<SketchDimensionV>().Select(d => d.Col).DefaultIfEmpty(-1).Max() + 1;
         double left = SideMargin + PlaneForceU + 10, right = SideMargin + cols * DimRow;
-        double top = Math.Max(LoadMaxH + LabelH + 10, PointArrow + LabelH + 6), bottom = SupportH + 8 + DimGap + rows * DimRow;
+        // номера узлов над верхними узлами: полосы нагрузок поднимаются над ними
+        double nodeLift = ShowNodeLabels && s.Items.OfType<SketchLabel>().Any(l => l.Kind == SketchLabelKind.Node && !l.Below) ? LabelH + 2 : 0;
+        double top = Math.Max(LoadMaxH + LabelH + 10, PointArrow + LabelH + 6) + nodeLift, bottom = SupportH + 8 + DimGap + rows * DimRow;
         double fw = w - left - right, fh = h - top - bottom;
         if (fw <= 10 || fh <= 10) return;
         double du = s.UMax - s.UMin, dv = s.VMax - s.VMin;
@@ -30,10 +32,12 @@ public sealed partial class WizardSketchCanvas
 
         var typeface = new Typeface(System.Windows.Documents.TextElement.GetFontFamily(this), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
         double ppd = VisualTreeHelper.GetDpi(this).PixelsPerDip;
-        FormattedText Text(string t, Brush b) => new(t, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, typeface, TextSize, b, ppd);
-        void Label(string t, Brush b, double x, double y, double align)
+        FormattedText Sized(string t, Brush b, double size) => new(t, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, typeface, size, b, ppd);
+        FormattedText Text(string t, Brush b) => Sized(t, b, TextSize);
+        void Label(string t, Brush b, double x, double y, double align) => LabelSized(t, b, x, y, align, TextSize);
+        void LabelSized(string t, Brush b, double x, double y, double align, double size)
         {
-            var ft = Text(t, b);
+            var ft = Sized(t, b, size);
             var at = new Point(x - ft.Width * align, y);
             dc.DrawRoundedRectangle(LabelBack, null, new Rect(at.X - 2, at.Y, ft.Width + 4, ft.Height), 2, 2);
             dc.DrawText(ft, at);
@@ -46,8 +50,9 @@ public sealed partial class WizardSketchCanvas
         // подписи нагрузок обходят стойки (вертикальные стержни) так же, как сосредоточенные воздействия
         var columnXs = s.Items.OfType<SketchMember>().Where(m => Math.Abs(m.U1 - m.U2) < 1e-9).Select(m => X(m.U1)).Distinct().ToList();
         // нагрузка с подписью не должна доставать до ригеля этажом выше: высота — по наименьшему шагу уровней
-        var levels = s.Items.OfType<SketchMember>().SelectMany(m => new[] { m.V1, m.V2 }).Select(v => Math.Round(v, 9))
-            .Distinct().Order().ToList();
+        // горизонтальных стержней (у наклонного пояса фермы уровни узлов отличаются на сантиметры)
+        var levels = s.Items.OfType<SketchMember>().Where(m => Math.Abs(m.V1 - m.V2) < 1e-9 && Math.Abs(m.U1 - m.U2) > 1e-9)
+            .Select(m => Math.Round(m.V1, 9)).Append(Math.Round(s.VMin, 9)).Distinct().Order().ToList();
         double gapPx = levels.Zip(levels.Skip(1), (a, b) => (b - a) * k).DefaultIfEmpty(double.MaxValue).Min();
         double loadH = Math.Clamp(gapPx - LabelH - 10, 2 * LoadMinH, LoadMaxH);
         foreach (var level in loads.GroupBy(l => Math.Round(l.V, 9)))
@@ -64,7 +69,7 @@ public sealed partial class WizardSketchCanvas
                     while (j + 1 < placed.Count && SameAsPrevious(placed[j].Piece, placed[j + 1].Piece)) j++;
                     labelX = FreeLabelX(X(p.Piece.U1), X(placed[j].Piece.U2), pointXs);
                 }
-                DrawDistributed(dc, p, X(p.Piece.U1), X(p.Piece.U2), Y(level.Key), Label, labelX);
+                DrawDistributed(dc, p, X(p.Piece.U1), X(p.Piece.U2), Y(level.Key) - nodeLift, Label, labelX);
             }
         }
 
@@ -76,6 +81,24 @@ public sealed partial class WizardSketchCanvas
         {
             var c = new Point(X(hg.U) + HingeOffset * hg.DU, Y(hg.V) - HingeOffset * hg.DV);
             dc.DrawEllipse(Brushes.White, SupportPen, c, HingeR, HingeR);
+        }
+
+        // подписи: теги стержней в середине, поверх — номера узлов (над узлом или под ним; у опоры снизу — правее)
+        var labels = s.Items.OfType<SketchLabel>().ToList();
+        if (ShowMemberLabels)
+            foreach (var l in labels.Where(l => l.Kind == SketchLabelKind.Member))
+                LabelSized(l.Text, LoadBrush, X(l.U), Y(l.V) - (LabelH - 1) / 2, 0.5, TextSize - 1);
+        if (ShowNodeLabels)
+        {
+            var supports = s.Items.OfType<SketchSupport>().ToList();
+            foreach (var l in labels.Where(l => l.Kind == SketchLabelKind.Node))
+            {
+                double x = X(l.U), y = Y(l.V);
+                if (!l.Below) Label(l.Text, DimBrush, x + 4, y - LabelH - 1, 0);
+                else if (supports.Any(sp => Math.Abs(sp.U - l.U) < 1e-9 && Math.Abs(sp.V - l.V) < 1e-9))
+                    Label(l.Text, DimBrush, x + 6 + 10, y + 4, 0);
+                else Label(l.Text, DimBrush, x, y + 4, 0.5);
+            }
         }
 
         double baseY = Y(s.VMin);
