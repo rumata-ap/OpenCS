@@ -42,6 +42,8 @@ public sealed class WizardSketch
     public double VMin { get; set; }
     /// <summary>Верхняя граница габарита по V, м.</summary>
     public double VMax { get; set; }
+    /// <summary>План (плита): вид сверху, вписывание по обеим осям, ось V вверх.</summary>
+    public bool IsPlan { get; set; }
     /// <summary>Двумерная сцена (рама, ферма): вписывание по обеим осям.</summary>
     public bool IsPlane => VMax > VMin;
 }
@@ -61,3 +63,26 @@ public enum SketchLabelKind { Node, Member }
 /// <summary>Подпись в точке (U; V), м: номер узла (<see cref="Below"/> — под узлом, иначе над) или тег стержня в его
 /// середине.</summary>
 public sealed record SketchLabel(double U, double V, string Text, SketchLabelKind Kind, bool Below = false) : SketchItem;
+
+/// <summary>Опирание в плане: кромка или колонна плиты.</summary>
+public enum SketchPlanSupport { Pinned, Fixed }
+
+/// <summary>Контур плиты в плане (U = X, V = Y) от (U1; V1) до (U2; V2), м.</summary>
+public sealed record SketchPlate(double U1, double V1, double U2, double V2) : SketchItem;
+
+/// <summary>Опёртая кромка плиты в плане: отрезок, м, вид опирания и внешняя нормаль (NU; NV — единичный вектор) — сторона
+/// штриховки.</summary>
+public sealed record SketchEdgeSupport(double U1, double V1, double U2, double V2, SketchPlanSupport Kind, double NU, double NV)
+    : SketchItem;
+
+/// <summary>Колонна (точечная опора) плиты в плане, м.</summary>
+public sealed record SketchColumn(double U, double V, SketchPlanSupport Kind) : SketchItem;
+
+/// <summary>Равномерная нагрузка по всей плите, кПа (плюс вниз) — заливка контура с подписью.</summary>
+public sealed record SketchAreaLoad(double Q) : SketchItem;
+
+/// <summary>Сила из плоскости плана в точке, м; значение кН (плюс — вниз, «от зрителя»).</summary>
+public sealed record SketchNormalForce(double U, double V, double Value) : SketchItem;
+
+/// <summary>Ориентировочная сетка КЭ: линии с шагом Step, м, внутри контура плиты.</summary>
+public sealed record SketchMeshGrid(double Step) : SketchItem;
