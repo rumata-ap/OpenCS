@@ -39,7 +39,7 @@ public static class FemWizardJson
     public static string Write<T>(T value) => JsonSerializer.Serialize(value, Options);
 }
 
-/// <summary>Участок нагрузки: число (номер пролёта) или строка.</summary>
+/// <summary>Ключ участка, этажа или оси: число (номер) или строка (all, left, right).</summary>
 public sealed class FemWizardSpanConverter : JsonConverter<string>
 {
     public override string Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
@@ -47,7 +47,7 @@ public sealed class FemWizardSpanConverter : JsonConverter<string>
         {
             JsonTokenType.Number => reader.GetInt32().ToString(CultureInfo.InvariantCulture),
             JsonTokenType.String => reader.GetString()!.Trim(),
-            _ => throw new JsonException("span: ожидается номер пролёта или all/left/right"),
+            _ => throw new JsonException("ожидается номер или ключ (all, left, right)"),
         };
 
     public override void Write(Utf8JsonWriter writer, string value, JsonSerializerOptions options) =>
