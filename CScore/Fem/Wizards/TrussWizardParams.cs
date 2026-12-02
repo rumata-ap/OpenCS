@@ -89,7 +89,7 @@ public sealed class TrussWizardParams
     public TrussOutline Outline { get; set; } = TrussOutline.Parallel;
     /// <summary>Решётка: diagonal, triangularPosts, triangular.</summary>
     public TrussLattice Lattice { get; set; } = TrussLattice.Diagonal;
-    /// <summary>Узлы: pinned — шарнирные, rigid — жёсткие.</summary>
+    /// <summary>Узлы: pinned — шарнирные, rigid — жёсткие, continuousChords — неразрезные пояса и шарнирная решётка.</summary>
     public TrussJoints Joints { get; set; } = TrussJoints.Pinned;
     /// <summary>Пролёт, м.</summary>
     public double Span { get; set; } = 12;

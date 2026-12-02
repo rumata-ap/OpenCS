@@ -36,13 +36,17 @@ public sealed class TrussLoadRowVM : FemWizardLoadRowVM
     public bool IsDistributed => _kind == TrussLoadKind.Distributed;
     public override string KindLabel => Loc.S(IsNode ? "WizardAddTrussNodeLoad" : "WizardAddTrussChordLoad");
 
-    /// <summary>Пояс нагрузки; смена меняет список узлов.</summary>
+    /// <summary>Пояс нагрузки; смена меняет список узлов и сбрасывает узел на «Все узлы пояса» (номера поясов разные).</summary>
     public TrussChord Chord
     {
         get => _chord;
         set
         {
-            if (Set(ref _chord, value)) OnPropertyChanged(nameof(NodeOptions));
+            if (_chord == value) return;
+            _node = "all";
+            if (!Set(ref _chord, value)) return;
+            OnPropertyChanged(nameof(NodeOptions));
+            OnPropertyChanged(nameof(Node));
         }
     }
 

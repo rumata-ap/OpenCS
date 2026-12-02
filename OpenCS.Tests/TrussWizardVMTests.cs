@@ -87,7 +87,10 @@ public sealed class TrussWizardVMTests : IDisposable
         vm.LoadCases.AddLoadCommand.Execute("node");
         var row = (TrussLoadRowVM)vm.LoadCases.SelectedCase!.Loads[^1];
         Assert.Same(vm.TopNodeOptions, row.NodeOptions);
+        row.Node = "3";
         row.Chord = TrussChord.Bottom;
         Assert.Same(vm.BottomNodeOptions, row.NodeOptions);
+        Assert.Equal("all", row.Node);   // номера поясов разные — узел сбрасывается явно
+        Assert.Equal("all", vm.ToParams().LoadCases[vm.LoadCases.SelectedCaseIndex].Loads[^1].Node);
     }
 }
