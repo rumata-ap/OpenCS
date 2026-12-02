@@ -788,7 +788,13 @@ public partial class FemSchemaView3D : UserControl
             void Fill(MeshGeometry3D? mesh, Color color)
             {
                 if (mesh == null) return;
-                var material = new DiffuseMaterial(new SolidColorBrush(color));
+                // Без освещения: чёрный рассеянный слой (непрозрачность) + свечение цветом заливки — одинаковый тон с
+                // обеих сторон плоскости эпюры при любом положении камеры (с рассеянным материалом обратная сторона
+                // уходила от источника света и казалась серой).
+                var brush = new SolidColorBrush(color);
+                brush.Freeze();
+                var material = new MaterialGroup { Children = { new DiffuseMaterial(Brushes.Black), new EmissiveMaterial(brush) } };
+                material.Freeze();
                 _diagramVisuals.Add(new ModelVisual3D { Content = new GeometryModel3D(mesh, material) { BackMaterial = material } });
             }
             void Lines(Point3DCollection points, Color color, double thickness)
