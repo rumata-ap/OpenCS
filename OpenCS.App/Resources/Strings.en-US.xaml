@@ -8560,6 +8560,11 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="WizardErrLoadCasesEmpty">At least one load case is required</system:String>
    <system:String x:Key="WizardErrTagDuplicate">Name “{0}” is already used</system:String>
    <system:String x:Key="WizardErrSpanUnknown">No segment “{0}”</system:String>
+   <system:String x:Key="WizardErrFrameSpansEmpty">At least one span is required</system:String>
+   <system:String x:Key="WizardErrStoreysEmpty">At least one storey is required</system:String>
+   <system:String x:Key="WizardErrFrameMechanism">Pinned joints on pinned bases make the frame a mechanism (it sways). Fix the column bases or make the joints rigid</system:String>
+   <system:String x:Key="WizardErrStoreyUnknown">No storey “{0}”</system:String>
+   <system:String x:Key="WizardErrAxisUnknown">No axis “{0}”</system:String>
    <system:String x:Key="WizardErrPointNeedsSpan">A point load needs a specific span or cantilever</system:String>
    <system:String x:Key="WizardErrLoadRange">Load range must lie within 0…{0} m and be non-empty</system:String>
    <system:String x:Key="WizardErrPointRange">Load point must lie within 0…{0} m</system:String>

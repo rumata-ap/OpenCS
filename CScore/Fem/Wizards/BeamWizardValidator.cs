@@ -15,15 +15,8 @@ public static class BeamWizardValidator
     public static List<FemWizardIssue> Validate(BeamWizardParams p)
     {
         var e = new List<FemWizardIssue>();
-        void Positive(string path, double v)
-        {
-            if (!double.IsFinite(v)) e.Add(new(path, "WizardErrNumber"));
-            else if (v <= 0) e.Add(new(path, "WizardErrPositive"));
-        }
-        void Finite(string path, double v)
-        {
-            if (!double.IsFinite(v)) e.Add(new(path, "WizardErrNumber"));
-        }
+        void Positive(string path, double v) => FemWizardRules.Positive(e, path, v);
+        void Finite(string path, double v) => FemWizardRules.Finite(e, path, v);
 
         bool geometryOk = true;
         if (p.Spans.Count == 0 && p.ConsoleLeft == null && p.ConsoleRight == null)
@@ -49,20 +42,16 @@ public static class BeamWizardValidator
             }
         if (geometryOk && masksOk) Mechanism(p, supportCount, e);
 
-        Section(p.Section, e, Positive);
+        FemWizardRules.Section(e, "section", p.Section);
 
         if (p.LoadCases.Count == 0) e.Add(new("loadCases", "WizardErrLoadCasesEmpty"));
-        var tags = new HashSet<string>(StringComparer.CurrentCultureIgnoreCase);
+        var tags = FemWizardRules.NewTagSet();
         var segments = geometryOk ? BeamWizard.Segments(p) : null;
         for (int i = 0; i < p.LoadCases.Count; i++)
         {
             var lc = p.LoadCases[i];
-            string path = $"loadCases[{i}]";
-            string tag = (lc.Tag ?? "").Trim();
-            if (tag.Length == 0) e.Add(new($"{path}.tag", "WizardErrRequired"));
-            else if (!tags.Add(tag)) e.Add(new($"{path}.tag", "WizardErrTagDuplicate", tag));
-            if (lc.GammaF is double g) Positive($"{path}.gammaF", g);
-            for (int j = 0; j < lc.Loads.Count; j++) Load(lc.Loads[j], $"{path}.loads[{j}]", segments, e, Finite);
+            FemWizardRules.CaseHeader(e, i, lc, tags);
+            for (int j = 0; j < lc.Loads.Count; j++) Load(lc.Loads[j], $"loadCases[{i}].loads[{j}]", segments, e, Finite);
         }
         return e;
     }
@@ -77,30 +66,6 @@ public static class BeamWizardValidator
             e.Add(new("supports", "WizardErrMechanismVertical"));
         if (!(masks.Count(m => Has(m, Ty)) >= 2 || masks.Any(m => Has(m, Ty) && Has(m, Rz))))
             e.Add(new("supports", "WizardErrMechanismHorizontal"));
-    }
-
-    static void Section(FemWizardSectionChoice s, List<FemWizardIssue> e, Action<string, double> positive)
-    {
-        void Required(string path, string? v)
-        {
-            if (string.IsNullOrWhiteSpace(v)) e.Add(new(path, "WizardErrRequired"));
-        }
-        switch (s.Kind)
-        {
-            case FemWizardSectionKind.Existing:
-                Required("section.tag", s.Tag);
-                break;
-            case FemWizardSectionKind.RcRectangle:
-                positive("section.b", s.B);
-                positive("section.h", s.H);
-                Required("section.concrete", s.Concrete);
-                Required("section.rebar", s.Rebar);
-                break;
-            case FemWizardSectionKind.SteelCatalog:
-                Required("section.profile", s.Profile);
-                Required("section.steel", s.Steel);
-                break;
-        }
     }
 
     static void Load(BeamLoadParams l, string path, List<BeamWizard.Segment>? segments, List<FemWizardIssue> e,

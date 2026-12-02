@@ -8560,6 +8560,11 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="WizardErrLoadCasesEmpty">Нужно хотя бы одно загружение</system:String>
    <system:String x:Key="WizardErrTagDuplicate">Имя «{0}» уже есть</system:String>
    <system:String x:Key="WizardErrSpanUnknown">Нет участка «{0}»</system:String>
+   <system:String x:Key="WizardErrFrameSpansEmpty">Нужен хотя бы один пролёт</system:String>
+   <system:String x:Key="WizardErrStoreysEmpty">Нужен хотя бы один этаж</system:String>
+   <system:String x:Key="WizardErrFrameMechanism">Шарнирные узлы на шарнирных опорах — рама изменяема (сдвигается вбок). Защемите колонны или сделайте узлы жёсткими</system:String>
+   <system:String x:Key="WizardErrStoreyUnknown">Этажа «{0}» нет</system:String>
+   <system:String x:Key="WizardErrAxisUnknown">Оси «{0}» нет</system:String>
    <system:String x:Key="WizardErrPointNeedsSpan">Сосредоточенная нагрузка задаётся на конкретном пролёте или консоли</system:String>
    <system:String x:Key="WizardErrLoadRange">Участок нагрузки — в пределах 0…{0} м и ненулевой длины</system:String>
    <system:String x:Key="WizardErrPointRange">Точка приложения — в пределах 0…{0} м</system:String>
