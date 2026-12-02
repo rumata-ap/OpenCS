@@ -24,7 +24,7 @@
         <StackPanel Orientation="Horizontal" Visibility="{Binding HasBarComponents, Converter={StaticResource BoolToVis}}"
                     ToolTip="{DynamicResource MosaicResultBarsTip}">
             <TextBlock Text="{DynamicResource MosaicResultBarsLabel}" VerticalAlignment="Center" Margin="8,0,4,0"/>
-            <ComboBox Width="110" ItemsSource="{Binding BarComponentOptions}" DisplayMemberPath="Label"
+            <ComboBox Width="170" ItemsSource="{Binding BarComponentOptions}" DisplayMemberPath="Label"
                       SelectedItem="{Binding SelectedBarComponent, Mode=TwoWay}"/>
         </StackPanel>
         <!-- Жёсткости результата CSfea: начальная, секущая или их отношение (общий режим пластин и стержней) -->

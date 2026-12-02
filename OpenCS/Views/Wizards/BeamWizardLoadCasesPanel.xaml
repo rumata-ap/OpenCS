@@ -214,6 +214,8 @@
                                     </WrapPanel>
                                 </DockPanel>
                                 <TextBlock Text="{Binding Error}" Style="{StaticResource Err}" Margin="124,0,0,0"/>
+                                <TextBlock Text="{DynamicResource WizardLoadIgnoredInPlane}" Foreground="#B35C00" TextWrapping="Wrap" FontSize="11" Margin="124,0,0,0"
+                                           Visibility="{Binding IgnoredInPlane, Converter={StaticResource BoolToVis}}"/>
                             </StackPanel>
                         </Border>
                     </DataTemplate>

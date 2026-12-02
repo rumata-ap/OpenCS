@@ -322,18 +322,32 @@ public sealed class PlateRebarMosaicVM : ViewModelBase
       BarComponentOptions = !ShellOnly && Kind == PlateRebarMosaicSourceKind.Analysis && ActiveResult is { HasBarForces: true }
          ? [new(NoBarForce, Loc.S("MosaicResultNoBarForce")),
             .. Enum.GetValues<FemForceComponent>().Select(c => new PlateRebarMosaicComponentOption(c,
-               string.Format(Loc.S("MosaicResultBarForce"), c, FemResult.FemResultLayer.Unit(c)))),
+               string.Format(Loc.S("MosaicResultBarForce"), c, FemResult.FemResultLayer.Unit(c), Loc.S($"MosaicResultBarForceMeaning{c}")))),
             .. (stiffness ? FemCsfeaStiffnessValues.BarQuantities : []).Select(q => new PlateRebarMosaicComponentOption(q,
                FemResult.FemResultLayer.StiffnessLabel(q, _stiffnessMode))),
             .. (_barCrackListed ? Enum.GetValues<FemCsfeaBarCrack>() : []).Select(c => new PlateRebarMosaicComponentOption(c,
                FemResult.FemResultLayer.BarCrackLabel(c == FemCsfeaBarCrack.Short)))]
          : [];
+      previous ??= DefaultBarBending();
       _selectedBarComponent = BarComponentOptions.FirstOrDefault(o => Equals(o.Component, previous)) ?? BarComponentOptions.FirstOrDefault();
       OnPropertyChanged(nameof(BarComponentOptions));
       OnPropertyChanged(nameof(HasBarComponents));
       OnPropertyChanged(nameof(SelectedBarComponent));
       OnPropertyChanged(nameof(HasBarDiagrams));
       OnPropertyChanged(nameof(HasStiffnessMode));
+   }
+
+   /// <summary>
+   /// Усилие стержней при первом показе результата схемы только из стержней (балка, рама): изгибающий момент той
+   /// плоскости, где он больше по модулю, — чтобы эпюра была видна сразу. У схемы с пластинами — без эпюр (null).
+   /// </summary>
+   object? DefaultBarBending()
+   {
+      if (ActiveResult is not { HasBarForces: true } layer || layer.Mesh.Shells.Count > 0) return null;
+      double Peak(FemForceComponent c) => layer.Mesh.Bars
+         .Select(b => layer.BarEndValues(b.Tag, c) is { } e ? Math.Max(Math.Abs(e.I), Math.Abs(e.J)) : 0)
+         .DefaultIfEmpty(0).Max();
+      return Peak(FemForceComponent.Mz) >= Peak(FemForceComponent.My) ? FemForceComponent.Mz : FemForceComponent.My;
    }
 
    /// <summary>Концевые значения выбранного усилия по стержням показанного фрагмента (подсказка наведения).</summary>

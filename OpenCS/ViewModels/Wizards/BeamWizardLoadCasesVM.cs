@@ -35,6 +35,7 @@ public sealed class BeamLoadRowVM : FemWizardFieldVM
             OnPropertyChanged(nameof(IsDistributed));
             OnPropertyChanged(nameof(IsPoint));
             OnPropertyChanged(nameof(KindLabel));
+            OnPropertyChanged(nameof(IgnoredInPlane));
         }
     }
 
@@ -52,8 +53,15 @@ public sealed class BeamLoadRowVM : FemWizardFieldVM
             if (_spatial == value) return;
             _spatial = value;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(IgnoredInPlane));
         }
     }
+
+    /// <summary>
+    /// В плоской схеме нагрузка (или её часть) не попадёт в расчёт: распределённая по Y, у сосредоточенной — Fy, Mx, Mz.
+    /// Поля по Y скрыты, поэтому строка предупреждает об этом сама.
+    /// </summary>
+    public bool IgnoredInPlane => !_spatial && (IsDistributed ? _direction == BeamLoadDirection.Y : _fy != 0 || _mx != 0 || _mz != 0);
 
     /// <summary>Участок; null от списка при его замене игнорируется.</summary>
     public string? Span
@@ -65,18 +73,18 @@ public sealed class BeamLoadRowVM : FemWizardFieldVM
         }
     }
 
-    public BeamLoadDirection Direction { get => _direction; set => Set(ref _direction, value); }
+    public BeamLoadDirection Direction { get => _direction; set { if (Set(ref _direction, value)) OnPropertyChanged(nameof(IgnoredInPlane)); } }
     public double Q1 { get => _q1; set => Set(ref _q1, value); }
     public double? Q2 { get => _q2; set => Set(ref _q2, value); }
     public double? From { get => _from; set => Set(ref _from, value); }
     public double? To { get => _to; set => Set(ref _to, value); }
     public double X { get => _x; set => Set(ref _x, value); }
     public double Fx { get => _fx; set => Set(ref _fx, value); }
-    public double Fy { get => _fy; set => Set(ref _fy, value); }
+    public double Fy { get => _fy; set { if (Set(ref _fy, value)) OnPropertyChanged(nameof(IgnoredInPlane)); } }
     public double Fz { get => _fz; set => Set(ref _fz, value); }
-    public double Mx { get => _mx; set => Set(ref _mx, value); }
+    public double Mx { get => _mx; set { if (Set(ref _mx, value)) OnPropertyChanged(nameof(IgnoredInPlane)); } }
     public double My { get => _my; set => Set(ref _my, value); }
-    public double Mz { get => _mz; set => Set(ref _mz, value); }
+    public double Mz { get => _mz; set { if (Set(ref _mz, value)) OnPropertyChanged(nameof(IgnoredInPlane)); } }
 
     public BeamLoadParams ToParams() => new()
     {

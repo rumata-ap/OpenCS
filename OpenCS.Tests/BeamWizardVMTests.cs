@@ -152,4 +152,29 @@ public sealed class BeamWizardVMTests : IDisposable
         Assert.Equal("right", load.Span);
         Assert.NotNull(load.Error); // участка больше нет — ошибка под строкой
     }
+
+    [Fact]
+    public void YLoad_InPlanarMode_IsFlaggedAsIgnored()
+    {
+        var vm = New();
+        vm.Spatial = true;
+        var q = vm.LoadCases.Cases[1].Loads[0];
+        q.Direction = BeamLoadDirection.Y;
+        vm.LoadCases.AddPointCommand.Execute(null);
+        var f = vm.LoadCases.SelectedCase!.Loads[^1];
+        f.Fz = 5;
+        Assert.False(q.IgnoredInPlane);
+        Assert.False(f.IgnoredInPlane);
+
+        var changed = new List<string?>();
+        q.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        vm.Spatial = false;
+        Assert.True(q.IgnoredInPlane);     // распределённая по Y в плоской схеме не учитывается
+        Assert.Contains(nameof(BeamLoadRowVM.IgnoredInPlane), changed);
+        Assert.False(f.IgnoredInPlane);    // только Fz — учитывается
+        f.Mz = 2;
+        Assert.True(f.IgnoredInPlane);
+        q.Direction = BeamLoadDirection.Z;
+        Assert.False(q.IgnoredInPlane);
+    }
 }

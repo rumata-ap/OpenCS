@@ -6010,7 +6010,13 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="FemResultMenuMemberSection">Section of member "{0}"…</system:String>
     <system:String x:Key="FemResultMenuMember2D">2D diagram of member "{0}"…</system:String>
     <system:String x:Key="FemResultMenuMemberForceSet">Force set of member "{0}" at the step…</system:String>    <system:String x:Key="MosaicResultShellField">Plates: {0}</system:String>
-    <system:String x:Key="MosaicResultBarForce">{0}, {1}</system:String>
+    <system:String x:Key="MosaicResultBarForce">{0} — {2}, {1}</system:String>
+    <system:String x:Key="MosaicResultBarForceMeaningN">axial force</system:String>
+    <system:String x:Key="MosaicResultBarForceMeaningQy">shear force</system:String>
+    <system:String x:Key="MosaicResultBarForceMeaningQz">shear force</system:String>
+    <system:String x:Key="MosaicResultBarForceMeaningMx">torsion</system:String>
+    <system:String x:Key="MosaicResultBarForceMeaningMy">bending</system:String>
+    <system:String x:Key="MosaicResultBarForceMeaningMz">bending</system:String>
     <system:String x:Key="MosaicBarDiagramScaleTip">Diagram scale multiplier to the auto scale of the visible fragment</system:String>
     <system:String x:Key="MosaicBarDiagramScaleResetTip">Multiplier 1 — auto scale</system:String>
     <system:String x:Key="MosaicBarDiagramLabels">values</system:String>
@@ -8643,6 +8649,7 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="WizardLoadKind">Kind</system:String>
    <system:String x:Key="WizardLoadSpan">Segment</system:String>
    <system:String x:Key="WizardLoadDirection">Direction</system:String>
+    <system:String x:Key="WizardLoadIgnoredInPlane">A planar beam ignores Y loads and Mx, Mz moments — turn on "Spatial" or remove the load</system:String>
    <system:String x:Key="WizardSpanAll">All segments</system:String>
    <system:String x:Key="WizardSpanLeft">Left cantilever</system:String>
    <system:String x:Key="WizardSpanRight">Right cantilever</system:String>

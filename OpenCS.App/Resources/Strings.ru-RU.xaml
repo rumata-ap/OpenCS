@@ -6010,7 +6010,13 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="FemResultMenuMemberSection">Сечение КонЭ «{0}»…</system:String>
     <system:String x:Key="FemResultMenuMember2D">2D-эпюра КонЭ «{0}»…</system:String>
     <system:String x:Key="FemResultMenuMemberForceSet">Набор усилий КонЭ «{0}» на шаге…</system:String>    <system:String x:Key="MosaicResultShellField">Пластины: {0}</system:String>
-    <system:String x:Key="MosaicResultBarForce">{0}, {1}</system:String>
+    <system:String x:Key="MosaicResultBarForce">{0} — {2}, {1}</system:String>
+    <system:String x:Key="MosaicResultBarForceMeaningN">продольная сила</system:String>
+    <system:String x:Key="MosaicResultBarForceMeaningQy">поперечная сила</system:String>
+    <system:String x:Key="MosaicResultBarForceMeaningQz">поперечная сила</system:String>
+    <system:String x:Key="MosaicResultBarForceMeaningMx">кручение</system:String>
+    <system:String x:Key="MosaicResultBarForceMeaningMy">изгиб</system:String>
+    <system:String x:Key="MosaicResultBarForceMeaningMz">изгиб</system:String>
     <system:String x:Key="MosaicBarDiagramScaleTip">Множитель масштаба эпюр к автомасштабу по видимому фрагменту</system:String>
     <system:String x:Key="MosaicBarDiagramScaleResetTip">Множитель 1 — автомасштаб</system:String>
     <system:String x:Key="MosaicBarDiagramLabels">значения</system:String>
@@ -8643,6 +8649,7 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="WizardLoadKind">Вид</system:String>
    <system:String x:Key="WizardLoadSpan">Участок</system:String>
    <system:String x:Key="WizardLoadDirection">Направление</system:String>
+    <system:String x:Key="WizardLoadIgnoredInPlane">В плоской схеме нагрузки по Y и моменты Mx, Mz не учитываются — включите «Пространственная» или удалите нагрузку</system:String>
    <system:String x:Key="WizardSpanAll">Все участки</system:String>
    <system:String x:Key="WizardSpanLeft">Левая консоль</system:String>
    <system:String x:Key="WizardSpanRight">Правая консоль</system:String>
