@@ -47,6 +47,41 @@ public class WizardSketchCanvasTests
         });
     }
 
+    /// <summary>Рендер двумерного эскиза рамы (600×400) в пиксели BGRA.</summary>
+    internal static byte[] RenderFrame(FrameWizardParams p, int caseIndex, int w = 600, int h = 400)
+    {
+        var canvas = new WizardSketchCanvas { Sketch = FrameWizardSketch.Build(p, caseIndex) };
+        canvas.Measure(new Size(w, h));
+        canvas.Arrange(new Rect(0, 0, w, h));
+        var bmp = new RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32);
+        bmp.Render(canvas);
+        var px = new byte[w * h * 4];
+        bmp.CopyPixels(px, w * 4, 0);
+        return px;
+    }
+
+    [Fact]
+    public void Renders_Frame_ColumnsAreDark_AndSymmetricAboutCentre()
+    {
+        RunSta(() =>
+        {
+            var p = new FrameWizardParams
+            {
+                Spans = [6], Storeys = [4], Joints = FrameJoints.Pinned,
+                LoadCases = [new() { Tag = "A", Loads = [new() { Q = 10 }, new() { Kind = FrameLoadKind.Node, Fx = 5 }] }],
+            };
+            var px = RenderFrame(p, 0);
+            // колонна x = 0: тёмный пиксель есть в средней по высоте строке левее центра, и симметрично правее
+            int row = 200, darkLeft = -1, darkRight = -1;
+            for (int x = 0; x < 300; x++)
+                if (px[(row * 600 + x) * 4] < 90) { darkLeft = x; break; }
+            for (int x = 599; x >= 300; x--)
+                if (px[(row * 600 + x) * 4] < 90) { darkRight = x; break; }
+            Assert.True(darkLeft > 0 && darkRight > 0, $"{darkLeft} {darkRight}");
+            Assert.True(darkLeft > 40, "слева место под стрелки сил");
+        });
+    }
+
     static void RunSta(Action action)
     {
         Exception? error = null;

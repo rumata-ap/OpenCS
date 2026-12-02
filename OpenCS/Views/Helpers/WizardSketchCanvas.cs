@@ -10,7 +10,7 @@ namespace OpenCS.Views.Helpers;
 /// Эскиз мастера схемы: рисует сцену <see cref="WizardSketch"/> с вписыванием по ширине (без зума). Ось — по середине
 /// свободной высоты; нагрузки над осью, опоры и размерные цепочки под ней; высота трапеций — по наибольшей |q| сцены.
 /// </summary>
-public sealed class WizardSketchCanvas : FrameworkElement
+public sealed partial class WizardSketchCanvas : FrameworkElement
 {
     /// <summary>Сцена эскиза; null — пусто.</summary>
     public static readonly DependencyProperty SketchProperty = DependencyProperty.Register(nameof(Sketch), typeof(WizardSketch),
@@ -84,6 +84,11 @@ public sealed class WizardSketchCanvas : FrameworkElement
         dc.DrawRectangle(Brushes.White, null, new Rect(0, 0, Math.Max(w, 0), Math.Max(h, 0)));
         var s = Sketch;
         if (s == null || w <= 2 * SideMargin || h <= 0 || !(s.UMax > s.UMin)) return;
+        if (s.IsPlane)
+        {
+            RenderPlane(dc, s, w, h);
+            return;
+        }
 
         double k = (w - 2 * SideMargin) / (s.UMax - s.UMin);
         double X(double u) => SideMargin + (u - s.UMin) * k;
