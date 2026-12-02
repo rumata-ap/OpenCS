@@ -16,18 +16,18 @@ public abstract record SketchItem;
 /// <summary>Ось элемента от U1 до U2 (V = 0), м.</summary>
 public sealed record SketchBeam(double U1, double U2) : SketchItem;
 
-/// <summary>Опора в точке U, м.</summary>
-public sealed record SketchSupport(double U, SketchSupportGlyph Glyph) : SketchItem;
+/// <summary>Опора в точке (U; V), м (у балки V = 0).</summary>
+public sealed record SketchSupport(double U, SketchSupportGlyph Glyph, double V = 0) : SketchItem;
 
 /// <summary>Размер от U1 до U2 в ряду Row (0 — участки, 1 — общий), значение — м.</summary>
 public sealed record SketchDimension(double U1, double U2, int Row, double Value) : SketchItem;
 
-/// <summary>Распределённая нагрузка на [U1, U2]: Q1, Q2 — кН/м, плюс — «к оси сверху» (вниз в XZ, против +Y в XY).</summary>
-public sealed record SketchDistributed(double U1, double U2, double Q1, double Q2) : SketchItem;
+/// <summary>Распределённая нагрузка на [U1, U2] элемента на уровне V: Q1, Q2 — кН/м, плюс — «к оси сверху» (вниз в XZ, против +Y в XY).</summary>
+public sealed record SketchDistributed(double U1, double U2, double Q1, double Q2, double V = 0) : SketchItem;
 
 /// <summary>Сосредоточенное воздействие в U: сила по V (плюс — к оси сверху), по U (плюс — вдоль +X), момент в плоскости
 /// (плюс — против часовой стрелки на экране) или крутящий момент (плюс — по правилу правой руки вокруг +X), кН или кН·м.</summary>
-public sealed record SketchPoint(double U, SketchPointKind Kind, double Value) : SketchItem;
+public sealed record SketchPoint(double U, SketchPointKind Kind, double Value, double V = 0) : SketchItem;
 
 /// <summary>Сцена эскиза: элементы и габарит по U, м.</summary>
 public sealed class WizardSketch
@@ -38,4 +38,19 @@ public sealed class WizardSketch
     public double UMin { get; set; }
     /// <summary>Правая граница габарита по U, м.</summary>
     public double UMax { get; set; }
+    /// <summary>Нижняя граница габарита по V, м; равна верхней — эскиз одной оси (балка).</summary>
+    public double VMin { get; set; }
+    /// <summary>Верхняя граница габарита по V, м.</summary>
+    public double VMax { get; set; }
+    /// <summary>Двумерная сцена (рама, ферма): вписывание по обеим осям.</summary>
+    public bool IsPlane => VMax > VMin;
 }
+
+/// <summary>Стержень от (U1; V1) до (U2; V2), м — рамы и фермы.</summary>
+public sealed record SketchMember(double U1, double V1, double U2, double V2) : SketchItem;
+
+/// <summary>Шарнир у конца стержня: узел (U; V), м, и направление от узла к стержню (DU; DV — единичный вектор).</summary>
+public sealed record SketchHinge(double U, double V, double DU, double DV) : SketchItem;
+
+/// <summary>Вертикальный размер от V1 до V2 в столбце Col справа от схемы (0 — этажи, 1 — общий), значение — м.</summary>
+public sealed record SketchDimensionV(double V1, double V2, int Col, double Value) : SketchItem;
