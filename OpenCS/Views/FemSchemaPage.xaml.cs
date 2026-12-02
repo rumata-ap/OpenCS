@@ -66,10 +66,12 @@ public partial class FemSchemaPage : UserControl, ISubmodelUiHost
     }
 
     /// <summary>Результат постановки — без глифов схемы (как «Скрыть всё» в меню глифов): опоры, нагрузки и сечения
-    /// заслоняют мозаику и эпюры; вернуть — тем же меню.</summary>
+    /// заслоняют мозаику и эпюры; вернуть — тем же меню. Шарниры концов остаются: мелкий кружок не заслоняет эпюру и
+    /// объясняет её нуль у освобождённого конца.</summary>
     void ShowResultWithoutGlyphs(int analysisId, int? stepIndex = null, ViewModels.FemCsfeaCaseKey? caseKey = null)
     {
         _fem3d.SetAllGlyphs(false);
+        _fem3d.ShowHingeGlyphs = true;
         _fem3d.Mosaic.ShowAnalysis(analysisId, stepIndex, caseKey);
     }
 

@@ -4421,6 +4421,7 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="FemMeshSourceNodeTag">Исходный узел</system:String>
     <system:String x:Key="FemMeshSourceMemberTag">Исходный элемент</system:String>
     <system:String x:Key="Fem3DDrawingFlags">Флаги рисования</system:String>
+    <system:String x:Key="Fem3DGlyphsMenu">Значки</system:String>
     <system:String x:Key="Fem3DShowSupports">Закрепления</system:String>
     <system:String x:Key="Fem3DShowSprings">Пружины</system:String>
     <system:String x:Key="Fem3DShowHinges">Шарниры стержней</system:String>

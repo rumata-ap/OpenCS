@@ -1169,9 +1169,9 @@ public partial class FemSchemaView3D : UserControl
         if (VM.ShowSupportGlyphs) Add(set.Supports, Colors.RoyalBlue, 1.5);
         if (VM.ShowSpringGlyphs) Add(set.Springs, SpringColor, 1.3);
         if (VM.ShowSpringGlyphs) Add(nodeSprings.Springs, SpringColor, 1.3);
-        if (VM.ShowHingeGlyphs) Add(set.Hinges, Colors.Black, 1.5);
+        if (VM.ShowHingeGlyphs) Add(set.Hinges, Colors.Black, 2.0);
         // Шарниры концов КонЭ — из сессии редактора: видны до построения сетки и сразу после правки.
-        if (VM.ShowHingeGlyphs) Add(nodeSprings.Hinges, Colors.Black, 1.5);
+        if (VM.ShowHingeGlyphs) Add(nodeSprings.Hinges, Colors.Black, 2.0);
         if (VM.ShowRigidBodyGlyphs) Add(set.RigidBodies, RigidBodyColor, 1.5);
         if (VM.ShowRigidBodyGlyphs && nodeSprings.RigidBodies.Count > 0)
         {

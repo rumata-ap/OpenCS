@@ -281,7 +281,8 @@ public static class FemBoundaryGlyphs
         double l = d.Length;
         if (!(l > 0)) return;
         var axis = d * (1 / l);
-        double r = Math.Min(0.25 * s, 0.12 * l);
+        // 0,4 размера знака: при ¼ кружок (≈ 4–7 см) терялся у сечения стержня; на коротком КЭ — не дальше 0,4 его длины.
+        double r = Math.Min(0.4 * s, 0.4 * l);
         var c = end + axis * r;
         var (side, up) = Frame(axis);
         foreach (var perp in (PlanarVector3[])[side, up])

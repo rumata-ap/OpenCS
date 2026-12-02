@@ -68,8 +68,10 @@ public sealed class FemBoundaryGlyphsTests
 
         Assert.Equal(1, set.HingeEnds);
         Assert.Equal(2 * 16, set.Hinges.Count);
-        // Кружок у конца J (x = 4) первого стержня, не дальше 2r от узла.
-        Assert.All(set.Hinges, s => Assert.InRange(s.A.X, 4 - 2 * 0.125 - 1e-12, 4 + 1e-12));
+        // Кружок у конца J (x = 4) первого стержня, не дальше 2r от узла; r = 0,4 размера знака (0,5 м) — заметен
+        // рядом со знаками опор того же размера.
+        Assert.All(set.Hinges, s => Assert.InRange(s.A.X, 4 - 2 * 0.2 - 1e-12, 4 + 1e-12));
+        Assert.Contains(set.Hinges, s => s.A.X < 4 - 2 * 0.2 + 0.01);
     }
 
     [Fact]

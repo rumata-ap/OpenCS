@@ -832,6 +832,11 @@ public class Fem3DVM : ViewModelBase
         if (_memberOnly != null) return;
         var cached = _boundaryMesh;
         _boundaryMesh = null;
+        // Шарниры родных КонЭ рисуются из сессии (NodeSpringGlyphs: видны до сетки и сразу после правки) — у их КЭ
+        // сетки не повторяются (иначе у конца два кружка разного размера, а после правки — устаревший).
+        var sessionMembers = SessionSource?.Invoke() is { } session
+            ? session.Members.Where(m => !m.IsMeshLocked).Select(m => m.ElemTag).ToHashSet(StringComparer.Ordinal)
+            : null;
         BoundaryGlyphs = await Task.Run(() =>
         {
             var supports = _db.GetFemMeshNodeSupports(_schemaId);
@@ -841,7 +846,10 @@ public class Fem3DVM : ViewModelBase
             if (supports.Count == 0 && springs.Count == 0 && bodies.Count == 0 && !_db.HasFemElementReleases(_schemaId))
                 return FemBoundaryGlyphSet.Empty;
             var (meshNodes, elements) = cached ?? (_db.GetFemMeshNodes(_schemaId), _db.GetFemMeshElements(_schemaId));
-            return FemBoundaryGlyphs.Build([], meshNodes, elements, supports, springs, bodies,
+            var hingeSource = sessionMembers is { Count: > 0 }
+                ? elements.Where(e => e.SourceMemberTag is not { } src || !sessionMembers.Contains(src)).ToList()
+                : elements;
+            return FemBoundaryGlyphs.Build([], meshNodes, hingeSource, supports, springs, bodies,
                 FemBoundaryGlyphs.GlyphSize(meshNodes, elements));
         });
         OnPropertyChanged(nameof(BoundaryGlyphs));
