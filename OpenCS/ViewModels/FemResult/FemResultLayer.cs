@@ -518,7 +518,7 @@ public sealed class FemResultLayer : ViewModelBase
     {
         if (!int.TryParse(elemTag, NumberStyles.Integer, CultureInfo.InvariantCulture, out int n) || _steps.BarAxes(n) is not { } axes)
             return null;
-        var axis = DiagramAxis(axes.Ey, axes.Ez, component);
+        var axis = DiagramAxis(axes.Ey, axes.Ez, component, Mesh.PlaneNormal);
         return DeformedShown && Mesh.NodesOf(elemTag) is [int i, int j]
             ? FollowChord(axis, Mesh.Nodes[j] - Mesh.Nodes[i], Position(j) - Position(i))
             : axis;
@@ -543,10 +543,15 @@ public sealed class FemResultLayer : ViewModelBase
     /// так строятся на растянутых волокнах: положительный Mz растягивает волокна со стороны +Ey, положительный My —
     /// со стороны −Ez.
     /// </summary>
-    public static Vector3D DiagramAxis(Vector3D ey, Vector3D ez, FemForceComponent component) => component switch
+    /// <param name="planeNormal">Нормаль плоскости схемы (<see cref="FemResultMesh.PlaneNormal"/>): у N и Mx, сторона
+    /// которых условна, ординаты откладываются по той из Ey, Ez, что лежит в плоскости схемы, — иначе эпюра продольных
+    /// сил плоской фермы или рамы стоит перпендикулярно её плоскости и в виде сбоку не видна.</param>
+    public static Vector3D DiagramAxis(Vector3D ey, Vector3D ez, FemForceComponent component, Vector3D? planeNormal = null) => component switch
     {
         FemForceComponent.Qy or FemForceComponent.Mz => ey,
         FemForceComponent.My => -ez,
+        FemForceComponent.N or FemForceComponent.Mx when planeNormal is { } n
+            && Math.Abs(Vector3D.DotProduct(ey, n)) < Math.Abs(Vector3D.DotProduct(ez, n)) - 1e-9 => ey,
         _ => ez,
     };
 
