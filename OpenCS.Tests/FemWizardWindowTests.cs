@@ -71,4 +71,65 @@ public sealed class FemWizardWindowTests : IDisposable
         thread.Join();
         Assert.Null(error);
     }
+
+    /// <summary>Не показанное окно не раскладывает содержимое: раскладка вручную от узла.</summary>
+    static void Layout(FrameworkElement e)
+    {
+        e.ApplyTemplate();
+        e.Measure(new Size(470, 700));
+        e.Arrange(new Rect(0, 0, 470, 700));
+        e.UpdateLayout();
+    }
+
+    static T? Find<T>(DependencyObject root) where T : DependencyObject
+    {
+        for (int i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var c = System.Windows.Media.VisualTreeHelper.GetChild(root, i);
+            if (c is T t) return t;
+            if (Find<T>(c) is T found) return found;
+        }
+        return null;
+    }
+
+    [Fact]
+    public void Window_SwitchToFrame_ShowsFramePage_AndPlaneSketch()
+    {
+        TestProjectDb.Create(DbPath);
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        Exception? error = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                using var ctx = HeadlessProjectContext.Open(DbPath, new TestLog(), new RecordingNotifier(), new RecordingBusyHost());
+                var vm = new FemWizardWindowVM(ctx, null, Path.Combine(_dir, "wizards.json"));
+                var window = new FemWizardWindow(vm);
+                window.Measure(new Size(1180, 760));
+                window.Arrange(new Rect(0, 0, 1180, 760));
+                window.UpdateLayout();
+                Pump();
+                var host = Assert.IsType<System.Windows.Controls.ContentControl>(window.FindName("PageHost"));
+                Layout(host);
+                Assert.NotNull(Find<BeamWizardPage>(host));
+                vm.Kind = "frame";
+                window.UpdateLayout();
+                Pump();
+                Layout(host);
+                Assert.NotNull(Find<FrameWizardPage>(host));
+                Assert.Null(Find<BeamWizardPage>(host));
+                var canvas = Assert.IsType<WizardSketchCanvas>(window.FindName("SketchCanvas"));
+                Assert.True(canvas.Sketch!.IsPlane);
+                window.Close();
+            }
+            catch (Exception ex)
+            {
+                error = ex;
+            }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+        Assert.Null(error);
+    }
 }

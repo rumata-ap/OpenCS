@@ -1,0 +1,141 @@
+<UserControl x:Class="OpenCS.Views.Wizards.FrameWizardPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:u="clr-namespace:OpenCS.Utilites"
+             xmlns:vm="clr-namespace:OpenCS.ViewModels.Wizards"
+             xmlns:local="clr-namespace:OpenCS.Views.Wizards">
+    <!-- DataContext — FrameWizardVM: геометрия, узлы и опоры, сечения колонн и ригелей -->
+    <UserControl.Resources>
+        <u:StrictDoubleConverter x:Key="Num"/>
+        <Style x:Key="Err" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="Firebrick"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Margin" Value="0,1,0,3"/>
+            <Setter Property="Visibility" Value="{Binding Text, RelativeSource={RelativeSource Self}, Converter={x:Static local:WizardVisibility.NotEmpty}}"/>
+        </Style>
+        <Style x:Key="Cap" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Margin" Value="0,0,8,0"/>
+        </Style>
+        <Style x:Key="Head" TargetType="TextBlock">
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Margin" Value="0,10,0,6"/>
+        </Style>
+        <Style x:Key="SmallBtn" TargetType="Button">
+            <!-- подсказка — справа от кнопки: текст ошибки под полем остаётся открытым -->
+            <Setter Property="ToolTipService.Placement" Value="Right"/>
+            <Setter Property="Width" Value="22"/>
+            <Setter Property="Height" Value="22"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Margin" Value="6,0,0,0"/>
+            <Setter Property="ContentTemplate">
+                <Setter.Value>
+                    <DataTemplate>
+                        <Path Data="M0,0 L8,8 M8,0 L0,8" Stroke="DimGray" StrokeThickness="1.4"/>
+                    </DataTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+    <StackPanel Margin="0,0,8,0">
+        <!-- Геометрия -->
+        <TextBlock Text="{DynamicResource WizardGeometry}" Style="{StaticResource Head}" Margin="0,0,0,6"/>
+        <TextBlock Text="{DynamicResource WizardSpans}" Margin="0,0,0,4"/>
+        <ItemsControl ItemsSource="{Binding Spans}">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate DataType="{x:Type vm:SpanRowVM}">
+                    <StackPanel Margin="0,0,0,3">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="{Binding Title}" Width="110" Style="{StaticResource Cap}"/>
+                            <TextBox Width="90" Text="{Binding Length, Converter={StaticResource Num}, UpdateSourceTrigger=PropertyChanged, Delay=300}"/>
+                            <Button Style="{StaticResource SmallBtn}" ToolTip="{DynamicResource WizardRemoveSpan}"
+                                    Command="{Binding DataContext.RemoveSpanCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                    CommandParameter="{Binding}"/>
+                        </StackPanel>
+                        <TextBlock Text="{Binding Error}" Style="{StaticResource Err}" Margin="110,1,0,0"/>
+                    </StackPanel>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <Button Content="{DynamicResource WizardAddSpan}" Command="{Binding AddSpanCommand}" HorizontalAlignment="Left"
+                Padding="8,1" Margin="110,2,0,4"/>
+        <TextBlock Text="{Binding SpansError}" Style="{StaticResource Err}"/>
+
+        <TextBlock Text="{DynamicResource WizardStoreys}" Margin="0,6,0,4"/>
+        <ItemsControl ItemsSource="{Binding Storeys}">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate DataType="{x:Type vm:SpanRowVM}">
+                    <StackPanel Margin="0,0,0,3">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="{Binding Title}" Width="110" Style="{StaticResource Cap}"/>
+                            <TextBox Width="90" Text="{Binding Length, Converter={StaticResource Num}, UpdateSourceTrigger=PropertyChanged, Delay=300}"/>
+                            <Button Style="{StaticResource SmallBtn}" ToolTip="{DynamicResource WizardRemoveStorey}"
+                                    Command="{Binding DataContext.RemoveStoreyCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                    CommandParameter="{Binding}"/>
+                        </StackPanel>
+                        <TextBlock Text="{Binding Error}" Style="{StaticResource Err}" Margin="110,1,0,0"/>
+                    </StackPanel>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <Button Content="{DynamicResource WizardAddStorey}" Command="{Binding AddStoreyCommand}" HorizontalAlignment="Left"
+                Padding="8,1" Margin="110,2,0,4"/>
+        <TextBlock Text="{Binding StoreysError}" Style="{StaticResource Err}"/>
+
+        <Grid Margin="0,4,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" MinWidth="200"/>
+                <ColumnDefinition Width="90"/>
+                <ColumnDefinition/>
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <CheckBox Content="{DynamicResource WizardFrameConsoleLeft}" IsChecked="{Binding HasConsoleLeft}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+            <TextBox Grid.Column="1" IsEnabled="{Binding HasConsoleLeft}"
+                     Text="{Binding ConsoleLeft, Converter={StaticResource Num}, UpdateSourceTrigger=PropertyChanged, Delay=300}"/>
+            <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Text="{Binding ConsoleLeftError}" Style="{StaticResource Err}"/>
+            <CheckBox Grid.Row="2" Content="{DynamicResource WizardFrameConsoleRight}" IsChecked="{Binding HasConsoleRight}" VerticalAlignment="Center"
+                      Margin="0,4,8,0"/>
+            <TextBox Grid.Row="2" Grid.Column="1" IsEnabled="{Binding HasConsoleRight}" Margin="0,4,0,0"
+                     Text="{Binding ConsoleRight, Converter={StaticResource Num}, UpdateSourceTrigger=PropertyChanged, Delay=300}"/>
+            <TextBlock Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" Text="{Binding ConsoleRightError}" Style="{StaticResource Err}"/>
+            <TextBlock Grid.Row="4" Text="{DynamicResource WizardMeshStep}" Style="{StaticResource Cap}" Margin="0,4,8,0"/>
+            <TextBox Grid.Row="4" Grid.Column="1" Margin="0,4,0,0"
+                     Text="{Binding MeshStepM, Converter={StaticResource Num}, UpdateSourceTrigger=PropertyChanged, Delay=300}"/>
+            <TextBlock Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="2" Text="{Binding MeshStepError}" Style="{StaticResource Err}"/>
+        </Grid>
+
+        <!-- Узлы и опоры -->
+        <Grid Margin="0,8,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" MinWidth="200"/>
+                <ColumnDefinition Width="150"/>
+                <ColumnDefinition/>
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <TextBlock Text="{DynamicResource WizardBaseSupport}" Style="{StaticResource Cap}"/>
+            <ComboBox Grid.Column="1" ItemsSource="{x:Static vm:FrameWizardVM.BaseSupports}" DisplayMemberPath="Label"
+                      SelectedValuePath="Value" SelectedValue="{Binding BaseSupport}"/>
+            <TextBlock Grid.Row="1" Text="{DynamicResource WizardJoints}" Style="{StaticResource Cap}" Margin="0,4,8,0"/>
+            <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{x:Static vm:FrameWizardVM.JointOptions}" DisplayMemberPath="Label"
+                      SelectedValuePath="Value" SelectedValue="{Binding Joints}" Margin="0,4,0,0"/>
+            <TextBlock Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Text="{Binding JointsError}" Style="{StaticResource Err}"/>
+        </Grid>
+
+        <!-- Сечения -->
+        <TextBlock Text="{DynamicResource WizardColumnsSection}" Style="{StaticResource Head}"/>
+        <local:FemWizardSectionPanel DataContext="{Binding Columns}"/>
+        <TextBlock Text="{DynamicResource WizardBeamsSection}" Style="{StaticResource Head}"/>
+        <local:FemWizardSectionPanel DataContext="{Binding Beams}"/>
+    </StackPanel>
+</UserControl>

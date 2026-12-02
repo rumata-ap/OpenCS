@@ -24,6 +24,8 @@
             <Setter Property="Margin" Value="0,10,0,6"/>
         </Style>
         <Style x:Key="SmallBtn" TargetType="Button">
+            <!-- подсказка — справа от кнопки: текст ошибки под полем остаётся открытым -->
+            <Setter Property="ToolTipService.Placement" Value="Right"/>
             <Setter Property="Width" Value="22"/>
             <Setter Property="Height" Value="22"/>
             <Setter Property="Padding" Value="0"/>

@@ -35,6 +35,8 @@ public partial class FemWizardWindow : Window
         if (box.TemplatedParent is ComboBox combo)
             BindingOperations.GetBindingExpression(combo, ComboBox.TextProperty)?.UpdateSource();
         box.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
+        // следующее поле — сразу под замену: значение выделено, рамка фокуса толще (стиль окна)
+        if (Keyboard.FocusedElement is TextBox next && !next.IsReadOnly) next.SelectAll();
         e.Handled = true;
     }
 }

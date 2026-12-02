@@ -18,6 +18,10 @@
             <Setter Property="VerticalAlignment" Value="Center"/>
             <Setter Property="Margin" Value="0,0,8,0"/>
         </Style>
+        <!-- длинные имена сортамента в узком поле обрезаются: полное имя — в подсказке поля и строки списка -->
+        <Style x:Key="FullNameItem" TargetType="ComboBoxItem">
+            <Setter Property="ToolTip" Value="{Binding}"/>
+        </Style>
     </UserControl.Resources>
     <StackPanel>
         <ComboBox ItemsSource="{Binding Kinds}" DisplayMemberPath="Label" SelectedValuePath="Value"
@@ -91,9 +95,11 @@
                       SelectedValue="{Binding ProfileKind}" IsEnabled="{Binding HasSortament}"/>
             <TextBlock Grid.Row="1" Text="{DynamicResource WizardStandard}" Style="{StaticResource Cap}" Margin="0,4,8,0"/>
             <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding Subtypes}" SelectedItem="{Binding Subtype}" Margin="0,4,0,0"
+                      ToolTip="{Binding SelectedItem, RelativeSource={RelativeSource Self}}" ItemContainerStyle="{StaticResource FullNameItem}"
                       IsEnabled="{Binding HasSortament}"/>
             <TextBlock Grid.Row="2" Text="{DynamicResource WizardProfile}" Style="{StaticResource Cap}" Margin="0,4,8,0"/>
             <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding Profiles}" SelectedItem="{Binding Profile}" Margin="0,4,0,0"
+                      ToolTip="{Binding SelectedItem, RelativeSource={RelativeSource Self}}" ItemContainerStyle="{StaticResource FullNameItem}"
                       IsEnabled="{Binding HasSortament}" MaxDropDownHeight="360"/>
             <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding ProfileError}" Style="{StaticResource Err}"/>
             <TextBlock Grid.Row="4" Text="{DynamicResource WizardSteel}" Style="{StaticResource Cap}" Margin="0,4,8,0"/>

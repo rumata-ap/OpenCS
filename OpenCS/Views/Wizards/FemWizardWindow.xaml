@@ -4,6 +4,7 @@
         xmlns:h="clr-namespace:OpenCS.Views.Helpers"
         xmlns:conv="clr-namespace:OpenCS.Converters"
         xmlns:local="clr-namespace:OpenCS.Views.Wizards"
+        xmlns:vm="clr-namespace:OpenCS.ViewModels.Wizards"
         Title="{DynamicResource WizardWindowTitle}"
         Width="1180" Height="760" MinWidth="900" MinHeight="560"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
@@ -16,6 +17,36 @@
             <Setter Property="TextWrapping" Value="Wrap"/>
             <Setter Property="Visibility" Value="{Binding Text, RelativeSource={RelativeSource Self}, Converter={x:Static local:WizardVisibility.NotEmpty}}"/>
         </Style>
+        <!-- поле с фокусом видно сразу (после Enter фокус уходит в следующее поле): рамка толще -->
+        <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+            <Style.Triggers>
+                <Trigger Property="IsKeyboardFocused" Value="True">
+                    <Setter Property="BorderBrush" Value="#1565C0"/>
+                    <Setter Property="BorderThickness" Value="2"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <!-- страницы мастеров -->
+        <DataTemplate DataType="{x:Type vm:BeamWizardVM}">
+            <local:BeamWizardPage/>
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:FrameWizardVM}">
+            <local:FrameWizardPage/>
+        </DataTemplate>
+        <!-- шапка эскиза: у балки — выбор плоскости, у рамы — подсказка о плоскости XZ -->
+        <DataTemplate x:Key="BeamSketchHead" DataType="{x:Type vm:BeamWizardVM}">
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Text="{DynamicResource WizardView}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                <RadioButton GroupName="WizardSketchView" Content="{DynamicResource WizardViewXZ}" IsChecked="{Binding ViewXZ}"
+                             VerticalAlignment="Center" Margin="0,0,12,0"/>
+                <RadioButton GroupName="WizardSketchView" Content="{DynamicResource WizardViewXY}" IsChecked="{Binding ViewXY}"
+                             VerticalAlignment="Center" Visibility="{Binding Spatial, Converter={StaticResource BoolToVis}}"/>
+            </StackPanel>
+        </DataTemplate>
+        <DataTemplate x:Key="FrameSketchHead" DataType="{x:Type vm:FrameWizardVM}">
+            <TextBlock Text="{DynamicResource WizardFrameHint}" Foreground="DimGray" VerticalAlignment="Center" Height="20"/>
+        </DataTemplate>
+        <local:WizardSketchHeadSelector x:Key="SketchHead" Beam="{StaticResource BeamSketchHead}" Frame="{StaticResource FrameSketchHead}"/>
     </Window.Resources>
     <Window.Style>
         <Style TargetType="Window">
@@ -61,12 +92,12 @@
 
             <!-- Параметры: геометрия, сечение, опоры -->
             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                <local:BeamWizardPage DataContext="{Binding Beam}"/>
+                <ContentControl x:Name="PageHost" Content="{Binding Current}" Focusable="False"/>
             </ScrollViewer>
             <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" Background="Transparent"/>
 
             <!-- Эскиз и загружения -->
-            <Grid Grid.Column="2" DataContext="{Binding Beam}">
+            <Grid Grid.Column="2" DataContext="{Binding Current}">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="5*" MinHeight="200"/>
@@ -74,13 +105,7 @@
                     <RowDefinition Height="6"/>
                     <RowDefinition Height="6*" MinHeight="180"/>
                 </Grid.RowDefinitions>
-                <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-                    <TextBlock Text="{DynamicResource WizardView}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                    <RadioButton GroupName="WizardSketchView" Content="{DynamicResource WizardViewXZ}" IsChecked="{Binding ViewXZ}"
-                                 VerticalAlignment="Center" Margin="0,0,12,0"/>
-                    <RadioButton GroupName="WizardSketchView" Content="{DynamicResource WizardViewXY}" IsChecked="{Binding ViewXY}"
-                                 VerticalAlignment="Center" Visibility="{Binding Spatial, Converter={StaticResource BoolToVis}}"/>
-                </StackPanel>
+                <ContentControl Content="{Binding}" ContentTemplateSelector="{StaticResource SketchHead}" Focusable="False" Margin="0,0,0,4"/>
                 <Border Grid.Row="1" BorderBrush="#CCC" BorderThickness="1">
                     <h:WizardSketchCanvas x:Name="SketchCanvas" Sketch="{Binding Sketch}"/>
                 </Border>
