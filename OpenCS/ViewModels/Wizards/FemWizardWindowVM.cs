@@ -132,7 +132,7 @@ public sealed class FemWizardWindowVM : ViewModelBase
                 Show(r.Errors);
                 return;
             }
-            new FemWizardPreferences { Beam = p }.Save(_prefsPath);
+            FemWizardPreferences.Update(x => x.Beam = p, _prefsPath);
             Created?.Invoke(r);
         }
         catch (InvalidOperationException ex)

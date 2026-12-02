@@ -19,6 +19,18 @@ public sealed class FemWizardPreferences
     [JsonPropertyName("beam")]
     public BeamWizardParams? Beam { get; set; }
 
+    /// <summary>Мастер рамы; null — не запускался.</summary>
+    [JsonPropertyName("frame")]
+    public FrameWizardParams? Frame { get; set; }
+
+    /// <summary>Читает файл, меняет параметры одного мастера и записывает: остальные мастера сохраняются.</summary>
+    public static bool Update(Action<FemWizardPreferences> change, string? path = null)
+    {
+        var prefs = Load(path);
+        change(prefs);
+        return prefs.Save(path);
+    }
+
     public static string DefaultPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "OpenCS", "wizards.json");
 

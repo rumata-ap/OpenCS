@@ -24,4 +24,14 @@ public sealed class FemWizardPreferencesTests : IDisposable
         File.WriteAllText(_path, "{ broken");
         Assert.Null(FemWizardPreferences.Load(_path).Beam);
     }
+
+    [Fact]
+    public void Update_KeepsOtherWizards()
+    {
+        Assert.True(FemWizardPreferences.Update(x => x.Beam = new BeamWizardParams { Spans = [4] }, _path));
+        Assert.True(FemWizardPreferences.Update(x => x.Frame = new FrameWizardParams { Storeys = [3, 3] }, _path));
+        var back = FemWizardPreferences.Load(_path);
+        Assert.Equal([4.0], back.Beam!.Spans);
+        Assert.Equal([3.0, 3], back.Frame!.Storeys);
+    }
 }
