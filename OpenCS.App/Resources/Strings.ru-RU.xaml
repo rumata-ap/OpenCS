@@ -8665,6 +8665,11 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="WizardPlateLoadX">x, м</system:String>
    <system:String x:Key="WizardPlateLoadY">y, м</system:String>
    <system:String x:Key="WizardPlateLoadF">F, кН</system:String>
+   <system:String x:Key="PlateDxf_NoHull">На слоях контура нет замкнутых контуров</system:String>
+   <system:String x:Key="PlateDxf_HullInvalid">Внешний контур: {0}</system:String>
+   <system:String x:Key="PlateDxf_HoleInvalid">Отверстие: {0} — пропущено</system:String>
+   <system:String x:Key="PlateDxf_HoleOutside">Отверстие вне контура плиты — пропущено</system:String>
+   <system:String x:Key="PlateDxf_HoleOverlap">Отверстие пересекает другое — пропущено</system:String>
    <system:String x:Key="WizardErrPlateSectionMissing">Сечения пластины «{0}» нет в проекте — выберите заново</system:String>
    <system:String x:Key="WizardErrPlateMeshCoarse">Шаг сетки больше половины меньшего размера плиты в плане — сетка слишком грубая</system:String>
    <system:String x:Key="WizardErrPlateMeshFine">Сетка слишком мелкая: больше {0} КЭ. Увеличьте шаг</system:String>
