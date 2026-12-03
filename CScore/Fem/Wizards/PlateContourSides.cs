@@ -73,11 +73,40 @@ public static class PlateContourSides
     public static PlateEdgeSupport SupportOf(PlateSide s, IReadOnlyList<PlateSideParams> sides) =>
         sides.FirstOrDefault(p => Same(p, s))?.Support ?? PlateEdgeSupport.Free;
 
+    /// <summary>
+    /// Одно условие у всех сторон контура <paramref name="hull"/> (кроме «свободна») или null: условия разные, все
+    /// свободны, контур не делится на стороны. Сторона без записи в <paramref name="sides"/> — свободна.
+    /// </summary>
+    public static PlateEdgeSupport? Uniform(IReadOnlyList<double[]> hull, IReadOnlyList<PlateSideParams> sides)
+    {
+        List<PlateSide> split;
+        try { split = hull.Count >= 3 ? Split(hull) : []; }
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException) { return null; }
+        return Uniform(split.Select(s => SupportOf(s, sides)));
+    }
+
+    /// <summary>Одно условие у всех сторон (кроме «свободна») или null.</summary>
+    public static PlateEdgeSupport? Uniform(IEnumerable<PlateEdgeSupport> supports)
+    {
+        PlateEdgeSupport? u = null;
+        foreach (var s in supports)
+        {
+            if (u is { } v && v != s) return null;
+            u = s;
+        }
+        return u is PlateEdgeSupport.Free ? null : u;
+    }
+
     /// <summary>Условия для новых сторон по концам; <paramref name="lost"/> — индексы старых условий без стороны
-    /// (кроме свободных).</summary>
-    public static List<PlateSideParams> Reassign(IReadOnlyList<PlateSideParams> old, IReadOnlyList<PlateSide> sides, out List<int> lost)
+    /// (кроме свободных). <paramref name="uniform"/> — одно условие у всех сторон старого контура
+    /// (<see cref="Uniform(IReadOnlyList{double[]}, IReadOnlyList{PlateSideParams})"/>): его получают все новые стороны,
+    /// потерь нет.</summary>
+    public static List<PlateSideParams> Reassign(IReadOnlyList<PlateSideParams> old, IReadOnlyList<PlateSide> sides, out List<int> lost,
+        PlateEdgeSupport? uniform = null)
     {
         lost = [];
+        if (uniform is { } u and not PlateEdgeSupport.Free)
+            return sides.Select(s => new PlateSideParams { X1 = s.X1, Y1 = s.Y1, X2 = s.X2, Y2 = s.Y2, Support = u }).ToList();
         for (int i = 0; i < old.Count; i++)
             if (old[i].Support != PlateEdgeSupport.Free && !sides.Any(s => Same(old[i], s))) lost.Add(i);
         return sides.Select(s => new PlateSideParams { X1 = s.X1, Y1 = s.Y1, X2 = s.X2, Y2 = s.Y2, Support = SupportOf(s, old) }).ToList();

@@ -153,6 +153,27 @@ public class PlateWizardValidatorTests
     }
 
     [Fact]
+    public void Coincident_neighbour_vertices_are_contour_error()
+    {
+        // две одинаковые соседние вершины — ребро нулевой длины: стороны сливаются, сетка получает микроотрезок
+        var p = FemWizardDefaultsForTests.Plate();
+        p.Contour.Hull = [[0, 0], [0, 0], [6, 0], [6, 6], [0, 6]];
+        var issue = Assert.Single(PlateWizardValidator.Validate(p), i => i.Path == "contour.hull");
+        Assert.Equal("WizardErrPlateContour", issue.Key);
+        Assert.Contains("1 и 2", issue.Args[0]?.ToString());
+
+        var hole = FemWizardDefaultsForTests.Plate();
+        hole.Contour.Holes.Add([[1, 1], [2, 1], [2, 2], [2, 2], [1, 2]]);
+        Assert.Contains(PlateWizardValidator.Validate(hole), i => i.Path == "contour.holes[0]" && i.Key == "WizardErrPlateContour");
+
+        // последняя = первая — тоже ребро нулевой длины (по кругу)
+        var closed = FemWizardDefaultsForTests.Plate();
+        closed.Contour.Hull = [[0, 0], [6, 0], [6, 6], [0, 6], [0, 0]];
+        var last = Assert.Single(PlateWizardValidator.Validate(closed), i => i.Path == "contour.hull");
+        Assert.Contains("5 и 1", last.Args[0]?.ToString());
+    }
+
+    [Fact]
     public void Hole_outside_hull_is_error()
     {
         var p = FemWizardDefaultsForTests.Plate();

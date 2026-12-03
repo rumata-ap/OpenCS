@@ -122,7 +122,9 @@ public sealed class PlateWizardVM : ViewModelBase, IFemWizardPageVM
         get => Sides.Count > 0 && Sides.All(s => s.Support == Sides[0].Support) ? Sides[0].Support : null;
         set
         {
-            if (value is not { } v || AllSides == v) return;
+            if (value is not { } v) return;
+            SidesWarning = null;                      // условия заданы заново — замечание о потерянных снято
+            if (AllSides == v) return;
             _loading = true;
             try { foreach (var s in Sides) s.Support = v; }
             finally { _loading = false; }
@@ -233,8 +235,9 @@ public sealed class PlateWizardVM : ViewModelBase, IFemWizardPageVM
     }
 
     /// <summary>
-    /// Стороны по текущему контуру с переносом условий: при том же числе вершин — по номерам вершин концов (правка
-    /// координат не теряет условий), иначе по совпадению концов. Потерянные — <see cref="SidesWarning"/>.
+    /// Стороны по текущему контуру с переносом условий: одно у всех прежних сторон — на все новые; иначе при том же
+    /// числе вершин — по номерам вершин концов (правка координат не теряет условий), иначе по совпадению концов.
+    /// Потерянные — <see cref="SidesWarning"/>.
     /// </summary>
     void RebuildSides() => SetSides(Sides.Select(s => s.ToParams()).ToList(), Sides.Select(s => s.Side).ToList(), _sidesVertexCount);
 
@@ -249,16 +252,18 @@ public sealed class PlateWizardVM : ViewModelBase, IFemWizardPageVM
         int selected = SelectedSideNumber;
         var rows = new List<PlateSideRowVM>();
         int lost = 0;
-        var byEnds = PlateContourSides.Reassign(old, split, out var lostIdx);
+        // одно условие у всех прежних сторон (правка контура, не загрузка параметров) — на все новые стороны
+        var uniform = oldSides.Count > 0 ? PlateContourSides.Uniform(old.Select(s => s.Support)) : null;
+        var byEnds = PlateContourSides.Reassign(old, split, out var lostIdx, uniform);
         for (int i = 0; i < split.Count; i++)
         {
             var s = split[i];
-            int k = hull.Count == oldVertexCount
+            int k = uniform == null && hull.Count == oldVertexCount
                 ? oldSides.FindIndex(o => o.StartVertex == s.StartVertex && o.EndVertex == s.EndVertex) : -1;
             rows.Add(new PlateSideRowVM(s, k >= 0 ? old[k].Support : byEnds[i].Support));
         }
         // потеряны условия, не доставшиеся ни одной стороне
-        for (int i = 0; i < old.Count; i++)
+        for (int i = 0; i < old.Count && uniform == null; i++)
         {
             if (old[i].Support == PlateEdgeSupport.Free) continue;
             bool kept = hull.Count == oldVertexCount && i < oldSides.Count
@@ -282,6 +287,8 @@ public sealed class PlateWizardVM : ViewModelBase, IFemWizardPageVM
     void OnSideChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if (_loading) return;
+        // замечание о потерянных условиях — до первой правки сторон: пользователь их уже задаёт заново
+        SidesWarning = null;
         OnPropertyChanged(nameof(AllSides));
         Revalidate();
     }

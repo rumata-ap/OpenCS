@@ -119,6 +119,89 @@ public sealed class PlateWizardVMTests : IDisposable
     }
 
     [Fact]
+    public void LostSidesWarning_ClearedByEditingSides()
+    {
+        // ручная проверка 03.12: замечание оставалось, когда условия сторон уже заданы заново
+        var vm = New();
+        vm.Contour.PresetKind = PlateContourPresetKind.LShape;
+        vm.Contour.PresetC = 2; vm.Contour.PresetD = 2;
+        Assert.Equal(6, vm.Sides.Count);
+        vm.AllSides = PlateEdgeSupport.Pinned;
+        vm.Sides[0].Support = PlateEdgeSupport.Fixed;             // условия разные — переносятся по концам
+        vm.Contour.PresetKind = PlateContourPresetKind.Rect;      // 6 сторон → 4: стороны выреза пропали
+        Assert.NotNull(vm.SidesWarning);
+        vm.AllSides = PlateEdgeSupport.Fixed;
+        Assert.Null(vm.SidesWarning);
+
+        var one = New();                                          // правка одной стороны тоже снимает замечание
+        one.Contour.PresetKind = PlateContourPresetKind.LShape;
+        one.Contour.PresetC = 2; one.Contour.PresetD = 2;
+        one.AllSides = PlateEdgeSupport.Pinned;
+        one.Sides[0].Support = PlateEdgeSupport.Fixed;
+        one.Contour.PresetKind = PlateContourPresetKind.Rect;
+        Assert.NotNull(one.SidesWarning);
+        one.Sides[2].Support = PlateEdgeSupport.Fixed;
+        Assert.Null(one.SidesWarning);
+    }
+
+    [Fact]
+    public void UniformSupport_GoesToAllNewSides_OnPresetAndDxf()
+    {
+        // решение пользователя 03.12: одно условие у всех сторон — на все стороны нового контура, без замечания
+        var vm = New();
+        vm.AllSides = PlateEdgeSupport.Pinned;
+        vm.Contour.PresetKind = PlateContourPresetKind.LShape;
+        vm.Contour.PresetC = 2; vm.Contour.PresetD = 2;
+        Assert.Equal(6, vm.Sides.Count);
+        Assert.Equal(PlateEdgeSupport.Pinned, vm.AllSides);
+        Assert.Null(vm.SidesWarning);
+        vm.Contour.DxfPicker = () => new PlateContourImport(
+            new PlateContourParams { Hull = [[0, 0], [12, 0], [12, 6], [9, 6], [9, 9], [0, 9]] },
+            new PlatePlanSourceParams { Dxf = new() { Path = "plan.dxf" } });
+        vm.Contour.FromDxfCommand.Execute(null);
+        Assert.Equal(6, vm.Sides.Count);
+        Assert.Equal(PlateEdgeSupport.Pinned, vm.AllSides);
+        Assert.Null(vm.SidesWarning);
+    }
+
+    [Fact]
+    public void Holes_KeepPresetLive_AndSurvivePresetRebuild()
+    {
+        // ручная проверка 03.12: «Добавить» отверстие переводило пресет в «Вершины»
+        var vm = New();
+        vm.Contour.PresetKind = PlateContourPresetKind.LShape;
+        vm.Contour.PresetC = 2; vm.Contour.PresetD = 2;
+        vm.Contour.AddHoleCommand.Execute(null);
+        Assert.True(vm.Contour.IsPresetLive);
+        vm.Contour.Holes[0].Vertices[0].X = 2.4;                  // правка вершины отверстия — пресет остаётся
+        Assert.True(vm.Contour.IsPresetLive);
+        vm.Contour.PresetA = 8;                                   // перестроение пресета — отверстие на месте
+        Assert.Null(vm.Contour.PresetError);
+        Assert.Equal(8, vm.Contour.Hull.Max(v => v.X));
+        var hole = Assert.Single(vm.Contour.Holes);
+        Assert.Equal(2.4, hole.Vertices[0].X);
+        var p = vm.ToParams();
+        Assert.NotNull(p.Contour.Preset);
+        Assert.Single(p.Contour.Holes);
+        Assert.Equal(FemWizardJson.Write(p), FemWizardJson.Write(New(p).ToParams()));
+        vm.Contour.Hull[0].X = 0.5;                               // правка внешнего контура — режим «Вершины»
+        Assert.False(vm.Contour.IsPresetLive);
+    }
+
+    [Fact]
+    public void CoincidentVertices_AreContourError_SketchStale()
+    {
+        // ручная проверка 03.12: совпадающие соседние вершины молча сливали стороны
+        var vm = New();
+        var sketch = vm.Sketch;
+        vm.Contour.IsVertexMode = true;
+        (vm.Contour.Hull[1].X, vm.Contour.Hull[1].Y) = (vm.Contour.Hull[0].X, vm.Contour.Hull[0].Y);
+        Assert.NotNull(vm.ContourError);
+        Assert.True(vm.SketchStale);
+        Assert.Same(sketch, vm.Sketch);
+    }
+
+    [Fact]
     public void InvalidContour_SketchStale_ErrorUnderContour()
     {
         var vm = New();

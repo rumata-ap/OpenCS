@@ -152,6 +152,32 @@ public sealed class PlateWizardDxfTests : IDisposable
         Assert.Empty(db.FemSchemas);
     }
 
+    /// <summary>
+    /// Одно условие у всех сторон контура из --params (решение пользователя 03.12) — на все стороны чертежа, без
+    /// замечания о потерянных условиях; параметры схемы хранят новые стороны.
+    /// </summary>
+    [Fact]
+    public async Task Cli_UniformSupport_GoesToAllDxfSides_NoLostNote()
+    {
+        string project = Path.Combine(_dir, "p.db");
+        Assert.Equal(CliExitCode.Ok, await CliApp.RunAsync(["new", project], new StringWriter(), new StringWriter()));
+        var p = FemWizardDefaults.Plate();
+        p.Sides = PlateContourSides.All(p.Contour.Hull, PlateEdgeSupport.Fixed);
+        string json = Path.Combine(_dir, "plate.json");
+        File.WriteAllText(json, FemWizardJson.Write(p));
+        var stderr = new StringWriter();
+        int code = await CliApp.RunAsync(["wizard", "plate", project, "--params", json, "--dxf", Plan(), "--tag", "Д"],
+            new StringWriter(), stderr);
+        Assert.True(code == CliExitCode.Ok, stderr.ToString());
+        Assert.DoesNotContain("не совпали", stderr.ToString());
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        using var db = new DatabaseService(project);
+        db.LoadAll();
+        var saved = FemWizardJson.Read<PlateWizardParams>(db.FemSchemas.Single(s => s.Tag == "Д").WizardParamsJson!);
+        Assert.Equal(6, saved.Sides.Count);
+        Assert.All(saved.Sides, s => Assert.Equal(PlateEdgeSupport.Fixed, s.Support));
+    }
+
     [Fact]
     public async Task Cli_NoUnitsInFile_AsksForUnits()
     {

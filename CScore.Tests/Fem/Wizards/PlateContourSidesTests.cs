@@ -62,6 +62,25 @@ public class PlateContourSidesTests
     }
 
     [Fact]
+    public void Uniform_support_goes_to_all_new_sides()
+    {
+        // решение пользователя 03.12: одно условие у всех сторон старого контура — на все стороны нового
+        var old = PlateContourSides.All(Rect, PlateEdgeSupport.Pinned);
+        Assert.Equal(PlateEdgeSupport.Pinned, PlateContourSides.Uniform(Rect, old));
+        List<double[]> lHull = [[0, 0], [12, 0], [12, 6], [9, 6], [9, 9], [0, 9]];
+        var fresh = PlateContourSides.Reassign(old, PlateContourSides.Split(lHull), out var lost, PlateContourSides.Uniform(Rect, old));
+        Assert.Equal(6, fresh.Count);
+        Assert.All(fresh, s => Assert.Equal(PlateEdgeSupport.Pinned, s.Support));
+        Assert.Empty(lost);
+
+        // разные условия, все свободны или перечислены не все стороны — правила нет
+        old[0].Support = PlateEdgeSupport.Fixed;
+        Assert.Null(PlateContourSides.Uniform(Rect, old));
+        Assert.Null(PlateContourSides.Uniform(Rect, PlateContourSides.All(Rect, PlateEdgeSupport.Free)));
+        Assert.Null(PlateContourSides.Uniform(Rect, [old[1]]));
+    }
+
+    [Fact]
     public void Reversed_ends_match_same_side()
     {
         var sides = PlateContourSides.Split(Rect);

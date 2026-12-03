@@ -44,8 +44,8 @@ public static class PlateWizardDxf
     }
 
     /// <summary>
-    /// Заменяет контур параметров контуром чертежа. Условия сторон: были — переносятся по концам (потерянные —
-    /// замечание), не было — все шарнирные. Внешнего контура нет — параметры не меняются, итог с <c>Contour == null</c>.
+    /// Заменяет контур параметров контуром чертежа. Условия сторон: одно у всех сторон прежнего контура — на все
+    /// стороны чертежа; разные — переносятся по концам (потерянные — замечание); не было — все шарнирные. Внешнего контура нет — параметры не меняются, итог с <c>Contour == null</c>.
     /// </summary>
     public static PlatePlanCadResult Apply(PlateWizardParams p, CadSnapshot snapshot, PlatePlanCadOptions options,
         out List<string> messages)
@@ -54,12 +54,13 @@ public static class PlateWizardDxf
         messages = r.Issues.Select(Text).ToList();
         if (r.Contour is not { } c) return r;
         c.Z = p.Contour.Z;
+        var uniform = PlateContourSides.Uniform(p.Contour.Hull, p.Sides);   // по сторонам прежнего контура
         p.Contour = c;
         if (p.Sides.Count == 0)
             p.Sides = PlateContourSides.All(c.Hull, PlateEdgeSupport.Pinned);
         else
         {
-            p.Sides = PlateContourSides.Reassign(p.Sides, PlateContourSides.Split(c.Hull), out var lost);
+            p.Sides = PlateContourSides.Reassign(p.Sides, PlateContourSides.Split(c.Hull), out var lost, uniform);
             if (lost.Count > 0) messages.Add(string.Format(Loc.S("PlateDxf_SidesLost"), lost.Count));
         }
         return r;

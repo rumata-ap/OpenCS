@@ -116,6 +116,12 @@ public static class PlateWizardValidator
         if (loop.Count < 3) return $"{name}: контур должен содержать не менее 3 вершин.";
         if (loop.Any(v => v is not { Length: 2 } || !double.IsFinite(v[0]) || !double.IsFinite(v[1])))
             return $"{name}: вершина — пара чисел [x, y].";
+        // соседние совпадающие вершины (и последняя, равная первой) — ребро нулевой длины: стороны сливаются,
+        // в сетке — микроотрезок
+        int n = loop.Count;
+        for (int i = 0; i < n; i++)
+            if (Same(loop[i], loop[(i + 1) % n]))
+                return $"{name}: вершины {i + 1} и {(i + 1) % n + 1} совпадают.";
         try
         {
             PlanarRegionTopologyValidator.ValidateLoop(loop.Select(v => v[0]).ToList(), loop.Select(v => v[1]).ToList(), name);
@@ -123,4 +129,7 @@ public static class PlateWizardValidator
         }
         catch (InvalidOperationException ex) { return ex.Message; }
     }
+
+    static bool Same(double[] a, double[] b) =>
+        Math.Abs(a[0] - b[0]) <= PlateContourSides.EndTolerance && Math.Abs(a[1] - b[1]) <= PlateContourSides.EndTolerance;
 }

@@ -39,7 +39,8 @@ public sealed record PlateContourImport(PlateContourParams Contour, PlatePlanSou
 
 /// <summary>
 /// Контур мастера плиты: режим «Пресет» (вершины строятся из размеров, пока <see cref="IsPresetLive"/>) или «Вершины»
-/// (таблица внешнего контура и отверстий). Правка любой вершины переводит в «Вершины». Вставка таблицы из буфера, сдвиг,
+/// (таблица внешнего контура и отверстий). Правка вершины внешнего контура переводит в «Вершины»; отверстия задаются
+/// в обоих режимах и при перестроении пресета сохраняются. Вставка таблицы из буфера, сдвиг,
 /// поворот, перенос левого нижнего угла габарита в начало, контур из DXF и из пула — через задаваемые окном функции.
 /// </summary>
 public sealed class PlateContourVM : ViewModelBase
@@ -56,7 +57,7 @@ public sealed class PlateContourVM : ViewModelBase
     {
         _meshStep = meshStep;
         Hull.CollectionChanged += OnVerticesChanged;
-        Holes.CollectionChanged += (_, _) => { Renumber(); Edited(); };
+        Holes.CollectionChanged += (_, _) => { Renumber(); Edited(hull: false); };
         AddHoleCommand = new RelayCommand(_ => AddHole());
         RemoveHoleCommand = new RelayCommand(_ => RemoveHole(), _ => SelectedHole != null);
         PasteHullCommand = new RelayCommand(_ => PasteHullText(System.Windows.Clipboard.GetText()));
@@ -204,7 +205,7 @@ public sealed class PlateContourVM : ViewModelBase
     {
         if (SelectedHole is not { } h || ParseTable(text) is not { Count: >= 3 } pts) return false;
         Mute(() => { h.Vertices.Clear(); foreach (var (x, y) in pts) h.Vertices.Add(Row(x, y)); });
-        Edited();
+        Edited(hull: false);
         return true;
     }
 
@@ -313,7 +314,9 @@ public sealed class PlateContourVM : ViewModelBase
             return;
         }
         PresetError = null;
-        Mute(() => SetVertices(c.Hull, []));
+        // отверстия пресет не строит — остаются как были
+        var holes = Holes.Select(h => h.Vertices.Select(v => v.ToArray()).ToList()).ToList();
+        Mute(() => SetVertices(c.Hull, holes));
         Source = null;
         Changed?.Invoke();
     }
@@ -340,7 +343,7 @@ public sealed class PlateContourVM : ViewModelBase
         return r;
     }
 
-    void OnVertexChanged(object? sender, PropertyChangedEventArgs e) => Edited();
+    void OnVertexChanged(object? sender, PropertyChangedEventArgs e) => Edited(hull: sender is PlateVertexRowVM r && Hull.Contains(r));
 
     void OnVerticesChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
@@ -351,7 +354,7 @@ public sealed class PlateContourVM : ViewModelBase
                 r.PropertyChanged -= OnVertexChanged;
                 r.PropertyChanged += OnVertexChanged;
             }
-        Edited();
+        Edited(hull: ReferenceEquals(sender, Hull));
     }
 
     void Renumber()
@@ -359,11 +362,12 @@ public sealed class PlateContourVM : ViewModelBase
         for (int i = 0; i < Holes.Count; i++) Holes[i].Number = i + 1;
     }
 
-    /// <summary>Правка вершин или отверстий: режим «Вершины», источник сброшен, событие.</summary>
-    void Edited()
+    /// <summary>Правка вершин или отверстий: источник сброшен, событие; правка внешнего контура (<paramref name="hull"/>)
+    /// переводит в режим «Вершины» — отверстия пресет не строит, их правка его не отменяет.</summary>
+    void Edited(bool hull = true)
     {
         if (_muted) return;
-        if (_presetLive)
+        if (hull && _presetLive)
         {
             _presetLive = false;
             OnPropertyChanged(nameof(IsPresetLive));
