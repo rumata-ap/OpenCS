@@ -9,15 +9,16 @@ public static class PlateWizardValidator
     public static List<FemWizardIssue> Validate(PlateWizardParams p)
     {
         var e = new List<FemWizardIssue>();
-        FemWizardRules.Positive(e, "a", p.A);
-        FemWizardRules.Positive(e, "b", p.B);
+        var (pa, pb) = PlateWizard.Size(p);
+        FemWizardRules.Positive(e, "a", pa);
+        FemWizardRules.Positive(e, "b", pb);
         bool sizeOk = e.Count == 0;
         int before = e.Count;
         FemWizardRules.Positive(e, "meshStepM", p.MeshStepM);
         if (sizeOk && e.Count == before)
         {
-            if (p.MeshStepM > Math.Min(p.A, p.B) / 2) e.Add(new("meshStepM", "WizardErrPlateMeshCoarse"));
-            else if (p.A * p.B / (p.MeshStepM * p.MeshStepM) > PlateWizard.ElementEstimateLimit)
+            if (p.MeshStepM > Math.Min(pa, pb) / 2) e.Add(new("meshStepM", "WizardErrPlateMeshCoarse"));
+            else if (pa * pb / (p.MeshStepM * p.MeshStepM) > PlateWizard.ElementEstimateLimit)
                 e.Add(new("meshStepM", "WizardErrPlateMeshFine", PlateWizard.ElementEstimateLimit));
         }
 
@@ -66,10 +67,10 @@ public static class PlateWizardValidator
                 }
                 FemWizardRules.Finite(e, $"{path}.f", l.F);
                 if (!double.IsFinite(l.X)) e.Add(new($"{path}.x", "WizardErrNumber"));
-                else if (sizeOk && (l.X < -PlateWizard.Tolerance || l.X > p.A + PlateWizard.Tolerance))
+                else if (sizeOk && (l.X < -PlateWizard.Tolerance || l.X > pa + PlateWizard.Tolerance))
                     e.Add(new($"{path}.x", "WizardErrPlatePointOutside"));
                 if (!double.IsFinite(l.Y)) e.Add(new($"{path}.y", "WizardErrNumber"));
-                else if (sizeOk && (l.Y < -PlateWizard.Tolerance || l.Y > p.B + PlateWizard.Tolerance))
+                else if (sizeOk && (l.Y < -PlateWizard.Tolerance || l.Y > pb + PlateWizard.Tolerance))
                     e.Add(new($"{path}.y", "WizardErrPlatePointOutside"));
             }
         }

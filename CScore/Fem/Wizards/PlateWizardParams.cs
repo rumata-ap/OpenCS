@@ -35,20 +35,53 @@ public enum PlateEdgeSupport
     Fixed,
 }
 
-/// <summary>Опирание четырёх кромок прямоугольной плиты (в плане XY).</summary>
-public sealed class PlateEdges
-{
-    /// <summary>Нижняя кромка (y = 0).</summary>
-    public PlateEdgeSupport Bottom { get; set; } = PlateEdgeSupport.Pinned;
-    /// <summary>Правая кромка (x = a).</summary>
-    public PlateEdgeSupport Right { get; set; } = PlateEdgeSupport.Pinned;
-    /// <summary>Верхняя кромка (y = b).</summary>
-    public PlateEdgeSupport Top { get; set; } = PlateEdgeSupport.Pinned;
-    /// <summary>Левая кромка (x = 0).</summary>
-    public PlateEdgeSupport Left { get; set; } = PlateEdgeSupport.Pinned;
+/// <summary>Пресет контура плиты: подсказка окна, в параметрах хранятся вершины.</summary>
+public enum PlateContourPresetKind { Rect, LShape, UShape, Circle, Polygon }
 
-    /// <summary>Опоры сторон контура по порядку вершин (0,0) → (a,0) → (a,b) → (0,b): низ, право, верх, лево.</summary>
-    public PlateEdgeSupport[] InContourOrder() => [Bottom, Right, Top, Left];
+/// <summary>Параметры пресета: A×B — габарит (у круга и многоугольника A — диаметр описанной окружности); C×D — вырез
+/// (Г — в правом верхнем углу, П — проём по центру верхней стороны); N — число сторон (0 — по шагу сетки).</summary>
+public sealed class PlateContourPreset
+{
+    /// <summary>Вид: rect — прямоугольник, lShape — Г, uShape — П, circle — круг, polygon — правильный многоугольник.</summary>
+    public PlateContourPresetKind Kind { get; set; } = PlateContourPresetKind.Rect;
+    /// <summary>Габарит по X, м (круг и многоугольник — диаметр описанной окружности).</summary>
+    public double A { get; set; } = 6;
+    /// <summary>Габарит по Y, м.</summary>
+    public double B { get; set; } = 6;
+    /// <summary>Ширина выреза Г / проёма П по X, м.</summary>
+    public double C { get; set; }
+    /// <summary>Глубина выреза Г / проёма П по Y, м.</summary>
+    public double D { get; set; }
+    /// <summary>Число сторон круга/многоугольника; 0 у круга — по шагу сетки.</summary>
+    public int N { get; set; }
+}
+
+/// <summary>Контур плиты в плане XY на отметке Z: вершины [x, y] открытым циклом (без повтора первой); отверстия — так же.</summary>
+public sealed class PlateContourParams
+{
+    /// <summary>Внешний контур: вершины [x, y], м.</summary>
+    public List<double[]> Hull { get; set; } = [];
+    /// <summary>Отверстия: у каждого вершины [x, y], м.</summary>
+    public List<List<double[]>> Holes { get; set; } = [];
+    /// <summary>Отметка срединной плоскости плиты, м.</summary>
+    public double Z { get; set; }
+    /// <summary>Пресет, из которого построен контур (подсказка окна); null — вершины заданы вручную.</summary>
+    public PlateContourPreset? Preset { get; set; }
+}
+
+/// <summary>Условие стороны контура; сторона опознаётся концами (переживает правку промежуточных вершин).</summary>
+public sealed class PlateSideParams
+{
+    /// <summary>Абсцисса начала стороны (вершина контура), м.</summary>
+    public double X1 { get; set; }
+    /// <summary>Ордината начала стороны, м.</summary>
+    public double Y1 { get; set; }
+    /// <summary>Абсцисса конца стороны (порядок концов не важен), м.</summary>
+    public double X2 { get; set; }
+    /// <summary>Ордината конца стороны, м.</summary>
+    public double Y2 { get; set; }
+    /// <summary>Опирание стороны.</summary>
+    public PlateEdgeSupport Support { get; set; } = PlateEdgeSupport.Pinned;
 }
 
 /// <summary>Опирание плиты на колонну: шарнир (только прогиб) или защемление (прогиб и повороты).</summary>
@@ -105,19 +138,16 @@ public sealed class PlateLoadCaseParams : FemWizardLoadCaseParams
 }
 
 /// <summary>
-/// Параметры прямоугольной плиты a × b в плане XY на отметке 0 (угол в начале координат): сечение пластины, опирание
-/// кромок, необязательная сетка колонн, шаг сетки, загружения.
+/// Плита в плане XY: контур с отверстиями, условия сторон, необязательная сетка колонн, шаг сетки, загружения.
 /// </summary>
 public sealed class PlateWizardParams
 {
-    /// <summary>Размер вдоль X, м.</summary>
-    public double A { get; set; } = 6;
-    /// <summary>Размер вдоль Y, м.</summary>
-    public double B { get; set; } = 6;
     /// <summary>Сечение пластины.</summary>
     public FemWizardPlateChoice Plate { get; set; } = new();
-    /// <summary>Опирание кромок.</summary>
-    public PlateEdges Edges { get; set; } = new();
+    /// <summary>Контур плиты с отверстиями.</summary>
+    public PlateContourParams Contour { get; set; } = new();
+    /// <summary>Условия сторон внешнего контура; сторона без условия (и пустой список) — свободна.</summary>
+    public List<PlateSideParams> Sides { get; set; } = [];
     /// <summary>Сетка колонн; null — нет.</summary>
     public PlateColumnsParams? Columns { get; set; }
     /// <summary>Целевой шаг сетки пластины, м.</summary>

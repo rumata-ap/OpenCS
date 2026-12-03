@@ -121,7 +121,7 @@ public static class CalcTaskParamsCatalog
             var itemType = System.Nullable.GetUnderlyingType(item) ?? item;
             if (itemType.IsEnum)
                 return new(name, "array", nullable, def, EnumNames(itemType, opts), description, null, "string");
-            if (Scalar(itemType) is { } itemScalar)
+            if (ScalarArrayItem(itemType) is { } itemScalar)
                 return new(name, "array", nullable, def, null, description, null, itemScalar);
             var itemFields = depth < MaxDepth && stack.Add(itemType)
                 ? WithPop(stack, itemType, () => Fields(itemType, opts, Defaults(itemType, opts), depth + 1, stack))
@@ -155,6 +155,15 @@ public static class CalcTaskParamsCatalog
         if (t == typeof(string) || t == typeof(char) || t == typeof(DateTime) || t == typeof(DateTimeOffset)
             || t == typeof(Guid) || t == typeof(TimeSpan)) return "string";
         return null;
+    }
+
+    /// <summary>Скаляр или массив скаляров любой вложенности (вершины контура <c>[[x, y]…]</c> → <c>number[]</c>); иначе null.</summary>
+    static string? ScalarArrayItem(Type t)
+    {
+        if (Scalar(t) is { } scalar) return scalar;
+        return ElementType(t) is { } inner && ScalarArrayItem(System.Nullable.GetUnderlyingType(inner) ?? inner) is { } name
+            ? name + "[]"
+            : null;
     }
 
     static Type? ElementType(Type t)

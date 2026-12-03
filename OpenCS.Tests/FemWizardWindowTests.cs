@@ -191,8 +191,9 @@ public sealed class FemWizardWindowTests : IDisposable
                 using var ctx = HeadlessProjectContext.Open(DbPath, new TestLog(), new RecordingNotifier(), new RecordingBusyHost());
                 var vm = new FemWizardWindowVM(ctx, null, Path.Combine(_dir, "wizards.json"));
                 var p = FemWizardDefaults.Plate();
-                p.A = 9;
-                p.Edges = new() { Bottom = CScore.Fem.Wizards.PlateEdgeSupport.Fixed, Top = CScore.Fem.Wizards.PlateEdgeSupport.Free };
+                p.Contour = CScore.Fem.Wizards.PlateContourPresets.Build(new() { Kind = CScore.Fem.Wizards.PlateContourPresetKind.Rect, A = 9, B = 6 }, 0.25);
+                p.Sides = CScore.Fem.Wizards.PlateContourPresets.RectSides(9, 6, CScore.Fem.Wizards.PlateEdgeSupport.Fixed,
+                    CScore.Fem.Wizards.PlateEdgeSupport.Pinned, CScore.Fem.Wizards.PlateEdgeSupport.Free, CScore.Fem.Wizards.PlateEdgeSupport.Pinned);
                 p.Columns = new() { CountX = 2, CountY = 1, StepX = 3, X0 = 3, Y0 = 6 };
                 p.LoadCases[1].Loads.Add(new() { Kind = CScore.Fem.Wizards.PlateLoadKind.Point, X = 4.5, Y = 3, F = 20 });
                 vm.Plate.Load(p);

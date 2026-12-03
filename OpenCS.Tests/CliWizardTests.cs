@@ -165,7 +165,8 @@ public sealed class CliWizardTests : IDisposable
     }
 
     const string Plate = """
-        { "a": 6, "b": 4, "meshStepM": 1, "edges": { "top": "free" },
+        { "contour": { "hull": [[0, 0], [6, 0], [6, 4], [0, 4]] }, "meshStepM": 1,
+          "sides": [ { "x1": 0, "y1": 0, "x2": 6, "y2": 0 }, { "x1": 6, "y1": 0, "x2": 6, "y2": 4 }, { "x1": 0, "y1": 4, "x2": 0, "y2": 0 } ],
           "plate": { "kind": "new", "h": 0.18, "concrete": "B25", "rebar": "A500" },
           "loadCases": [ { "tag": "q", "loads": [ { "q": 5 }, { "kind": "point", "x": 3, "y": 2, "f": 10 } ] } ] }
         """;
@@ -188,7 +189,7 @@ public sealed class CliWizardTests : IDisposable
     {
         string project = await NewProject();
         var bad = await Run("wizard", "plate", project, "--params", Doc("bad.json",
-            """{ "a": 0, "edges": { "bottom": "free", "right": "free", "top": "free", "left": "free" }, "loadCases": [ { "tag": "q" } ] }"""));
+            """{ "contour": { "hull": [] }, "loadCases": [ { "tag": "q" } ] }"""));
         Assert.Equal(CliExitCode.Usage, bad.Code);
         Assert.Contains("a:", bad.Err);
         Assert.Empty(JsonNode.Parse((await Run("--json", "list", "schemas", project)).Out)!.AsArray());
@@ -197,7 +198,7 @@ public sealed class CliWizardTests : IDisposable
         var json = await Run("--json", "describe", "wizard", "plate");
         var sample = FemWizardJson.Read<PlateWizardParams>(JsonNode.Parse(json.Out)!["example"]!.ToJsonString());
         Assert.Empty(PlateWizardValidator.Validate(sample));
-        Assert.Contains("edges.bottom", (await Run("describe", "wizard", "plate")).Out);
+        Assert.Contains("contour.hull", (await Run("describe", "wizard", "plate")).Out);
     }
 
     const string Frame = """

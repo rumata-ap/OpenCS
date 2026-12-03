@@ -42,12 +42,26 @@ public static partial class PlateWizard
         return result;
     }
 
+    /// <summary>Переходное (до многоугольной генерации): габарит контура от начала координат, a × b.</summary>
+    public static (double A, double B) Size(PlateWizardParams p) =>
+        p.Contour.Hull.Count == 0 ? (0, 0) : (p.Contour.Hull.Max(v => v[0]), p.Contour.Hull.Max(v => v[1]));
+
+    /// <summary>Переходное: опирание четырёх сторон прямоугольника габарита (низ, право, верх, лево) по концам сторон.</summary>
+    public static PlateEdgeSupport[] RectSupports(PlateWizardParams p)
+    {
+        var (a, b) = Size(p);
+        return PlateContourPresets.RectSides(a, b, 0, 0, 0, 0).Select(r => p.Sides.FirstOrDefault(s =>
+            Near(s.X1, s.Y1, r.X1, r.Y1) && Near(s.X2, s.Y2, r.X2, r.Y2) ||
+            Near(s.X1, s.Y1, r.X2, r.Y2) && Near(s.X2, s.Y2, r.X1, r.Y1))?.Support ?? PlateEdgeSupport.Free).ToArray();
+        static bool Near(double x1, double y1, double x2, double y2) => Math.Abs(x1 - x2) <= 1e-6 && Math.Abs(y1 - y2) <= 1e-6;
+    }
+
     /// <summary>Точка внутри плиты или на её контуре.</summary>
     public static bool Inside(PlateWizardParams p, double x, double y) =>
-        x >= -Tolerance && x <= p.A + Tolerance && y >= -Tolerance && y <= p.B + Tolerance;
+        x >= -Tolerance && x <= Size(p).A + Tolerance && y >= -Tolerance && y <= Size(p).B + Tolerance;
 
     /// <summary>Углы плиты против часовой: (0,0), (a,0), (a,b), (0,b).</summary>
-    public static (double X, double Y)[] Corners(PlateWizardParams p) => [(0, 0), (p.A, 0), (p.A, p.B), (0, p.B)];
+    public static (double X, double Y)[] Corners(PlateWizardParams p) { var (a, b) = Size(p); return [(0, 0), (a, 0), (a, b), (0, b)]; }
 
     /// <summary>
     /// Плита неизменяема из плоскости: есть защемлённая кромка или колонна либо три неколлинеарные точки шарнирного
@@ -55,7 +69,7 @@ public static partial class PlateWizard
     /// </summary>
     public static bool IsStable(PlateWizardParams p)
     {
-        var edges = p.Edges.InContourOrder();
+        var edges = RectSupports(p);
         if (edges.Contains(PlateEdgeSupport.Fixed)) return true;
         var columns = ColumnPoints(p);
         if (columns.Count > 0 && p.Columns!.Support == PlateColumnSupport.Fixed) return true;
@@ -68,7 +82,7 @@ public static partial class PlateWizard
                 points.Add(corners[(i + 1) % 4]);
             }
         if (points.Count < 3) return false;
-        double eps = 1e-9 * p.A * p.B;
+        double eps = 1e-9 * Size(p).A * Size(p).B;
         var a = points[0];
         // самая дальняя от первой точка задаёт прямую; неколлинеарность — хоть одна точка вне её
         var b = points.MaxBy(q => (q.X - a.X) * (q.X - a.X) + (q.Y - a.Y) * (q.Y - a.Y));

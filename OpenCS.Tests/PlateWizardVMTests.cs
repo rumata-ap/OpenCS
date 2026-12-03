@@ -25,9 +25,10 @@ public sealed class PlateWizardVMTests : IDisposable
     public void LoadToParams_RoundTrip()
     {
         var p = FemWizardDefaults.Plate();
-        p.A = 7.2; p.B = 4.8; p.MeshStepM = 0.3;
+        p.MeshStepM = 0.3;
+        p.Contour = PlateContourPresets.Build(new() { Kind = PlateContourPresetKind.Rect, A = 7.2, B = 4.8 }, 0.3);
         p.Plate = new() { Kind = FemWizardPlateKind.Existing, Tag = "П-1" };
-        p.Edges = new() { Bottom = PlateEdgeSupport.Fixed, Top = PlateEdgeSupport.Free };
+        p.Sides = PlateContourPresets.RectSides(7.2, 4.8, PlateEdgeSupport.Fixed, PlateEdgeSupport.Pinned, PlateEdgeSupport.Free, PlateEdgeSupport.Pinned);
         p.Columns = new() { CountX = 3, CountY = 1, StepX = 2.4, X0 = 1.2, Y0 = 2.4, Support = PlateColumnSupport.Fixed };
         p.LoadCases[1].Loads.Add(new() { Kind = PlateLoadKind.Point, X = 3, Y = 2, F = 15 });
         Assert.Equal(FemWizardJson.Write(p), FemWizardJson.Write(New(p).ToParams()));

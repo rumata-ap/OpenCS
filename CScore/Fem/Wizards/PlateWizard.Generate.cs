@@ -46,7 +46,7 @@ public static partial class PlateWizard
             foreach (var (cx, cy) in ColumnPoints(p)) Node(cx, cy, ColumnMask(columns.Support));
 
         var frame = new Frame3D(PlanarVector3.Zero, new PlanarVector3(1, 0, 0), new PlanarVector3(0, 1, 0), new PlanarVector3(0, 0, 1));
-        var region = PlanarRegion.CreateFromContour(new Contour { X = [0, p.A, p.A, 0], Y = [0, 0, p.B, p.B] },
+        var region = PlanarRegion.CreateFromContour(new Contour { X = [0, Size(p).A, Size(p).A, 0], Y = [0, 0, Size(p).B, Size(p).B] },
             frame: frame, tag: MemberTag);
         region.MeshMaxElementSizeM = p.MeshStepM;
         model.Regions.Add(region);
@@ -58,7 +58,7 @@ public static partial class PlateWizard
         model.PlateRoles[MemberTag] = RolePlate;
 
         var edges = FemLineSupportGeometry.Edges(member, region);
-        var supports = p.Edges.InContourOrder();
+        var supports = RectSupports(p);
         for (int i = 0; i < 4; i++)
         {
             if (supports[i] == PlateEdgeSupport.Free) continue;

@@ -9,6 +9,7 @@ public class PlateWizardSketchTests
     static PlateWizardParams P(Action<PlateWizardParams>? change = null)
     {
         var p = new PlateWizardParams { LoadCases = [new() { Tag = "q", Loads = [new() { Q = 5 }, new() { Q = 1 }] }] };
+        FemWizardDefaultsForTests.SetRect(p, 6, 6);
         change?.Invoke(p);
         return p;
     }
@@ -37,8 +38,7 @@ public class PlateWizardSketchTests
     {
         var p = P(p =>
         {
-            p.A = 9;
-            p.Edges = new() { Bottom = PlateEdgeSupport.Fixed, Right = PlateEdgeSupport.Free, Top = PlateEdgeSupport.Free };
+            FemWizardDefaultsForTests.SetRect(p, 9, 6, PlateEdgeSupport.Fixed, PlateEdgeSupport.Free, PlateEdgeSupport.Free);
             p.Columns = new() { CountX = 2, CountY = 1, StepX = 3, X0 = 3, Y0 = 4, Support = PlateColumnSupport.Fixed };
             p.LoadCases[0].Loads.Add(new() { Kind = PlateLoadKind.Point, X = 1, Y = 1, F = 20 });
             p.LoadCases.Add(new() { Tag = "F", Loads = [new() { Kind = PlateLoadKind.Point, X = 2, Y = 2, F = 5 }] });

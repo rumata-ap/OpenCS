@@ -13,9 +13,10 @@ public class PlateWizardJsonTests
     {
         var p = new PlateWizardParams
         {
-            A = 7.2, B = 4.8, MeshStepM = 0.3,
+            MeshStepM = 0.3,
+            Contour = PlateContourPresets.Build(new() { Kind = PlateContourPresetKind.Rect, A = 7.2, B = 4.8 }, 0.3),
             Plate = new() { Kind = FemWizardPlateKind.Existing, Tag = "Плита 200" },
-            Edges = new() { Bottom = PlateEdgeSupport.Fixed, Right = PlateEdgeSupport.Free },
+            Sides = PlateContourPresets.RectSides(7.2, 4.8, PlateEdgeSupport.Fixed, PlateEdgeSupport.Free, PlateEdgeSupport.Pinned, PlateEdgeSupport.Pinned),
             Columns = new() { CountX = 3, CountY = 1, StepX = 2.4, X0 = 1.2, Y0 = 2.4, Support = PlateColumnSupport.Fixed },
             LoadCases =
             [
@@ -26,7 +27,8 @@ public class PlateWizardJsonTests
         string json = FemWizardJson.Write(p);
         Assert.Equal(json, FemWizardJson.Write(FemWizardJson.Read<PlateWizardParams>(json)));
         Assert.Contains("\"kind\": \"existing\"", json);
-        Assert.Contains("\"bottom\": \"fixed\"", json);
+        Assert.Contains("\"hull\"", json);
+        Assert.Contains("\"x2\": 7.2", json);
         Assert.Contains("\"kind\": \"point\"", json);
         Assert.Contains("\"support\": \"fixed\"", json);
     }
@@ -35,8 +37,9 @@ public class PlateWizardJsonTests
     public void Empty_Defaults_UnknownFieldFails()
     {
         var p = FemWizardJson.Read<PlateWizardParams>("{}");
-        Assert.Equal((6.0, 6.0, 0.25), (p.A, p.B, p.MeshStepM));
-        Assert.All(p.Edges.InContourOrder(), s => Assert.Equal(PlateEdgeSupport.Pinned, s));
+        Assert.Equal(0.25, p.MeshStepM);
+        Assert.Empty(p.Contour.Hull);
+        Assert.Empty(p.Sides);
         Assert.Null(p.Columns);
         Assert.Equal((FemWizardPlateKind.New, 0.2, "B25"), (p.Plate.Kind, p.Plate.H, p.Plate.Concrete));
         Assert.Throws<JsonException>(() => FemWizardJson.Read<PlateWizardParams>("""{ "width": 3 }"""));
@@ -48,14 +51,15 @@ public class PlateWizardValidatorTests
     static PlateWizardParams P(Action<PlateWizardParams>? change = null)
     {
         var p = new PlateWizardParams { LoadCases = [new() { Tag = "q", Loads = [new() { Q = 5 }] }] };
+        FemWizardDefaultsForTests.SetRect(p, 6, 6);
         change?.Invoke(p);
         return p;
     }
 
     static List<string> Paths(PlateWizardParams p) => PlateWizardValidator.Validate(p).Select(i => i.Path).ToList();
 
-    static PlateEdges Edges(PlateEdgeSupport b, PlateEdgeSupport r, PlateEdgeSupport t, PlateEdgeSupport l) =>
-        new() { Bottom = b, Right = r, Top = t, Left = l };
+    static List<PlateSideParams> Edges(PlateEdgeSupport b, PlateEdgeSupport r, PlateEdgeSupport t, PlateEdgeSupport l) =>
+        FemWizardDefaultsForTests.Sides6(b, r, t, l);
 
     const PlateEdgeSupport F = PlateEdgeSupport.Free, H = PlateEdgeSupport.Pinned, C = PlateEdgeSupport.Fixed;
 
@@ -65,8 +69,7 @@ public class PlateWizardValidatorTests
     [Fact]
     public void Sizes_AndMeshStep()
     {
-        Assert.Contains("a", Paths(P(p => p.A = 0)));
-        Assert.Contains("b", Paths(P(p => p.B = double.NaN)));
+        Assert.Contains("a", Paths(P(p => p.Contour.Hull.Clear())));
         Assert.Equal(["meshStepM"], Paths(P(p => p.MeshStepM = 4)));
         var fine = PlateWizardValidator.Validate(P(p => p.MeshStepM = 0.01)).Single();
         Assert.Equal(("meshStepM", "WizardErrPlateMeshFine"), (fine.Path, fine.Key));
@@ -82,30 +85,30 @@ public class PlateWizardValidatorTests
     [Fact]
     public void Mechanism()
     {
-        Assert.Equal(["edges"], Paths(P(p => p.Edges = Edges(F, F, F, F))));
-        Assert.Equal(["edges"], Paths(P(p => p.Edges = Edges(H, F, F, F))));
-        Assert.Empty(Paths(P(p => p.Edges = Edges(C, F, F, F))));
-        Assert.Empty(Paths(P(p => p.Edges = Edges(H, F, H, F))));
-        Assert.Empty(Paths(P(p => p.Edges = Edges(H, H, F, F))));
+        Assert.Equal(["edges"], Paths(P(p => p.Sides = Edges(F, F, F, F))));
+        Assert.Equal(["edges"], Paths(P(p => p.Sides = Edges(H, F, F, F))));
+        Assert.Empty(Paths(P(p => p.Sides = Edges(C, F, F, F))));
+        Assert.Empty(Paths(P(p => p.Sides = Edges(H, F, H, F))));
+        Assert.Empty(Paths(P(p => p.Sides = Edges(H, H, F, F))));
         Assert.Empty(Paths(P(p =>
         {
-            p.Edges = Edges(F, F, F, F);
+            p.Sides = Edges(F, F, F, F);
             p.Columns = new() { CountX = 2, CountY = 2, StepX = 3, StepY = 3, X0 = 1.5, Y0 = 1.5 };
         })));
         Assert.Equal(["edges"], Paths(P(p =>
         {
-            p.Edges = Edges(F, F, F, F);
+            p.Sides = Edges(F, F, F, F);
             p.Columns = new() { CountX = 3, CountY = 1, StepX = 2, X0 = 1, Y0 = 3 };
         })));
         Assert.Empty(Paths(P(p =>
         {
-            p.Edges = Edges(F, F, F, F);
+            p.Sides = Edges(F, F, F, F);
             p.Columns = new() { CountX = 1, CountY = 1, X0 = 3, Y0 = 3, Support = PlateColumnSupport.Fixed };
         })));
         // шарнирная кромка и колонна вне её прямой
         Assert.Empty(Paths(P(p =>
         {
-            p.Edges = Edges(H, F, F, F);
+            p.Sides = Edges(H, F, F, F);
             p.Columns = new() { CountX = 1, CountY = 1, X0 = 3, Y0 = 6 };
         })));
     }
@@ -142,6 +145,7 @@ public class PlateWizardTests
                 new() { Tag = "q", Kind = FemWizardLoadCaseKind.ShortTerm, Loads = [new() { Q = 5 }] },
             ],
         };
+        FemWizardDefaultsForTests.SetRect(p, 6, 6);
         change?.Invoke(p);
         return p;
     }
@@ -181,7 +185,7 @@ public class PlateWizardTests
     [Fact]
     public void FixedEdge_FullMask_FreeEdgeSkipped()
     {
-        var m = PlateWizard.Generate(P(p => p.Edges = new() { Bottom = PlateEdgeSupport.Fixed, Top = PlateEdgeSupport.Free }));
+        var m = PlateWizard.Generate(P(p => p.Sides = FemWizardDefaultsForTests.Sides6(PlateEdgeSupport.Fixed, PlateEdgeSupport.Pinned, PlateEdgeSupport.Free, PlateEdgeSupport.Pinned)));
         Assert.Equal(3, m.LineSupports.Count);
         var bottom = m.LineSupports.Single(s => s.StartVertex == 0);
         Assert.Equal((28, false), (bottom.Mask, bottom.FixEdgeRotation));
@@ -225,6 +229,6 @@ public class PlateWizardTests
         var a = PlateWizard.Generate(p);
         var b = PlateWizard.Generate(p);
         Assert.Equal(a.Nodes.Select(n => (n.NodeTag, n.X, n.Y, n.DofMask)), b.Nodes.Select(n => (n.NodeTag, n.X, n.Y, n.DofMask)));
-        Assert.Throws<ArgumentException>(() => PlateWizard.Generate(P(p => p.A = -1)));
+        Assert.Throws<ArgumentException>(() => PlateWizard.Generate(P(p => p.Contour.Hull.Clear())));
     }
 }

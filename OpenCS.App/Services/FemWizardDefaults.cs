@@ -45,6 +45,9 @@ public static class FemWizardDefaults
     /// и «Полезная» 5 кПа.</summary>
     public static PlateWizardParams Plate() => new()
     {
+        Contour = PlateContourPresets.Build(new() { Kind = PlateContourPresetKind.Rect, A = 6, B = 6 }, 0.25),
+        Sides = PlateContourPresets.RectSides(6, 6, PlateEdgeSupport.Pinned, PlateEdgeSupport.Pinned, PlateEdgeSupport.Pinned,
+            PlateEdgeSupport.Pinned),
         LoadCases =
         [
             new() { Tag = Loc.S("WizardCasePermanent"), Kind = FemWizardLoadCaseKind.Permanent, SelfWeight = true },

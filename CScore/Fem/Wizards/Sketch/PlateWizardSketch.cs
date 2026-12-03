@@ -16,7 +16,7 @@ public static class PlateWizardSketch
     /// </summary>
     public static WizardSketch Build(PlateWizardParams p, int loadCaseIndex)
     {
-        double a = p.A, b = p.B;
+        var (a, b) = PlateWizard.Size(p);
         var s = new WizardSketch { IsPlan = true, UMin = 0, UMax = a, VMin = 0, VMax = b };
         if (Math.Max(a, b) / p.MeshStepM <= MeshGridMaxLines) s.Items.Add(new SketchMeshGrid(p.MeshStepM));
 
@@ -27,7 +27,7 @@ public static class PlateWizardSketch
 
         var corners = PlateWizard.Corners(p);
         (double NU, double NV)[] normals = [(0, -1), (1, 0), (0, 1), (-1, 0)];
-        var edges = p.Edges.InContourOrder();
+        var edges = PlateWizard.RectSupports(p);
         for (int i = 0; i < 4; i++)
         {
             if (edges[i] == PlateEdgeSupport.Free) continue;

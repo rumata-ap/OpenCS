@@ -209,9 +209,14 @@ public sealed class PlateWizardVM : ViewModelBase, IFemWizardPageVM
 
     public PlateWizardParams ToParams() => new()
     {
-        A = _a, B = _b, MeshStepM = _meshStepM,
+        MeshStepM = _meshStepM,
+        Contour = new()
+        {
+            Hull = [[0, 0], [_a, 0], [_a, _b], [0, _b]],
+            Preset = new() { Kind = PlateContourPresetKind.Rect, A = _a, B = _b },
+        },
         Plate = new() { Kind = _plateKind, Tag = _plateTag, H = _h, Concrete = _concrete, Rebar = _rebar },
-        Edges = new() { Bottom = _bottom, Right = _right, Top = _top, Left = _left },
+        Sides = PlateContourPresets.RectSides(_a, _b, _bottom, _right, _top, _left),
         Columns = _hasColumns
             ? new() { CountX = _countX, CountY = _countY, StepX = _stepX, StepY = _stepY, X0 = _x0, Y0 = _y0, Support = _columnSupport }
             : null,
@@ -228,11 +233,13 @@ public sealed class PlateWizardVM : ViewModelBase, IFemWizardPageVM
         _loading = true;
         try
         {
-            (_a, _b, _meshStepM) = (p.A, p.B, p.MeshStepM);
+            var (a, b) = PlateWizard.Size(p);
+            (_a, _b, _meshStepM) = (a, b, p.MeshStepM);
             (_plateKind, _plateTag, _h, _concrete, _rebar) = (p.Plate.Kind, p.Plate.Tag, p.Plate.H, p.Plate.Concrete, p.Plate.Rebar);
-            (_bottom, _right, _top, _left) = (p.Edges.Bottom, p.Edges.Right, p.Edges.Top, p.Edges.Left);
+            var edges = PlateWizard.RectSupports(p);
+            (_bottom, _right, _top, _left) = (edges[0], edges[1], edges[2], edges[3]);
             _hasColumns = p.Columns != null;
-            var c = p.Columns ?? new PlateColumnsParams { StepX = p.A, StepY = p.B };
+            var c = p.Columns ?? new PlateColumnsParams { StepX = a, StepY = b };
             (_countX, _countY, _stepX, _stepY, _x0, _y0, _columnSupport) = (c.CountX, c.CountY, c.StepX, c.StepY, c.X0, c.Y0, c.Support);
             LoadCases.Load(p.LoadCases.Select(lc => LoadCases.Row(lc, lc.Loads.Select(PlateLoadRowVM.Create))).ToList());
             foreach (var n in new[] { nameof(A), nameof(B), nameof(MeshStepM), nameof(PlateKind), nameof(IsNewPlate),

@@ -164,8 +164,9 @@ public sealed class PlateWizardAnalyticTests(ITestOutputHelper output) : IDispos
         Loc.SetLanguage("ru-RU");
         var p = new PlateWizardParams
         {
-            A = a, B = b, MeshStepM = 0.25, Plate = new() { H = H, Concrete = "B25", Rebar = "A500" },
-            Edges = new() { Bottom = edges, Right = edges, Top = edges, Left = edges },
+            MeshStepM = 0.25, Plate = new() { H = H, Concrete = "B25", Rebar = "A500" },
+            Contour = PlateContourPresets.Build(new() { Kind = PlateContourPresetKind.Rect, A = a, B = b }, 0.25),
+            Sides = PlateContourPresets.RectSides(a, b, edges, edges, edges, edges),
             LoadCases = [new() { Tag = "q", Loads = [new() { Q = Q }] }],
         };
         var r = await project.CreateAsync(p, withAnalysis: false);

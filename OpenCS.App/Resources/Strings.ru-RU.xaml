@@ -8622,7 +8622,7 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="CliCmdWizardTruss">Плоская ферма XZ по файлу параметров (как окно «Мастер схемы → Ферма»)</system:String>
    <system:String x:Key="CliDescribeWizardTruss">Плоская ферма XZ: очертание, решётка, пролёт и панели, шарнирные, жёсткие узлы или неразрезные пояса, точечные шарниры, опоры по нижнему или верхнему поясу, сечения поясов и решётки, узловые и погонные нагрузки на пояса</system:String>
    <system:String x:Key="CliCmdWizardPlate">Прямоугольная плита по файлу параметров (как окно «Мастер схемы → Плита»)</system:String>
-   <system:String x:Key="CliDescribeWizardPlate">Прямоугольная плита a × b в плане XY: сечение пластины (проекта или толщина + бетон + арматура), опирание кромок (свободна, шарнир, защемление), сетка колонн, шаг сетки, равномерные и сосредоточенные нагрузки</system:String>
+   <system:String x:Key="CliDescribeWizardPlate">Плита в плане XY: контур с отверстиями (вершины [x, y] в любом направлении обхода), сечение пластины (проекта или толщина + бетон + арматура), опирание сторон по концам стороны (свободна, шарнир, защемление), сетка колонн, шаг сетки, равномерные и сосредоточенные нагрузки</system:String>
    <system:String x:Key="WizardKindPlate">Плита</system:String>
    <system:String x:Key="WizardPlateSectionTag">Плита h={0} {1}</system:String>
    <system:String x:Key="WizardMenuPlate">Плита…</system:String>
