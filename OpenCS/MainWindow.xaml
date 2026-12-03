@@ -1529,6 +1529,14 @@
                                         Visibility="{Binding PlacementTarget.DataContext.Schema,
                                                      RelativeSource={RelativeSource AncestorType=ContextMenu},
                                                      Converter={StaticResource FemFragmentVisibilityConverter}}"/>
+                              <MenuItem helpers:CommandIcons.Header="FemSchemaOpenInWizard"
+                                        Command="{Binding PlacementTarget.Tag.OpenFemWizardForCommand,
+                                                  RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                        CommandParameter="{Binding PlacementTarget.DataContext.Schema,
+                                                          RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                        Visibility="{Binding PlacementTarget.DataContext.Schema,
+                                                     RelativeSource={RelativeSource AncestorType=ContextMenu},
+                                                     Converter={StaticResource FemWizardVisibilityConverter}}"/>
                               <MenuItem helpers:CommandIcons.Header="FemSchemaRename"
                                         Command="{Binding PlacementTarget.Tag.RenameFemSchemaCommand,
                                                   RelativeSource={RelativeSource AncestorType=ContextMenu}}"

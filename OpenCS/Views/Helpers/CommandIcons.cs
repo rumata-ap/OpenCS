@@ -21,6 +21,7 @@ public static class CommandIcons
         ["WizardMenuFrame"] = "CmdIcon_MemberNew",
         ["WizardMenuTruss"] = "CmdIcon_MemberNew",
         ["WizardMenuPlate"] = "CmdIcon_CreatePlate",
+        ["FemSchemaOpenInWizard"] = "CmdIcon_SchemaNew",
         ["FemSchemaDuplicate"] = "CmdIcon_Duplicate",
         ["FemSchemaRename"] = "CmdIcon_Rename",
         ["FemSchemaDelete"] = "CmdIcon_Delete",

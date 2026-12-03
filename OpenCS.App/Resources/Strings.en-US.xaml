@@ -8695,6 +8695,12 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="WizardCaseWind">Wind</system:String>
    <system:String x:Key="WizardSchemaCreated">Schema “{0}” created by the wizard: {1} nodes, {2} members, {3} load cases</system:String>
    <system:String x:Key="WizardSchemaRecreated">Schema “{0}” recreated by the wizard</system:String>
+   <system:String x:Key="FemSchemaOpenInWizard">Open in wizard…</system:String>
+   <system:String x:Key="WizardRecreate">Recreate</system:String>
+   <system:String x:Key="WizardRecreateTip">Replace the schema with one built from these parameters, keeping its name</system:String>
+   <system:String x:Key="WizardRecreateConfirm">Schema “{0}” will be rebuilt from the wizard parameters. Manual edits, mesh, analyses and results of the schema will be lost. Continue?</system:String>
+   <system:String x:Key="WizardEditHint">“Recreate” replaces the schema; “Create” makes a new one alongside — give it another name</system:String>
+   <system:String x:Key="WizardParamsUnreadable">Wizard parameters of schema “{0}” cannot be read (old format or damaged) — previous parameters are shown, the schema will not change</system:String>
    <system:String x:Key="WizardRecreateTempTag">{0} (new)</system:String>
    <system:String x:Key="CliCmdWizard">Create an FE schema with a wizard from parameters</system:String>
    <system:String x:Key="CliCmdWizardBeam">Beam along X: spans, cantilevers, supports, section, load cases</system:String>

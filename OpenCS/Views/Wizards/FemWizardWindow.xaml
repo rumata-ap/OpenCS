@@ -155,6 +155,9 @@
             <CheckBox DockPanel.Dock="Left" Content="{DynamicResource WizardCreateAnalysis}" IsChecked="{Binding CreateAnalysis}"
                       VerticalAlignment="Center" Margin="0,0,16,0"/>
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <Button Content="{DynamicResource WizardRecreate}" Command="{Binding RecreateCommand}" MinWidth="110" Padding="10,2"
+                        Margin="0,0,6,0" ToolTip="{DynamicResource WizardRecreateTip}"
+                        Visibility="{Binding IsEditing, Converter={StaticResource BoolToVis}}"/>
                 <Button Content="{DynamicResource WizardCreate}" Command="{Binding CreateCommand}" MinWidth="90" Padding="10,2" IsDefault="True"
                         Margin="0,0,6,0"/>
                 <Button Content="{DynamicResource Cancel}" MinWidth="80" Padding="10,2" IsCancel="True" Click="Cancel_Click"/>

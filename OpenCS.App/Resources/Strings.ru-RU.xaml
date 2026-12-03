@@ -8695,6 +8695,12 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="WizardCaseWind">Ветер</system:String>
    <system:String x:Key="WizardSchemaCreated">Схема «{0}» создана мастером: узлов {1}, КонЭ {2}, загружений {3}</system:String>
    <system:String x:Key="WizardSchemaRecreated">Схема «{0}» пересоздана мастером</system:String>
+   <system:String x:Key="FemSchemaOpenInWizard">Открыть в мастере…</system:String>
+   <system:String x:Key="WizardRecreate">Пересоздать</system:String>
+   <system:String x:Key="WizardRecreateTip">Заменить схему схемой по этим параметрам с тем же именем</system:String>
+   <system:String x:Key="WizardRecreateConfirm">Схема «{0}» будет создана заново по параметрам мастера. Ручные правки, сетка, расчёты и результаты схемы будут потеряны. Продолжить?</system:String>
+   <system:String x:Key="WizardEditHint">«Пересоздать» заменит схему; «Создать» — новая схема рядом, задайте другое имя</system:String>
+   <system:String x:Key="WizardParamsUnreadable">Параметры мастера схемы «{0}» не читаются (старый формат или повреждены) — показаны прежние параметры, схема не изменится</system:String>
    <system:String x:Key="WizardRecreateTempTag">{0} (новая)</system:String>
    <system:String x:Key="CliCmdWizard">Создать МКЭ-схему мастером по параметрам</system:String>
    <system:String x:Key="CliCmdWizardBeam">Балка вдоль X: пролёты, консоли, опоры, сечение, загружения</system:String>

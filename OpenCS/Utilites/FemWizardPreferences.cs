@@ -48,12 +48,31 @@ public sealed class FemWizardPreferences
         {
             path ??= DefaultPath;
             if (!File.Exists(path)) return new();
-            return JsonSerializer.Deserialize<FemWizardPreferences>(File.ReadAllText(path), s_options) ?? new();
+            using var doc = JsonDocument.Parse(File.ReadAllText(path));
+            if (doc.RootElement.ValueKind != JsonValueKind.Object) return new();
+            var root = doc.RootElement;
+            var plate = Section<PlateWizardParams>(root, "plate");
+            return new()
+            {
+                Beam = Section<BeamWizardParams>(root, "beam"),
+                Frame = Section<FrameWizardParams>(root, "frame"),
+                Truss = Section<TrussWizardParams>(root, "truss"),
+                // раздел плиты старого вида (a × b, без контура) — умолчания
+                Plate = plate is { Contour.Hull.Count: >= 3 } ? plate : null,
+            };
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
         {
             return new();
         }
+    }
+
+    /// <summary>Раздел мастера: не читается — null (остальные мастера читаются).</summary>
+    static T? Section<T>(JsonElement root, string name) where T : class
+    {
+        if (!root.TryGetProperty(name, out var e) || e.ValueKind != JsonValueKind.Object) return null;
+        try { return e.Deserialize<T>(s_options); }
+        catch (Exception ex) when (ex is JsonException or NotSupportedException or InvalidOperationException) { return null; }
     }
 
     /// <summary>Записывает файл; false — не удалось (папка недоступна).</summary>

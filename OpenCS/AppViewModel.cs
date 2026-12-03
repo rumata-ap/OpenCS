@@ -1059,6 +1059,8 @@ namespace OpenCS
       public ICommand NewFemSchemaCommand    { get; set; } = null!;
       /// <summary>«Создать мастером → вид…» (параметр — вид мастера, «beam»).</summary>
       public ICommand OpenFemWizardCommand   { get; set; } = null!;
+      /// <summary>«Открыть в мастере…» у схемы мастера.</summary>
+      public ICommand OpenFemWizardForCommand { get; set; } = null!;
       /// <summary>Команда удаления МКЭ-схемы.</summary>
       public ICommand DeleteFemSchemaCommand { get; set; } = null!;
       /// <summary>Команда дублирования МКЭ-схемы (топология, нагрузки, сетка; без постановок расчётов).</summary>
@@ -2137,6 +2139,7 @@ namespace OpenCS
 
          NewFemSchemaCommand    = new RelayCommand(_ => NewFemSchema());
          OpenFemWizardCommand   = new RelayCommand(p => OpenFemWizard(p as string ?? "beam"));
+         OpenFemWizardForCommand = new RelayCommand(p => OpenFemWizardFor(p as CScore.Fem.FemSchema));
          DeleteFemSchemaCommand = new RelayCommand(p => DeleteFemSchema(p as CScore.Fem.FemSchema));
          DuplicateFemSchemaCommand = new RelayCommand(p => DuplicateFemSchema(p as CScore.Fem.FemSchema));
          RenameFemSchemaCommand    = new RelayCommand(p => RenameFemSchema(p as CScore.Fem.FemSchema));
@@ -3890,6 +3893,15 @@ namespace OpenCS
          _femWizard = new Views.Wizards.FemWizardWindow(vm) { Owner = Application.Current?.MainWindow };
          _femWizard.Closed += (_, _) => _femWizard = null;
          _femWizard.Show();
+      }
+
+      /// <summary>«Открыть в мастере…» у схемы, созданной мастером: окно мастера на её параметрах (открытое окно —
+      /// переключается на неё), «Пересоздать» заменяет схему, «Создать» — новая рядом.</summary>
+      public void OpenFemWizardFor(CScore.Fem.FemSchema? schema)
+      {
+         if (schema?.WizardKind == null) return;
+         OpenFemWizard(schema.WizardKind);
+         if (_femWizard?.DataContext is ViewModels.Wizards.FemWizardWindowVM vm) vm.OpenFor(schema);
       }
 
       async void OnFemWizardCreated(Services.FemWizardResult r)

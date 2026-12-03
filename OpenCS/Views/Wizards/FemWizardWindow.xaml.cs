@@ -19,6 +19,8 @@ public partial class FemWizardWindow : Window
         InitializeComponent();
         DataContext = vm;
         vm.Created += _ => Close();
+        vm.Confirm = text => MessageBox.Show(this, text, Title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No)
+            == MessageBoxResult.Yes;
         Loaded += (_, _) =>
         {
             TagBox.Focus();

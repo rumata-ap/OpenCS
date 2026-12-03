@@ -147,4 +147,78 @@ public sealed class FemWizardWindowVMTests : IDisposable
         Assert.Contains("W1", tags);
         Assert.Equal(12, FemWizardPreferences.Load(prefs).Truss!.Span);
     }
+
+    [Fact]
+    public void UntouchedTag_FollowsKind_EditedTagStays()
+    {
+        using var ctx = Open();
+        var vm = new FemWizardWindowVM(ctx, null, Path.Combine(_dir, "wizards.json"));
+        Assert.Equal("Балка", vm.SchemaTag);
+        vm.Kind = "plate";
+        Assert.Equal("Плита", vm.SchemaTag);
+        vm.SchemaTag = "Перекрытие";
+        vm.Kind = "frame";
+        Assert.Equal("Перекрытие", vm.SchemaTag);
+    }
+
+    [Fact]
+    public void DefaultKindTag_SkipsTakenNames()
+    {
+        using var ctx = Open();
+        FemSchemaAuthoring.CreateNew(ctx.Db, "Балка");
+        var vm = new FemWizardWindowVM(ctx, null, Path.Combine(_dir, "wizards.json"));
+        Assert.Equal("Балка 2", vm.SchemaTag);
+        Assert.True(vm.CanCreate, vm.CreateHint);
+    }
+
+    [Fact]
+    public async Task OpenFor_LoadsKindParamsTag_RecreateReplacesSchema()
+    {
+        using var ctx = Open();
+        var p = FemWizardDefaults.Beam();
+        p.Spans = [4.5, 3];
+        var first = await FemWizardAuthoring.CreateBeamAsync(ctx, p, "Балка Б1", false, null, CancellationToken.None);
+        var vm = new FemWizardWindowVM(ctx, null, Path.Combine(_dir, "wizards.json")) { Kind = "plate", CreateAnalysis = false };
+        vm.OpenFor(first.Schema!);
+        Assert.Equal("beam", vm.Kind);
+        Assert.Equal([4.5, 3], vm.Beam.Spans.Select(s => s.Length));
+        Assert.Equal("Балка Б1", vm.SchemaTag);
+        Assert.Null(vm.TagError);                                  // своё имя — не ошибка
+        Assert.True(vm.IsEditing);
+        Assert.True(vm.CanRecreate);
+        Assert.False(vm.CanCreate);                                // «Создать» — только под другим именем
+        Assert.Contains("Пересоздать", vm.CreateHint);
+
+        string? asked = null;
+        vm.Confirm = text => { asked = text; return false; };
+        vm.Beam.Spans[0].Length = 6;
+        await vm.RecreateAsync();
+        Assert.Contains("Балка Б1", asked);
+        Assert.Contains(ctx.Db.FemSchemas, s => s.Id == first.Schema!.Id);   // отказ — схема та же
+
+        vm.Confirm = _ => true;
+        FemWizardResult? got = null;
+        vm.Created += r => got = r;
+        await vm.RecreateAsync();
+        Assert.True(got!.Ok);
+        var now = Assert.Single(ctx.Db.FemSchemas);
+        Assert.Equal(("Балка Б1", got.Schema!.Id), (now.Tag, now.Id));
+        Assert.Equal([6.0, 3], CScore.Fem.Wizards.FemWizardJson.Read<CScore.Fem.Wizards.BeamWizardParams>(now.WizardParamsJson!).Spans);
+        Assert.Same(got.Schema, vm.EditedSchema);
+    }
+
+    [Fact]
+    public void OpenFor_UnreadableParams_HintAndNoRecreate()
+    {
+        using var ctx = Open();
+        var s = FemSchemaAuthoring.CreateNew(ctx.Db, "Старая плита");
+        s.WizardKind = "plate";
+        s.WizardParamsJson = """{ "a": 6, "b": 6 }""";
+        var vm = new FemWizardWindowVM(ctx, null, Path.Combine(_dir, "wizards.json"));
+        vm.OpenFor(s);
+        Assert.Equal("plate", vm.Kind);
+        Assert.False(vm.IsEditing);
+        Assert.False(vm.CanRecreate);
+        Assert.Contains("Старая плита", vm.CreateHint);
+    }
 }

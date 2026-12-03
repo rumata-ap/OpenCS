@@ -36,6 +36,20 @@ public sealed class FemWizardPreferencesTests : IDisposable
     }
 
     [Fact]
+    public void OldPlateSection_IsDropped_OtherWizardsRead()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
+        File.WriteAllText(_path, """{ "beam": { "spans": [5] }, "plate": { "a": 6, "b": 6, "edges": ["pinned"] } }""");
+        var back = FemWizardPreferences.Load(_path);
+        Assert.Null(back.Plate);
+        Assert.Equal([5.0], back.Beam!.Spans);
+        File.WriteAllText(_path, """{ "beam": { "spans": "сломано" }, "plate": { "contour": { "hull": [[0,0],[3,0],[3,3]] } } }""");
+        back = FemWizardPreferences.Load(_path);
+        Assert.Null(back.Beam);                                   // битый раздел — только он
+        Assert.Equal(3, back.Plate!.Contour.Hull.Count);
+    }
+
+    [Fact]
     public void Update_Truss_KeepsBeam()
     {
         Assert.True(FemWizardPreferences.Update(x => x.Beam = OpenCS.Services.FemWizardDefaults.Beam(), _path));
