@@ -178,7 +178,7 @@ public sealed class CliWizardTests : IDisposable
         var r = await Run("--json", "wizard", "plate", project, "--params", Doc("plate.json", Plate), "--tag", "Плита", "--run");
         Assert.True(r.Code == CliExitCode.Ok, r.Err);
         var o = JsonNode.Parse(r.Out)!;
-        Assert.Equal(5, o["nodes"]!.GetValue<int>());   // 4 угла + точка силы
+        Assert.Equal(3, o["nodes"]!.GetValue<int>());   // опорные вершины A, B + точка силы
         Assert.Equal(1, o["members"]!.GetValue<int>());
         Assert.True(o["meshElements"]!.GetValue<int>() >= 24);
         Assert.Equal("ok", o["status"]!.GetValue<string>());

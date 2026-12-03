@@ -42,13 +42,13 @@ public static class PlateWizardSketch
             foreach (var (u, v) in columns)
                 s.Items.Add(new SketchColumn(u, v, c.Support == PlateColumnSupport.Fixed ? SketchPlanSupport.Fixed : SketchPlanSupport.Pinned));
 
-        // номера узлов — как у генератора: углы, колонны, точки сил всех загружений по порядку
+        // номера узлов — как у генератора: опорные вершины A, B, колонны, точки сил всех загружений по порядку
         var nodes = new List<(double U, double V)>();
         void Node(double u, double v)
         {
             if (!nodes.Any(n => Math.Abs(n.U - u) < 1e-9 && Math.Abs(n.V - v) < 1e-9)) nodes.Add((u, v));
         }
-        foreach (var (u, v) in corners) Node(u, v);
+        foreach (var (u, v, _) in PlateWizard.AnchorPoints(p)) Node(u, v);
         foreach (var (u, v) in columns) Node(u, v);
         foreach (var lc in p.LoadCases)
             foreach (var l in lc.Loads)

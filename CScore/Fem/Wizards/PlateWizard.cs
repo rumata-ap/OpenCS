@@ -1,3 +1,5 @@
+using CScore.Planar;
+
 namespace CScore.Fem.Wizards;
 
 /// <summary>
@@ -54,6 +56,22 @@ public static partial class PlateWizard
             Near(s.X1, s.Y1, r.X1, r.Y1) && Near(s.X2, s.Y2, r.X2, r.Y2) ||
             Near(s.X1, s.Y1, r.X2, r.Y2) && Near(s.X2, s.Y2, r.X1, r.Y1))?.Support ?? PlateEdgeSupport.Free).ToArray();
         static bool Near(double x1, double y1, double x2, double y2) => Math.Abs(x1 - x2) <= 1e-6 && Math.Abs(y1 - y2) <= 1e-6;
+    }
+
+    /// <summary>Внешний контур в обходе против часовой (как у области: по нему нумеруются грани линейных связей).</summary>
+    public static List<double[]> PlanHull(PlateWizardParams p)
+    {
+        var (x, y) = PlanarRegionTopologyValidator.NormalizeWinding(
+            p.Contour.Hull.Select(v => v[0]).ToList(), p.Contour.Hull.Select(v => v[1]).ToList(), ccw: true);
+        return x.Select((xi, i) => new[] { xi, y[i] }).ToList();
+    }
+
+    /// <summary>Опорные узлы A и B плиты в её плоскости (<see cref="PlateContourGeometry.Anchors"/>) с масками UX/UY.</summary>
+    public static (double X, double Y, int Mask)[] AnchorPoints(PlateWizardParams p)
+    {
+        var hull = PlanHull(p);
+        var (a, b, ma, mb) = PlateContourGeometry.Anchors(hull);
+        return [(hull[a][0], hull[a][1], ma), (hull[b][0], hull[b][1], mb)];
     }
 
     /// <summary>Точка внутри плиты (не в отверстии) или на её границе.</summary>

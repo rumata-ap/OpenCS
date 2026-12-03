@@ -212,12 +212,12 @@ public class PlateWizardTests
     }
 
     [Fact]
-    public void Defaults_CornersRegionMemberSupportsLoads()
+    public void Defaults_AnchorsRegionMemberSupportsLoads()
     {
         var m = PlateWizard.Generate(P());
-        Assert.Equal(["1", "2", "3", "4"], m.Nodes.Select(n => n.NodeTag));
-        Assert.Equal([3, 2, 0, 0], m.Nodes.Select(n => n.DofMask));
-        Assert.Equal((6.0, 6.0), (m.Nodes[2].X, m.Nodes[2].Y));
+        Assert.Equal(["1", "2"], m.Nodes.Select(n => n.NodeTag));
+        Assert.Equal([3, 2], m.Nodes.Select(n => n.DofMask));
+        Assert.Equal((6.0, 6.0), (m.Nodes[1].X, m.Nodes[1].Y));
         Assert.All(m.Nodes, n => Assert.Equal(0, n.Z));
 
         var member = Assert.Single(m.Members);
@@ -257,13 +257,13 @@ public class PlateWizardTests
     public void Columns_Nodes_AndCornerColumnMergesMask()
     {
         var m = PlateWizard.Generate(P(p => p.Columns = new() { CountX = 2, CountY = 2, StepX = 3, StepY = 3, X0 = 1.5, Y0 = 1.5 }));
-        Assert.Equal(8, m.Nodes.Count);
-        Assert.Equal([(1.5, 1.5), (4.5, 1.5), (1.5, 4.5), (4.5, 4.5)], m.Nodes.Skip(4).Select(n => (n.X, n.Y)));
-        Assert.All(m.Nodes.Skip(4), n => Assert.Equal(4, n.DofMask));
+        Assert.Equal(6, m.Nodes.Count);
+        Assert.Equal([(1.5, 1.5), (4.5, 1.5), (1.5, 4.5), (4.5, 4.5)], m.Nodes.Skip(2).Select(n => (n.X, n.Y)));
+        Assert.All(m.Nodes.Skip(2), n => Assert.Equal(4, n.DofMask));
 
         var corner = PlateWizard.Generate(P(p =>
             p.Columns = new() { CountX = 1, CountY = 1, Support = PlateColumnSupport.Fixed }));
-        Assert.Equal(4, corner.Nodes.Count);
+        Assert.Equal(2, corner.Nodes.Count);
         Assert.Equal(3 | 28, corner.Nodes[0].DofMask);
     }
 
@@ -276,11 +276,11 @@ public class PlateWizardTests
             p.LoadCases[1].Loads.Add(new() { Kind = PlateLoadKind.Point, X = 3, Y = 2, F = 4 });
             p.LoadCases[1].Loads.Add(new() { Kind = PlateLoadKind.Point, X = 3, Y = 2, F = 6 });
         }));
-        Assert.Equal(5, m.Nodes.Count);
-        Assert.Equal((3.0, 2.0, 0), (m.Nodes[4].X, m.Nodes[4].Y, m.Nodes[4].DofMask));
+        Assert.Equal(3, m.Nodes.Count);
+        Assert.Equal((3.0, 2.0, 0), (m.Nodes[2].X, m.Nodes[2].Y, m.Nodes[2].DofMask));
         Assert.Equal(2, m.NodeLoads.Count);
         Assert.Equal(-10000, m.NodeLoads.Single(l => l.NodeId == m.Nodes[0].Id).Fz);
-        Assert.Equal(-10000, m.NodeLoads.Single(l => l.NodeId == m.Nodes[4].Id).Fz);
+        Assert.Equal(-10000, m.NodeLoads.Single(l => l.NodeId == m.Nodes[2].Id).Fz);
     }
 
     [Fact]
@@ -291,5 +291,46 @@ public class PlateWizardTests
         var b = PlateWizard.Generate(p);
         Assert.Equal(a.Nodes.Select(n => (n.NodeTag, n.X, n.Y, n.DofMask)), b.Nodes.Select(n => (n.NodeTag, n.X, n.Y, n.DofMask)));
         Assert.Throws<ArgumentException>(() => PlateWizard.Generate(P(p => p.Contour.Hull.Clear())));
+    }
+
+    [Fact]
+    public void LShape_pinned_all_sides_gives_line_support_per_edge_and_two_anchor_nodes()
+    {
+        var p = FemWizardDefaultsForTests.Plate();
+        p.Contour = PlateContourPresets.Build(new() { Kind = PlateContourPresetKind.LShape, A = 6, B = 6, C = 2, D = 3 }, 0.25);
+        p.Sides = PlateContourSides.All(p.Contour.Hull, PlateEdgeSupport.Pinned);
+        var m = PlateWizard.Generate(p);
+        Assert.Equal(6, m.LineSupports.Count);
+        Assert.Equal(["1", "2"], m.Nodes.Select(n => n.NodeTag));
+        Assert.Equal(3, m.Nodes[0].DofMask);                 // A (0,0): X|Y
+        // B — дальняя от A вершина (4,6): |AB|² = 52 > 45 у (6,3); |ΔX| < |ΔY| → закрепление по X
+        Assert.Equal((4.0, 6.0, 1), (m.Nodes[1].X, m.Nodes[1].Y, m.Nodes[1].DofMask));
+    }
+
+    [Fact]
+    public void Clockwise_hull_keeps_side_supports_by_ends()
+    {
+        var p = FemWizardDefaultsForTests.Plate();
+        p.Contour.Hull.Reverse();                              // обход по часовой — область развернёт его
+        p.Sides = FemWizardDefaultsForTests.Sides6(PlateEdgeSupport.Fixed, PlateEdgeSupport.Free, PlateEdgeSupport.Pinned, PlateEdgeSupport.Free);
+        var m = PlateWizard.Generate(p);
+        Assert.Equal(2, m.LineSupports.Count);
+        var bottom = m.LineSupports.Single(s => s.Y1 == 0 && s.Y2 == 0);
+        Assert.Equal(28, bottom.Mask);
+        var top = m.LineSupports.Single(s => s.Y1 == 6 && s.Y2 == 6);
+        Assert.Equal((4, true), (top.Mask, top.FixEdgeRotation));
+    }
+
+    [Fact]
+    public void Hole_goes_to_region_and_plate_z_is_applied()
+    {
+        var p = FemWizardDefaultsForTests.Plate();
+        p.Contour.Z = 3.3;
+        p.Contour.Holes.Add([[2, 2], [2, 3], [3, 3], [3, 2]]);
+        var m = PlateWizard.Generate(p);
+        var r = Assert.Single(m.Regions);
+        Assert.Single(r.Holes);
+        Assert.All(m.Nodes, n => Assert.Equal(3.3, n.Z));
+        Assert.Equal(3.3, r.Frame.Origin.Z);
     }
 }

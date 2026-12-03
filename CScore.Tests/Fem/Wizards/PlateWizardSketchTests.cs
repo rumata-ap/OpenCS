@@ -28,7 +28,7 @@ public class PlateWizardSketchTests
         Assert.All(edges, e => Assert.Equal(SketchPlanSupport.Pinned, e.Kind));
         Assert.Equal((0.0, -1.0), (edges[0].NU, edges[0].NV));
         Assert.Equal((6.0, 0.0, 6.0, 6.0, 1.0, 0.0), (edges[1].U1, edges[1].V1, edges[1].U2, edges[1].V2, edges[1].NU, edges[1].NV));
-        Assert.Equal(["1", "2", "3", "4"], s.Items.OfType<SketchLabel>().Select(l => l.Text));
+        Assert.Equal(["1", "2"], s.Items.OfType<SketchLabel>().Select(l => l.Text));
         Assert.Equal(0, Assert.Single(s.Items.OfType<SketchDimension>()).Row);
         Assert.Equal(6.0, Assert.Single(s.Items.OfType<SketchDimensionV>()).Value);
     }
@@ -49,7 +49,7 @@ public class PlateWizardSketchTests
         Assert.Equal([(3.0, 4.0), (6.0, 4.0)], s.Items.OfType<SketchColumn>().Select(c => (c.U, c.V)));
         Assert.All(s.Items.OfType<SketchColumn>(), c => Assert.Equal(SketchPlanSupport.Fixed, c.Kind));
         // номера — как у генератора: силы всех загружений
-        Assert.Equal(8, s.Items.OfType<SketchLabel>().Count());
+        Assert.Equal(6, s.Items.OfType<SketchLabel>().Count());
         Assert.Equal(20.0, Assert.Single(s.Items.OfType<SketchNormalForce>()).Value);
         Assert.Equal([3.0, 3.0, 3.0], s.Items.OfType<SketchDimension>().Where(d => d.Row == 0).Select(d => d.Value));
         Assert.Equal(9.0, s.Items.OfType<SketchDimension>().Single(d => d.Row == 1).Value);

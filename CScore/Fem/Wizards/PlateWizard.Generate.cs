@@ -7,15 +7,13 @@ public static partial class PlateWizard
 {
     const double Kilo = 1000;   // кН → Н, кПа → Па
 
-    const int X = 1 << 0, Y = 1 << 1;
-
     /// <summary>
     /// Модель плиты по проверенным параметрам (<see cref="PlateWizardValidator"/>; иначе <see cref="ArgumentException"/>):
-    /// узлы «1…4» в углах против часовой (узел 1 закреплён по X и Y, узел 2 — по Y: плита статически определима в своей
+    /// узлы «1» и «2» — опорные вершины A и B контура (<see cref="AnchorPoints"/>: плита статически определима в своей
     /// плоскости, опоры не дают распора), затем колонны по рядам и точки сил (совпадающие точки — один узел, маски
-    /// объединяются); область и пластинчатый КонЭ «P1» с ролью сечения пластины; линейные связи опёртых кромок
-    /// (шарнир — Z и поворот вдоль кромки, защемление — Z, UX, UY); равномерная нагрузка — одной нагрузкой на КЭ на
-    /// загружение (Па, минус — вниз), силы — узловыми нагрузками суммой.
+    /// объединяются), все на отметке контура; область с отверстиями и пластинчатый КонЭ «P1» с ролью сечения пластины;
+    /// линейные связи на каждую грань опёртых сторон (шарнир — Z и поворот вдоль грани, защемление — Z, UX, UY);
+    /// равномерная нагрузка — одной нагрузкой на КЭ на загружение (Па, минус — вниз), силы — узловыми нагрузками суммой.
     /// </summary>
     public static FemWizardModel Generate(PlateWizardParams p)
     {
@@ -34,19 +32,19 @@ public static partial class PlateWizard
                 return existing;
             }
             int n = model.Nodes.Count + 1;
-            var node = new FemNode { Id = -n, NodeTag = n.ToString(CultureInfo.InvariantCulture), X = x, Y = y, DofMask = mask };
+            var node = new FemNode { Id = -n, NodeTag = n.ToString(CultureInfo.InvariantCulture), X = x, Y = y, Z = p.Contour.Z, DofMask = mask };
             model.Nodes.Add(node);
             nodeAt[key] = node;
             return node;
         }
-        var corners = Corners(p);
-        int[] cornerMasks = [X | Y, Y, 0, 0];
-        for (int i = 0; i < 4; i++) Node(corners[i].X, corners[i].Y, cornerMasks[i]);
+        foreach (var (ax, ay, mask) in AnchorPoints(p)) Node(ax, ay, mask);
         if (p.Columns is { } columns)
             foreach (var (cx, cy) in ColumnPoints(p)) Node(cx, cy, ColumnMask(columns.Support));
 
-        var frame = new Frame3D(PlanarVector3.Zero, new PlanarVector3(1, 0, 0), new PlanarVector3(0, 1, 0), new PlanarVector3(0, 0, 1));
-        var region = PlanarRegion.CreateFromContour(new Contour { X = [0, Size(p).A, Size(p).A, 0], Y = [0, 0, Size(p).B, Size(p).B] },
+        double z = p.Contour.Z;
+        var frame = new Frame3D(new PlanarVector3(0, 0, z), new PlanarVector3(1, 0, 0), new PlanarVector3(0, 1, 0), new PlanarVector3(0, 0, 1));
+        static Contour Loop(List<double[]> v) => new() { X = v.Select(q => q[0]).ToList(), Y = v.Select(q => q[1]).ToList() };
+        var region = PlanarRegion.CreateFromContour(Loop(p.Contour.Hull), p.Contour.Holes.Select(Loop).ToList(),
             frame: frame, tag: MemberTag);
         region.MeshMaxElementSizeM = p.MeshStepM;
         model.Regions.Add(region);
@@ -57,14 +55,20 @@ public static partial class PlateWizard
         model.Members.Add(member);
         model.PlateRoles[MemberTag] = RolePlate;
 
-        var edges = FemLineSupportGeometry.Edges(member, region);
-        var supports = RectSupports(p);
-        for (int i = 0; i < 4; i++)
+        // грани линейных связей нумеруются по нормализованному (против часовой) обходу области — стороны считаем по нему же;
+        // условие стороны ищется по концам, разворот обхода его не теряет
+        var edges = FemLineSupportGeometry.Edges(member, region).Where(e => e.Key.Loop == BoundaryLoop.Outer).ToList();
+        var hull = PlanHull(p);
+        foreach (var side in PlateContourSides.Split(hull))
         {
-            if (supports[i] == PlateEdgeSupport.Free) continue;
-            var s = new FemLineSupport { Mask = EdgeMask(supports[i]), FixEdgeRotation = supports[i] == PlateEdgeSupport.Pinned };
-            s.AssignEdge(edges.Single(e => e.Key.StartVertex == i));
-            model.LineSupports.Add(s);
+            var support = PlateContourSides.SupportOf(side, p.Sides);
+            if (support == PlateEdgeSupport.Free) continue;
+            foreach (int i in PlateContourSides.Edges(side, hull.Count))
+            {
+                var s = new FemLineSupport { Mask = EdgeMask(support), FixEdgeRotation = support == PlateEdgeSupport.Pinned };
+                s.AssignEdge(edges.Single(e => e.Key.StartVertex == i));
+                model.LineSupports.Add(s);
+            }
         }
 
         for (int ci = 0; ci < p.LoadCases.Count; ci++)

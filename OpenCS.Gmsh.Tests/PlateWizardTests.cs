@@ -99,7 +99,7 @@ public sealed class PlateWizardServiceTests : IDisposable
         Assert.True(r.Ok, Text(r));
         var schema = r.Schema!;
         Assert.Equal(0.25, ctx.Db.GetFemSchemaMeshSteps(schema.Id).Plate);
-        Assert.Equal(4, ctx.Db.GetFemNodes(schema.Id).Count);
+        Assert.Equal(2, ctx.Db.GetFemNodes(schema.Id).Count);   // опорные вершины A и B
         var member = Assert.Single(ctx.Db.GetFemMembers(schema.Id));
         Assert.Equal(("P1", "shell"), (member.ElemTag, member.ElemType));
         Assert.NotNull(member.PlanarRegionId);
