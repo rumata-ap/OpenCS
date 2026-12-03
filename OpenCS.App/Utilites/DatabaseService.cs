@@ -33,7 +33,7 @@ namespace OpenCS.Utilites
          WriteIndented = false
       };
 
-      const int CurrentSchemaVersion = 106;
+      const int CurrentSchemaVersion = 107;
 
       /// <summary>
       /// Шаги миграции схемы: ключ — версия БД ДО шага, значение — переход к версии «ключ + 1».
@@ -126,6 +126,7 @@ namespace OpenCS.Utilites
          [103] = MigrateV104,
             [104] = MigrateV105,
             [105] = MigrateV106,
+            [106] = MigrateV107,
       };
 
       /// <summary>Текущая версия схемы БД.</summary>
@@ -833,6 +834,7 @@ namespace OpenCS.Utilites
          MigrateV101();
          MigrateV104();
          MigrateV105();
+         MigrateV107();
          MigrateV50();
 
          // Для новых БД сразу выставляем текущую версию, чтобы Migrate() не гнал старые миграции
@@ -4426,7 +4428,7 @@ namespace OpenCS.Utilites
                SELECT id, tag, source_type, created, source_path, mesh_bar_step_m, mesh_plate_step_m, auto_rigid_junctions,
                       rigid_junction_angle_deg, parent_schema_id, fragment_z1, fragment_z2, parent_fingerprint,
                       fragment_build_report_json, parent_source_type, fragment_bc_preset, fragment_lateral_bc_preset,
-                      fragment_prism_json, fragment_keep_parent_mesh
+                      fragment_prism_json, fragment_keep_parent_mesh, wizard_kind, wizard_params_json
                FROM fem_schemas ORDER BY id
                """;
             using var r = cmd.ExecuteReader();
@@ -4453,6 +4455,8 @@ namespace OpenCS.Utilites
                   FragmentLateralBcPreset = r.IsDBNull(16) ? null : r.GetString(16),
                   FragmentPrismJson       = r.IsDBNull(17) ? null : r.GetString(17),
                   FragmentKeepParentMesh  = !r.IsDBNull(18) && r.GetInt64(18) != 0,
+                  WizardKind              = r.IsDBNull(19) ? null : r.GetString(19),
+                  WizardParamsJson        = r.IsDBNull(20) ? null : r.GetString(20),
                };
                schemas[s.Id] = s;
             }
@@ -6319,6 +6323,9 @@ namespace OpenCS.Utilites
                schemaCmd.Parameters.AddWithValue("@angle", newSchema.RigidJunctionAngleDeg);
                newSchema.Id = (int)(long)schemaCmd.ExecuteScalar()!;
             }
+            newSchema.WizardKind = sourceSchema.WizardKind;
+            newSchema.WizardParamsJson = sourceSchema.WizardParamsJson;
+            UpdateFemSchemaWizard(newSchema);
             int newSchemaId = newSchema.Id;
 
             var newNodeIdByOld = new Dictionary<int, int>();

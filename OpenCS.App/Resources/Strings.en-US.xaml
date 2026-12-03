@@ -8698,6 +8698,8 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="WizardCaseLive">Live</system:String>
    <system:String x:Key="WizardCaseWind">Wind</system:String>
    <system:String x:Key="WizardSchemaCreated">Schema “{0}” created by the wizard: {1} nodes, {2} members, {3} load cases</system:String>
+   <system:String x:Key="WizardSchemaRecreated">Schema “{0}” recreated by the wizard</system:String>
+   <system:String x:Key="WizardRecreateTempTag">{0} (new)</system:String>
    <system:String x:Key="CliCmdWizard">Create an FE schema with a wizard from parameters</system:String>
    <system:String x:Key="CliCmdWizardBeam">Beam along X: spans, cantilevers, supports, section, load cases</system:String>
    <system:String x:Key="CliCmdWizardFrame">Plane XZ frame from a parameters file (like the “Schema wizard → Frame” window)</system:String>
@@ -8712,7 +8714,14 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="CliDescribeWizardBeam">Beam along X: spans, cantilevers, supports, section, load cases</system:String>
    <system:String x:Key="CliDescribeWizardFrame">Plane XZ frame: spans, storeys, beam cantilevers, column bases, pinned or rigid joints, column and beam sections, beam and nodal loads</system:String>
    <system:String x:Key="CliDescribeWizardExample">Sample parameters file:</system:String>
-   <system:String x:Key="CliDescribeWizardFooter">Create a schema: opencs wizard &lt;kind&gt; &lt;project&gt; --params file.json [--tag name] [--run]</system:String>
+   <system:String x:Key="CliDescribeWizardFooter">Create a schema: opencs wizard &lt;kind&gt; &lt;project&gt; --params file.json [--tag name] [--run]&#10;Slab from a drawing: opencs wizard plate &lt;project&gt; --params file.json --dxf plan.dxf --layers "SLAB=hull;OPENINGS=holes" [--units mm|cm|m] [--shift]&#10;Layer roles: hull — slab outline (the largest closed contour is outer, others are openings), holes — openings.</system:String>
+   <system:String x:Key="CliOptWizardDxf">Slab: DXF plan drawing — its outline replaces the contour of the parameters</system:String>
+   <system:String x:Key="CliOptWizardLayers">Slab: DXF layer roles, “LAYER=hull;LAYER=holes” (default — guess from layer names)</system:String>
+   <system:String x:Key="CliOptWizardShift">Slab: move the lower-left corner of the outline bounds to the origin</system:String>
+   <system:String x:Key="CliErrWizardDxfNoContour">No slab outline obtained from “{0}”.</system:String>
+   <system:String x:Key="CliWizardDxfShift">Outline shifted by ({0}; {1}) m</system:String>
+   <system:String x:Key="PlateDxfErrRole">Layer role “{0}”: expected LAYER=hull or LAYER=holes</system:String>
+   <system:String x:Key="PlateDxf_SidesLost">Side conditions ({0}) did not match the sides of the drawing outline — these sides are free</system:String>
    <system:String x:Key="CliErrUnknownWizard">Unknown wizard “{0}”; available: {1}</system:String>
    <system:String x:Key="WizardUnitM">m</system:String>
    <system:String x:Key="WizardUnitKnM">kN/m</system:String>

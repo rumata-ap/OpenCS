@@ -15,6 +15,10 @@ sealed partial class CliApp
     readonly Option<string?> _wizardTag = new("--tag");
     readonly Option<bool> _wizardRun = new("--run");
     readonly Argument<string?> _describeWizardKind = new("kind") { Arity = ArgumentArity.ZeroOrOne };
+    readonly Option<string?> _wizardDxf = new("--dxf");
+    readonly Option<string?> _wizardLayers = new("--layers");
+    readonly Option<string?> _wizardDxfUnits = new("--units");
+    readonly Option<bool> _wizardShift = new("--shift");
 
     /// <summary>Мастера: вид → тип параметров, ключ описания, образец.</summary>
     static readonly (string Kind, Type Type, string DescriptionKey, Func<object> Example)[] Wizards =
@@ -31,6 +35,11 @@ sealed partial class CliApp
         _wizardTag.Description = Loc.S("CliOptWizardTag");
         _wizardRun.Description = Loc.S("CliOptWizardRun");
         _describeWizardKind.Description = Loc.S("CliArgDescribeWizardKind");
+        _wizardDxf.Description = Loc.S("CliOptWizardDxf");
+        _wizardLayers.Description = Loc.S("CliOptWizardLayers");
+        _wizardDxfUnits.Description = Loc.S("CliOptDxfUnits");
+        _wizardDxfUnits.AcceptOnlyFromAmong("mm", "cm", "m");
+        _wizardShift.Description = Loc.S("CliOptWizardShift");
     }
 
     Command WizardCommand() => new("wizard", Loc.S("CliCmdWizard"))
@@ -47,9 +56,45 @@ sealed partial class CliApp
             FemWizardAuthoring.CreateTrussAsync),
             _wizardParams, _wizardTag, _wizardRun),
         EditCommand("plate", "CliCmdWizardPlate", c => WizardAsync<PlateWizardParams>(c, _ => false,
-            FemWizardAuthoring.CreatePlateAsync),
-            _wizardParams, _wizardTag, _wizardRun),
+            FemWizardAuthoring.CreatePlateAsync, PlateFromDxf),
+            _wizardParams, _wizardTag, _wizardRun, _wizardDxf, _wizardLayers, _wizardDxfUnits, _wizardShift),
     };
+
+    /// <summary>
+    /// <c>wizard plate --dxf</c>: контур из чертежа заменяет контур параметров (роли слоёв — <c>--layers</c> или по именам),
+    /// замечания — в stderr; контура нет — Usage, проект не меняется.
+    /// </summary>
+    void PlateFromDxf(CliCall call, PlateWizardParams p)
+    {
+        string? path = call.Parse.GetValue(_wizardDxf);
+        if (path == null) return;
+        CScore.Import.Cad.CadSnapshot snap;
+        double? fileMpu;
+        try { (snap, fileMpu) = PlateWizardDxf.Read(path); }
+        catch (OpenCS.Services.Cad.DxfFileException ex) { throw new CliException(CliExitCode.Usage, ex.Message); }
+        double mpu = call.Parse.GetValue(_wizardDxfUnits) switch
+        {
+            "mm" => 0.001,
+            "cm" => 0.01,
+            "m" => 1.0,
+            _ => fileMpu ?? throw new CliException(CliExitCode.Usage, string.Format(Loc.S("CliErrDxfUnits"), Path.GetFileName(path))),
+        };
+        Dictionary<string, PlatePlanLayerRole> roles;
+        if (call.Parse.GetValue(_wizardLayers) is { } text)
+        {
+            try { roles = PlateWizardDxf.ParseRoles(text); }
+            catch (FormatException ex) { throw new CliException(CliExitCode.Usage, ex.Message); }
+        }
+        else
+            roles = snap.Layers().Select(l => (l.Name, Role: PlatePlanFromCad.Guess(l.Name)))
+                .Where(l => l.Role != PlatePlanLayerRole.None).ToDictionary(l => l.Name, l => l.Role, StringComparer.OrdinalIgnoreCase);
+        var r = PlateWizardDxf.Apply(p, snap, new PlatePlanCadOptions(roles, mpu, call.Parse.GetValue(_wizardShift)), out var messages);
+        foreach (var m in messages) call.Err.WriteLine(m);
+        if (r.Contour == null)
+            throw new CliException(CliExitCode.Usage, string.Format(Loc.S("CliErrWizardDxfNoContour"), Path.GetFileName(path)));
+        if (r.ShiftX != 0 || r.ShiftY != 0)
+            call.Err.WriteLine(string.Format(System.Globalization.CultureInfo.CurrentCulture, Loc.S("CliWizardDxfShift"), r.ShiftX, r.ShiftY));
+    }
 
     /// <summary>Создание схемы мастером: контекст проекта, параметры, имя, расчёт, сортамент, отмена.</summary>
     delegate Task<FemWizardResult> WizardCreate<in T>(IProjectContext ctx, T p, string? tag, bool withAnalysis,
@@ -66,7 +111,8 @@ sealed partial class CliApp
     /// <c>opencs wizard beam|frame|truss|plate</c> — как окно «Мастер схемы»: та же служба <see cref="FemWizardAuthoring"/>. Ошибки
     /// разбора и полей — Usage, проект не меняется; расчёт по <c>--run</c> не удался — Failed, схема остаётся.
     /// </summary>
-    Task<int> WizardAsync<T>(CliCall call, Func<T, bool> needsSortament, WizardCreate<T> create) where T : class
+    Task<int> WizardAsync<T>(CliCall call, Func<T, bool> needsSortament, WizardCreate<T> create,
+        Action<CliCall, T>? prepare = null) where T : class
     {
         T p;
         try
@@ -77,6 +123,7 @@ sealed partial class CliApp
         {
             throw new CliException(CliExitCode.Usage, string.Format(Loc.S("CliWizardParamsBroken"), e.Message));
         }
+        prepare?.Invoke(call, p);
         string? tag = call.Parse.GetValue(_wizardTag);
         bool run = call.Parse.GetValue(_wizardRun);
         var sortament = needsSortament(p) ? OpenSortament() : null;

@@ -309,34 +309,56 @@ public static class FemWizardAuthoring
     public static Task<FemWizardResult> CreateBeamAsync(IProjectContext app, BeamWizardParams p, string? tag,
         bool withAnalysis, ISteelSortament? sortament, CancellationToken ct, string? catalogDirectory = null) =>
         CreateCoreAsync(app, Validate(app.Db, p, tag, sortament, catalogDirectory), () => BeamWizard.Generate(p),
-            [(BeamWizard.RoleBeam, p.Section)], tag, withAnalysis, sortament, catalogDirectory, ct);
+            [(BeamWizard.RoleBeam, p.Section)], tag, withAnalysis, sortament, catalogDirectory, ct, ("beam", FemWizardJson.Write(p)));
 
     /// <summary>Мастер рамы целиком — как <see cref="CreateBeamAsync"/>; сечения колонн и ригелей (одинаковый выбор —
     /// одно сечение).</summary>
     public static Task<FemWizardResult> CreateFrameAsync(IProjectContext app, FrameWizardParams p, string? tag,
         bool withAnalysis, ISteelSortament? sortament, CancellationToken ct, string? catalogDirectory = null) =>
         CreateCoreAsync(app, Validate(app.Db, p, tag, sortament, catalogDirectory), () => FrameWizard.Generate(p),
-            [(FrameWizard.RoleColumn, p.Columns), (FrameWizard.RoleBeam, p.Beams)], tag, withAnalysis, sortament, catalogDirectory, ct);
+            [(FrameWizard.RoleColumn, p.Columns), (FrameWizard.RoleBeam, p.Beams)], tag, withAnalysis, sortament, catalogDirectory, ct,
+            ("frame", FemWizardJson.Write(p)));
 
     /// <summary>Мастер фермы целиком — как <see cref="CreateBeamAsync"/>; сечения поясов и решётки (одинаковый выбор —
     /// одно сечение).</summary>
     public static Task<FemWizardResult> CreateTrussAsync(IProjectContext app, TrussWizardParams p, string? tag,
         bool withAnalysis, ISteelSortament? sortament, CancellationToken ct, string? catalogDirectory = null) =>
         CreateCoreAsync(app, Validate(app.Db, p, tag, sortament, catalogDirectory), () => TrussWizard.Generate(p),
-            [(TrussWizard.RoleChord, p.Chords), (TrussWizard.RoleWeb, p.Web)], tag, withAnalysis, sortament, catalogDirectory, ct);
+            [(TrussWizard.RoleChord, p.Chords), (TrussWizard.RoleWeb, p.Web)], tag, withAnalysis, sortament, catalogDirectory, ct,
+            ("truss", FemWizardJson.Write(p)));
 
     /// <summary>Мастер плиты целиком — как <see cref="CreateBeamAsync"/>; сечение пластины проекта или новое; сетка —
     /// Gmsh по настройкам проекта.</summary>
     public static Task<FemWizardResult> CreatePlateAsync(IProjectContext app, PlateWizardParams p, string? tag,
         bool withAnalysis, ISteelSortament? sortament, CancellationToken ct, string? catalogDirectory = null) =>
         CreateCoreAsync(app, Validate(app.Db, p, tag, sortament, catalogDirectory), () => PlateWizard.Generate(p),
-            [], tag, withAnalysis, sortament, catalogDirectory, ct, [(PlateWizard.RolePlate, p.Plate)]);
+            [], tag, withAnalysis, sortament, catalogDirectory, ct, ("plate", FemWizardJson.Write(p)), [(PlateWizard.RolePlate, p.Plate)]);
+
+    /// <summary>
+    /// «Пересоздать схему»: новая схема по параметрам под временным свободным именем; при успехе старая удаляется (с сеткой,
+    /// расчётами и результатами), новая получает её имя. Ошибки полей или отказ удаления (субмодели) — старая не трогается
+    /// (во втором случае новая удаляется, текст отказа — в ошибках итога).
+    /// </summary>
+    public static async Task<FemWizardResult> RecreateAsync(IProjectContext app, FemSchema old, Func<string?, Task<FemWizardResult>> create)
+    {
+        string oldTag = old.Tag;
+        var impact = FemSchemaAuthoring.DeleteImpact(app.Db, old);
+        if (impact.Blocked)
+            return new(null, [new FieldError("tag", FemSchemaAuthoring.BlockedText(old, impact))], null, null, new());
+        var r = await create(FemSchemaAuthoring.FreeTag(app.Db, string.Format(Loc.S("WizardRecreateTempTag"), oldTag)));
+        if (!r.Ok) return r;
+        app.Db.DeleteFemSchema(old);
+        if (FemSchemaAuthoring.Rename(app.Db, r.Schema!, oldTag) is { } err) app.LogService.Warning(err);
+        app.LogService.Info(string.Format(Loc.S("WizardSchemaRecreated"), oldTag));
+        return r;
+    }
 
     /// <summary>Общий конвейер мастеров: ошибки полей — ничего не создаётся; иначе сечения ролей по порядку → модель →
     /// схема → сетка → (по флажку) постановка.</summary>
     static async Task<FemWizardResult> CreateCoreAsync(IProjectContext app, List<FieldError> errors, Func<FemWizardModel> generate,
         IReadOnlyList<(string Role, FemWizardSectionChoice Choice)> roles, string? tag, bool withAnalysis, ISteelSortament? sortament,
-        string? catalogDirectory, CancellationToken ct, IReadOnlyList<(string Role, FemWizardPlateChoice Choice)>? plateRoles = null)
+        string? catalogDirectory, CancellationToken ct, (string Kind, string Json) wizard,
+        IReadOnlyList<(string Role, FemWizardPlateChoice Choice)>? plateRoles = null)
     {
         var created = new FemWizardCreatedItems();
         if (errors.Count > 0) return new(null, errors, null, null, created);
@@ -347,6 +369,9 @@ public static class FemWizardAuthoring
         var plateIds = new Dictionary<string, int>();
         foreach (var (role, choice) in plateRoles ?? []) plateIds[role] = ResolvePlateSection(app.Db, choice, catalogDirectory, created);
         var schema = CreateSchema(app.Db, model, sectionIds, tag, plateIds);
+        schema.WizardKind = wizard.Kind;
+        schema.WizardParamsJson = wizard.Json;
+        app.Db.UpdateFemSchemaWizard(schema);
         app.LogService.Info(string.Format(Loc.S("WizardSchemaCreated"), schema.Tag, model.Nodes.Count, model.Members.Count,
             model.LoadCases.Count));
 

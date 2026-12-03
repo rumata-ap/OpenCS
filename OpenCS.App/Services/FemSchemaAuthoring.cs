@@ -52,6 +52,10 @@ public static class FemSchemaAuthoring
         return TagError(db, first) == null ? first : FreeTag(db, n => string.Format(Loc.S("FemSchemaCopyTagN"), source, n), 2);
     }
 
+    /// <summary>Свободное имя: <paramref name="baseTag"/> или «baseTag 2», «baseTag 3»…</summary>
+    public static string FreeTag(DatabaseService db, string baseTag) =>
+        TagError(db, baseTag) == null ? baseTag.Trim() : FreeTag(db, n => $"{baseTag.Trim()} {n}", 2);
+
     static string FreeTag(DatabaseService db, Func<int, string> name, int start = 1)
     {
         for (int n = start; ; n++)

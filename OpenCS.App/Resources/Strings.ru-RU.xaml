@@ -8698,6 +8698,8 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="WizardCaseLive">Полезная</system:String>
    <system:String x:Key="WizardCaseWind">Ветер</system:String>
    <system:String x:Key="WizardSchemaCreated">Схема «{0}» создана мастером: узлов {1}, КонЭ {2}, загружений {3}</system:String>
+   <system:String x:Key="WizardSchemaRecreated">Схема «{0}» пересоздана мастером</system:String>
+   <system:String x:Key="WizardRecreateTempTag">{0} (новая)</system:String>
    <system:String x:Key="CliCmdWizard">Создать МКЭ-схему мастером по параметрам</system:String>
    <system:String x:Key="CliCmdWizardBeam">Балка вдоль X: пролёты, консоли, опоры, сечение, загружения</system:String>
    <system:String x:Key="CliCmdWizardFrame">Плоская рама XZ по файлу параметров (как окно «Мастер схемы → Рама»)</system:String>
@@ -8712,7 +8714,14 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="CliDescribeWizardBeam">Балка вдоль X: пролёты, консоли, опоры, сечение, загружения</system:String>
    <system:String x:Key="CliDescribeWizardFrame">Плоская рама XZ: пролёты, этажи, консоли ригелей, опоры колонн, шарнирные или жёсткие узлы, сечения колонн и ригелей, нагрузки на ригели и в узлы</system:String>
    <system:String x:Key="CliDescribeWizardExample">Образец файла параметров:</system:String>
-   <system:String x:Key="CliDescribeWizardFooter">Создать схему: opencs wizard &lt;вид&gt; &lt;проект&gt; --params файл.json [--tag имя] [--run]</system:String>
+   <system:String x:Key="CliDescribeWizardFooter">Создать схему: opencs wizard &lt;вид&gt; &lt;проект&gt; --params файл.json [--tag имя] [--run]&#10;Плита по чертежу: opencs wizard plate &lt;проект&gt; --params файл.json --dxf план.dxf --layers "ПЛИТА=hull;ОТВ=holes" [--units mm|cm|m] [--shift]&#10;Роли слоёв: hull — контур плиты (наибольший замкнутый контур — внешний, прочие — отверстия), holes — отверстия.</system:String>
+   <system:String x:Key="CliOptWizardDxf">Плита: чертёж DXF плана — контур заменяет contour параметров</system:String>
+   <system:String x:Key="CliOptWizardLayers">Плита: роли слоёв DXF, «СЛОЙ=hull;СЛОЙ=holes» (по умолчанию — угадать по именам слоёв)</system:String>
+   <system:String x:Key="CliOptWizardShift">Плита: сдвинуть левый нижний угол габарита контура в начало координат</system:String>
+   <system:String x:Key="CliErrWizardDxfNoContour">Контур плиты из «{0}» не получен.</system:String>
+   <system:String x:Key="CliWizardDxfShift">Контур сдвинут на ({0}; {1}) м</system:String>
+   <system:String x:Key="PlateDxfErrRole">Роль слоя «{0}»: ожидается СЛОЙ=hull или СЛОЙ=holes</system:String>
+   <system:String x:Key="PlateDxf_SidesLost">Условия сторон ({0}) не совпали со сторонами контура из чертежа — эти стороны свободны</system:String>
    <system:String x:Key="CliErrUnknownWizard">Неизвестный мастер «{0}»; есть: {1}</system:String>
    <system:String x:Key="WizardUnitM">м</system:String>
    <system:String x:Key="WizardUnitKnM">кН/м</system:String>

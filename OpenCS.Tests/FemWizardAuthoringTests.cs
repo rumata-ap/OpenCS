@@ -221,4 +221,54 @@ public sealed class FemWizardAuthoringTests : IDisposable
         Assert.Equal(["beams.concrete", "columns.tag"], r.Errors.Select(e => e.Path).Order());
         Assert.Equal(before, ctx.Db.FemSchemas.Count);
     }
+
+    [Fact]
+    public async Task Wizard_StoresKindAndParams_WithSchema_AndAfterReload()
+    {
+        string json;
+        using (var ctx = Open())
+        {
+            var p = FemWizardDefaults.Beam();
+            p.Spans = [4.5, 6.0];
+            var r = await FemWizardAuthoring.CreateBeamAsync(ctx, p, "Балка", false, null, CancellationToken.None);
+            Assert.True(r.Ok, Text(r));
+            Assert.Equal("beam", r.Schema!.WizardKind);
+            json = r.Schema.WizardParamsJson!;
+            Assert.Equal([4.5, 6.0], FemWizardJson.Read<BeamWizardParams>(json).Spans);
+        }
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        using var again = HeadlessProjectContext.Open(_path, new TestLog(), new RecordingNotifier(), new RecordingBusyHost());
+        var stored = again.Db.FemSchemas.Single(s => s.Tag == "Балка");
+        Assert.Equal(("beam", json), (stored.WizardKind, stored.WizardParamsJson));
+    }
+
+    [Fact]
+    public async Task Recreate_ReplacesSchema_KeepingTag()
+    {
+        using var ctx = Open();
+        var first = await FemWizardAuthoring.CreateBeamAsync(ctx, FemWizardDefaults.Beam(), "Балка", false, null, CancellationToken.None);
+        var p2 = FemWizardDefaults.Beam();
+        p2.Spans = [3.0, 3.0];
+        var r = await FemWizardAuthoring.RecreateAsync(ctx, first.Schema!,
+            tag => FemWizardAuthoring.CreateBeamAsync(ctx, p2, tag, false, null, CancellationToken.None));
+        Assert.True(r.Ok, Text(r));
+        Assert.DoesNotContain(ctx.Db.FemSchemas, s => s.Id == first.Schema!.Id);
+        var now = Assert.Single(ctx.Db.FemSchemas);
+        Assert.Equal((r.Schema!.Id, "Балка"), (now.Id, now.Tag));
+        Assert.Equal(3, ctx.Db.GetFemNodes(now.Id).Count);
+    }
+
+    [Fact]
+    public async Task Recreate_WithErrors_KeepsOldSchema()
+    {
+        using var ctx = Open();
+        var first = await FemWizardAuthoring.CreateBeamAsync(ctx, FemWizardDefaults.Beam(), "Балка", false, null, CancellationToken.None);
+        var bad = FemWizardDefaults.Beam();
+        bad.Spans = [];
+        var r = await FemWizardAuthoring.RecreateAsync(ctx, first.Schema!,
+            tag => FemWizardAuthoring.CreateBeamAsync(ctx, bad, tag, false, null, CancellationToken.None));
+        Assert.False(r.Ok);
+        var only = Assert.Single(ctx.Db.FemSchemas);
+        Assert.Equal((first.Schema!.Id, "Балка"), (only.Id, only.Tag));
+    }
 }

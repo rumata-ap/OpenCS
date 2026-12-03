@@ -54,6 +54,10 @@ public class FemSchema
     /// <summary>Фрагмент собран с сохранением сетки родителя у необрезанных КонЭ
     /// (<see cref="Fragment.StoreyFragmentRequest.KeepParentMesh"/>).</summary>
     public bool    FragmentKeepParentMesh  { get; set; }
+    /// <summary>Мастер, которым создана схема (<c>beam|frame|truss|plate</c>); null — схема не из мастера (БД v107).</summary>
+    public string? WizardKind              { get; set; }
+    /// <summary>Параметры мастера в JSON (<see cref="Wizards.FemWizardJson"/>) — для «Открыть в мастере».</summary>
+    public string? WizardParamsJson        { get; set; }
     /// <summary>Схема — фрагмент этажа другой схемы.</summary>
     public bool IsFragment => ParentSchemaId is not null;
 
