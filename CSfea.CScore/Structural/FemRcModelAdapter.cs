@@ -329,7 +329,7 @@ public static class FemRcModelAdapter
         var sections = new Dictionary<string, RcShellSection>(StringComparer.Ordinal);
         var noSection = new List<string>();
         var elasticFallback = new Dictionary<string, List<string>>(StringComparer.Ordinal);
-        int onFoundation = 0, reinforced = 0;
+        int onFoundation = 0, reinforced = 0, noLayers = 0;
         foreach (var e in input.MeshElements.Where(e => e.ElemType == "shell"))
         {
             var g = FemElementGeometry.Of(e, nodes);
@@ -350,7 +350,9 @@ public static class FemRcModelAdapter
                 if (!sections.TryGetValue(key, out section))
                     sections[key] = section = new RcShellSection(key) { Plate = ps, PlateMaterials = pm };
                 forceAngle = plate.Section.ForceAngleDeg;
-                reinforced++;
+                // сечение без слоёв (упругая плита мастера) — бетонная пластина, не «с армированием»
+                if (ps.RebarLayers.Count == 0) noLayers++;
+                else reinforced++;
             }
             else if (input.Properties?.Shell(e) is { } el)
             {
@@ -384,8 +386,11 @@ public static class FemRcModelAdapter
             "Пластины без сечения: нет армирования из источника и упругих свойств (толщина, E, ν)", noSection, true);
         foreach (var (why, tags) in elasticFallback)
             Add(diag, "shell_elastic_fallback", $"Пластины без армирования ({why}) — упругие по жёсткости", tags, false);
-        if (reinforced > 0) Info(diag, "shell_reinforced", $"ЖБ-пластин с армированием: {reinforced}; сечений: " +
-            $"{sections.Keys.Count(k => k.StartsWith("rc|", StringComparison.Ordinal))}.");
+        if (reinforced > 0 || noLayers > 0)
+            Info(diag, "shell_reinforced", (reinforced > 0 ? $"ЖБ-пластин с армированием: {reinforced}" : "")
+                + (reinforced > 0 && noLayers > 0 ? "; " : "")
+                + (noLayers > 0 ? $"бетонных пластин без слоёв армирования: {noLayers}" : "")
+                + $"; сечений: {sections.Keys.Count(k => k.StartsWith("rc|", StringComparison.Ordinal))}.");
         if (onFoundation > 0) Info(diag, "shell_foundation", $"Упругое основание C1: {onFoundation} пластин.");
     }
 

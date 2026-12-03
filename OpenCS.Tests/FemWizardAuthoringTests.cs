@@ -242,6 +242,28 @@ public sealed class FemWizardAuthoringTests : IDisposable
         Assert.Equal(("beam", json), (stored.WizardKind, stored.WizardParamsJson));
     }
 
+    [Theory]
+    [InlineData("beam")]
+    [InlineData("frame")]
+    public async Task TreeNodeCreatedBeforeWizardFill_RefreshShowsCounts(string kind)
+    {
+        using var ctx = Open();
+        // узел дерева появляется при CreateNew — до записи мастером узлов, КонЭ и загружений
+        var tree = new OpenCS.ViewModels.FemSchemasGroupNode(ctx.Db.FemSchemas, ctx.Db, []);
+        var r = kind == "frame"
+            ? await FemWizardAuthoring.CreateFrameAsync(ctx, FemWizardDefaults.Frame(), "Р", false, null, CancellationToken.None)
+            : await FemWizardAuthoring.CreateBeamAsync(ctx, FemWizardDefaults.Beam(), "Б", false, null, CancellationToken.None);
+        Assert.True(r.Ok, Text(r));
+        var node = tree.Schemas.Single(s => s.Schema.Id == r.Schema!.Id);
+        Assert.Equal(0, node.NodesSubNode.Count);                  // так было: дерево не знало о записи мастера
+        tree.Refresh(r.Schema!);
+        Assert.Equal(ctx.Db.GetFemNodes(r.Schema!.Id).Count, node.NodesSubNode.Count);
+        Assert.True(node.NodesSubNode.Count > 0);
+        Assert.True(node.ElementsSubNode.BarCount > 0);
+        Assert.Equal(ctx.Db.GetFemLoadCases(r.Schema!.Id).Count, node.LoadCasesSubNode.Count);
+        Assert.True(node.LoadCasesSubNode.Count > 0);
+    }
+
     [Fact]
     public async Task Recreate_ReplacesSchema_KeepingTag()
     {

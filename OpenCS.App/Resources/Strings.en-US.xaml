@@ -8624,7 +8624,7 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="CliCmdWizardPlate">Slab (polygon with openings; outline from the parameters or --dxf) from a parameter file (as the “Schema wizard → Slab” window)</system:String>
    <system:String x:Key="CliDescribeWizardPlate">Slab in the XY plane: contour with holes (vertices [x, y], any winding), plate section (project or thickness + concrete + rebar), side supports by side ends (free, pinned, fixed), column grid, mesh step, uniform and point loads</system:String>
    <system:String x:Key="WizardKindPlate">Slab</system:String>
-   <system:String x:Key="WizardPlateSectionTag">Slab h={0} {1}</system:String>
+   <system:String x:Key="WizardPlateSectionTag">Slab {0} {1}</system:String>
    <system:String x:Key="WizardMenuPlate">Slab…</system:String>
    <system:String x:Key="WizardPlateHint">XY plan; slab normal points up (+Z), loads are positive downward</system:String>
    <system:String x:Key="WizardPlateA">Size a along X, m</system:String>

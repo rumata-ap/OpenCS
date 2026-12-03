@@ -86,7 +86,7 @@ public static class FemWizardAuthoring
     /// <summary>
     /// Id сечения пластины (параметры проверены <see cref="Validate(DatabaseService, PlateWizardParams, string?, ISteelSortament?, string?)"/>):
     /// проекта по имени; новое — равное существующее (толщина, бетон, арматура, без слоёв, не «своё» для области) или новое
-    /// «Плита h=… бетон» без слоёв армирования (упругая плита; армирование — потом в свойствах плиты).
+    /// «Плита 200 B25» (толщина в мм и бетон; дерево само добавляет «h=…») без слоёв армирования (упругая плита; армирование — потом в свойствах плиты).
     /// </summary>
     public static int ResolvePlateSection(DatabaseService db, FemWizardPlateChoice c, string? catalogDirectory,
         FemWizardCreatedItems created)

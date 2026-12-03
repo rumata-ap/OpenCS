@@ -79,6 +79,9 @@ public class FemRcModelAdapterTests
         TestHarness.CheckRel("ось армирования −sin 30°", s2.SectionAxisX![1], -0.5, 1e-12);
         TestHarness.Check("одно ЖБ-сечение на два КЭ", ReferenceEquals(s2.Section, r.Model.Shells.Single(s => s.Id == 3).Section));
         TestHarness.Check("узлов 6", r.Model.Nodes.Count == 6);
+        // сечение без слоёв армирования — бетонные пластины, не «с армированием»
+        var info = r.Diagnostics.Single(d => d.Code == "shell_reinforced").Message;
+        TestHarness.Check("сводка: бетонных без слоёв 2", info.Contains("без слоёв армирования: 2") && !info.Contains("с армированием"), info);
     }
 
     private static void RunShellWithoutSection()

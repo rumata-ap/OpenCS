@@ -1185,11 +1185,22 @@ public sealed class PlateRebarMosaicVM : ViewModelBase
       // Пока набор готовится, компонент нет — после подготовки вернуть ту, что была выбрана.
       _componentWhilePreparing = _preparingSet != null ? previous : null;
       OnPropertyChanged(nameof(ComponentOptions));
-      _selectedComponent = ComponentOptions.FirstOrDefault(o => Equals(o.Component, previous)) ?? ComponentOptions.FirstOrDefault();
+      _selectedComponent = ComponentOptions.FirstOrDefault(o => Equals(o.Component, previous)) ?? DefaultComponent();
       OnPropertyChanged(nameof(SelectedComponent));
       OnPropertyChanged(nameof(IsActive));
       OnPropertyChanged(nameof(HasBarDiagrams));
       OnPropertyChanged(nameof(ThresholdsText));
+   }
+
+   /// <summary>Компонента по умолчанию: у результата схемы из одних пластин — прогиб uz (ux плиты в плане почти
+   /// ноль), иначе первая в списке.</summary>
+   PlateRebarMosaicComponentOption? DefaultComponent()
+   {
+      if (Kind == PlateRebarMosaicSourceKind.Analysis && ActiveResult is { IsBuckling: false } r
+          && r.Mesh.Bars.Count == 0 && r.Mesh.Shells.Count > 0
+          && ComponentOptions.FirstOrDefault(o => Equals(o.Component, FemResult.FemResultComponent.Uz)) is { } uz)
+         return uz;
+      return ComponentOptions.FirstOrDefault();
    }
 
    List<PlateRebarMosaicComponentOption> BuildComponentOptions()

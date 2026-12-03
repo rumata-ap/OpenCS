@@ -54,16 +54,14 @@ public class FemResultLayerTests
         public DatabaseService Db { get; }
         public FemSchema Schema { get; } = new() { Tag = "Схема" };
 
-        public TempDb(double? shellC1 = null)
+        public TempDb(double? shellC1 = null, bool shellsOnly = false)
         {
             Db = new DatabaseService(_path);
             Db.SaveFemSchema(Schema);
+            var shell = new FemElement { ElemTag = "2", ElemType = "shell", NodeIdsJson = "[1,2,3]", FoundationC1 = shellC1 };
             Db.SaveFemMeshSnapshot(Schema.Id,
                 [N("1", 0, 0), N("2", 2, 0), N("3", 0, 1)],
-                [
-                    new FemElement { ElemTag = "1", NodeIdsJson = "[1,2]" },
-                    new FemElement { ElemTag = "2", ElemType = "shell", NodeIdsJson = "[1,2,3]", FoundationC1 = shellC1 },
-                ]);
+                shellsOnly ? [shell] : [new FemElement { ElemTag = "1", NodeIdsJson = "[1,2]" }, shell]);
         }
 
         public FemResultMesh Mesh() => new(Db.GetFemMeshNodes(Schema.Id), Db.GetFemMeshElements(Schema.Id));
@@ -835,6 +833,19 @@ public class FemResultLayerTests
         BeamForces = [10000, 0, 0, 0, 0, 2000, -10000, 0, 0, 0, 0, 4000],
         BeamFlags = [0],
     };
+
+    [Fact]
+    public void Mosaic_AnalysisSource_ShellsOnly_DefaultsToUz_WithBars_ToUx()
+    {
+        using (var plate = new TempDb(shellsOnly: true))
+        {
+            var layer = new FemResultLayer(new FemAnalysis { Id = 1, Tag = "Р1", ResultId = 1 }, "Р1", OpenSeesTwoSteps(plate), plate.Mesh());
+            Assert.Equal(FemResultComponent.Uz, MosaicOf(layer).SelectedComponent!.Component);
+        }
+        using var frame = new TempDb();
+        var mixed = new FemResultLayer(new FemAnalysis { Id = 2, Tag = "Р2", ResultId = 2 }, "Р2", OpenSeesTwoSteps(frame), frame.Mesh());
+        Assert.Equal(FemResultComponent.Ux, MosaicOf(mixed).SelectedComponent!.Component);
+    }
 
     static PlateRebarMosaicVM MosaicOf(FemResultLayer layer)
     {

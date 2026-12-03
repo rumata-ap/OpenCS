@@ -8624,7 +8624,7 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="CliCmdWizardPlate">Плита (многоугольник с отверстиями; контур — из параметров или --dxf) по файлу параметров (как окно «Мастер схемы → Плита»)</system:String>
    <system:String x:Key="CliDescribeWizardPlate">Плита в плане XY: контур с отверстиями (вершины [x, y] в любом направлении обхода), сечение пластины (проекта или толщина + бетон + арматура), опирание сторон по концам стороны (свободна, шарнир, защемление), сетка колонн, шаг сетки, равномерные и сосредоточенные нагрузки</system:String>
    <system:String x:Key="WizardKindPlate">Плита</system:String>
-   <system:String x:Key="WizardPlateSectionTag">Плита h={0} {1}</system:String>
+   <system:String x:Key="WizardPlateSectionTag">Плита {0} {1}</system:String>
    <system:String x:Key="WizardMenuPlate">Плита…</system:String>
    <system:String x:Key="WizardPlateHint">План XY; нормаль плиты — вверх (+Z), нагрузки «плюс вниз»</system:String>
    <system:String x:Key="WizardPlateA">Размер a вдоль X, м</system:String>

@@ -106,7 +106,7 @@ public sealed class PlateWizardServiceTests : IDisposable
         var plate = ctx.Db.PlateSections.Single(s => s.Id == member.PlateSectionId);
         Assert.Equal(0.2, plate.H);
         Assert.Contains("200", plate.Tag);
-        Assert.Equal(["Плита h=200 B25"], r.Created.Sections);
+        Assert.Equal(["Плита 200 B25"], r.Created.Sections);
         Assert.Equal(4, ctx.Db.GetFemLineSupports(schema.Id).Count);
         Assert.Single(ctx.Db.GetFemElementLoads(schema.Id));
         Assert.True(r.Mesh!.Result.Diagnostics.All(d => !d.IsError), string.Join("; ", r.Mesh.Result.Diagnostics));
@@ -126,7 +126,7 @@ public sealed class PlateWizardServiceTests : IDisposable
         var r1 = await project.CreateAsync(p);
         var r2 = await project.CreateAsync(p);
         Assert.True(r2.Ok, Text(r2));
-        Assert.Equal(["Плита h=200 B25"], r2.Created.ReusedSections);
+        Assert.Equal(["Плита 200 B25"], r2.Created.ReusedSections);
         Assert.Single(ctx.Db.PlateSections);
         Assert.NotEqual(r1.Schema!.Tag, r2.Schema!.Tag);
 
@@ -137,7 +137,7 @@ public sealed class PlateWizardServiceTests : IDisposable
         Assert.Contains(r3.Errors, e => e.Path == "plate.tag");
         Assert.Equal(schemas, ctx.Db.FemSchemas.Count);
 
-        p.Plate.Tag = "плита H=200 b25";
+        p.Plate.Tag = "плита 200 b25";
         var r4 = await project.CreateAsync(p);
         Assert.True(r4.Ok, Text(r4));
         Assert.Equal(ctx.Db.PlateSections.Single().Id, ctx.Db.GetFemMembers(r4.Schema!.Id).Single().PlateSectionId);

@@ -39,6 +39,19 @@ class FemSchemasGroupNode
     public void ReloadMeshSnapshot(int schemaId)
         => Schemas.FirstOrDefault(schema => schema.Schema.Id == schemaId)?.ReloadMeshSnapshot();
 
+    /// <summary>
+    /// Перечитывает узел схемы целиком: имя, КонЭ и узлы, сетку, загружения. Нужен схемам, наполненным службой мимо
+    /// редактора (мастер): узел дерева создаётся, когда схема ещё пуста.
+    /// </summary>
+    public void Refresh(FemSchema schema)
+    {
+        if (Schemas.FirstOrDefault(x => x.Schema.Id == schema.Id) is not { } vm) return;
+        vm.RefreshTag();
+        vm.ReloadTopology();
+        vm.ReloadMeshSnapshot();
+        vm.ReloadLoads();
+    }
+
     /// <summary>Отмечает активное загружение схемы в дереве.</summary>
     public void SetActiveLoadCase(int schemaId, string? tag)
         => Schemas.FirstOrDefault(schema => schema.Schema.Id == schemaId)?.LoadCasesSubNode.SetActive(tag);

@@ -3907,6 +3907,8 @@ namespace OpenCS
       async void OnFemWizardCreated(Services.FemWizardResult r)
       {
          if (r.Schema is not { } schema) return;
+         // узел дерева создан при пустой схеме — перечитать счётчики, сетку и загружения
+         femSchemasGroup?.Refresh(schema);
          CurrentFemSchema = FemSchemas.FirstOrDefault(s => s.Id == schema.Id) ?? schema;
          if (r.Analysis is { } a) await RunFemAnalysis(a);
       }
