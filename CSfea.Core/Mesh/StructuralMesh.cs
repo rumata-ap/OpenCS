@@ -107,14 +107,17 @@ public sealed partial class StructuralMesh : IFeaMesh
     /// <summary>Полное число степеней свободы.</summary>
     public int NDof => 6 * NNodes;
 
-    /// <summary>Жёсткие связи (null — нет).</summary>
+    /// <summary>Жёсткие связи и ограничения осей поворота узлов (null — нет ни тех, ни других).</summary>
     public RigidLinks? Links { get; }
 
     public StructuralMesh(double[][] nodes, IReadOnlyList<StructuralShell>? shells,
                           IReadOnlyList<StructuralBeam>? beams,
-                          IReadOnlyList<RigidLink>? rigidLinks = null)
+                          IReadOnlyList<RigidLink>? rigidLinks = null,
+                          IReadOnlyList<NodeAxisConstraint>? axisConstraints = null)
     {
-        Links = rigidLinks is { Count: > 0 } ? new RigidLinks(nodes, rigidLinks) : null;
+        Links = rigidLinks is { Count: > 0 } || axisConstraints is { Count: > 0 }
+            ? new RigidLinks(nodes, rigidLinks ?? [], axisConstraints)
+            : null;
         Nodes = nodes;
         Shells = shells ?? Array.Empty<StructuralShell>();
         Beams = beams ?? Array.Empty<StructuralBeam>();

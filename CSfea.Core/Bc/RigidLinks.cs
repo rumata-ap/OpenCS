@@ -18,10 +18,21 @@ public readonly record struct RigidLink(int Master, int Slave, int Mask = RigidL
 }
 
 /// <summary>
+/// Ограничение поворота узла: θ·a = 0 — поворот вокруг оси a (общие оси, нормируется внутри) запрещён, повороты вокруг
+/// перпендикулярных осей свободны. Нужен шарниру наклонной кромки пластины: закрепить поворот вокруг оси, не
+/// совпадающей с общими осями, маской нельзя. Несколько ограничений одного узла складываются (две непараллельные оси
+/// оставляют поворот только вокруг их общей нормали, три — закрепляют все повороты).
+/// </summary>
+public readonly record struct NodeAxisConstraint(int Node, double Ax, double Ay, double Az);
+
+/// <summary>
 /// Жёсткие тела и объединения перемещений (MPC) исключением ведомых DOF: u = T·u_red, где u_red — все DOF, кроме ведомых.
 /// K_red = Tᵀ·K·T, F_red = Tᵀ·F. Связь <b>линеаризована</b> (малые повороты ведущего: θ × r),
 /// поэтому в геометрически нелинейном расчёте она точна лишь при поворотах ≪ 1 рад.
 /// Цепочки (ведомый одной связи — ведущий другой) и повторное подчинение DOF запрещены.
+/// Ограничения осей поворота (<see cref="NodeAxisConstraint"/>) исключают компоненты поворота узла через свободные
+/// компоненты того же узла; поворот ведущего жёсткой связи может быть ограничен — строки ведомых выражаются через его
+/// свободные компоненты. Ограничивать поворот, уже подчинённый жёсткой связи, нельзя.
 /// Сетка — 6 DOF/узел.
 /// </summary>
 public sealed class RigidLinks
@@ -35,15 +46,19 @@ public sealed class RigidLinks
     /// <summary>Связи.</summary>
     public IReadOnlyList<RigidLink> Links { get; }
 
+    /// <summary>Ограничения осей поворота узлов.</summary>
+    public IReadOnlyList<NodeAxisConstraint> AxisConstraints { get; }
+
     /// <summary>Размер полного пространства DOF.</summary>
     public int NDof => _ndof;
 
     /// <summary>Размер редуцированного пространства (без ведомых DOF).</summary>
     public int NReduced => _reducedToFull.Length;
 
-    public RigidLinks(double[][] nodes, IReadOnlyList<RigidLink> links)
+    public RigidLinks(double[][] nodes, IReadOnlyList<RigidLink> links, IReadOnlyList<NodeAxisConstraint>? axes = null)
     {
         Links = links;
+        AxisConstraints = axes ?? [];
         _ndof = 6 * nodes.Length;
         var slaveDofs = new Dictionary<int, (int Master, int Comp, bool Equal)>();
         var masters = new HashSet<int>();
@@ -69,33 +84,122 @@ public sealed class RigidLinks
                     $"Цепочка жёстких связей через узел {s} (он ведомый и ведущий одновременно) не поддерживается — " +
                     "подчините все узлы тела одному ведущему.");
 
+        var axisRows = AxisRows(nodes.Length, AxisConstraints, slaveDofs);
+
         _fullToReduced = new int[_ndof];
         var red = new List<int>(_ndof);
         for (int i = 0; i < _ndof; i++)
         {
-            if (slaveDofs.ContainsKey(i)) { _fullToReduced[i] = -1; continue; }
+            if (slaveDofs.ContainsKey(i) || axisRows.ContainsKey(i)) { _fullToReduced[i] = -1; continue; }
             _fullToReduced[i] = red.Count;
             red.Add(i);
         }
         _reducedToFull = red.ToArray();
 
+        // Строка в полных DOF → в редуцированные; ведомый оси раскрывается своей строкой (через свободные DOF узла).
+        (int, double)[] Map(IEnumerable<(int Full, double Coef)> terms)
+        {
+            var list = new List<(int, double)>();
+            foreach (var (full, coef) in terms)
+            {
+                if (axisRows.TryGetValue(full, out var axisRow))
+                    foreach (var (f2, c2) in axisRow) list.Add((_fullToReduced[f2], coef * c2));
+                else list.Add((_fullToReduced[full], coef));
+            }
+            return list.ToArray();
+        }
+
         _rows = new (int, double)[_ndof][];
         for (int i = 0; i < _ndof; i++)
         {
+            if (axisRows.TryGetValue(i, out var own)) { _rows[i] = Map(own); continue; }
             if (!slaveDofs.TryGetValue(i, out var sm)) { _rows[i] = new[] { (_fullToReduced[i], 1.0) }; continue; }
             int m = sm.Master, s = i / 6, c = sm.Comp;
-            int R(int comp) => _fullToReduced[6 * m + comp];
-            if (c >= 3 || sm.Equal) { _rows[i] = new[] { (R(c), 1.0) }; continue; }
+            int F(int comp) => 6 * m + comp;
+            if (c >= 3 || sm.Equal) { _rows[i] = Map([(F(c), 1.0)]); continue; }
             double rx = nodes[s][0] - nodes[m][0], ry = nodes[s][1] - nodes[m][1], rz = nodes[s][2] - nodes[m][2];
             // u_s = u_m + θ × r: (θy·rz − θz·ry, θz·rx − θx·rz, θx·ry − θy·rx).
-            _rows[i] = c switch
+            _rows[i] = Map(c switch
             {
-                0 => new[] { (R(0), 1.0), (R(4), rz), (R(5), -ry) },
-                1 => new[] { (R(1), 1.0), (R(5), rx), (R(3), -rz) },
-                _ => new[] { (R(2), 1.0), (R(3), ry), (R(4), -rx) },
-            };
+                0 => [(F(0), 1.0), (F(4), rz), (F(5), -ry)],
+                1 => [(F(1), 1.0), (F(5), rx), (F(3), -rz)],
+                _ => [(F(2), 1.0), (F(3), ry), (F(4), -rx)],
+            });
         }
     }
+
+    /// <summary>
+    /// Строки ведомых поворотов ограничений осей (полный DOF → свободные полные DOF того же узла с коэффициентами).
+    /// Оси узла ортонормируются (Грам–Шмидт, почти параллельные отбрасываются) → ранг r. r = 1, ось m: ведомый θk,
+    /// k = argmax|m_k|, θk = Σ_{j≠k} (−m_j/m_k)·θj. r = 2: разрешён поворот только вокруг n = m1 × m2, ведомые — две
+    /// компоненты кроме k = argmax|n_k|, θj = (n_j/n_k)·θk. r = 3 — все три поворота нулевые (пустые строки).
+    /// </summary>
+    static Dictionary<int, (int Full, double Coef)[]> AxisRows(int nodeCount, IReadOnlyList<NodeAxisConstraint> axes,
+        Dictionary<int, (int Master, int Comp, bool Equal)> slaveDofs)
+    {
+        var rows = new Dictionary<int, (int, double)[]>();
+        foreach (var g in axes.GroupBy(a => a.Node))
+        {
+            int node = g.Key;
+            if (node < 0 || node >= nodeCount) throw new ArgumentException($"Ограничение оси поворота: узел {node} вне диапазона.");
+            var basis = new List<double[]>();
+            foreach (var a in g)
+            {
+                double[] v = [a.Ax, a.Ay, a.Az];
+                if (!v.All(double.IsFinite)) throw new ArgumentException($"Ограничение оси поворота узла {node}: ось не число.");
+                foreach (var b in basis)
+                {
+                    double d = v[0] * b[0] + v[1] * b[1] + v[2] * b[2];
+                    for (int i = 0; i < 3; i++) v[i] -= d * b[i];
+                }
+                double len = Math.Sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+                double scale = Math.Sqrt(a.Ax * a.Ax + a.Ay * a.Ay + a.Az * a.Az);
+                if (len > 1e-9 * Math.Max(scale, 1e-300)) basis.Add([v[0] / len, v[1] / len, v[2] / len]);
+            }
+            if (basis.Count == 0) throw new ArgumentException($"Ограничение оси поворота узла {node}: нулевая ось.");
+
+            int Dof(int c) => 6 * node + 3 + c;
+            void Slave(int c, (int, double)[] row)
+            {
+                if (slaveDofs.ContainsKey(Dof(c)))
+                    throw new ArgumentException(
+                        $"Поворот {c} узла {node} подчинён жёсткой связи — ограничение оси поворота с ней несовместимо.");
+                rows[Dof(c)] = row;
+            }
+            const double tiny = 1e-15;
+            if (basis.Count == 3)
+            {
+                for (int c = 0; c < 3; c++) Slave(c, []);
+                continue;
+            }
+            if (basis.Count == 1)
+            {
+                var m = basis[0];
+                int k = ArgMaxAbs(m);
+                Slave(k, Enumerable.Range(0, 3).Where(j => j != k && Math.Abs(m[j]) > tiny)
+                    .Select(j => (Dof(j), -m[j] / m[k])).ToArray());
+                continue;
+            }
+            var n = Cross(basis[0], basis[1]);
+            int kk = ArgMaxAbs(n);
+            for (int j = 0; j < 3; j++)
+                if (j != kk) Slave(j, Math.Abs(n[j]) > tiny ? [(Dof(kk), n[j] / n[kk])] : []);
+        }
+        // свободные DOF строк осей не должны быть ведомыми жёстких связей
+        foreach (var row in rows.Values)
+            foreach (var (free, _) in row)
+                if (slaveDofs.ContainsKey(free))
+                    throw new ArgumentException(
+                        $"Поворот {free % 6 - 3} узла {free / 6}: ограничение оси поворота ссылается на DOF, подчинённый жёсткой связи.");
+        return rows;
+    }
+
+    static int ArgMaxAbs(double[] v) => Math.Abs(v[0]) >= Math.Abs(v[1])
+        ? (Math.Abs(v[0]) >= Math.Abs(v[2]) ? 0 : 2)
+        : (Math.Abs(v[1]) >= Math.Abs(v[2]) ? 1 : 2);
+
+    static double[] Cross(double[] a, double[] b) =>
+        [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
     /// <summary>Является ли полный DOF ведомым.</summary>
     public bool IsSlave(int dof) => _fullToReduced[dof] < 0;
