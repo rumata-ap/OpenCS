@@ -41,7 +41,8 @@ public sealed class FemLineSupport
     /// <summary>
     /// Закрепить поворот кромки — вокруг нормали к грани в плоскости пластины («жёсткое» шарнирное опирание пластины
     /// Миндлина: без него узлы грани поворачиваются вдоль неё и прогиб завышается). Добавляется к <see cref="Mask"/> при
-    /// раскладке, если нормаль параллельна общей оси (<see cref="FemLineSupportGeometry.EdgeRotationBit"/>).
+    /// раскладке, если нормаль параллельна общей оси (<see cref="FemLineSupportGeometry.EdgeRotationBit"/>), иначе —
+    /// ограничением оси поворота узлов грани (<see cref="FemMeshNodeAxisConstraint"/>).
     /// </summary>
     public bool FixEdgeRotation { get; set; }
 
@@ -181,15 +182,21 @@ public static class FemLineSupportGeometry
     /// </summary>
     public static int? EdgeRotationBit(FemPlateEdge edge)
     {
-        var t = edge.B - edge.A;
-        if (t.Length <= Tolerance || edge.Normal.Length < 1e-12) return null;
-        var cross = edge.Normal.Cross(t);
-        if (cross.Length < 1e-12) return null;
-        var m = cross.Normalize();
+        if (EdgeRotationAxis(edge) is not { } m) return null;
         double[] c = [m.X, m.Y, m.Z];
         for (int i = 0; i < 3; i++)
             if (Math.Abs(Math.Abs(c[i]) - 1) < 1e-6) return 1 << (3 + i);
         return null;
+    }
+
+    /// <summary>Ось поворота кромки — единичная нормаль к грани в плоскости пластины (n × t); null — грань или нормаль
+    /// вырождены.</summary>
+    public static PlanarVector3? EdgeRotationAxis(FemPlateEdge edge)
+    {
+        var t = edge.B - edge.A;
+        if (t.Length <= Tolerance || edge.Normal.Length < 1e-12) return null;
+        var cross = edge.Normal.Cross(t);
+        return cross.Length < 1e-12 ? null : cross.Normalize();
     }
 
     static bool SameEnds(FemPlateEdge e, PlanarVector3 a, PlanarVector3 b) =>
@@ -206,6 +213,12 @@ public readonly record struct FemLineSupportNode(string NodeTag, double S, doubl
 /// <summary>Линейная связь, разложенная на узлы сетки своей грани.</summary>
 public sealed record FemLineSupportChain(FemLineSupport Support, FemPlateEdge Edge, IReadOnlyList<FemLineSupportNode> Nodes);
 
+/// <summary>
+/// Ограничение поворота узла сетки: поворот вокруг оси (Ax, Ay, Az) в общих осях запрещён — шарнир наклонной грани
+/// пластины, поворот которой маской DOF не закрепить. <paramref name="Origin"/> — как у закреплений (<c>line:&lt;Id&gt;</c>).
+/// </summary>
+public sealed record FemMeshNodeAxisConstraint(string NodeTag, double Ax, double Ay, double Az, string Origin);
+
 /// <summary>Линейные связи схемы, сведённые к узловым ГУ сетки.</summary>
 public sealed class FemLineSupportNodal
 {
@@ -213,6 +226,9 @@ public sealed class FemLineSupportNodal
 
     /// <summary>Закрепления узлов граней (<c>Origin = "line:&lt;Id&gt;"</c>).</summary>
     public required IReadOnlyList<FemMeshNodeSupport> Supports { get; init; }
+    /// <summary>Ограничения осей поворота узлов наклонных шарнирных граней (решатель CSfea исключает DOF; OpenSees их
+    /// не принимает — см. <see cref="FemLineSupportResolver.SkewRotationDiagnostic"/>).</summary>
+    public IReadOnlyList<FemMeshNodeAxisConstraint> AxisConstraints { get; init; } = [];
     /// <summary>Пружины узлов граней: погонная жёсткость × приходящаяся длина.</summary>
     public required IReadOnlyList<FemSpring> Springs { get; init; }
     /// <summary>Узлы каждой учтённой связи — для реакций по грани и выделения.</summary>
@@ -264,7 +280,7 @@ public static class FemLineSupportResolver
         var lost = new List<string>();
         var noMesh = new List<string>();
         var gaps = new List<string>();
-        var skew = new List<string>();
+        var outAxes = new List<FemMeshNodeAxisConstraint>();
         foreach (var s in supports)
         {
             if (!s.IsActive) continue;
@@ -278,10 +294,11 @@ public static class FemLineSupportResolver
 
             string origin = OriginPrefix + s.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
             int mask = s.Mask & FemBoundaryDofs.All;
+            PlanarVector3? axis = null;
             if (s.FixEdgeRotation)
             {
                 if (FemLineSupportGeometry.EdgeRotationBit(edge) is { } bit) mask |= bit;
-                else skew.Add(edge.Key.ToString());
+                else axis = FemLineSupportGeometry.EdgeRotationAxis(edge);
             }
             var k = s.Stiffnesses;
             bool spring = s.SpringMask != 0;
@@ -289,6 +306,8 @@ public static class FemLineSupportResolver
             {
                 if (mask != 0)
                     outSupports.Add(new FemMeshNodeSupport { SchemaId = s.SchemaId, NodeTag = node.NodeTag, Mask = mask, Origin = origin });
+                if (axis is { } m)
+                    outAxes.Add(new FemMeshNodeAxisConstraint(node.NodeTag, m.X, m.Y, m.Z, origin));
                 if (spring)
                 {
                     var f = new FemSpring { SchemaId = s.SchemaId, TargetKind = FemSpringTargetKinds.MeshNode, NodeTag = node.NodeTag, Origin = origin };
@@ -299,10 +318,26 @@ public static class FemLineSupportResolver
         }
         Add(diagnostics, "line_support_edge_lost", "Линейные связи потеряли грань (контур КонЭ изменён или КонЭ удалён) и не учитываются", lost, false);
         Add(diagnostics, "line_support_no_mesh", "Линейные связи на КонЭ без сетки не учитываются — выполните дискретизацию; КонЭ", noMesh, false);
-        Add(diagnostics, "line_support_edge_rotation_skew",
-            "Поворот кромки не закреплён — грань не параллельна общим осям (местные оси граней не поддерживаются)", skew, false);
         Add(diagnostics, "line_support_gap", "Сетка не согласована с гранью (меньше двух узлов или разрыв цепочки) — линейные связи не учитываются", gaps, true);
-        return new FemLineSupportNodal { Supports = outSupports, Springs = outSprings, Chains = chains, Diagnostics = diagnostics };
+        return new FemLineSupportNodal
+        {
+            Supports = outSupports, Springs = outSprings, Chains = chains, Diagnostics = diagnostics, AxisConstraints = outAxes,
+        };
+    }
+
+    /// <summary>
+    /// Предупреждение для решателей без ограничений осей поворота (OpenSees): поворот наклонных шарнирных граней не
+    /// закреплён; null — ограничений нет.
+    /// </summary>
+    public static FemValidationDiagnostic? SkewRotationDiagnostic(FemLineSupportNodal nodal)
+    {
+        var edges = nodal.Chains.Where(c => c.Support.FixEdgeRotation && FemLineSupportGeometry.EdgeRotationBit(c.Edge) == null)
+            .Select(c => c.Edge.Key.ToString()).ToList();
+        var list = new List<FemValidationDiagnostic>();
+        Add(list, "line_support_edge_rotation_skew",
+            "Поворот кромки не закреплён — грань не параллельна общим осям (местные оси граней этот решатель не поддерживает; CSfea закрепляет)",
+            edges, false);
+        return list.FirstOrDefault();
     }
 
     /// <summary>

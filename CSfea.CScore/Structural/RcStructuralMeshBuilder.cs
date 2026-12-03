@@ -401,13 +401,37 @@ public static class RcStructuralMeshBuilder
             int m = Idx(rb.Master, $"Жёсткое тело {rb.Id}");
             foreach (int s in rb.Slaves) links.Add(new RigidLink(m, Idx(s, $"Жёсткое тело {rb.Id}"), rb.Mask, rb.EqualDofs));
         }
-        var mesh = new StructuralMesh(coords, shells, beams, links);
+        // Ограничения осей поворота. В их узлах закреплённые опорой повороты тоже становятся осями (единичными): иначе
+        // RigidLinks мог бы выбрать ведомым закреплённый DOF, а ведомый закреплять нельзя. Ранг осей узла сводит их вместе.
+        const int rotationBits = 0b111000;
+        var axes = new List<NodeAxisConstraint>();
+        var axisNodes = new HashSet<int>();
+        foreach (var a in model.AxisConstraints)
+        {
+            int n = Idx(a.NodeId, "Ограничение оси поворота");
+            axes.Add(new NodeAxisConstraint(n, a.Ax, a.Ay, a.Az));
+            axisNodes.Add(n);
+        }
+        if (axisNodes.Count > 0)
+        {
+            var fixedRotations = new Dictionary<int, int>();
+            foreach (var sup in model.Supports)
+            {
+                int n = Idx(sup.NodeId, "Опора");
+                if (axisNodes.Contains(n)) fixedRotations[n] = fixedRotations.GetValueOrDefault(n) | sup.Mask & rotationBits;
+            }
+            foreach (var (n, bits) in fixedRotations)
+                for (int c = 3; c < 6; c++)
+                    if ((bits & (1 << c)) != 0) axes.Add(new NodeAxisConstraint(n, c == 3 ? 1 : 0, c == 4 ? 1 : 0, c == 5 ? 1 : 0));
+        }
+        var mesh = new StructuralMesh(coords, shells, beams, links, axes);
 
         var bc = new BoundaryConditions(mesh);
         var supportDofs = new HashSet<int>();
         foreach (var sup in model.Supports)
         {
-            var dofs = Enumerable.Range(0, 6).Where(c => (sup.Mask & (1 << c)) != 0).ToArray();
+            int supMask = axisNodes.Contains(Idx(sup.NodeId, "Опора")) ? sup.Mask & ~rotationBits : sup.Mask;
+            var dofs = Enumerable.Range(0, 6).Where(c => (supMask & (1 << c)) != 0).ToArray();
             int n = Idx(sup.NodeId, "Опора");
             if (dofs.Length > 0) bc.Fix(new[] { n }, dofs);
             foreach (int c in dofs) supportDofs.Add(6 * n + c);

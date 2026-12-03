@@ -159,14 +159,18 @@ public sealed class PlateWizardAnalyticTests(ITestOutputHelper output) : IDispos
 
     sealed record Solved(double D, Func<double, double, double> W, Func<double, double, int, double> M);
 
-    async Task<Solved> Solve(PlateWizardProject project, double a, double b, PlateEdgeSupport edges)
+    Task<Solved> Solve(PlateWizardProject project, double a, double b, PlateEdgeSupport edges) =>
+        Solve(project, PlateContourPresets.Build(new() { Kind = PlateContourPresetKind.Rect, A = a, B = b }, 0.25).Hull, edges);
+
+    /// <summary>Плита с контуром <paramref name="hull"/>, все стороны — <paramref name="edges"/>, q по всей плите.</summary>
+    async Task<Solved> Solve(PlateWizardProject project, List<double[]> hull, PlateEdgeSupport edges)
     {
         Loc.SetLanguage("ru-RU");
         var p = new PlateWizardParams
         {
             MeshStepM = 0.25, Plate = new() { H = H, Concrete = "B25", Rebar = "A500" },
-            Contour = PlateContourPresets.Build(new() { Kind = PlateContourPresetKind.Rect, A = a, B = b }, 0.25),
-            Sides = PlateContourPresets.RectSides(a, b, edges, edges, edges, edges),
+            Contour = new() { Hull = hull },
+            Sides = PlateContourSides.All(hull, edges),
             LoadCases = [new() { Tag = "q", Loads = [new() { Q = Q }] }],
         };
         var r = await project.CreateAsync(p, withAnalysis: false);
@@ -305,5 +309,35 @@ public sealed class PlateWizardAnalyticTests(ITestOutputHelper output) : IDispos
         Assert.InRange(gotW / w, 0.97, 1.03);
         Assert.InRange(gotMc / mc, 0.97, 1.03);
         Assert.InRange(gotMe / me, 0.95, 1.05);
+    }
+
+    /// <summary>Квадрат 6 × 6 м, повёрнутый на <paramref name="deg"/> вокруг центра (3; 3).</summary>
+    static List<double[]> RotatedSquare(double deg)
+    {
+        double t = deg * Math.PI / 180, c = Math.Cos(t), s = Math.Sin(t);
+        List<double[]> square = [[0, 0], [6, 0], [6, 6], [0, 6]];
+        return square
+            .Select(v => new[] { 3 + c * (v[0] - 3) - s * (v[1] - 3), 3 + s * (v[0] - 3) + c * (v[1] - 3) }).ToList();
+    }
+
+    /// <summary>
+    /// TEST-WIZ-04б: квадрат, повёрнутый на 30°, совпадает с неповёрнутым (прогиб и момент центра ≤ 0,5 %) — шарнир
+    /// наклонных сторон закрепляет поворот кромки ограничением оси (CSfea), защемление — маской. В центре квадрата
+    /// Mx = My и Mxy = 0, поэтому момент не зависит от осей; сетка Gmsh у повёрнутого контура своя (Mixed, как в проекте).
+    /// </summary>
+    [Theory]
+    [InlineData(PlateEdgeSupport.Pinned)]
+    [InlineData(PlateEdgeSupport.Fixed)]
+    public async Task Rotated_square_matches_axis_aligned(PlateEdgeSupport support)
+    {
+        using var straightProject = new PlateWizardProject();
+        var straight = await Solve(straightProject, RotatedSquare(0), support);
+        using var rotatedProject = new PlateWizardProject();
+        var rotated = await Solve(rotatedProject, RotatedSquare(30), support);
+        double w0 = straight.W(3, 3), w30 = rotated.W(3, 3), m0 = straight.M(3, 3, 3), m30 = rotated.M(3, 3, 3);
+        Report("w 30° / 0°", w30, w0);
+        Report("M 30° / 0°", m30, m0);
+        Assert.InRange(w30 / w0, 0.995, 1.005);
+        Assert.InRange(m30 / m0, 0.995, 1.005);
     }
 }

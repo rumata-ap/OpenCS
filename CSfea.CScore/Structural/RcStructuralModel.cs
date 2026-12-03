@@ -69,6 +69,9 @@ public sealed record RcRigidBody(int Id, int Master, IReadOnlyList<int> Slaves, 
 /// <summary>Закрепление узла: маска DOF (бит i — DOF i: ux, uy, uz, θx, θy, θz).</summary>
 public sealed record RcSupport(int NodeId, int Mask);
 
+/// <summary>Ограничение поворота узла: поворот вокруг оси (Ax, Ay, Az) в общих осях запрещён (<see cref="NodeAxisConstraint"/>).</summary>
+public sealed record RcAxisConstraint(int NodeId, double Ax, double Ay, double Az);
+
 /// <summary>Линейная упругая опора узла по глобальному DOF (Н/м или Н·м/рад).</summary>
 public sealed record RcSpring(int NodeId, int Dof, double Stiffness);
 
@@ -165,6 +168,8 @@ public sealed class RcStructuralModel
     public List<RcBeam> Beams { get; } = new();
     public List<RcRigidBody> RigidBodies { get; } = new();
     public List<RcSupport> Supports { get; } = new();
+    /// <summary>Ограничения осей поворота узлов (шарнир наклонных граней пластин).</summary>
+    public List<RcAxisConstraint> AxisConstraints { get; } = new();
     public List<RcSpring> Springs { get; } = new();
     public List<RcLoadCase> LoadCases { get; } = new();
     public List<RcStage> Stages { get; } = new();

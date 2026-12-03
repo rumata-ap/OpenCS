@@ -385,6 +385,7 @@ public static class RcBucklingAnalysis
         m.Shells.AddRange(model.Shells);
         m.RigidBodies.AddRange(model.RigidBodies);
         m.Supports.AddRange(model.Supports);
+        m.AxisConstraints.AddRange(model.AxisConstraints);
         m.Springs.AddRange(model.Springs);
         m.Stages.AddRange(model.Stages);
         var coords = model.Nodes.ToDictionary(n => n.Id);

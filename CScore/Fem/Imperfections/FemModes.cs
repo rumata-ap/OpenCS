@@ -127,7 +127,8 @@ public sealed record FemResolvedModes(string Label, string AnalysisTag, string C
 public static class FemGeometryFingerprint
 {
     public static string Compute(IReadOnlyList<FemMeshNode> meshNodes, IReadOnlyList<FemElement> meshElements,
-        IReadOnlyList<FemMeshNodeSupport> supports, IReadOnlyList<FemSpring> springs, IReadOnlyList<FemRigidBody> rigidBodies)
+        IReadOnlyList<FemMeshNodeSupport> supports, IReadOnlyList<FemSpring> springs, IReadOnlyList<FemRigidBody> rigidBodies,
+        IReadOnlyList<FemMeshNodeAxisConstraint>? axisConstraints = null)
     {
         ArgumentNullException.ThrowIfNull(meshNodes);
         ArgumentNullException.ThrowIfNull(meshElements);
@@ -154,6 +155,11 @@ public static class FemGeometryFingerprint
                      .ThenBy(r => r.SlaveNodeTagsJson, StringComparer.Ordinal))
             sb.Append('r').Append(r.MasterNodeTag).Append(':').Append(string.Join(',', r.SlaveNodeTags)).Append('|')
                 .Append(r.Mask.ToString(ci)).Append('|').Append(r.Kind).Append('\n');
+        // ограничения осей поворота (наклонные шарнирные грани); без них строка отпечатка прежняя
+        foreach (var a in (axisConstraints ?? []).OrderBy(a => a.NodeTag, StringComparer.Ordinal)
+                     .ThenBy(a => a.Ax).ThenBy(a => a.Ay).ThenBy(a => a.Az))
+            sb.Append('a').Append(a.NodeTag).Append(':').Append(N(a.Ax)).Append(',').Append(N(a.Ay)).Append(',')
+                .Append(N(a.Az)).Append('\n');
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(sb.ToString())));
     }
 }

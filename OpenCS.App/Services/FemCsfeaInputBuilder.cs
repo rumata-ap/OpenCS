@@ -155,7 +155,7 @@ public static class FemCsfeaInputBuilder
         var (supports, springs) = lines.AppendTo(db.GetFemMeshNodeSupports(schemaId), FemFieldService.Effective(db, schemaId).Springs.ToList());
         var rigidBodies = db.GetFemRigidBodies(schemaId);
         // Отпечаток геометрии (до ГУ разрезов фрагмента — одинаково у постановки устойчивости и расчёта CSfea).
-        string geometry = FemGeometryFingerprint.Compute(data.MeshNodes, data.Mesh, supports, springs, rigidBodies);
+        string geometry = FemGeometryFingerprint.Compute(data.MeshNodes, data.Mesh, supports, springs, rigidBodies, lines.AxisConstraints);
 
         var nodes = db.GetFemNodes(schemaId);
         var kinematic = db.GetFemKinematicLoads(schemaId);
@@ -214,6 +214,7 @@ public static class FemCsfeaInputBuilder
             Groups = groups,
             Supports = supports,
             Springs = springs,
+            AxisConstraints = lines.AxisConstraints,
             RigidBodies = rigidBodies,
             LoadCases = cases,
             NodeLoads = nodeLoads,
@@ -247,7 +248,8 @@ public static class FemCsfeaInputBuilder
         var data = FemCheckSchemaData.Load(db, schemaId);
         var lines = db.ResolveFemLineSupports(schemaId, data.Members, data.MeshNodes, data.Mesh, data.Regions);
         var (supports, springs) = lines.AppendTo(db.GetFemMeshNodeSupports(schemaId), FemFieldService.Effective(db, schemaId).Springs.ToList());
-        return FemGeometryFingerprint.Compute(data.MeshNodes, data.Mesh, supports, springs, db.GetFemRigidBodies(schemaId));
+        return FemGeometryFingerprint.Compute(data.MeshNodes, data.Mesh, supports, springs, db.GetFemRigidBodies(schemaId),
+            lines.AxisConstraints);
     }
 
     /// <summary>

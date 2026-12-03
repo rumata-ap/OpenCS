@@ -44,6 +44,8 @@ public sealed class FemRcModelInput
     public IReadOnlyList<FemMeshNodeSupport> Supports { get; init; } = [];
     public IReadOnlyList<FemSpring> Springs { get; init; } = [];
     public IReadOnlyList<FemRigidBody> RigidBodies { get; init; } = [];
+    /// <summary>Ограничения осей поворота узлов сетки (шарнир наклонных граней пластин).</summary>
+    public IReadOnlyList<FemMeshNodeAxisConstraint> AxisConstraints { get; init; } = [];
 
     public required IReadOnlyList<FemLoadCase> LoadCases { get; init; }
     public IReadOnlyList<FemNodeLoad> NodeLoads { get; init; } = [];
@@ -196,6 +198,21 @@ public static class FemRcModelAdapter
             else orphanSupports.Add(tag);
         }
         Add(diag, "support_without_elements", "Закрепления узлов без КЭ не учитываются", orphanSupports, false);
+
+        // Ограничения осей поворота: узлы сетки с КЭ; ведомые повороты жёстких тел ограничить нельзя — пропуск.
+        var rotationSlaves = new HashSet<int>();
+        foreach (var b in model.RigidBodies)
+            if ((b.Mask & 0b111000) != 0) rotationSlaves.UnionWith(b.Slaves);
+        var skippedAxes = new List<string>();
+        foreach (var a in input.AxisConstraints)
+        {
+            if (FemMeshTopology.CanonicalNodeTag(a.NodeTag) is not { } tag) { skippedAxes.Add(a.NodeTag); continue; }
+            int id = int.Parse(tag, CultureInfo.InvariantCulture);
+            if (!used.Contains(id) || rotationSlaves.Contains(id)) { skippedAxes.Add(tag); continue; }
+            model.AxisConstraints.Add(new RcAxisConstraint(id, a.Ax, a.Ay, a.Az));
+        }
+        Add(diag, "axis_constraint_skipped",
+            "Поворот наклонной кромки не закреплён в узлах без КЭ или подчинённых жёсткому телу", skippedAxes, false);
         var orphanSprings = new List<string>();
         foreach (var s in boundary.Springs)
         {

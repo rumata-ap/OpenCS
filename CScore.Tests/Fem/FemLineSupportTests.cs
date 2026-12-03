@@ -203,16 +203,25 @@ public sealed class FemLineSupportTests
         var (wm, wr) = Plate(wall);
         Assert.Equal(1 << 5, FemLineSupportGeometry.EdgeRotationBit(FemLineSupportGeometry.Edges(wm, wr)[0]));
 
-        // Наклонная грань — оси нет; при раскладке — предупреждение, поступательные связи остаются.
+        // Наклонная грань — бита нет; при раскладке — ограничение оси поворота каждому узлу грани, поступательные связи
+        // остаются; предупреждение — только для решателей без таких ограничений (OpenSees).
         var skew = new FemPlateEdge(new FemPlateEdgeKey("P", BoundaryLoop.Outer, 0, 0), new(0, 0, 0), new(1, 1, 0), new(0, 0, 1));
         Assert.Null(FemLineSupportGeometry.EdgeRotationBit(skew));
         var nodes = new List<FemMeshNode> { Node("1", 0, 0), Node("2", 1, 1), Node("3", 0, 1) };
-        var s = new FemLineSupport { Mask = 0b100, FixEdgeRotation = true };
+        var s = new FemLineSupport { Id = 7, Mask = 0b100, FixEdgeRotation = true };
         s.AssignEdge(skew);
         var r = FemLineSupportResolver.ToNodal([s], new Dictionary<string, List<FemPlateEdge>> { ["P"] = [skew] }, nodes,
             [Shell("1", "P", 1, 2, 3)]);
-        Assert.Equal(new[] { "line_support_edge_rotation_skew" }, r.Diagnostics.Select(d => d.Code));
+        Assert.Empty(r.Diagnostics);
         Assert.All(r.Supports, x => Assert.Equal(0b100, x.Mask));
+        Assert.Equal(["1", "2"], r.AxisConstraints.Select(a => a.NodeTag));
+        var axis = r.AxisConstraints[0];
+        // m = n × t, n = (0, 0, 1), t = (1, 1)/√2 → m = (−1, 1)/√2: в плоскости, ⟂ грани, единичная
+        Assert.Equal(0, axis.Az, 12);
+        Assert.Equal(0, axis.Ax + axis.Ay, 12);
+        Assert.Equal(1, Math.Sqrt(axis.Ax * axis.Ax + axis.Ay * axis.Ay), 12);
+        Assert.Equal("line:7", axis.Origin);
+        Assert.Equal("line_support_edge_rotation_skew", FemLineSupportResolver.SkewRotationDiagnostic(r)!.Code);
     }
 
     [Fact]

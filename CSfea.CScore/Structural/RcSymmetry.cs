@@ -71,6 +71,7 @@ public static class RcSymmetry
             masks[node] = masks.TryGetValue(node, out int m0) ? m0 | mask : mask;
         }
         cut.Supports.AddRange(masks.OrderBy(kv => kv.Key).Select(kv => new RcSupport(kv.Key, kv.Value)));
+        cut.AxisConstraints.AddRange(model.AxisConstraints.Where(a => !removed.Contains(a.NodeId)));
         cut.Springs.AddRange(model.Springs.Where(s => !removed.Contains(s.NodeId))
             .Select(s => s with { Stiffness = s.Stiffness * Share(s.NodeId) }));
 
@@ -146,6 +147,7 @@ public static class RcSymmetry
         res.Beams.AddRange(model.Beams);
         res.RigidBodies.AddRange(model.RigidBodies);
         res.Supports.AddRange(model.Supports);
+        res.AxisConstraints.AddRange(model.AxisConstraints);
         res.Springs.AddRange(model.Springs);
         foreach (var lc in model.LoadCases)
         {
