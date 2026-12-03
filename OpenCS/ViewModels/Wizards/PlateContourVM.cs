@@ -265,11 +265,33 @@ public sealed class PlateContourVM : ViewModelBase
         Edited();
     }
 
+    /// <summary>
+    /// Новое квадратное отверстие (1 м, у малой плиты — четверть меньшего габарита) в ближайшем к центру габарита
+    /// свободном месте внутри плиты: у Г- и П-образной центр габарита может быть вне плиты (ручная проверка 03.12),
+    /// а второе отверстие легло бы поверх первого. Места нет — в центре, ошибку покажет проверка контура.
+    /// </summary>
     void AddHole()
     {
-        double cx = Hull.Count > 0 ? (Hull.Min(v => v.X) + Hull.Max(v => v.X)) / 2 : 0;
-        double cy = Hull.Count > 0 ? (Hull.Min(v => v.Y) + Hull.Max(v => v.Y)) / 2 : 0;
-        var h = new PlateHoleVM([Row(cx - 0.5, cy - 0.5), Row(cx + 0.5, cy - 0.5), Row(cx + 0.5, cy + 0.5), Row(cx - 0.5, cy + 0.5)]);
+        var c = ToParams();
+        double x0 = Hull.Count > 0 ? Hull.Min(v => v.X) : 0, x1 = Hull.Count > 0 ? Hull.Max(v => v.X) : 0;
+        double y0 = Hull.Count > 0 ? Hull.Min(v => v.Y) : 0, y1 = Hull.Count > 0 ? Hull.Max(v => v.Y) : 0;
+        double cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+        double side = Math.Min(1.0, Math.Min(x1 - x0, y1 - y0) / 4);
+        if (side <= 0) side = 1.0;
+        List<double[]> Square(double x, double y) =>
+            [[x - side / 2, y - side / 2], [x + side / 2, y - side / 2], [x + side / 2, y + side / 2], [x - side / 2, y + side / 2]];
+        bool Fits(List<double[]> q) =>
+            q.All(v => PlateContourGeometry.Inside(c, v[0], v[1], 0))
+            && !PlateContourGeometry.LoopsTouch(c.Hull, q)
+            && c.Holes.All(h => !PlateContourGeometry.LoopsTouch(h, q) && !PlateContourGeometry.InsideLoop(q, h[0][0], h[0][1])
+                                && !PlateContourGeometry.InsideLoop(h, q[0][0], q[0][1]));
+        const int n = 20;
+        var spot = Enumerable.Range(0, (n + 1) * (n + 1))
+            .Select(k => (X: x0 + (x1 - x0) * (k % (n + 1)) / n, Y: y0 + (y1 - y0) * (k / (n + 1)) / n))
+            .OrderBy(p => (p.X - cx) * (p.X - cx) + (p.Y - cy) * (p.Y - cy))
+            .Select(p => Square(p.X, p.Y))
+            .FirstOrDefault(q => Hull.Count >= 3 && Fits(q)) ?? Square(cx, cy);
+        var h = new PlateHoleVM([.. spot.Select(v => Row(Math.Round(v[0], 3), Math.Round(v[1], 3)))]);
         h.Vertices.CollectionChanged += OnVerticesChanged;
         Holes.Add(h);
         SelectedHole = h;

@@ -20,8 +20,8 @@ public sealed record PlatePlanCadResult(PlateContourParams? Contour, double Shif
 
 /// <summary>
 /// Контур плиты из снимка чертежа: внешний — наибольший замкнутый контур слоёв роли «Контур», прочие контуры этих слоёв
-/// и все контуры слоёв роли «Отверстия» — кандидаты отверстий (вне плиты, невалидные и пересекающие принятые — пропуск
-/// с замечанием).
+/// и все контуры слоёв роли «Отверстия» — кандидаты отверстий (вне плиты, на её кромке, невалидные и пересекающие
+/// принятые — пропуск с замечанием; контур слоя плиты вне внешнего — «вторая плита», замечание <c>HullExtra</c>).
 /// </summary>
 public static class PlatePlanFromCad
 {
@@ -60,7 +60,10 @@ public static class PlatePlanFromCad
             if (Invalid(h, "Hole") is { } e) { issues.Add(new("HoleInvalid", e)); continue; }
             if (PlateContourGeometry.LoopsTouch(hull, h) || !h.All(v => PlateContourGeometry.Inside(shell, v[0], v[1], 0)))
             {
-                issues.Add(new("HoleOutside"));
+                // Контур слоя плиты, целиком лежащий вне внешнего, — отдельная плита, а не отверстие: мастер строит одну.
+                bool extraSlab = Role(p.Layer) == PlatePlanLayerRole.Hull
+                                 && !h.Any(v => PlateContourGeometry.Inside(shell, v[0], v[1], 0));
+                issues.Add(new(extraSlab ? "HullExtra" : "HoleOutside"));
                 continue;
             }
             if (holes.Any(a => PlateContourGeometry.LoopsTouch(a, h)

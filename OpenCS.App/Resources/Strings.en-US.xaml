@@ -8664,7 +8664,8 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="PlateDxf_NoHull">No closed contours on the outline layers</system:String>
    <system:String x:Key="PlateDxf_HullInvalid">Outer contour: {0}</system:String>
    <system:String x:Key="PlateDxf_HoleInvalid">Opening: {0} — skipped</system:String>
-   <system:String x:Key="PlateDxf_HoleOutside">Opening outside the slab outline — skipped</system:String>
+   <system:String x:Key="PlateDxf_HoleOutside">Opening outside the slab outline or on its edge — skipped</system:String>
+   <system:String x:Key="PlateDxf_HullExtra">Second slab outline outside the outer one — skipped (the wizard builds one slab from the largest outline)</system:String>
    <system:String x:Key="PlateDxf_HoleOverlap">Opening intersects another — skipped</system:String>
    <system:String x:Key="WizardErrPlateSectionMissing">Plate section “{0}” is not in the project — choose again</system:String>
    <system:String x:Key="WizardErrPlateMeshCoarse">Mesh step exceeds half the smaller plan dimension of the slab — the mesh is too coarse</system:String>

@@ -189,6 +189,21 @@ public sealed class PlateWizardVMTests : IDisposable
     }
 
     [Fact]
+    public void AddHole_OnLShape_PlacesHolesInsideSlab_NotOverEachOther()
+    {
+        // ручная проверка 03.12: второе отверстие по умолчанию ложилось в центр габарита — вне Г-плиты / поверх первого
+        foreach (var kind in new[] { PlateContourPresetKind.LShape, PlateContourPresetKind.UShape, PlateContourPresetKind.Rect })
+        {
+            var vm = New();
+            vm.Contour.PresetKind = kind;
+            for (int i = 0; i < 3; i++) vm.Contour.AddHoleCommand.Execute(null);
+            Assert.Equal(3, vm.Contour.Holes.Count);
+            Assert.Null(vm.ContourError);
+            Assert.Empty(vm.Errors);
+        }
+    }
+
+    [Fact]
     public void CoincidentVertices_AreContourError_SketchStale()
     {
         // ручная проверка 03.12: совпадающие соседние вершины молча сливали стороны

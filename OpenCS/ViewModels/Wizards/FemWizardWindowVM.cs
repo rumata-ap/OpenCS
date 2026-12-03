@@ -217,7 +217,7 @@ public sealed class FemWizardWindowVM : ViewModelBase
             if (_failure != null) return _failure;
             if (_tagError != null) return string.Format(Loc.S("WizardFixHint"), $"{Loc.S("WizardSchemaTag")} — {_tagError}");
             var first = _current.Errors.FirstOrDefault();
-            if (first != null) return string.Format(Loc.S("WizardFixHint"), $"{_current.PathLabel(first.Path)} — {first.Message}");
+            if (first != null) return string.Format(Loc.S("WizardFixHint"), FieldHint(first));
             return TagIsEdited ? Loc.S("WizardEditHint") : "";
         }
     }
@@ -320,12 +320,19 @@ public sealed class FemWizardWindowVM : ViewModelBase
         }
     }
 
+    /// <summary>«Поле — текст ошибки»; текст, который уже начинается с названия поля («Контур плиты: …»), — без повтора.</summary>
+    string FieldHint(FieldError e)
+    {
+        string label = _current.PathLabel(e.Path);
+        return e.Message.StartsWith(label, StringComparison.CurrentCultureIgnoreCase) ? e.Message : $"{label} — {e.Message}";
+    }
+
     void Show(IReadOnlyList<FieldError> errors)
     {
         _current.ApplyErrors(errors);
         TagError = errors.FirstOrDefault(e => e.Path == "tag")?.Message;
         var first = errors.FirstOrDefault(e => e.Path != "tag");
-        _failure = first == null ? null : string.Format(Loc.S("WizardFixHint"), $"{_current.PathLabel(first.Path)} — {first.Message}");
+        _failure = first == null ? null : string.Format(Loc.S("WizardFixHint"), FieldHint(first));
         RaiseState();
     }
 }

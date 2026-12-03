@@ -49,6 +49,20 @@ public class PlatePlanFromCadTests
         Assert.Contains(r.Issues, i => i.Key == "HoleOutside");
     }
 
+    /// <summary>Второй замкнутый контур слоя плиты вне внешнего — не «отверстие», а лишняя плита; на кромке — отверстие.</summary>
+    [Fact]
+    public void Second_slab_outline_is_HullExtra_hole_on_edge_is_HoleOutside()
+    {
+        var s = new CadSnapshot();
+        s.Polygons.Add(Poly("ПЛИТА", (0, 0), (6000, 0), (6000, 6000), (0, 6000)));
+        s.Polygons.Add(Poly("ПЛИТА", (8000, 0), (12000, 0), (12000, 4000), (8000, 4000)));
+        s.Polygons.Add(Poly("ОТВ", (0, 2000), (1000, 2000), (1000, 3000), (0, 3000)));
+        var r = PlatePlanFromCad.Contour(s, Opt());
+        Assert.Equal(6000, r.Contour!.Hull.Max(v => v[0]) * 1000, 6);
+        Assert.Empty(r.Contour.Holes);
+        Assert.Equal(["HullExtra", "HoleOutside"], r.Issues.Select(i => i.Key));
+    }
+
     [Fact]
     public void Overlapping_hole_is_skipped_with_issue()
     {
