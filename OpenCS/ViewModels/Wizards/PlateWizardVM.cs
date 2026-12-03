@@ -306,14 +306,14 @@ public sealed class PlateWizardVM : ViewModelBase, IFemWizardPageVM
             else Add(caseErr, i, FieldLabel(m.Groups[2].Value) + ": " + e.Message);
         }
         string? P(string key) => plain.TryGetValue(key, out var l) ? FemWizardFieldVM.Join(l) : null;
-        AError = P("a");
-        BError = P("b");
+        AError = P("contour.hull");
+        BError = null;
         MeshStepError = P("meshStepM");
         PlateTagError = P("plate.tag");
         HError = P("plate.h");
         ConcreteError = P("plate.concrete");
         RebarError = P("plate.rebar");
-        EdgesError = P("edges");
+        EdgesError = P("sides");
         ColumnsError = P("columns");
         LoadCases.Error = P("loadCases");
         for (int i = 0; i < LoadCases.Cases.Count; i++)
@@ -353,14 +353,13 @@ public sealed class PlateWizardVM : ViewModelBase, IFemWizardPageVM
         }
         return path switch
         {
-            "a" => Loc.S("WizardPlateA"),
-            "b" => Loc.S("WizardPlateB"),
+            "contour.hull" => Loc.S("WizardPlateA"),
             "meshStepM" => Loc.S("WizardPlateMeshStep"),
             "plate.tag" => Loc.S("WizardPlateExistingTag"),
             "plate.h" => Loc.S("WizardPlateH"),
             "plate.concrete" => Loc.S("WizardConcrete"),
             "plate.rebar" => Loc.S("WizardRebar"),
-            "edges" => Loc.S("WizardPlateEdges"),
+            "sides" => Loc.S("WizardPlateEdges"),
             "columns" => Loc.S("WizardPlateColumns"),
             "columns.countX" => Loc.S("WizardPlateCountX"),
             "columns.countY" => Loc.S("WizardPlateCountY"),

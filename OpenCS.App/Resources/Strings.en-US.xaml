@@ -8666,12 +8666,15 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="WizardPlateLoadY">y, m</system:String>
    <system:String x:Key="WizardPlateLoadF">F, kN</system:String>
    <system:String x:Key="WizardErrPlateSectionMissing">Plate section “{0}” is not in the project — choose again</system:String>
-   <system:String x:Key="WizardErrPlateMeshCoarse">Mesh step exceeds half the shorter slab side — the mesh is too coarse</system:String>
+   <system:String x:Key="WizardErrPlateMeshCoarse">Mesh step exceeds half the smaller plan dimension of the slab — the mesh is too coarse</system:String>
    <system:String x:Key="WizardErrPlateMeshFine">Mesh too fine: more than {0} elements. Increase the step</system:String>
    <system:String x:Key="WizardErrPlateColumnCount">Column count must be at least 1</system:String>
    <system:String x:Key="WizardErrPlateColumnOutside">Columns fall outside the slab — check the first column, steps and counts</system:String>
-   <system:String x:Key="WizardErrPlateMechanism">The slab is a mechanism: it needs a fixed edge or column, or three non-collinear support points (two pinned edges, an edge and a column, three columns)</system:String>
+   <system:String x:Key="WizardErrPlateMechanism">The slab is a mechanism: it needs a fixed side or column, or three non-collinear support points (two pinned sides, a side and a column, three columns)</system:String>
    <system:String x:Key="WizardErrPlatePointOutside">Force point is outside the slab</system:String>
+   <system:String x:Key="WizardErrPlateContour">Slab contour: {0}</system:String>
+   <system:String x:Key="WizardErrPlateHole">The hole is not inside the slab, touches its contour or crosses another hole</system:String>
+   <system:String x:Key="WizardErrPlateSideLost">Support of side {0} was lost when the contour was edited — set it again</system:String>
    <system:String x:Key="WizardErrStoreyUnknown">No storey “{0}”</system:String>
    <system:String x:Key="WizardErrAxisUnknown">No axis “{0}”</system:String>
    <system:String x:Key="WizardErrPointNeedsSpan">A point load needs a specific span or cantilever</system:String>

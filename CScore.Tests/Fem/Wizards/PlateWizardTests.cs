@@ -69,7 +69,7 @@ public class PlateWizardValidatorTests
     [Fact]
     public void Sizes_AndMeshStep()
     {
-        Assert.Contains("a", Paths(P(p => p.Contour.Hull.Clear())));
+        Assert.Equal(["contour.hull"], Paths(P(p => p.Contour.Hull.Clear())));
         Assert.Equal(["meshStepM"], Paths(P(p => p.MeshStepM = 4)));
         var fine = PlateWizardValidator.Validate(P(p => p.MeshStepM = 0.01)).Single();
         Assert.Equal(("meshStepM", "WizardErrPlateMeshFine"), (fine.Path, fine.Key));
@@ -85,8 +85,8 @@ public class PlateWizardValidatorTests
     [Fact]
     public void Mechanism()
     {
-        Assert.Equal(["edges"], Paths(P(p => p.Sides = Edges(F, F, F, F))));
-        Assert.Equal(["edges"], Paths(P(p => p.Sides = Edges(H, F, F, F))));
+        Assert.Equal(["sides"], Paths(P(p => p.Sides = Edges(F, F, F, F))));
+        Assert.Equal(["sides"], Paths(P(p => p.Sides = Edges(H, F, F, F))));
         Assert.Empty(Paths(P(p => p.Sides = Edges(C, F, F, F))));
         Assert.Empty(Paths(P(p => p.Sides = Edges(H, F, H, F))));
         Assert.Empty(Paths(P(p => p.Sides = Edges(H, H, F, F))));
@@ -95,7 +95,7 @@ public class PlateWizardValidatorTests
             p.Sides = Edges(F, F, F, F);
             p.Columns = new() { CountX = 2, CountY = 2, StepX = 3, StepY = 3, X0 = 1.5, Y0 = 1.5 };
         })));
-        Assert.Equal(["edges"], Paths(P(p =>
+        Assert.Equal(["sides"], Paths(P(p =>
         {
             p.Sides = Edges(F, F, F, F);
             p.Columns = new() { CountX = 3, CountY = 1, StepX = 2, X0 = 1, Y0 = 3 };
@@ -127,9 +127,70 @@ public class PlateWizardValidatorTests
     {
         Assert.Equal(["loadCases[0].loads[1].x"],
             Paths(P(p => p.LoadCases[0].Loads.Add(new() { Kind = PlateLoadKind.Point, X = -1, Y = 3, F = 10 }))));
-        Assert.Equal(["loadCases[0].loads[1].y"],
+        Assert.Equal(["loadCases[0].loads[1].x"],
             Paths(P(p => p.LoadCases[0].Loads.Add(new() { Kind = PlateLoadKind.Point, X = 1, Y = 6.5, F = 10 }))));
         Assert.Equal(["loadCases"], Paths(P(p => p.LoadCases.Clear())));
+        // точка в отверстии — вне плиты
+        Assert.Equal(["loadCases[0].loads[1].x"], Paths(P(p =>
+        {
+            p.Contour.Holes.Add([[2, 2], [4, 2], [4, 4], [2, 4]]);
+            p.LoadCases[0].Loads.Add(new() { Kind = PlateLoadKind.Point, X = 3, Y = 3, F = 10 });
+        })));
+    }
+
+    [Fact]
+    public void Self_intersecting_hull_is_contour_error()
+    {
+        var p = FemWizardDefaultsForTests.Plate();
+        p.Contour.Hull = [[0, 0], [6, 6], [6, 0], [0, 6]];
+        Assert.Contains(PlateWizardValidator.Validate(p), i => i.Path == "contour.hull" && i.Key == "WizardErrPlateContour");
+    }
+
+    [Fact]
+    public void Hole_outside_hull_is_error()
+    {
+        var p = FemWizardDefaultsForTests.Plate();
+        p.Contour.Holes.Add([[7, 1], [8, 1], [8, 2], [7, 2]]);
+        Assert.Contains(PlateWizardValidator.Validate(p), i => i.Path == "contour.holes[0]" && i.Key == "WizardErrPlateHole");
+    }
+
+    [Fact]
+    public void Holes_touching_hull_or_each_other_are_errors_inside_is_fine()
+    {
+        var p = FemWizardDefaultsForTests.Plate();
+        p.Contour.Holes.Add([[1, 1], [2, 1], [2, 2], [1, 2]]);
+        p.Contour.Holes.Add([[0, 3], [1, 3], [1, 4], [0, 4]]);          // касается контура
+        p.Contour.Holes.Add([[1.5, 1.5], [3, 1.5], [3, 3], [1.5, 3]]);  // пересекает первое
+        p.Contour.Holes.Add([[4, 4], [5, 4], [5, 5], [4, 5]]);
+        Assert.Equal(["contour.holes[1]", "contour.holes[2]"], PlateWizardValidator.Validate(p).Select(i => i.Path));
+    }
+
+    [Fact]
+    public void Only_one_pinned_side_is_mechanism()
+    {
+        var p = FemWizardDefaultsForTests.Plate();
+        foreach (var s in p.Sides) s.Support = PlateEdgeSupport.Free;
+        p.Sides[0].Support = PlateEdgeSupport.Pinned;
+        Assert.Contains(PlateWizardValidator.Validate(p), i => i.Key == "WizardErrPlateMechanism");
+    }
+
+    [Fact]
+    public void Circle_pinned_is_stable()
+    {
+        var p = FemWizardDefaultsForTests.Plate();
+        p.Contour = PlateContourPresets.Build(new() { Kind = PlateContourPresetKind.Circle, A = 6 }, 0.25);
+        p.Sides = PlateContourSides.Reassign([], PlateContourSides.Split(p.Contour.Hull), out _);
+        p.Sides[0].Support = PlateEdgeSupport.Pinned;
+        Assert.DoesNotContain(PlateWizardValidator.Validate(p), i => i.Key == "WizardErrPlateMechanism");
+    }
+
+    [Fact]
+    public void Column_in_hole_is_outside()
+    {
+        var p = FemWizardDefaultsForTests.Plate();
+        p.Contour.Holes.Add([[2, 2], [4, 2], [4, 4], [2, 4]]);
+        p.Columns = new() { CountX = 1, CountY = 1, X0 = 3, Y0 = 3 };
+        Assert.Contains(PlateWizardValidator.Validate(p), i => i.Path == "columns" && i.Key == "WizardErrPlateColumnOutside");
     }
 }
 

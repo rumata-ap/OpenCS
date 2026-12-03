@@ -8666,12 +8666,15 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="WizardPlateLoadY">y, м</system:String>
    <system:String x:Key="WizardPlateLoadF">F, кН</system:String>
    <system:String x:Key="WizardErrPlateSectionMissing">Сечения пластины «{0}» нет в проекте — выберите заново</system:String>
-   <system:String x:Key="WizardErrPlateMeshCoarse">Шаг сетки больше половины меньшей стороны плиты — сетка слишком грубая</system:String>
+   <system:String x:Key="WizardErrPlateMeshCoarse">Шаг сетки больше половины меньшего размера плиты в плане — сетка слишком грубая</system:String>
    <system:String x:Key="WizardErrPlateMeshFine">Сетка слишком мелкая: больше {0} КЭ. Увеличьте шаг</system:String>
    <system:String x:Key="WizardErrPlateColumnCount">Число колонн — не меньше 1</system:String>
    <system:String x:Key="WizardErrPlateColumnOutside">Колонны выходят за плиту — проверьте первую колонну, шаги и число</system:String>
-   <system:String x:Key="WizardErrPlateMechanism">Плита изменяема: нужна защемлённая кромка или колонна либо три точки опирания не на одной прямой (две шарнирные кромки, кромка и колонна, три колонны)</system:String>
+   <system:String x:Key="WizardErrPlateMechanism">Плита изменяема: нужна защемлённая сторона или колонна либо три точки опирания не на одной прямой (две шарнирные стороны, сторона и колонна, три колонны)</system:String>
    <system:String x:Key="WizardErrPlatePointOutside">Точка силы вне плиты</system:String>
+   <system:String x:Key="WizardErrPlateContour">Контур плиты: {0}</system:String>
+   <system:String x:Key="WizardErrPlateHole">Отверстие лежит не внутри плиты, касается её контура или пересекает другое отверстие</system:String>
+   <system:String x:Key="WizardErrPlateSideLost">Условие стороны {0} потеряно при правке контура — задайте заново</system:String>
    <system:String x:Key="WizardErrStoreyUnknown">Этажа «{0}» нет</system:String>
    <system:String x:Key="WizardErrAxisUnknown">Оси «{0}» нет</system:String>
    <system:String x:Key="WizardErrPointNeedsSpan">Сосредоточенная нагрузка задаётся на конкретном пролёте или консоли</system:String>

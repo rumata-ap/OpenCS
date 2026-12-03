@@ -56,33 +56,37 @@ public static partial class PlateWizard
         static bool Near(double x1, double y1, double x2, double y2) => Math.Abs(x1 - x2) <= 1e-6 && Math.Abs(y1 - y2) <= 1e-6;
     }
 
-    /// <summary>Точка внутри плиты или на её контуре.</summary>
-    public static bool Inside(PlateWizardParams p, double x, double y) =>
-        x >= -Tolerance && x <= Size(p).A + Tolerance && y >= -Tolerance && y <= Size(p).B + Tolerance;
+    /// <summary>Точка внутри плиты (не в отверстии) или на её границе.</summary>
+    public static bool Inside(PlateWizardParams p, double x, double y) => PlateContourGeometry.Inside(p.Contour, x, y, Tolerance);
 
-    /// <summary>Углы плиты против часовой: (0,0), (a,0), (a,b), (0,b).</summary>
+    /// <summary>Переходное (до многоугольной генерации): углы габарита против часовой: (0,0), (a,0), (a,b), (0,b).</summary>
     public static (double X, double Y)[] Corners(PlateWizardParams p) { var (a, b) = Size(p); return [(0, 0), (a, 0), (a, b), (0, b)]; }
 
     /// <summary>
-    /// Плита неизменяема из плоскости: есть защемлённая кромка или колонна либо три неколлинеарные точки шарнирного
-    /// опирания (концы шарнирных кромок, шарнирные колонны).
+    /// Плита неизменяема из плоскости (контур проверен): есть защемлённая сторона или колонна либо три неколлинеарные
+    /// точки шарнирного опирания (вершины шарнирных сторон, шарнирные колонны).
     /// </summary>
     public static bool IsStable(PlateWizardParams p)
     {
-        var edges = RectSupports(p);
-        if (edges.Contains(PlateEdgeSupport.Fixed)) return true;
+        var hull = p.Contour.Hull;
+        var sides = PlateContourSides.Split(hull);
+        var supports = sides.Select(s => PlateContourSides.SupportOf(s, p.Sides)).ToList();
+        if (supports.Contains(PlateEdgeSupport.Fixed)) return true;
         var columns = ColumnPoints(p);
         if (columns.Count > 0 && p.Columns!.Support == PlateColumnSupport.Fixed) return true;
         var points = new List<(double X, double Y)>(columns);
-        var corners = Corners(p);
-        for (int i = 0; i < 4; i++)
-            if (edges[i] == PlateEdgeSupport.Pinned)
+        for (int k = 0; k < sides.Count; k++)
+        {
+            if (supports[k] != PlateEdgeSupport.Pinned) continue;
+            foreach (int i in PlateContourSides.Edges(sides[k], hull.Count))
             {
-                points.Add(corners[i]);
-                points.Add(corners[(i + 1) % 4]);
+                points.Add((hull[i][0], hull[i][1]));
+                var q = hull[(i + 1) % hull.Count];
+                points.Add((q[0], q[1]));
             }
+        }
         if (points.Count < 3) return false;
-        double eps = 1e-9 * Size(p).A * Size(p).B;
+        double eps = 1e-9 * PlateContourGeometry.Area(p.Contour);
         var a = points[0];
         // самая дальняя от первой точка задаёт прямую; неколлинеарность — хоть одна точка вне её
         var b = points.MaxBy(q => (q.X - a.X) * (q.X - a.X) + (q.Y - a.Y) * (q.Y - a.Y));

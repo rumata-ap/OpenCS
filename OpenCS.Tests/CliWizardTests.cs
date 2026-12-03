@@ -191,7 +191,7 @@ public sealed class CliWizardTests : IDisposable
         var bad = await Run("wizard", "plate", project, "--params", Doc("bad.json",
             """{ "contour": { "hull": [] }, "loadCases": [ { "tag": "q" } ] }"""));
         Assert.Equal(CliExitCode.Usage, bad.Code);
-        Assert.Contains("a:", bad.Err);
+        Assert.Contains("contour.hull:", bad.Err);
         Assert.Empty(JsonNode.Parse((await Run("--json", "list", "schemas", project)).Out)!.AsArray());
 
         Assert.Contains("plate", (await Run("describe", "wizard")).Out);
