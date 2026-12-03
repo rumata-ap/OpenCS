@@ -61,19 +61,24 @@ public sealed record SketchDimensionV(double V1, double V2, int Col, double Valu
 public enum SketchLabelKind { Node, Member }
 
 /// <summary>Подпись в точке (U; V), м: номер узла (<see cref="Below"/> — под узлом, иначе над) или тег стержня в его
-/// середине.</summary>
-public sealed record SketchLabel(double U, double V, string Text, SketchLabelKind Kind, bool Below = false) : SketchItem;
+/// середине. <see cref="AtU"/>/<see cref="AtV"/> — место подписи узла, разведённой с соседними (null — у узла).</summary>
+public sealed record SketchLabel(double U, double V, string Text, SketchLabelKind Kind, bool Below = false,
+    double? AtU = null, double? AtV = null) : SketchItem;
 
-/// <summary>Опирание в плане: кромка или колонна плиты.</summary>
-public enum SketchPlanSupport { Pinned, Fixed }
+/// <summary>Опирание в плане: кромка или колонна плиты; <see cref="Free"/> — свободная сторона (только номер).</summary>
+public enum SketchPlanSupport { Pinned, Fixed, Free }
 
-/// <summary>Контур плиты в плане (U = X, V = Y) от (U1; V1) до (U2; V2), м.</summary>
-public sealed record SketchPlate(double U1, double V1, double U2, double V2) : SketchItem;
-
-/// <summary>Опёртая кромка плиты в плане: отрезок, м, вид опирания и внешняя нормаль (NU; NV — единичный вектор) — сторона
-/// штриховки.</summary>
-public sealed record SketchEdgeSupport(double U1, double V1, double U2, double V2, SketchPlanSupport Kind, double NU, double NV)
+/// <summary>Контур плиты в плане (U = X, V = Y), м: внешний и отверстия (точки без повтора первой).</summary>
+public sealed record SketchPlate(IReadOnlyList<(double U, double V)> Hull, IReadOnlyList<IReadOnlyList<(double U, double V)>> Holes)
     : SketchItem;
+
+/// <summary>
+/// Сторона контура плиты в плане: полилиния вершин стороны, м (у замкнутой стороны последняя точка равна первой), вид
+/// опирания, номер стороны, внешние нормали граней (единичные, по одной на грань) — сторона штриховки, место номера
+/// (середина длины стороны) и внешняя нормаль в нём.
+/// </summary>
+public sealed record SketchEdgeSupport(IReadOnlyList<(double U, double V)> Points, SketchPlanSupport Kind, string Label,
+    IReadOnlyList<(double NU, double NV)> Normals, double LabelU, double LabelV, double LabelNU, double LabelNV) : SketchItem;
 
 /// <summary>Колонна (точечная опора) плиты в плане, м.</summary>
 public sealed record SketchColumn(double U, double V, SketchPlanSupport Kind) : SketchItem;

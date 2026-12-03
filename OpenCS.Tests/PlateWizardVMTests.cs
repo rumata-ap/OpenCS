@@ -46,7 +46,7 @@ public sealed class PlateWizardVMTests : IDisposable
         Assert.Equal(4, vm.Sketch!.Items.OfType<SketchEdgeSupport>().Count(e => e.Kind == SketchPlanSupport.Fixed));
         vm.Top = PlateEdgeSupport.Free;
         Assert.Null(vm.AllEdges);
-        Assert.Equal(3, vm.Sketch!.Items.OfType<SketchEdgeSupport>().Count());
+        Assert.Equal(3, vm.Sketch!.Items.OfType<SketchEdgeSupport>().Count(e => e.Kind != SketchPlanSupport.Free));
     }
 
     [Fact]

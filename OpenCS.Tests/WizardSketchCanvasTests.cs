@@ -112,6 +112,36 @@ public class WizardSketchCanvasTests
         });
     }
 
+    [Fact]
+    public void Plate_LShapeWithHole_HoleInteriorNotFilled_PngForReview()
+    {
+        RunSta(() =>
+        {
+            var p = new PlateWizardParams { LoadCases = [new() { Tag = "q", Loads = [new() { Q = 5 }] }] };
+            p.Contour = PlateContourPresets.Build(new() { Kind = PlateContourPresetKind.LShape, A = 9, B = 7, C = 4, D = 3 }, 0.25);
+            p.Contour.Holes = [[[1.5, 1.5], [3, 1.5], [3, 3], [1.5, 3]]];
+            p.Sides = PlateContourSides.All(p.Contour.Hull, PlateEdgeSupport.Pinned);
+            p.Sides[0].Support = PlateEdgeSupport.Fixed;
+            p.Sides[3].Support = PlateEdgeSupport.Free;
+            p.Columns = new() { CountX = 1, CountY = 1, X0 = 6, Y0 = 2 };
+            p.LoadCases[0].Loads.Add(new() { Kind = PlateLoadKind.Point, X = 6.1, Y = 2.05, F = 20 });
+            int w = 700, h = 500;
+            var canvas = new WizardSketchCanvas { Sketch = PlateWizardSketch.Build(p, 0) };
+            canvas.Measure(new Size(w, h));
+            canvas.Arrange(new Rect(0, 0, w, h));
+            var bmp = new RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32);
+            bmp.Render(canvas);
+            var enc = new PngBitmapEncoder();
+            enc.Frames.Add(BitmapFrame.Create(bmp));
+            using (var f = File.Create(Path.Combine(Path.GetTempPath(), "opencs-plate-sketch.png"))) enc.Save(f);
+
+            var s = (WizardSketch)canvas.Sketch!;
+            int ink = InkPixels(canvas, w, h);
+            Assert.True(ink > 2000, ink.ToString());
+            Assert.Equal(6, s.Items.OfType<SketchEdgeSupport>().Count());
+        });
+    }
+
     static void RunSta(Action action)
     {
         Exception? error = null;

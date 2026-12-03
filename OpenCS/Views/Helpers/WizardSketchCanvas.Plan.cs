@@ -7,14 +7,17 @@ using OpenCS.Utilites;
 namespace OpenCS.Views.Helpers;
 
 /// <summary>
-/// План плиты: одинаковый масштаб по U (X) и V (Y, вверх), контур по центру; сетка КЭ светлыми линиями, равномерная
-/// нагрузка — заливкой с подписью, опёртые кромки — штриховкой снаружи (шарнир — редкие засечки, защемление — частая
-/// косая), колонны — квадратами (защемление — залитый), силы из плоскости — кружком с крестом; размеры по X снизу, по Y
-/// справа.
+/// План плиты: одинаковый масштаб по U (X) и V (Y, вверх), габарит контура по центру; многоугольник с отверстиями
+/// (отверстия прозрачны и заштрихованы), сетка КЭ светлыми линиями внутри контура, равномерная нагрузка — заливкой с
+/// подписью, опёртые стороны — штриховкой снаружи (шарнир — редкие засечки, защемление — частая косая), номера всех
+/// сторон — в кружках снаружи, колонны — квадратами (защемление — залитый), силы из плоскости — кружком с крестом, номера
+/// узлов поверх (разведённые — с выноской); размеры габарита по X снизу, по Y справа.
 /// </summary>
 public sealed partial class WizardSketchCanvas
 {
     const double PlanHatch = 9, ColumnHalf = 5, ForceR = 7;
+    /// <summary>Полоса снаружи контура под штриховку опирания и номера сторон, пкс.</summary>
+    const double PlanOut = PlanHatch + 26;
 
     static readonly Pen GridPen = FrozenPen(Frozen(new SolidColorBrush(Color.FromRgb(0xDD, 0xDD, 0xDD))), 0.6);
     static readonly Pen PlateEdgePen = FrozenPen(BeamBrush, 1.4);
@@ -24,8 +27,8 @@ public sealed partial class WizardSketchCanvas
     {
         int rows = s.Items.OfType<SketchDimension>().Select(d => d.Row).DefaultIfEmpty(-1).Max() + 1;
         int cols = s.Items.OfType<SketchDimensionV>().Select(d => d.Col).DefaultIfEmpty(-1).Max() + 1;
-        double left = SideMargin, right = SideMargin / 2 + PlanHatch + DimGap + cols * DimRow;
-        double top = LabelH + PlanHatch + 12, bottom = PlanHatch + DimGap + rows * DimRow;
+        double left = Math.Max(SideMargin, PlanOut + 6), right = SideMargin / 2 + PlanOut + DimGap + cols * DimRow;
+        double top = LabelH + PlanOut + 12, bottom = PlanOut + DimGap + rows * DimRow;
         double fw = w - left - right, fh = h - top - bottom;
         if (fw <= 10 || fh <= 10) return;
         double du = s.UMax - s.UMin, dv = s.VMax - s.VMin;
@@ -45,58 +48,87 @@ public sealed partial class WizardSketchCanvas
         }
 
         var plate = s.Items.OfType<SketchPlate>().FirstOrDefault();
-        var rect = plate == null ? Rect.Empty : new Rect(new Point(X(plate.U1), Y(plate.V1)), new Point(X(plate.U2), Y(plate.V2)));
-
-        if (plate != null && s.Items.OfType<SketchAreaLoad>().FirstOrDefault() is { } load)
-            dc.DrawRectangle(LoadFill, null, rect);
-        if (plate != null && s.Items.OfType<SketchMeshGrid>().FirstOrDefault() is { } grid && grid.Step * k >= 3)
+        var rect = new Rect(new Point(X(s.UMin), Y(s.VMin)), new Point(X(s.UMax), Y(s.VMax)));
+        // контур с отверстиями: чётно-нечётная заливка — отверстия прозрачны
+        Geometry? shape = null, holes = null;
+        if (plate != null)
         {
-            for (double u = plate.U1 + grid.Step; u < plate.U2 - 1e-9; u += grid.Step)
-                dc.DrawLine(GridPen, new Point(X(u), rect.Top), new Point(X(u), rect.Bottom));
-            for (double v = plate.V1 + grid.Step; v < plate.V2 - 1e-9; v += grid.Step)
-                dc.DrawLine(GridPen, new Point(rect.Left, Y(v)), new Point(rect.Right, Y(v)));
+            StreamGeometry Loops(IEnumerable<IReadOnlyList<(double U, double V)>> loops)
+            {
+                var g = new StreamGeometry { FillRule = FillRule.EvenOdd };
+                using (var ctx = g.Open())
+                    foreach (var loop in loops.Where(l => l.Count >= 3))
+                    {
+                        ctx.BeginFigure(new Point(X(loop[0].U), Y(loop[0].V)), true, true);
+                        ctx.PolyLineTo(loop.Skip(1).Select(p => new Point(X(p.U), Y(p.V))).ToList(), true, false);
+                    }
+                g.Freeze();
+                return g;
+            }
+            shape = Loops(plate.Holes.Prepend(plate.Hull));
+            holes = Loops(plate.Holes);
         }
-        if (plate != null) dc.DrawRectangle(null, PlateEdgePen, rect);
+
+        if (shape != null && s.Items.OfType<SketchAreaLoad>().FirstOrDefault() is { } load)
+            dc.DrawGeometry(LoadFill, null, shape);
+        if (shape != null && s.Items.OfType<SketchMeshGrid>().FirstOrDefault() is { } grid && grid.Step * k >= 3)
+        {
+            dc.PushClip(shape);
+            for (double u = s.UMin + grid.Step; u < s.UMax - 1e-9; u += grid.Step)
+                dc.DrawLine(GridPen, new Point(X(u), rect.Top), new Point(X(u), rect.Bottom));
+            for (double v = s.VMin + grid.Step; v < s.VMax - 1e-9; v += grid.Step)
+                dc.DrawLine(GridPen, new Point(rect.Left, Y(v)), new Point(rect.Right, Y(v)));
+            dc.Pop();
+        }
+        if (holes != null && !holes.Bounds.IsEmpty)
+        {
+            // штриховка отверстий тонкими линиями 45°
+            dc.PushClip(holes);
+            var hb = holes.Bounds;
+            for (double t = -hb.Height; t < hb.Width; t += 6)
+                dc.DrawLine(GridPen, new Point(hb.Left + t, hb.Bottom), new Point(hb.Left + t + hb.Height, hb.Top));
+            dc.Pop();
+        }
+        if (shape != null) dc.DrawGeometry(null, PlateEdgePen, shape);
 
         foreach (var e in s.Items.OfType<SketchEdgeSupport>())
         {
-            var a = new Point(X(e.U1), Y(e.V1));
-            var b = new Point(X(e.U2), Y(e.V2));
-            dc.DrawLine(SupportedEdgePen, a, b);
-            // внешняя нормаль на экране: V вверх → минус по Y
-            var n = new Vector(e.NU, -e.NV);
-            var t = b - a;
-            double len = t.Length;
-            if (len < 1) continue;
-            t /= len;
-            bool fixedEdge = e.Kind == SketchPlanSupport.Fixed;
-            double step = fixedEdge ? 5 : 12;
-            for (double d = fixedEdge ? 0 : step / 2; d <= len + 1e-6; d += step)
+            var pts = e.Points.Select(p => new Point(X(p.U), Y(p.V))).ToList();
+            if (e.Kind != SketchPlanSupport.Free)
             {
-                var p = a + t * d;
-                var q = fixedEdge ? p + n * PlanHatch - t * 5 : p + n * (PlanHatch - 2);
-                dc.DrawLine(SupportPen, p, q);
+                bool fixedEdge = e.Kind == SketchPlanSupport.Fixed;
+                double step = fixedEdge ? 5 : 12;
+                for (int i = 0; i + 1 < pts.Count && i < e.Normals.Count; i++)
+                {
+                    var a = pts[i];
+                    var b = pts[i + 1];
+                    dc.DrawLine(SupportedEdgePen, a, b);
+                    // внешняя нормаль на экране: V вверх → минус по Y
+                    var n = new Vector(e.Normals[i].NU, -e.Normals[i].NV);
+                    var t = b - a;
+                    double len = t.Length;
+                    if (len < 1) continue;
+                    t /= len;
+                    for (double d = fixedEdge ? 0 : step / 2; d <= len + 1e-6; d += step)
+                    {
+                        var p = a + t * d;
+                        var q = fixedEdge ? p + n * PlanHatch - t * 5 : p + n * (PlanHatch - 2);
+                        dc.DrawLine(SupportPen, p, q);
+                    }
+                }
             }
+            // номер стороны — снаружи контура по нормали в середине длины
+            var sideText = Text(e.Label, BeamBrush);
+            var at = new Point(X(e.LabelU), Y(e.LabelV)) + new Vector(e.LabelNU, -e.LabelNV) * (PlanHatch + 4 + sideText.Height / 2);
+            double r = Math.Max(sideText.Width, sideText.Height) / 2 + 2;
+            dc.DrawEllipse(Brushes.White, SupportPen, at, r, r);
+            dc.DrawText(sideText, new Point(at.X - sideText.Width / 2, at.Y - sideText.Height / 2));
         }
 
         foreach (var c in s.Items.OfType<SketchColumn>())
         {
             var r = new Rect(X(c.U) - ColumnHalf, Y(c.V) - ColumnHalf, 2 * ColumnHalf, 2 * ColumnHalf);
             dc.DrawRectangle(c.Kind == SketchPlanSupport.Fixed ? BeamBrush : Brushes.White, SupportPen, r);
-        }
-
-        if (ShowNodeLabels && plate != null)
-        {
-            var center = new Point((rect.Left + rect.Right) / 2, (rect.Top + rect.Bottom) / 2);
-            foreach (var l in s.Items.OfType<SketchLabel>().Where(l => l.Kind == SketchLabelKind.Node))
-            {
-                // подпись — внутрь плиты от узла
-                double x = X(l.U), y = Y(l.V);
-                var ft = Text(l.Text, DimBrush);
-                double lx = x < center.X - 1 ? x + 6 : x > center.X + 1 ? x - 6 - ft.Width : x + 6;
-                double ly = y > center.Y + 1 ? y - 4 - ft.Height : y < center.Y - 1 ? y + 4 : y + 4;
-                Label(l.Text, DimBrush, lx, ly);
-            }
         }
 
         foreach (var f in s.Items.OfType<SketchNormalForce>())
@@ -114,17 +146,38 @@ public sealed partial class WizardSketchCanvas
             Label(Number(Math.Abs(f.Value)) + " " + Loc.S("WizardUnitKn"), PointBrush, c.X + ForceR + 3, c.Y - ForceR - LabelH + 4);
         }
 
+        if (ShowNodeLabels && plate != null)
+        {
+            var center = new Point((rect.Left + rect.Right) / 2, (rect.Top + rect.Bottom) / 2);
+            foreach (var l in s.Items.OfType<SketchLabel>().Where(l => l.Kind == SketchLabelKind.Node))
+            {
+                // подпись — внутрь плиты от узла; разведённая с соседними — у своего места с выноской к узлу
+                double x = X(l.U), y = Y(l.V);
+                var ft = Text(l.Text, DimBrush);
+                if (l.AtU is { } au && l.AtV is { } av)
+                {
+                    var to = new Point(X(au), Y(av));
+                    dc.DrawLine(DimPen, new Point(x, y), to);
+                    Label(l.Text, DimBrush, to.X - ft.Width / 2, to.Y - ft.Height / 2);
+                    continue;
+                }
+                double lx = x < center.X - 1 ? x + 6 : x > center.X + 1 ? x - 6 - ft.Width : x + 6;
+                double ly = y > center.Y + 1 ? y - 4 - ft.Height : y < center.Y - 1 ? y + 4 : y + 4;
+                Label(l.Text, DimBrush, lx, ly);
+            }
+        }
+
         if (plate != null && s.Items.OfType<SketchAreaLoad>().FirstOrDefault() is { } area)
             Label($"q = {Number(Math.Abs(area.Q))} {Loc.S("WizardUnitKpa")}" + (area.Q < 0 ? " ↑" : ""), LoadBrush,
-                rect.Left, rect.Top - PlanHatch - LabelH - 2);
+                rect.Left, rect.Top - PlanOut - LabelH - 2);
 
         double baseY = Y(s.VMin);
         foreach (var d in s.Items.OfType<SketchDimension>())
-            DrawDimension(dc, X(d.U1), X(d.U2), baseY + PlanHatch + DimGap + d.Row * DimRow, baseY + PlanHatch + 2 - SupportH - 8,
+            DrawDimension(dc, X(d.U1), X(d.U2), baseY + PlanOut + DimGap + d.Row * DimRow, baseY + PlanHatch + 2 - SupportH - 8,
                 Number(d.Value) + " " + Loc.S("WizardUnitM"), Text, EdgeSide(s, d));
         double rightX = X(s.UMax);
         foreach (var d in s.Items.OfType<SketchDimensionV>())
-            DrawDimensionV(dc, Y(d.V1), Y(d.V2), rightX + PlanHatch + DimGap + d.Col * DimRow, rightX + PlanHatch - 6,
+            DrawDimensionV(dc, Y(d.V1), Y(d.V2), rightX + PlanOut + DimGap + d.Col * DimRow, rightX + PlanHatch - 6,
                 Number(d.Value) + " " + Loc.S("WizardUnitM"), Text);
     }
 }

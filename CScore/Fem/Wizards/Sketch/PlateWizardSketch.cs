@@ -8,33 +8,62 @@ public static class PlateWizardSketch
     /// <summary>Предел числа линий сетки КЭ по стороне: мельче сетка на эскизе не рисуется.</summary>
     public const int MeshGridMaxLines = 120;
 
+    /// <summary>Доля наибольшего габарита плана — наименьшее расстояние между разведёнными подписями узлов.</summary>
+    public const double LabelGapShare = 0.08;
+
     /// <summary>
-    /// Сцена по проверенным параметрам (<see cref="WizardSketch.IsPlan"/>): U = X, V = Y. Контур, сетка КЭ (если линий не
-    /// больше <see cref="MeshGridMaxLines"/> на сторону), опёртые кромки с внешней нормалью, колонны, номера узлов схемы
-    /// (как у <see cref="PlateWizard.Generate"/>), размеры по X снизу (ряд 0 — привязка колонн, если они есть; ряд 1 —
-    /// a) и по Y справа, нагрузки загружения <paramref name="loadCaseIndex"/> (вне списка — без нагрузок).
+    /// Сцена по проверенным параметрам (<see cref="WizardSketch.IsPlan"/>): U = X, V = Y, рамка — габарит внешнего контура.
+    /// Контур с отверстиями, сетка КЭ (если линий не больше <see cref="MeshGridMaxLines"/> на сторону), все стороны
+    /// контура с номерами (как <see cref="PlateContourSides.Split"/>) и условиями, колонны, номера узлов схемы (как у
+    /// <see cref="PlateWizard.Generate"/>, разведены <see cref="SpreadLabels"/>), размеры габарита по X снизу (ряд 0 —
+    /// привязка колонн, если они есть) и по Y справа, нагрузки загружения <paramref name="loadCaseIndex"/> (вне списка —
+    /// без нагрузок).
     /// </summary>
     public static WizardSketch Build(PlateWizardParams p, int loadCaseIndex)
     {
-        var (a, b) = PlateWizard.Size(p);
-        var s = new WizardSketch { IsPlan = true, UMin = 0, UMax = a, VMin = 0, VMax = b };
+        var hull = p.Contour.Hull;
+        var (u0, v0, u1, v1) = PlateContourGeometry.Bounds(p.Contour);
+        double a = u1 - u0, b = v1 - v0;
+        var s = new WizardSketch { IsPlan = true, UMin = u0, UMax = u1, VMin = v0, VMax = v1 };
         if (Math.Max(a, b) / p.MeshStepM <= MeshGridMaxLines) s.Items.Add(new SketchMeshGrid(p.MeshStepM));
 
         bool hasLoad = loadCaseIndex >= 0 && loadCaseIndex < p.LoadCases.Count;
         double q = hasLoad ? p.LoadCases[loadCaseIndex].Loads.Where(l => l.Kind == PlateLoadKind.Uniform).Sum(l => l.Q) : 0;
         if (q != 0) s.Items.Add(new SketchAreaLoad(q));
-        s.Items.Add(new SketchPlate(0, 0, a, b));
+        static List<(double U, double V)> Pts(IEnumerable<double[]> loop) => [.. loop.Select(v => (v[0], v[1]))];
+        s.Items.Add(new SketchPlate(Pts(hull), [.. p.Contour.Holes.Select(h => (IReadOnlyList<(double, double)>)Pts(h))]));
 
-        var corners = PlateWizard.Corners(p);
-        (double NU, double NV)[] normals = [(0, -1), (1, 0), (0, 1), (-1, 0)];
-        var edges = PlateWizard.RectSupports(p);
-        for (int i = 0; i < 4; i++)
+        double sign = PlateContourGeometry.SignedArea(hull) >= 0 ? 1 : -1;   // внешняя нормаль: справа от обхода против часовой
+        foreach (var side in PlateContourSides.Split(hull))
         {
-            if (edges[i] == PlateEdgeSupport.Free) continue;
-            var (u1, v1) = corners[i];
-            var (u2, v2) = corners[(i + 1) % 4];
-            s.Items.Add(new SketchEdgeSupport(u1, v1, u2, v2,
-                edges[i] == PlateEdgeSupport.Fixed ? SketchPlanSupport.Fixed : SketchPlanSupport.Pinned, normals[i].NU, normals[i].NV));
+            var support = PlateContourSides.SupportOf(side, p.Sides);
+            var points = new List<(double U, double V)> { (hull[side.StartVertex][0], hull[side.StartVertex][1]) };
+            var normals = new List<(double NU, double NV)>();
+            double half = side.Length / 2, run = 0, lu = 0, lv = 0, lnu = 0, lnv = 0;
+            bool labelSet = false;
+            foreach (int e in PlateContourSides.Edges(side, hull.Count))
+            {
+                var c0 = hull[e]; var c1 = hull[(e + 1) % hull.Count];
+                double dx = c1[0] - c0[0], dy = c1[1] - c0[1], len = Math.Sqrt(dx * dx + dy * dy);
+                var n = len > 0 ? (sign * dy / len, -sign * dx / len) : (0.0, 0.0);
+                normals.Add(n);
+                points.Add((c1[0], c1[1]));
+                if (!labelSet && run + len >= half - 1e-12)
+                {
+                    double t = len > 0 ? (half - run) / len : 0;
+                    (lu, lv, lnu, lnv) = (c0[0] + t * dx, c0[1] + t * dy, n.Item1, n.Item2);
+                    labelSet = true;
+                }
+                run += len;
+            }
+            var kind = support switch
+            {
+                PlateEdgeSupport.Fixed => SketchPlanSupport.Fixed,
+                PlateEdgeSupport.Pinned => SketchPlanSupport.Pinned,
+                _ => SketchPlanSupport.Free,
+            };
+            s.Items.Add(new SketchEdgeSupport(points, kind, (side.Index + 1).ToString(CultureInfo.InvariantCulture), normals,
+                lu, lv, lnu, lnv));
         }
 
         var columns = PlateWizard.ColumnPoints(p);
@@ -53,16 +82,22 @@ public static class PlateWizardSketch
         foreach (var lc in p.LoadCases)
             foreach (var l in lc.Loads)
                 if (l.Kind == PlateLoadKind.Point && l.F != 0) Node(l.X, l.Y);
+        var texts = nodes.Select((n, i) => (n.U, n.V, (i + 1).ToString(CultureInfo.InvariantCulture))).ToList();
+        var spread = SpreadLabels(texts, LabelGapShare * Math.Max(a, b));
         for (int i = 0; i < nodes.Count; i++)
-            s.Items.Add(new SketchLabel(nodes[i].U, nodes[i].V, (i + 1).ToString(CultureInfo.InvariantCulture), SketchLabelKind.Node));
+        {
+            bool moved = Math.Abs(spread[i].X - nodes[i].U) > 1e-12 || Math.Abs(spread[i].Y - nodes[i].V) > 1e-12;
+            s.Items.Add(new SketchLabel(nodes[i].U, nodes[i].V, texts[i].Item3, SketchLabelKind.Node,
+                AtU: moved ? spread[i].X : null, AtV: moved ? spread[i].Y : null));
+        }
 
         if (p.Columns is { } cols)
         {
-            AddChain(s, ColumnChain(cols.X0, cols.StepX, cols.CountX, a), horizontal: true);
-            AddChain(s, ColumnChain(cols.Y0, cols.StepY, cols.CountY, b), horizontal: false);
+            AddChain(s, ColumnChain(cols.X0, cols.StepX, cols.CountX, u0, u1), horizontal: true);
+            AddChain(s, ColumnChain(cols.Y0, cols.StepY, cols.CountY, v0, v1), horizontal: false);
         }
-        s.Items.Add(new SketchDimension(0, a, s.Items.OfType<SketchDimension>().Any() ? 1 : 0, a));
-        s.Items.Add(new SketchDimensionV(0, b, s.Items.OfType<SketchDimensionV>().Any() ? 1 : 0, b));
+        s.Items.Add(new SketchDimension(u0, u1, s.Items.OfType<SketchDimension>().Any() ? 1 : 0, a));
+        s.Items.Add(new SketchDimensionV(v0, v1, s.Items.OfType<SketchDimensionV>().Any() ? 1 : 0, b));
 
         if (hasLoad)
             foreach (var l in p.LoadCases[loadCaseIndex].Loads)
@@ -70,12 +105,45 @@ public static class PlateWizardSketch
         return s;
     }
 
-    /// <summary>Точки цепочки размеров колонн по оси: 0, колонны, длина (без повторов).</summary>
-    static List<double> ColumnChain(double first, double step, int count, double length)
+    /// <summary>
+    /// Разводит близкие подписи: пары ближе <paramref name="minGapM"/> раздвигаются поровну вдоль соединяющего их вектора
+    /// (совпавшие — по направлению, зависящему от номера), не более 20 проходов. Порядок и тексты сохраняются.
+    /// </summary>
+    public static List<(double X, double Y, string Text)> SpreadLabels(IReadOnlyList<(double X, double Y, string Text)> labels,
+        double minGapM)
     {
-        var points = new List<double> { 0 };
+        var pts = labels.Select(l => (l.X, l.Y)).ToArray();
+        for (int pass = 0; pass < 20; pass++)
+        {
+            bool moved = false;
+            for (int i = 0; i < pts.Length; i++)
+                for (int j = i + 1; j < pts.Length; j++)
+                {
+                    double dx = pts[j].X - pts[i].X, dy = pts[j].Y - pts[i].Y, d = Math.Sqrt(dx * dx + dy * dy);
+                    if (d >= minGapM - 1e-12) continue;
+                    double ux, uy;
+                    if (d < 1e-12)
+                    {
+                        double ang = Math.PI / 4 + j * 2.399963;   // золотой угол — совпавшие расходятся веером
+                        (ux, uy) = (Math.Cos(ang), Math.Sin(ang));
+                    }
+                    else (ux, uy) = (dx / d, dy / d);
+                    double push = (minGapM - d) / 2 * (1 + 1e-9);
+                    pts[i] = (pts[i].X - ux * push, pts[i].Y - uy * push);
+                    pts[j] = (pts[j].X + ux * push, pts[j].Y + uy * push);
+                    moved = true;
+                }
+            if (!moved) break;
+        }
+        return [.. labels.Select((l, i) => (pts[i].X, pts[i].Y, l.Text))];
+    }
+
+    /// <summary>Точки цепочки размеров колонн по оси: начало габарита, колонны, конец (без повторов).</summary>
+    static List<double> ColumnChain(double first, double step, int count, double from, double to)
+    {
+        var points = new List<double> { from };
         for (int i = 0; i < count; i++) points.Add(first + i * step);
-        points.Add(length);
+        points.Add(to);
         var result = new List<double>();
         foreach (double x in points.Order())
             if (result.Count == 0 || x - result[^1] > 1e-9) result.Add(x);
