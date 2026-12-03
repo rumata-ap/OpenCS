@@ -19,13 +19,11 @@ public class SectionPlotViewHitTestTests
         Exception? error = null;
         bool? overlayHitTestVisible = null;
 
-        var thread = new System.Threading.Thread(() =>
+        StaThread.RunWithApp(app =>
         {
             try
             {
-                if (Application.Current == null)
                 {
-                    var app = new Application();
                     var res = app.Resources;
                     if (!res.Contains("BoolToVisibility"))
                         res["BoolToVisibility"] = new BooleanToVisibilityConverter();
@@ -47,9 +45,6 @@ public class SectionPlotViewHitTestTests
                 error = ex;
             }
         });
-        thread.SetApartmentState(System.Threading.ApartmentState.STA);
-        thread.Start();
-        thread.Join();
 
         Assert.Null(error);
         Assert.NotNull(overlayHitTestVisible);

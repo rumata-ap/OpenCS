@@ -182,7 +182,7 @@ public sealed class FragmentAuthoringTests : IDisposable
     public void Dialogs_ErrorUnderField_WindowStaysOpen()
     {
         Exception? failure = null;
-        var thread = new Thread(() =>
+        var thread = StaThread.New(() =>
         {
             try
             {

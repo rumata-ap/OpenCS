@@ -16,7 +16,7 @@ public class LiraSteelStiffnessProbeManualTests(ITestOutputHelper output)
     {
         if (Environment.GetEnvironmentVariable("OPENCS_LIRA_STIFFNESS_PROBE") != "1") return;
         Exception? error = null;
-        var thread = new Thread(() =>
+        var thread = StaThread.New(() =>
         {
             try
             {

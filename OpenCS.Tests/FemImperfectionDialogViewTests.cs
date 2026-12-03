@@ -19,7 +19,7 @@ public sealed class FemImperfectionDialogViewTests
     public void Radios_ReflectModel_AndStayExclusive()
     {
         Exception? error = null;
-        var thread = new Thread(() =>
+        var thread = StaThread.New(() =>
         {
             try
             {

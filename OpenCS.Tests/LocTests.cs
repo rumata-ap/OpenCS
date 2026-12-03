@@ -42,7 +42,7 @@ public class LocTests
     {
         Dictionary<string, string>? result = null;
         Exception? error = null;
-        var thread = new Thread(() =>
+        var thread = StaThread.New(() =>
         {
             try
             {

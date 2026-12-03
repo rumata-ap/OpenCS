@@ -20,7 +20,7 @@ public class FemAnalysisResultViewCtorTests
         string artifactDir = Path.Combine(Path.GetTempPath(), "opencs_view_ctor_" + Guid.NewGuid().ToString("N"));
         Exception? error = null;
 
-        var thread = new System.Threading.Thread(() =>
+        var thread = StaThread.New(() =>
         {
             try
             {

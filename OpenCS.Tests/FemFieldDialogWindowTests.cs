@@ -14,7 +14,7 @@ public sealed class FemFieldDialogWindowTests
     public void Window_Constructs_AndPreviewRenders()
     {
         Exception? error = null;
-        var thread = new Thread(() =>
+        var thread = StaThread.New(() =>
         {
             try
             {

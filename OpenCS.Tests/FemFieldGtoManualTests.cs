@@ -27,7 +27,7 @@ public class FemFieldGtoManualTests(ITestOutputHelper output)
         List<LiraStiffnessRecord>? stiff = null;
         Dictionary<int, int>? elementStiffness = null;
         Exception? err = null;
-        var t = new Thread(() =>
+        var t = StaThread.New(() =>
         {
             try
             {

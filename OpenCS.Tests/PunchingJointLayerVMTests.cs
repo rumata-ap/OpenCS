@@ -33,7 +33,7 @@ public sealed class PunchingJointLayerVMTests : IDisposable
     static void OnSta(Action body)
     {
         Exception? error = null;
-        var thread = new Thread(() =>
+        var thread = StaThread.New(() =>
         {
             Thread.CurrentThread.CurrentCulture = CultureInfo.GetCultureInfo("ru-RU");
             try { body(); } catch (Exception ex) { error = ex; }

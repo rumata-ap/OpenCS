@@ -118,7 +118,7 @@ public class LiraBoundaryTransferManualTests(ITestOutputHelper output)
     {
         LiraSchemaData? raw = null;
         string? title = null;
-        var thread = new Thread(() =>
+        var thread = StaThread.New(() =>
         {
             try { raw = LiraApiSchemaReader.Read(out _, out title, TonToKn); }
             catch { raw = null; }

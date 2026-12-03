@@ -27,7 +27,7 @@ public sealed class LoadHistoryResultViewTests
     {
         if (Environment.GetEnvironmentVariable("OPENCS_UI_APP_TESTS") != "1") return;
         Exception? error = null;
-        var thread = new Thread(() =>
+        var thread = StaThread.New(() =>
         {
             try
             {
@@ -75,7 +75,7 @@ public sealed class LoadHistoryResultViewTests
         var path = Path.Combine(Path.GetTempPath(), $"lh-ui-{Guid.NewGuid():N}.db");
         File.Copy(src, path);
         Exception? error = null;
-        var thread = new Thread(() =>
+        var thread = StaThread.New(() =>
         {
             try
             {

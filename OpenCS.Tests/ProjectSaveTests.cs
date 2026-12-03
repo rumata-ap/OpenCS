@@ -34,7 +34,7 @@ public sealed class ProjectSaveTests
     static void WithApp(Action<AppViewModel> test)
     {
         Exception? error = null;
-        var thread = new Thread(() =>
+        var thread = StaThread.New(() =>
         {
             string path = Path.Combine(Path.GetTempPath(), $"opencs-save-{Guid.NewGuid():N}.db");
             // Создание — внутри try: исключение в потоке теста иначе роняет весь хост прогона.

@@ -17,7 +17,7 @@ public sealed class EnumItemTemplatesTests
     public void Dictionary_Loads_WithBothTemplates()
     {
         Exception? error = null;
-        var thread = new Thread(() =>
+        var thread = StaThread.New(() =>
         {
             try
             {

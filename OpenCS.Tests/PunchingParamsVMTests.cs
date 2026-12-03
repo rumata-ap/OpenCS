@@ -164,11 +164,11 @@ public sealed class PunchingParamsVMTests
     public void Dialog_ParsesXaml_AndRendersPreview()
     {
         Exception? error = null;
-        var thread = new Thread(() =>
+        StaThread.RunWithApp(_ =>
         {
             try
             {
-                var app = System.Windows.Application.Current ?? new System.Windows.Application();
+                var app = System.Windows.Application.Current;
                 var res = app.Resources;
                 if (!res.Contains("BoolToVisibility")) res["BoolToVisibility"] = new System.Windows.Controls.BooleanToVisibilityConverter();
                 if (!res.Contains("InverseBool")) res["InverseBool"] = new OpenCS.Converters.InverseBoolConverter();
@@ -199,9 +199,6 @@ public sealed class PunchingParamsVMTests
             }
             catch (Exception ex) { error = ex; }
         });
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        thread.Join();
         Assert.Null(error);
     }
 

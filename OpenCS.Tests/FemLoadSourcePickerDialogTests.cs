@@ -14,7 +14,7 @@ public sealed class FemLoadSourcePickerDialogTests
     public void Dialogs_ParseXaml_AndShowSources()
     {
         Exception? error = null;
-        var thread = new Thread(() =>
+        var thread = StaThread.New(() =>
         {
             try
             {
@@ -69,7 +69,7 @@ public sealed class FemLoadSourcePickerDialogTests
     public void BatchMode_ParsesXaml_ChecksAndRestoresBatch()
     {
         Exception? error = null;
-        var thread = new Thread(() =>
+        var thread = StaThread.New(() =>
         {
             try
             {

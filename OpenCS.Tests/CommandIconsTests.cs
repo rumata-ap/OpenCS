@@ -112,7 +112,7 @@ public class CommandIconsTests
         Exception? error = null;
         List<string> notImages = [];
         int count = 0;
-        var thread = new Thread(() =>
+        var thread = StaThread.New(() =>
         {
             try
             {

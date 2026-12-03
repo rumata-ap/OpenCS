@@ -79,7 +79,7 @@ public sealed class StoreyFragmentMenuTests : IDisposable
     public void Dialogs_ParseXaml_NameFollowsLevels_ReportRows()
     {
         Exception? error = null;
-        var thread = new Thread(() =>
+        var thread = StaThread.New(() =>
         {
             try
             {
@@ -122,7 +122,7 @@ public sealed class StoreyFragmentMenuTests : IDisposable
     public void MasksDialog_NoSources_Disabled_WithSource_Selected()
     {
         Exception? error = null;
-        var thread = new Thread(() =>
+        var thread = StaThread.New(() =>
         {
             try
             {

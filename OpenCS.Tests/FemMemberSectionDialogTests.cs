@@ -12,7 +12,7 @@ public class FemMemberSectionDialogTests
     public void Ctor_WithSectionGeometry_CreatesPlotCanvasOnStaThread()
     {
         Exception? error = null;
-        var thread = new Thread(() =>
+        var thread = StaThread.New(() =>
         {
             try
             {

@@ -39,7 +39,7 @@ public sealed class FemWizardWindowTests : IDisposable
         TestProjectDb.Create(DbPath);
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         Exception? error = null;
-        var thread = new Thread(() =>
+        var thread = StaThread.New(() =>
         {
             try
             {
@@ -100,7 +100,7 @@ public sealed class FemWizardWindowTests : IDisposable
         TestProjectDb.Create(DbPath);
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         Exception? error = null;
-        var thread = new Thread(() =>
+        var thread = StaThread.New(() =>
         {
             try
             {
@@ -143,7 +143,7 @@ public sealed class FemWizardWindowTests : IDisposable
         TestProjectDb.Create(DbPath);
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         Exception? error = null;
-        var thread = new Thread(() =>
+        var thread = StaThread.New(() =>
         {
             try
             {
@@ -190,7 +190,7 @@ public sealed class FemWizardWindowTests : IDisposable
         TestProjectDb.Create(DbPath);
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         Exception? error = null;
-        var thread = new Thread(() =>
+        var thread = StaThread.New(() =>
         {
             try
             {

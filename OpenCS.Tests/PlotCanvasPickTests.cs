@@ -11,7 +11,7 @@ public sealed class PlotCanvasPickTests
     public void FindNearest_ReturnsElementAndIndex()
     {
         Exception? error = null;
-        var t = new Thread(() =>
+        var t = StaThread.New(() =>
         {
             try
             {
@@ -41,7 +41,7 @@ public sealed class PlotCanvasPickTests
     public void Legend_DrawnInLowerRightCorner_OnlyWhenSet()
     {
         Exception? error = null;
-        var t = new Thread(() =>
+        var t = StaThread.New(() =>
         {
             try
             {

@@ -103,7 +103,7 @@ public class FemBarDiagramVmTests
     public void Dialog_CreatesOnStaAndFollowsViewModel()
     {
         Exception? error = null;
-        var thread = new Thread(() =>
+        var thread = StaThread.New(() =>
         {
             try
             {

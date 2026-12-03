@@ -1322,7 +1322,7 @@ public sealed class PunchingFemServiceTests : IDisposable
         var s = Create();
         using var db = s.Db;
         Exception? error = null;
-        var thread = new Thread(() =>
+        var thread = StaThread.New(() =>
         {
             try
             {

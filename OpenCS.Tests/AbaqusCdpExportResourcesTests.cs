@@ -72,7 +72,7 @@ public sealed class AbaqusCdpExportResourcesTests
     public void ExportWindow_CreatesViewModelOnStaThread()
     {
         Exception? error = null;
-        var thread = new Thread(() =>
+        var thread = StaThread.New(() =>
         {
             try
             {

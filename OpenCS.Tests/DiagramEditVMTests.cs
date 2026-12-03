@@ -107,7 +107,7 @@ public class DiagramEditVMTests
     public void Page_SaveButton_EmptyTag_WarnsInLog()
     {
         Exception? error = null;
-        var thread = new Thread(() =>
+        var thread = StaThread.New(() =>
         {
             try
             {

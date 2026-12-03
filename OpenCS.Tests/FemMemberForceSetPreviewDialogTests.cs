@@ -16,7 +16,7 @@ public class FemMemberForceSetPreviewDialogTests
     public void Ctor_CreatesDialogOnStaAndLeavesResultUnconfirmed()
     {
         Exception? error = null;
-        var thread = new Thread(() =>
+        var thread = StaThread.New(() =>
         {
             try
             {
@@ -43,7 +43,7 @@ public class FemMemberForceSetPreviewDialogTests
     public void TakenTag_ShowsWarningUnderName_FreeDefaultHidesIt()
     {
         Exception? error = null;
-        var thread = new Thread(() =>
+        var thread = StaThread.New(() =>
         {
             try
             {

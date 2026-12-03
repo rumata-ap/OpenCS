@@ -135,7 +135,7 @@ public sealed class PunchingBatchResultVMTests
         var (result, task) = Run();
         Exception? error = null;
         int columns = 0;
-        var thread = new System.Threading.Thread(() =>
+        var thread = StaThread.New(() =>
         {
             try
             {
@@ -162,7 +162,7 @@ public sealed class PunchingBatchResultVMTests
         var (result, task) = Run();
         Exception? error = null;
         var log = new List<string>();
-        var thread = new System.Threading.Thread(() =>
+        var thread = StaThread.New(() =>
         {
             try
             {

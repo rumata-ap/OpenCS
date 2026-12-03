@@ -18,7 +18,7 @@ public sealed class CommonDialogsTests : IDisposable
     static void RunSta(Action action)
     {
         Exception? error = null;
-        var thread = new Thread(() =>
+        var thread = StaThread.New(() =>
         {
             try { action(); }
             catch (Exception ex) { error = ex; }

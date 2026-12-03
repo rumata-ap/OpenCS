@@ -129,7 +129,7 @@ public class ImportedBarSectionCreatorManualTests(ITestOutputHelper output)
         if (Environment.GetEnvironmentVariable("OPENCS_LIRA_STEEL_E2E") != "1") return;
         CScore.Import.LiraSchemaData? raw = null;
         Exception? error = null;
-        var thread = new Thread(() =>
+        var thread = StaThread.New(() =>
         {
             try { raw = LiraApiSchemaReader.Read(out _, out _); }
             catch (Exception ex) { error = ex; }

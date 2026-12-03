@@ -45,7 +45,7 @@ public sealed class LiraSecantHistoryManualTests(ITestOutputHelper output)
         LiraSchemaData? raw = null;
         string? title = null;
         Exception? error = null;
-        var thread = new Thread(() =>
+        var thread = StaThread.New(() =>
         {
             try { raw = LiraApiSchemaReader.Read(out _, out title); }
             catch (Exception ex) { error = ex; }
@@ -510,7 +510,7 @@ public sealed class LiraSecantHistoryManualTests(ITestOutputHelper output)
 
         List<ForceSet>? sets = null;
         Exception? error = null;
-        var thread = new Thread(() =>
+        var thread = StaThread.New(() =>
         {
             try { sets = LiraApiForceImporter.ReadLoadCaseForces(schema, ids, new LiraImportSettings()); }
             catch (Exception ex) { error = ex; }

@@ -102,7 +102,7 @@ public sealed class FemCsfeaBatchForceSetsVMTests
     public void Dialog_ParsesXaml()
     {
         Exception? error = null;
-        var thread = new Thread(() =>
+        var thread = StaThread.New(() =>
         {
             try
             {
