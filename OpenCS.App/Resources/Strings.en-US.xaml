@@ -8621,7 +8621,7 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="WizardCaseSnow">Snow</system:String>
    <system:String x:Key="CliCmdWizardTruss">Plane XZ truss from a parameters file (as the “Schema wizard → Truss” window)</system:String>
    <system:String x:Key="CliDescribeWizardTruss">Plane XZ truss: outline, web, span and panels, pinned or rigid joints or continuous chords, point hinges, supports on the bottom or top chord, chord and web sections, nodal and distributed chord loads</system:String>
-   <system:String x:Key="CliCmdWizardPlate">Rectangular slab from a parameter file (as the “Schema wizard → Slab” window)</system:String>
+   <system:String x:Key="CliCmdWizardPlate">Slab (polygon with openings; outline from the parameters or --dxf) from a parameter file (as the “Schema wizard → Slab” window)</system:String>
    <system:String x:Key="CliDescribeWizardPlate">Slab in the XY plane: contour with holes (vertices [x, y], any winding), plate section (project or thickness + concrete + rebar), side supports by side ends (free, pinned, fixed), column grid, mesh step, uniform and point loads</system:String>
    <system:String x:Key="WizardKindPlate">Slab</system:String>
    <system:String x:Key="WizardPlateSectionTag">Slab h={0} {1}</system:String>
@@ -8638,10 +8638,6 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="WizardPlateSectionHint">The section is created without rebar layers (elastic slab); an equal existing one is reused. Set reinforcement later in the slab properties</system:String>
    <system:String x:Key="WizardPlateEdges">Edge supports</system:String>
    <system:String x:Key="WizardPlateAllEdges">All edges</system:String>
-   <system:String x:Key="WizardPlateEdgeBottom">Bottom (y = 0)</system:String>
-   <system:String x:Key="WizardPlateEdgeRight">Right (x = a)</system:String>
-   <system:String x:Key="WizardPlateEdgeTop">Top (y = b)</system:String>
-   <system:String x:Key="WizardPlateEdgeLeft">Left (x = 0)</system:String>
    <system:String x:Key="WizardPlateEdgeFree">Free</system:String>
    <system:String x:Key="WizardPlateEdgePinned">Pinned</system:String>
    <system:String x:Key="WizardPlateEdgeFixed">Fixed</system:String>
@@ -8679,7 +8675,7 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="WizardErrPlatePointOutside">Force point is outside the slab</system:String>
    <system:String x:Key="WizardErrPlateContour">Slab contour: {0}</system:String>
    <system:String x:Key="WizardErrPlateHole">The hole is not inside the slab, touches its contour or crosses another hole</system:String>
-   <system:String x:Key="WizardErrPlateSideLost">Support of side {0} was lost when the contour was edited — set it again</system:String>
+   <system:String x:Key="WizardErrPlateSideLost">Side supports ({0}) were lost when the contour was edited — these sides are free, set them again</system:String>
    <system:String x:Key="WizardErrStoreyUnknown">No storey “{0}”</system:String>
    <system:String x:Key="WizardErrAxisUnknown">No axis “{0}”</system:String>
    <system:String x:Key="WizardErrPointNeedsSpan">A point load needs a specific span or cantilever</system:String>
@@ -8722,6 +8718,53 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="CliWizardDxfShift">Outline shifted by ({0}; {1}) m</system:String>
    <system:String x:Key="PlateDxfErrRole">Layer role “{0}”: expected LAYER=hull or LAYER=holes</system:String>
    <system:String x:Key="PlateDxf_SidesLost">Side conditions ({0}) did not match the sides of the drawing outline — these sides are free</system:String>
+   <system:String x:Key="WizardPlateTabContour">Outline</system:String>
+   <system:String x:Key="WizardPlateTabSupports">Supports</system:String>
+   <system:String x:Key="WizardPlateTabSection">Section and mesh</system:String>
+   <system:String x:Key="WizardPlateModePreset">Preset</system:String>
+   <system:String x:Key="WizardPlateModeVertices">Vertices</system:String>
+   <system:String x:Key="WizardPlatePreset">Shape</system:String>
+   <system:String x:Key="WizardPlatePresetRect">Rectangle a × b</system:String>
+   <system:String x:Key="WizardPlatePresetL">L-shape</system:String>
+   <system:String x:Key="WizardPlatePresetU">U-shape</system:String>
+   <system:String x:Key="WizardPlatePresetCircle">Circle</system:String>
+   <system:String x:Key="WizardPlatePresetPolygon">Regular polygon</system:String>
+   <system:String x:Key="WizardPlatePresetDiameter">Circumscribed diameter, m</system:String>
+   <system:String x:Key="WizardPlatePresetC">Cut c along X, m</system:String>
+   <system:String x:Key="WizardPlatePresetD">Cut d along Y, m</system:String>
+   <system:String x:Key="WizardPlatePresetN">Number of sides</system:String>
+   <system:String x:Key="WizardPlatePresetBad">Shape cannot be built: the cut must be smaller than the bounds, at least three sides</system:String>
+   <system:String x:Key="WizardPlatePresetHint">L — c × d cut at the top right; U — c × d opening at the top centre; circle — N = 0: sides by mesh step. Editing a vertex switches to “Vertices”</system:String>
+   <system:String x:Key="WizardPlateContour">Slab outline</system:String>
+   <system:String x:Key="WizardPlateHull">Outer contour, vertices</system:String>
+   <system:String x:Key="WizardPlateHoles">Openings</system:String>
+   <system:String x:Key="WizardPlateHoleN">Opening {0}</system:String>
+   <system:String x:Key="WizardPlateAddHole">Add</system:String>
+   <system:String x:Key="WizardPlateRemoveHole">Remove</system:String>
+   <system:String x:Key="WizardPlatePaste">Paste</system:String>
+   <system:String x:Key="WizardPlatePasteHint">Paste vertices from the clipboard: rows are vertices, columns x and y (Excel table, “;” or “,”)</system:String>
+   <system:String x:Key="WizardPlateFromDxf">From DXF…</system:String>
+   <system:String x:Key="WizardPlateFromPool">From pool…</system:String>
+   <system:String x:Key="WizardPlateShift">Move</system:String>
+   <system:String x:Key="WizardPlateRotate">Rotate</system:String>
+   <system:String x:Key="WizardPlateToOrigin">To origin</system:String>
+   <system:String x:Key="WizardPlateSideLength">Length, m</system:String>
+   <system:String x:Key="WizardPlateSidesHint">Sides are split at the outline corners, numbers as on the sketch; clicking a side on the sketch selects its row</system:String>
+   <system:String x:Key="WizardSketchStale">Sketch not updated: fix the error</system:String>
+   <system:String x:Key="WizardPlateDxfTitle">Slab outline from DXF</system:String>
+   <system:String x:Key="WizardPlateDxfUnits">Drawing units</system:String>
+   <system:String x:Key="WizardPlateDxfShift">Move the lower-left corner of the outline to the origin</system:String>
+   <system:String x:Key="WizardPlateDxfLayer">Layer</system:String>
+   <system:String x:Key="WizardPlateDxfContours">Contours</system:String>
+   <system:String x:Key="WizardPlateDxfRole">Role</system:String>
+   <system:String x:Key="WizardPlateDxfApply">Apply</system:String>
+   <system:String x:Key="PlateDxfRoleNone">—</system:String>
+   <system:String x:Key="PlateDxfRoleHull">Slab outline</system:String>
+   <system:String x:Key="PlateDxfRoleHoles">Openings</system:String>
+   <system:String x:Key="WizardPlatePoolTitle">Slab outline from the contour pool</system:String>
+   <system:String x:Key="WizardPlatePoolHint">Select the outer contour row and tick the openings. Pool coordinates are in metres</system:String>
+   <system:String x:Key="WizardPlatePoolContour">Contour</system:String>
+   <system:String x:Key="WizardPlatePoolHole">Opening</system:String>
    <system:String x:Key="CliErrUnknownWizard">Unknown wizard “{0}”; available: {1}</system:String>
    <system:String x:Key="WizardUnitM">m</system:String>
    <system:String x:Key="WizardUnitKnM">kN/m</system:String>

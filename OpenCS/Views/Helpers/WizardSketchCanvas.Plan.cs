@@ -19,6 +19,47 @@ public sealed partial class WizardSketchCanvas
     /// <summary>Полоса снаружи контура под штриховку опирания и номера сторон, пкс.</summary>
     const double PlanOut = PlanHatch + 26;
 
+    /// <summary>Номер выбранной стороны плана (0 — нет): подсвечена; щелчок по стороне выбирает её.</summary>
+    public static readonly DependencyProperty SelectedSideNumberProperty = DependencyProperty.Register(nameof(SelectedSideNumber),
+        typeof(int), typeof(WizardSketchCanvas),
+        new FrameworkPropertyMetadata(0, FrameworkPropertyMetadataOptions.AffectsRender | FrameworkPropertyMetadataOptions.BindsTwoWayByDefault));
+
+    /// <summary>Номер выбранной стороны плана (0 — нет).</summary>
+    public int SelectedSideNumber
+    {
+        get => (int)GetValue(SelectedSideNumberProperty);
+        set => SetValue(SelectedSideNumberProperty, value);
+    }
+
+    /// <summary>Стороны последнего рисунка плана в пикселях — для щелчка.</summary>
+    readonly List<(int Number, List<Point> Points)> _planSides = [];
+
+    static readonly Pen SelectedSidePen = FrozenPen(Frozen(new SolidColorBrush(Color.FromArgb(0x90, 0xFF, 0x98, 0x00))), 9);
+
+    protected override void OnMouseLeftButtonDown(System.Windows.Input.MouseButtonEventArgs e)
+    {
+        base.OnMouseLeftButtonDown(e);
+        if (Sketch is not { IsPlan: true } || _planSides.Count == 0) return;
+        var at = e.GetPosition(this);
+        int best = 0;
+        double bestD = 7;   // пкс
+        foreach (var (n, pts) in _planSides)
+            for (int i = 0; i + 1 < pts.Count; i++)
+            {
+                double d = DistanceToSegment(at, pts[i], pts[i + 1]);
+                if (d < bestD) (bestD, best) = (d, n);
+            }
+        SelectedSideNumber = best;
+    }
+
+    static double DistanceToSegment(Point p, Point a, Point b)
+    {
+        var ab = b - a;
+        double len2 = ab.LengthSquared;
+        double t = len2 > 0 ? Math.Clamp(Vector.Multiply(p - a, ab) / len2, 0, 1) : 0;
+        return (p - (a + ab * t)).Length;
+    }
+
     static readonly Pen GridPen = FrozenPen(Frozen(new SolidColorBrush(Color.FromRgb(0xDD, 0xDD, 0xDD))), 0.6);
     static readonly Pen PlateEdgePen = FrozenPen(BeamBrush, 1.4);
     static readonly Pen SupportedEdgePen = FrozenPen(BeamBrush, 3);
@@ -91,9 +132,16 @@ public sealed partial class WizardSketchCanvas
         }
         if (shape != null) dc.DrawGeometry(null, PlateEdgePen, shape);
 
+        _planSides.Clear();
         foreach (var e in s.Items.OfType<SketchEdgeSupport>())
         {
             var pts = e.Points.Select(p => new Point(X(p.U), Y(p.V))).ToList();
+            if (int.TryParse(e.Label, NumberStyles.Integer, CultureInfo.InvariantCulture, out int number))
+            {
+                _planSides.Add((number, pts));
+                if (number == SelectedSideNumber)
+                    for (int i = 0; i + 1 < pts.Count; i++) dc.DrawLine(SelectedSidePen, pts[i], pts[i + 1]);
+            }
             if (e.Kind != SketchPlanSupport.Free)
             {
                 bool fixedEdge = e.Kind == SketchPlanSupport.Fixed;

@@ -114,7 +114,7 @@
             </Grid.ColumnDefinitions>
 
             <!-- Параметры: геометрия, сечение, опоры -->
-            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <ScrollViewer VerticalScrollBarVisibility="Visible" HorizontalScrollBarVisibility="Disabled">
                 <ContentControl x:Name="PageHost" Content="{Binding Current}" Focusable="False"/>
             </ScrollViewer>
             <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" Background="Transparent"/>
@@ -130,9 +130,18 @@
                 </Grid.RowDefinitions>
                 <ContentControl Content="{Binding}" ContentTemplateSelector="{StaticResource SketchHead}" Focusable="False" Margin="0,0,0,4"/>
                 <Border Grid.Row="1" BorderBrush="#CCC" BorderThickness="1">
-                    <h:WizardSketchCanvas x:Name="SketchCanvas" Sketch="{Binding Sketch}"
-                                          ShowNodeLabels="{Binding ShowNodeLabels, FallbackValue=True}"
-                                          ShowMemberLabels="{Binding ShowMemberLabels, FallbackValue=True}"/>
+                    <Grid>
+                        <h:WizardSketchCanvas x:Name="SketchCanvas" Sketch="{Binding Sketch}"
+                                              ShowNodeLabels="{Binding ShowNodeLabels, FallbackValue=True}"
+                                              ShowMemberLabels="{Binding ShowMemberLabels, FallbackValue=True}"
+                                              SelectedSideNumber="{Binding SelectedSideNumber, FallbackValue=0}"/>
+                        <!-- эскиз не обновлён: параметры с ошибкой, показан последний верный -->
+                        <Border VerticalAlignment="Top" HorizontalAlignment="Center" Margin="0,6,0,0" Padding="8,2" CornerRadius="3"
+                                Background="#FFF3E0" BorderBrush="#FFB74D" BorderThickness="1" IsHitTestVisible="False"
+                                Visibility="{Binding SketchStale, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}">
+                            <TextBlock Text="{DynamicResource WizardSketchStale}" Foreground="#8D4A00"/>
+                        </Border>
+                    </Grid>
                 </Border>
                 <TextBlock Grid.Row="2" Text="{DynamicResource WizardVerticalHint}" Foreground="Gray" TextWrapping="Wrap" FontSize="11"
                            Margin="0,3,0,0"/>

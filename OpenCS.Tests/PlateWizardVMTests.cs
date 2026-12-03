@@ -36,38 +36,148 @@ public sealed class PlateWizardVMTests : IDisposable
     }
 
     [Fact]
-    public void AllEdges_SetsFour_AndShowsNullWhenMixed()
+    public void AllSides_SetsAll_AndShowsNullWhenMixed()
     {
         var vm = New();
-        Assert.Equal(PlateEdgeSupport.Pinned, vm.AllEdges);
-        vm.AllEdges = PlateEdgeSupport.Fixed;
-        Assert.Equal((PlateEdgeSupport.Fixed, PlateEdgeSupport.Fixed, PlateEdgeSupport.Fixed, PlateEdgeSupport.Fixed),
-            (vm.Bottom, vm.Right, vm.Top, vm.Left));
+        Assert.Equal(4, vm.Sides.Count);
+        Assert.Equal(PlateEdgeSupport.Pinned, vm.AllSides);
+        vm.AllSides = PlateEdgeSupport.Fixed;
+        Assert.All(vm.Sides, s => Assert.Equal(PlateEdgeSupport.Fixed, s.Support));
         Assert.Equal(4, vm.Sketch!.Items.OfType<SketchEdgeSupport>().Count(e => e.Kind == SketchPlanSupport.Fixed));
-        vm.Top = PlateEdgeSupport.Free;
-        Assert.Null(vm.AllEdges);
+        vm.Sides[2].Support = PlateEdgeSupport.Free;
+        Assert.Null(vm.AllSides);
         Assert.Equal(3, vm.Sketch!.Items.OfType<SketchEdgeSupport>().Count(e => e.Kind != SketchPlanSupport.Free));
     }
 
     [Fact]
-    public void Mechanism_ErrorUnderEdges_KeepsLastSketch_ColumnsFixIt()
+    public void Mechanism_ErrorUnderSides_SketchStale_ColumnsFixIt()
     {
         var vm = New();
         var sketch = vm.Sketch;
-        vm.AllEdges = PlateEdgeSupport.Free;
+        Assert.False(vm.SketchStale);
+        vm.AllSides = PlateEdgeSupport.Free;
         Assert.NotNull(vm.EdgesError);
         Assert.Same(sketch, vm.Sketch);
+        Assert.True(vm.SketchStale);
         Assert.Equal("Опирание кромок", vm.PathLabel(vm.Errors[0].Path));
 
         vm.HasColumns = true;
         vm.StepX = 3; vm.StepY = 3; vm.X0 = 1.5; vm.Y0 = 1.5;
         Assert.Empty(vm.Errors);
+        Assert.False(vm.SketchStale);
         Assert.Null(vm.EdgesError);
         Assert.Equal(4, vm.Sketch!.Items.OfType<SketchColumn>().Count());
 
         vm.StepX = 10;
         Assert.Contains("Колонны выходят", vm.ColumnsError);
     }
+
+    [Fact]
+    public void ChangingPreset_RebuildsVerticesAndSides()
+    {
+        var vm = New();
+        vm.Contour.PresetKind = PlateContourPresetKind.LShape;
+        vm.Contour.PresetC = 2; vm.Contour.PresetD = 3;
+        Assert.True(vm.Contour.IsPresetLive);
+        Assert.Equal(6, vm.Contour.Hull.Count);
+        Assert.Equal(6, vm.Sides.Count);
+        Assert.Equal(PlateContourPresetKind.LShape, vm.ToParams().Contour.Preset!.Kind);
+        vm.Contour.PresetC = 7;                                   // вырез шире плиты — пресет не строится
+        Assert.NotNull(vm.Contour.PresetError);
+        Assert.Equal(6, vm.Contour.Hull.Count);
+    }
+
+    [Fact]
+    public void EditingVertex_StopsPreset_KeepsSideSupportsByVertices()
+    {
+        var vm = New();
+        vm.Sides[0].Support = PlateEdgeSupport.Fixed;            // низ (0;0)–(6;0)
+        vm.Sides[1].Support = PlateEdgeSupport.Free;             // право
+        vm.Contour.Hull[2].X = 7;                                 // правый верх
+        Assert.False(vm.Contour.IsPresetLive);
+        Assert.Null(vm.ToParams().Contour.Preset);
+        Assert.Equal([PlateEdgeSupport.Fixed, PlateEdgeSupport.Free, PlateEdgeSupport.Pinned, PlateEdgeSupport.Pinned],
+            vm.Sides.Select(s => s.Support));
+        Assert.Null(vm.SidesWarning);
+        Assert.Equal((7.0, 6.0), (vm.ToParams().Sides[1].X2, vm.ToParams().Sides[1].Y2));
+    }
+
+    [Fact]
+    public void PasteHull_FromExcelText_DecimalComma_AndLostSidesWarned()
+    {
+        var vm = New();
+        vm.Sides[0].Support = PlateEdgeSupport.Fixed;
+        Assert.True(vm.Contour.PasteHullText("0\t0\r\n6\t0\r\n3\t4,5\r\n"));
+        Assert.Equal(3, vm.Contour.Hull.Count);
+        Assert.Equal(4.5, vm.Contour.Hull[2].Y);
+        Assert.Equal(3, vm.Sides.Count);
+        Assert.Equal(PlateEdgeSupport.Fixed, vm.Sides.Single(s => s.Side.Y1 == 0 && s.Side.Y2 == 0).Support);
+        Assert.NotNull(vm.SidesWarning);                          // правая и верхняя шарнирные стороны потеряны
+        Assert.False(vm.Contour.PasteHullText("x\ty"));
+        Assert.Equal(3, vm.Contour.Hull.Count);
+        Assert.Equal([(1.0, 2.5), (3.0, 4.0)], PlateContourVM.ParseTable("1,2.5\n3,4")!);
+    }
+
+    [Fact]
+    public void InvalidContour_SketchStale_ErrorUnderContour()
+    {
+        var vm = New();
+        var sketch = vm.Sketch;
+        vm.Contour.PasteHullText("0\t0\n6\t6\n6\t0\n0\t6");
+        Assert.True(vm.SketchStale);
+        Assert.Same(sketch, vm.Sketch);
+        Assert.NotNull(vm.ContourError);
+        Assert.Equal(Loc.S("WizardPlateContour"), vm.PathLabel("contour.hull"));
+    }
+
+    [Fact]
+    public void Holes_AddShiftRotate_ToOrigin_RoundTrip()
+    {
+        var vm = New();
+        vm.Contour.AddHoleCommand.Execute(null);
+        Assert.Single(vm.Contour.Holes);
+        Assert.Empty(vm.Errors);
+        Assert.Single(vm.Sketch!.Items.OfType<SketchPlate>().Single().Holes);
+        vm.Contour.Shift(2, 1);
+        Assert.Equal((2.0, 1.0), (vm.Contour.Hull[0].X, vm.Contour.Hull[0].Y));
+        Assert.Equal(PlateEdgeSupport.Pinned, vm.AllSides);       // сдвиг не меняет номера вершин — условия на месте
+        vm.Contour.Rotate(90);
+        Assert.Equal((8.0, 1.0), (vm.Contour.Hull[0].X, vm.Contour.Hull[0].Y));
+        vm.Contour.ToOrigin();
+        Assert.Equal(0.0, vm.Contour.Hull.Min(v => v.X));
+        var p = vm.ToParams();
+        Assert.Single(p.Contour.Holes);
+        Assert.Equal(FemWizardJson.Write(p), FemWizardJson.Write(New(p).ToParams()));
+        vm.Contour.RemoveHoleCommand.Execute(null);
+        Assert.Empty(vm.Contour.Holes);
+    }
+
+    [Fact]
+    public void Import_FromPicker_SetsContourAndSource()
+    {
+        var vm = New();
+        var src = new PlatePlanSourceParams { Dxf = new() { Path = "plan.dxf" } };
+        vm.Contour.DxfPicker = () => new PlateContourImport(
+            new PlateContourParams { Hull = [[0, 0], [9, 0], [9, 3], [0, 3]] }, src);
+        vm.Contour.FromDxfCommand.Execute(null);
+        Assert.False(vm.Contour.IsPresetLive);
+        Assert.Same(src, vm.ToParams().Source);
+        Assert.Equal(9.0, vm.Contour.Hull[1].X);
+        Assert.Equal(PlateEdgeSupport.Pinned, vm.Sides[0].Support);   // низ совпал концами с прежним — шарнир не потерян
+        vm.Contour.Hull[0].Y = -1;
+        Assert.Null(vm.ToParams().Source);                         // правка — источник сброшен
+    }
+
+    [Fact]
+    public void SelectedSide_ByNumber()
+    {
+        var vm = New();
+        vm.SelectedSideNumber = 3;
+        Assert.Same(vm.Sides[2], vm.SelectedSide);
+        vm.SelectedSideNumber = 0;
+        Assert.Null(vm.SelectedSide);
+    }
+
 
     [Fact]
     public void PlateCheck_OnlyOnTriggers_AndErrorUnderField()
@@ -79,7 +189,7 @@ public sealed class PlateWizardVMTests : IDisposable
             return p.Plate.Concrete == "B99" ? [new FieldError("plate.concrete", "нет класса")] : [];
         });
         int before = calls;
-        vm.A = 7;
+        vm.MeshStepM = 0.3;
         Assert.Equal(before, calls);
         vm.Concrete = "B99";
         Assert.Equal(before + 1, calls);

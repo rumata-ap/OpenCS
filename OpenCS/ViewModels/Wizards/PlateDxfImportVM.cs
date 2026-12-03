@@ -1,0 +1,127 @@
+using System.Collections.ObjectModel;
+using System.IO;
+using CScore.Fem.Wizards;
+using CScore.Fem.Wizards.Sketch;
+using CScore.Import.Cad;
+using OpenCS.Services;
+using OpenCS.Utilites;
+
+namespace OpenCS.ViewModels.Wizards;
+
+/// <summary>Слой чертежа в диалоге DXF плиты: имя, число замкнутых контуров, роль.</summary>
+public sealed class PlateDxfLayerRowVM(string name, int polygons, PlatePlanLayerRole role, Action changed) : ViewModelBase
+{
+    PlatePlanLayerRole _role = role;
+
+    public string Name { get; } = name;
+    public int Polygons { get; } = polygons;
+
+    public PlatePlanLayerRole Role
+    {
+        get => _role;
+        set
+        {
+            if (_role == value) return;
+            _role = value;
+            OnPropertyChanged();
+            changed();
+        }
+    }
+}
+
+/// <summary>
+/// Диалог «Контур плиты из DXF»: слои с ролями (угаданы по именам — <see cref="PlatePlanFromCad.Guess"/>), единицы
+/// чертежа (по <c>$INSUNITS</c>, иначе мм), сдвиг в начало координат; любая правка — пересчёт контура, замечаний и
+/// превью плана. Применить можно, если внешний контур получен.
+/// </summary>
+public sealed class PlateDxfImportVM : ViewModelBase
+{
+    readonly CadSnapshot _snapshot;
+    int _unitIndex;
+    bool _shift = true;
+    PlatePlanCadResult? _result;
+    WizardSketch? _preview;
+
+    /// <summary>Чтение чертежа; ошибки формата — <see cref="OpenCS.Services.Cad.DxfFileException"/>.</summary>
+    public PlateDxfImportVM(string path)
+    {
+        Path = path;
+        (_snapshot, double? mpu) = PlateWizardDxf.Read(path);
+        int u = OpenCS.Services.Cad.DxfFile.UnitIndexOf(mpu);
+        _unitIndex = u >= 0 ? u : 0;
+        FileHasUnits = u >= 0;
+        foreach (var l in _snapshot.Layers().Where(l => l.Polygons > 0))
+            Layers.Add(new PlateDxfLayerRowVM(l.Name, l.Polygons, PlatePlanFromCad.Guess(l.Name), Recompute));
+        Recompute();
+    }
+
+    public string Path { get; }
+    public string FileName => System.IO.Path.GetFileName(Path);
+
+    /// <summary>Единицы заданы в файле.</summary>
+    public bool FileHasUnits { get; }
+
+    public static IReadOnlyList<WizardOption<PlatePlanLayerRole>> Roles =>
+    [
+        new(PlatePlanLayerRole.None, Loc.S("PlateDxfRoleNone")), new(PlatePlanLayerRole.Hull, Loc.S("PlateDxfRoleHull")),
+        new(PlatePlanLayerRole.Holes, Loc.S("PlateDxfRoleHoles")),
+    ];
+
+    public IReadOnlyList<string> Units { get; } = OpenCS.Services.Cad.DxfFile.UnitLabels();
+
+    public ObservableCollection<PlateDxfLayerRowVM> Layers { get; } = [];
+    public ObservableCollection<string> Issues { get; } = [];
+
+    public int UnitIndex
+    {
+        get => _unitIndex;
+        set
+        {
+            if (_unitIndex == value || value < 0) return;
+            _unitIndex = value;
+            OnPropertyChanged();
+            Recompute();
+        }
+    }
+
+    public bool ShiftToOrigin
+    {
+        get => _shift;
+        set
+        {
+            if (_shift == value) return;
+            _shift = value;
+            OnPropertyChanged();
+            Recompute();
+        }
+    }
+
+    public PlatePlanCadResult? Result { get => _result; private set { _result = value; OnPropertyChanged(); OnPropertyChanged(nameof(CanApply)); } }
+    public WizardSketch? Preview { get => _preview; private set { _preview = value; OnPropertyChanged(); } }
+    public bool CanApply => _result?.Contour != null;
+
+    PlatePlanCadOptions Options() => new(Layers.ToDictionary(l => l.Name, l => l.Role, StringComparer.OrdinalIgnoreCase),
+        OpenCS.Services.Cad.DxfFile.UnitMeters[_unitIndex], _shift);
+
+    void Recompute()
+    {
+        var r = PlatePlanFromCad.Contour(_snapshot, Options());
+        Issues.Clear();
+        foreach (var i in r.Issues) Issues.Add(PlateWizardDxf.Text(i));
+        Result = r;
+        if (r.Contour is { } c)
+        {
+            // превью: контур и номера сторон, без сетки и нагрузок
+            var p = new PlateWizardParams { Contour = c, MeshStepM = double.MaxValue };
+            Preview = PlateWizardSketch.Build(p, -1);
+        }
+        else Preview = null;
+    }
+
+    /// <summary>Итог диалога: контур и источник (для повтора импорта); null — применить нельзя.</summary>
+    public PlateContourImport? Import()
+    {
+        var o = Options();
+        return _result?.Contour is { } c ? new PlateContourImport(c, PlateWizardDxf.Source(Path, o, _result)) : null;
+    }
+}

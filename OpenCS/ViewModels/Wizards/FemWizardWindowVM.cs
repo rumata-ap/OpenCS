@@ -36,7 +36,10 @@ public sealed class FemWizardWindowVM : ViewModelBase
         Truss = new TrussWizardVM(sections, sortament, gamma, p => FemWizardAuthoring.Validate(app.Db, p, null, sortament));
         Truss.Load(prefs.Truss ?? FemWizardDefaults.Truss());
         var plates = app.Db.PlateSections.Select(s => s.Tag).OrderBy(t => t, StringComparer.CurrentCultureIgnoreCase).ToList();
-        Plate = new PlateWizardVM(plates, gamma, p => FemWizardAuthoring.Validate(app.Db, p, null, sortament));
+        Plate = new PlateWizardVM(plates, gamma, p => FemWizardAuthoring.Validate(app.Db, p, null, sortament))
+        {
+            PoolContours = [.. app.Db.Contours],
+        };
         Plate.Load(prefs.Plate ?? FemWizardDefaults.Plate());
         foreach (IFemWizardPageVM page in new IFemWizardPageVM[] { Beam, Frame, Truss, Plate })
             page.Changed += () =>

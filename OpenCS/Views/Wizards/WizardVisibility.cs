@@ -13,6 +13,17 @@ public static class WizardVisibility
     /// <summary>Непустая строка → Visible, null и «» → Collapsed (строки ошибок под полями).</summary>
     public static IValueConverter NotEmpty { get; } = new NotEmptyConverter();
 
+    /// <summary>Не null → true (доступность полей выбранного элемента).</summary>
+    public static IValueConverter NotNull { get; } = new NotNullConverter();
+
+    sealed class NotNullConverter : IValueConverter
+    {
+        public object Convert(object? value, Type targetType, object parameter, CultureInfo culture) => value != null;
+
+        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) =>
+            throw new NotSupportedException();
+    }
+
     sealed class NotEmptyConverter : IValueConverter
     {
         public object Convert(object? value, Type targetType, object parameter, CultureInfo culture) =>

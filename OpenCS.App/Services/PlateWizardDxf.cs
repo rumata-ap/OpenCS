@@ -65,6 +65,17 @@ public static class PlateWizardDxf
         return r;
     }
 
+    /// <summary>Источник для параметров (повтор импорта): файл, единицы, сдвиг итога, роли слоёв кроме «нет».</summary>
+    public static PlatePlanSourceParams Source(string path, PlatePlanCadOptions options, PlatePlanCadResult result) => new()
+    {
+        Dxf = new()
+        {
+            Path = path, MetersPerUnit = options.MetersPerUnit, ShiftX = result.ShiftX, ShiftY = result.ShiftY,
+            Layers = options.Roles.Where(r => r.Value != PlatePlanLayerRole.None)
+                .ToDictionary(r => r.Key, r => r.Value == PlatePlanLayerRole.Hull ? "hull" : "holes"),
+        },
+    };
+
     /// <summary>Текст замечания разбора.</summary>
     public static string Text(PlatePlanIssue i) => string.Format(Loc.S("PlateDxf_" + i.Key), i.Arg);
 }

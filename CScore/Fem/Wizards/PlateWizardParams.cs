@@ -154,4 +154,23 @@ public sealed class PlateWizardParams
     public double MeshStepM { get; set; } = 0.25;
     /// <summary>Загружения с нагрузками.</summary>
     public List<PlateLoadCaseParams> LoadCases { get; set; } = [];
+    /// <summary>Откуда взят контур (для повтора импорта); null — задан в мастере.</summary>
+    public PlatePlanSourceParams? Source { get; set; }
+}
+
+/// <summary>Источник плана плиты.</summary>
+public sealed class PlatePlanSourceParams
+{
+    /// <summary>Чертёж DXF; null — не из DXF.</summary>
+    public PlateDxfSourceParams? Dxf { get; set; }
+}
+
+/// <summary>Контур из DXF: файл, метров в единице, применённый сдвиг, м, роли слоёв (<c>hull</c>, <c>holes</c>).</summary>
+public sealed class PlateDxfSourceParams
+{
+    public string Path { get; set; } = "";
+    public double MetersPerUnit { get; set; } = 0.001;
+    public double ShiftX { get; set; }
+    public double ShiftY { get; set; }
+    public Dictionary<string, string> Layers { get; set; } = [];
 }

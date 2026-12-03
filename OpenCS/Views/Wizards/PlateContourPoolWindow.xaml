@@ -1,0 +1,23 @@
+<Window x:Class="OpenCS.Views.Wizards.PlateContourPoolWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="{DynamicResource WizardPlatePoolTitle}" Width="460" Height="480" MinWidth="360" MinHeight="300"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+    <!-- DataContext — PlateContourPoolVM: внешний контур — выбранная строка, отверстия — флажки -->
+    <DockPanel Margin="12">
+        <TextBlock DockPanel.Dock="Top" Text="{DynamicResource WizardPlatePoolHint}" TextWrapping="Wrap" Foreground="DimGray" Margin="0,0,0,6"/>
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
+            <Button Content="{DynamicResource WizardPlateDxfApply}" IsEnabled="{Binding CanApply}" IsDefault="True" MinWidth="90"
+                    Padding="10,2" Margin="0,0,6,0" Click="Apply_Click"/>
+            <Button Content="{DynamicResource Cancel}" IsCancel="True" MinWidth="80" Padding="10,2"/>
+        </StackPanel>
+        <DataGrid ItemsSource="{Binding Items}" SelectedItem="{Binding Hull}" AutoGenerateColumns="False" CanUserAddRows="False"
+                  CanUserDeleteRows="False" HeadersVisibility="Column" SelectionMode="Single">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="{DynamicResource WizardPlatePoolContour}" Binding="{Binding Title}" IsReadOnly="True" Width="*"/>
+                <DataGridCheckBoxColumn Header="{DynamicResource WizardPlatePoolHole}" Width="90"
+                                        Binding="{Binding IsHole, UpdateSourceTrigger=PropertyChanged}"/>
+            </DataGrid.Columns>
+        </DataGrid>
+    </DockPanel>
+</Window>

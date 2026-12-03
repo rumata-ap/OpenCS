@@ -8621,7 +8621,7 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="WizardCaseSnow">Снег</system:String>
    <system:String x:Key="CliCmdWizardTruss">Плоская ферма XZ по файлу параметров (как окно «Мастер схемы → Ферма»)</system:String>
    <system:String x:Key="CliDescribeWizardTruss">Плоская ферма XZ: очертание, решётка, пролёт и панели, шарнирные, жёсткие узлы или неразрезные пояса, точечные шарниры, опоры по нижнему или верхнему поясу, сечения поясов и решётки, узловые и погонные нагрузки на пояса</system:String>
-   <system:String x:Key="CliCmdWizardPlate">Прямоугольная плита по файлу параметров (как окно «Мастер схемы → Плита»)</system:String>
+   <system:String x:Key="CliCmdWizardPlate">Плита (многоугольник с отверстиями; контур — из параметров или --dxf) по файлу параметров (как окно «Мастер схемы → Плита»)</system:String>
    <system:String x:Key="CliDescribeWizardPlate">Плита в плане XY: контур с отверстиями (вершины [x, y] в любом направлении обхода), сечение пластины (проекта или толщина + бетон + арматура), опирание сторон по концам стороны (свободна, шарнир, защемление), сетка колонн, шаг сетки, равномерные и сосредоточенные нагрузки</system:String>
    <system:String x:Key="WizardKindPlate">Плита</system:String>
    <system:String x:Key="WizardPlateSectionTag">Плита h={0} {1}</system:String>
@@ -8638,10 +8638,6 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="WizardPlateSectionHint">Сечение создаётся без слоёв армирования (упругая плита); равное существующее берётся повторно. Армирование задаётся потом в свойствах плиты</system:String>
    <system:String x:Key="WizardPlateEdges">Опирание кромок</system:String>
    <system:String x:Key="WizardPlateAllEdges">Все кромки</system:String>
-   <system:String x:Key="WizardPlateEdgeBottom">Нижняя (y = 0)</system:String>
-   <system:String x:Key="WizardPlateEdgeRight">Правая (x = a)</system:String>
-   <system:String x:Key="WizardPlateEdgeTop">Верхняя (y = b)</system:String>
-   <system:String x:Key="WizardPlateEdgeLeft">Левая (x = 0)</system:String>
    <system:String x:Key="WizardPlateEdgeFree">Свободна</system:String>
    <system:String x:Key="WizardPlateEdgePinned">Шарнир</system:String>
    <system:String x:Key="WizardPlateEdgeFixed">Защемление</system:String>
@@ -8679,7 +8675,7 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="WizardErrPlatePointOutside">Точка силы вне плиты</system:String>
    <system:String x:Key="WizardErrPlateContour">Контур плиты: {0}</system:String>
    <system:String x:Key="WizardErrPlateHole">Отверстие лежит не внутри плиты, касается её контура или пересекает другое отверстие</system:String>
-   <system:String x:Key="WizardErrPlateSideLost">Условие стороны {0} потеряно при правке контура — задайте заново</system:String>
+   <system:String x:Key="WizardErrPlateSideLost">Условия сторон ({0}) потеряны при правке контура — эти стороны свободны, задайте заново</system:String>
    <system:String x:Key="WizardErrStoreyUnknown">Этажа «{0}» нет</system:String>
    <system:String x:Key="WizardErrAxisUnknown">Оси «{0}» нет</system:String>
    <system:String x:Key="WizardErrPointNeedsSpan">Сосредоточенная нагрузка задаётся на конкретном пролёте или консоли</system:String>
@@ -8722,6 +8718,53 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="CliWizardDxfShift">Контур сдвинут на ({0}; {1}) м</system:String>
    <system:String x:Key="PlateDxfErrRole">Роль слоя «{0}»: ожидается СЛОЙ=hull или СЛОЙ=holes</system:String>
    <system:String x:Key="PlateDxf_SidesLost">Условия сторон ({0}) не совпали со сторонами контура из чертежа — эти стороны свободны</system:String>
+   <system:String x:Key="WizardPlateTabContour">Контур</system:String>
+   <system:String x:Key="WizardPlateTabSupports">Опоры</system:String>
+   <system:String x:Key="WizardPlateTabSection">Сечение и сетка</system:String>
+   <system:String x:Key="WizardPlateModePreset">Пресет</system:String>
+   <system:String x:Key="WizardPlateModeVertices">Вершины</system:String>
+   <system:String x:Key="WizardPlatePreset">Форма</system:String>
+   <system:String x:Key="WizardPlatePresetRect">Прямоугольник a × b</system:String>
+   <system:String x:Key="WizardPlatePresetL">Г-образная</system:String>
+   <system:String x:Key="WizardPlatePresetU">П-образная</system:String>
+   <system:String x:Key="WizardPlatePresetCircle">Круг</system:String>
+   <system:String x:Key="WizardPlatePresetPolygon">Правильный многоугольник</system:String>
+   <system:String x:Key="WizardPlatePresetDiameter">Диаметр описанной окружности, м</system:String>
+   <system:String x:Key="WizardPlatePresetC">Вырез c вдоль X, м</system:String>
+   <system:String x:Key="WizardPlatePresetD">Вырез d вдоль Y, м</system:String>
+   <system:String x:Key="WizardPlatePresetN">Число сторон</system:String>
+   <system:String x:Key="WizardPlatePresetBad">Форма не строится: вырез должен быть меньше габарита, сторон — не меньше трёх</system:String>
+   <system:String x:Key="WizardPlatePresetHint">Г — вырез c × d в правом верхнем углу; П — проём c × d по центру сверху; круг — N = 0: число сторон по шагу сетки. Правка вершины переводит в режим «Вершины»</system:String>
+   <system:String x:Key="WizardPlateContour">Контур плиты</system:String>
+   <system:String x:Key="WizardPlateHull">Внешний контур, вершины</system:String>
+   <system:String x:Key="WizardPlateHoles">Отверстия</system:String>
+   <system:String x:Key="WizardPlateHoleN">Отверстие {0}</system:String>
+   <system:String x:Key="WizardPlateAddHole">Добавить</system:String>
+   <system:String x:Key="WizardPlateRemoveHole">Удалить</system:String>
+   <system:String x:Key="WizardPlatePaste">Вставить</system:String>
+   <system:String x:Key="WizardPlatePasteHint">Вставить вершины из буфера: строки — вершины, столбцы x и y (таблица Excel, «;» или «,»)</system:String>
+   <system:String x:Key="WizardPlateFromDxf">Из DXF…</system:String>
+   <system:String x:Key="WizardPlateFromPool">Из пула…</system:String>
+   <system:String x:Key="WizardPlateShift">Сдвинуть</system:String>
+   <system:String x:Key="WizardPlateRotate">Повернуть</system:String>
+   <system:String x:Key="WizardPlateToOrigin">В начало координат</system:String>
+   <system:String x:Key="WizardPlateSideLength">Длина, м</system:String>
+   <system:String x:Key="WizardPlateSidesHint">Стороны — по изломам контура, номера — как на эскизе; щелчок по стороне на эскизе выбирает её строку</system:String>
+   <system:String x:Key="WizardSketchStale">Эскиз не обновлён: исправьте ошибку</system:String>
+   <system:String x:Key="WizardPlateDxfTitle">Контур плиты из DXF</system:String>
+   <system:String x:Key="WizardPlateDxfUnits">Единицы чертежа</system:String>
+   <system:String x:Key="WizardPlateDxfShift">Сдвинуть левый нижний угол контура в начало координат</system:String>
+   <system:String x:Key="WizardPlateDxfLayer">Слой</system:String>
+   <system:String x:Key="WizardPlateDxfContours">Контуров</system:String>
+   <system:String x:Key="WizardPlateDxfRole">Роль</system:String>
+   <system:String x:Key="WizardPlateDxfApply">Применить</system:String>
+   <system:String x:Key="PlateDxfRoleNone">—</system:String>
+   <system:String x:Key="PlateDxfRoleHull">Контур плиты</system:String>
+   <system:String x:Key="PlateDxfRoleHoles">Отверстия</system:String>
+   <system:String x:Key="WizardPlatePoolTitle">Контур плиты из пула контуров</system:String>
+   <system:String x:Key="WizardPlatePoolHint">Выделите строку внешнего контура и отметьте отверстия. Координаты пула — в метрах</system:String>
+   <system:String x:Key="WizardPlatePoolContour">Контур</system:String>
+   <system:String x:Key="WizardPlatePoolHole">Отверстие</system:String>
    <system:String x:Key="CliErrUnknownWizard">Неизвестный мастер «{0}»; есть: {1}</system:String>
    <system:String x:Key="WizardUnitM">м</system:String>
    <system:String x:Key="WizardUnitKnM">кН/м</system:String>

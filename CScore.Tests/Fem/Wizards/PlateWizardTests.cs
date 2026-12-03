@@ -23,9 +23,15 @@ public class PlateWizardJsonTests
                 new() { Tag = "q", Kind = FemWizardLoadCaseKind.ShortTerm, Loads = [new() { Q = 5 }] },
                 new() { Tag = "F", Loads = [new() { Kind = PlateLoadKind.Point, X = 3, Y = 2, F = 50 }] },
             ],
+            Source = new()
+            {
+                Dxf = new() { Path = @"C:\планы\этаж 2.dxf", MetersPerUnit = 0.001, ShiftX = -1, ShiftY = -2,
+                    Layers = new() { ["ПЛИТА"] = "hull", ["ОТВ"] = "holes" } },
+            },
         };
         string json = FemWizardJson.Write(p);
         Assert.Equal(json, FemWizardJson.Write(FemWizardJson.Read<PlateWizardParams>(json)));
+        Assert.Contains("\"metersPerUnit\": 0.001", json);
         Assert.Contains("\"kind\": \"existing\"", json);
         Assert.Contains("\"hull\"", json);
         Assert.Contains("\"x2\": 7.2", json);

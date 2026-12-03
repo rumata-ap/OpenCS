@@ -85,6 +85,48 @@ public sealed class PlateWizardDxfTests : IDisposable
     }
 
     [Fact]
+    public void DialogVM_GuessesRoles_RoleChangeRecomputes_ImportCarriesSource()
+    {
+        var vm = new OpenCS.ViewModels.Wizards.PlateDxfImportVM(Plan());
+        Assert.True(vm.FileHasUnits);
+        Assert.Equal(0, vm.UnitIndex);                            // мм
+        Assert.Equal(PlatePlanLayerRole.Hull, vm.Layers.Single(l => l.Name == "Плита").Role);
+        Assert.Equal(PlatePlanLayerRole.Holes, vm.Layers.Single(l => l.Name == "Отверстия").Role);
+        Assert.DoesNotContain(vm.Layers, l => l.Name == "Оси");   // без замкнутых контуров
+        Assert.True(vm.CanApply);
+        Assert.Single(vm.Result!.Contour!.Holes);
+        Assert.NotNull(vm.Preview);
+
+        vm.Layers.Single(l => l.Name == "Отверстия").Role = PlatePlanLayerRole.None;
+        Assert.Empty(vm.Result!.Contour!.Holes);
+        vm.ShiftToOrigin = false;
+        Assert.Equal(1.0, vm.Result!.Contour!.Hull.Min(v => v[0]), 9);
+
+        var import = vm.Import()!;
+        Assert.Equal(("hull", 0.001), (import.Source!.Dxf!.Layers["Плита"], import.Source.Dxf.MetersPerUnit));
+        Assert.False(import.Source.Dxf.Layers.ContainsKey("Отверстия"));
+
+        vm.Layers.Single(l => l.Name == "Плита").Role = PlatePlanLayerRole.None;
+        Assert.False(vm.CanApply);
+        Assert.Null(vm.Import());
+        Assert.NotEmpty(vm.Issues);
+    }
+
+    [Fact]
+    public void PoolVM_HullSelected_CheckedHolesTaken_SelfExcluded()
+    {
+        var hull = new CScore.Contour([0, 6, 6, 0, 0], [0, 0, 4, 4, 0], "Плита") { Type = CScore.ContourType.Hull };
+        var hole = new CScore.Contour([1, 2, 2, 1, 1], [1, 1, 2, 2, 1], "Отв") { Type = CScore.ContourType.Hole };
+        var vm = new OpenCS.ViewModels.Wizards.PlateContourPoolVM([hole, hull]);
+        Assert.Same(hull, vm.Hull!.Contour);
+        foreach (var i in vm.Items) i.IsHole = true;
+        var r = vm.Import()!;
+        Assert.Equal(4, r.Contour.Hull.Count);                    // замыкающая вершина снята
+        Assert.Single(r.Contour.Holes);
+        Assert.Null(r.Source);
+    }
+
+    [Fact]
     public void ParseRoles_RejectsUnknownRole()
     {
         var e = Assert.Throws<FormatException>(() => PlateWizardDxf.ParseRoles("ПЛИТА=slab"));

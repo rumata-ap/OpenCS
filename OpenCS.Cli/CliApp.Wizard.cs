@@ -88,10 +88,12 @@ sealed partial class CliApp
         else
             roles = snap.Layers().Select(l => (l.Name, Role: PlatePlanFromCad.Guess(l.Name)))
                 .Where(l => l.Role != PlatePlanLayerRole.None).ToDictionary(l => l.Name, l => l.Role, StringComparer.OrdinalIgnoreCase);
-        var r = PlateWizardDxf.Apply(p, snap, new PlatePlanCadOptions(roles, mpu, call.Parse.GetValue(_wizardShift)), out var messages);
+        var options = new PlatePlanCadOptions(roles, mpu, call.Parse.GetValue(_wizardShift));
+        var r = PlateWizardDxf.Apply(p, snap, options, out var messages);
         foreach (var m in messages) call.Err.WriteLine(m);
         if (r.Contour == null)
             throw new CliException(CliExitCode.Usage, string.Format(Loc.S("CliErrWizardDxfNoContour"), Path.GetFileName(path)));
+        p.Source = PlateWizardDxf.Source(Path.GetFullPath(path), options, r);
         if (r.ShiftX != 0 || r.ShiftY != 0)
             call.Err.WriteLine(string.Format(System.Globalization.CultureInfo.CurrentCulture, Loc.S("CliWizardDxfShift"), r.ShiftX, r.ShiftY));
     }
