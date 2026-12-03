@@ -77,13 +77,15 @@ sealed partial class CliApp
     /// <summary>
     /// Правка проекта: сам файл или копия с сохранением в --out. Ошибка в <paramref name="body"/> — копия в --out
     /// не сохраняется (проверки ввода идут до записи в БД, поэтому сам файл при ошибке не меняется).
+    /// Выполняется синхронно: исключение тела (в т. ч. <see cref="CliException"/> с кодом) выходит из вызова сразу,
+    /// а не остаётся в задаче — вызывающие читают результат тела сразу после <c>Edit</c>, не дожидаясь задачи.
     /// </summary>
     Task<int> Edit(CliCall call, Action<ProjectSession> body) =>
-        EditAsync(call, session =>
+        Task.FromResult(EditAsync(call, session =>
         {
             body(session);
             return Task.FromResult(CliExitCode.Ok);
-        });
+        }).GetAwaiter().GetResult());
 
     /// <summary>Асинхронная правка проекта: тело возвращает код; исключение — проект не записывается.</summary>
     async Task<int> EditAsync(CliCall call, Func<ProjectSession, Task<int>> body)
