@@ -152,7 +152,7 @@ public sealed class FemGroupTreeNodesTests
             // Узлы: подпись закреплений и примыкающие КонЭ по тегам узлов.
             var nodes = tree.NodesSubNode.Nodes;
             Assert.Equal(["1", "2"], nodes.Select(n => n.Node.NodeTag));
-            Assert.Equal("Tx Tz", nodes[1].Supports);
+            Assert.Equal("X Z", nodes[1].Supports);
             Assert.Equal(["Б1"], nodes[0].AdjacentMembers().Select(i => i.Member.ElemTag));
 
             // В узел КонЭ попадают только проверки, нацеленные на него; групповая — нет.

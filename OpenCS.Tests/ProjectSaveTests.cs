@@ -37,12 +37,17 @@ public sealed class ProjectSaveTests
         var thread = new Thread(() =>
         {
             string path = Path.Combine(Path.GetTempPath(), $"opencs-save-{Guid.NewGuid():N}.db");
-            var app = new AppViewModel(new LogService(), new NullFileDialogService(), path);
-            try { test(app); }
+            // Создание — внутри try: исключение в потоке теста иначе роняет весь хост прогона.
+            AppViewModel? app = null;
+            try
+            {
+                app = new AppViewModel(new LogService(), new NullFileDialogService(), path);
+                test(app);
+            }
             catch (Exception ex) { error = ex; }
             finally
             {
-                app.db.Dispose();
+                app?.db.Dispose();
                 Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
                 foreach (var suffix in new[] { "", "-wal", "-shm" })
                     try { File.Delete(path + suffix); } catch (IOException) { } catch (UnauthorizedAccessException) { }

@@ -50,7 +50,7 @@ public sealed class FemLineSupportTreeTests
         Assert.Equal(Loc.S("FemLineSupportPresetPlate"), groups[1].Label);
         Assert.Equal(2, groups[1].Count);
         Assert.Equal(12, groups[1].LengthM, 9);
-        Assert.Equal($"Kz′ = 50000 {Loc.S("FemBoundaryUnitKLine")}", groups[2].Label);
+        Assert.Equal($"Kz = 50000 {Loc.S("FemBoundaryUnitKLine")}", groups[2].Label);
         Assert.True(groups[3].IsLost);
         Assert.False(groups[3].IsEditable);
         Assert.True(groups[1].IsEditable);
@@ -64,10 +64,10 @@ public sealed class FemLineSupportTreeTests
     public void LineLabel_EdgeRotationAndSprings()
     {
         var s = new FemLineSupport { Mask = 4, FixEdgeRotation = true };
-        Assert.Equal($"Tz; {Loc.S("FemBoundaryLineEdgeRotation")}", FemBoundaryTree.LineLabel(s));
+        Assert.Equal($"Z; {Loc.S("FemBoundaryLineEdgeRotation")}", FemBoundaryTree.LineLabel(s));
         var k = new FemLineSupport();
         k.SetStiffnesses([0, 0, 0, 0, 0, 2e4]);
-        Assert.Equal($"Kuz′ = 20 {Loc.S("FemBoundaryUnitKrLine")}", FemBoundaryTree.LineLabel(k));
+        Assert.Equal($"Kuz = 20 {Loc.S("FemBoundaryUnitKrLine")}", FemBoundaryTree.LineLabel(k));
     }
 
     [Fact]

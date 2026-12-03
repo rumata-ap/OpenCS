@@ -65,6 +65,8 @@ public sealed class FemWizardWindowTests : IDisposable
             {
                 error = ex;
             }
+            // диспетчер потока — остановить: иначе его окна и таймеры переживают поток
+            finally { System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown(); }
         });
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
@@ -126,6 +128,8 @@ public sealed class FemWizardWindowTests : IDisposable
             {
                 error = ex;
             }
+            // диспетчер потока — остановить: иначе его окна и таймеры переживают поток
+            finally { System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown(); }
         });
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
@@ -170,6 +174,8 @@ public sealed class FemWizardWindowTests : IDisposable
             {
                 error = ex;
             }
+            // диспетчер потока — остановить: иначе его окна и таймеры переживают поток
+            finally { System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown(); }
         });
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
@@ -241,6 +247,8 @@ public sealed class FemWizardWindowTests : IDisposable
             {
                 error = ex;
             }
+            // диспетчер потока — остановить: иначе его окна и таймеры переживают поток
+            finally { System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown(); }
         });
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();

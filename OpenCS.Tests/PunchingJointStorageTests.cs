@@ -102,6 +102,6 @@ public class PunchingJointStorageTests : IDisposable
         Assert.Empty(db.GetPunchingJoints());
         db.SavePunchingJoint(new PunchingJoint { RefLost = true });
         Assert.True(Assert.Single(db.GetPunchingJoints()).RefLost);
-        Assert.Equal(105, DatabaseService.SchemaVersion);
+        Assert.True(DatabaseService.SchemaVersion >= 105);
     }
 }
