@@ -46,8 +46,7 @@ public static class FemWizardDefaults
     public static PlateWizardParams Plate() => new()
     {
         Contour = PlateContourPresets.Build(new() { Kind = PlateContourPresetKind.Rect, A = 6, B = 6 }, 0.25),
-        Sides = PlateContourPresets.RectSides(6, 6, PlateEdgeSupport.Pinned, PlateEdgeSupport.Pinned, PlateEdgeSupport.Pinned,
-            PlateEdgeSupport.Pinned),
+        Sides = PlateContourSides.All([[0, 0], [6, 0], [6, 6], [0, 6]], PlateEdgeSupport.Pinned),
         LoadCases =
         [
             new() { Tag = Loc.S("WizardCasePermanent"), Kind = FemWizardLoadCaseKind.Permanent, SelfWeight = true },
