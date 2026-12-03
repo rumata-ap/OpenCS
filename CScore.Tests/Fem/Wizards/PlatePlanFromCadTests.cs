@@ -63,6 +63,25 @@ public class PlatePlanFromCadTests
         Assert.Equal(["HullExtra", "HoleOutside"], r.Issues.Select(i => i.Key));
     }
 
+    /// <summary>CIRCLE на слое отверстий — круглое отверстие (многоугольник), на слое плиты — круглая плита.</summary>
+    [Fact]
+    public void Circles_become_round_hole_and_round_slab()
+    {
+        var s = new CadSnapshot();
+        s.Polygons.Add(Poly("ПЛИТА", (0, 0), (8000, 0), (8000, 6000), (0, 6000)));
+        s.Circles.Add(new CadCircle("ОТВ", 3000, 3000, 400));
+        var r = PlatePlanFromCad.Contour(s, Opt());
+        var hole = Assert.Single(r.Contour!.Holes);
+        Assert.InRange(hole.Count, 16, 72);
+        Assert.All(hole, v => Assert.Equal(0.4, Math.Sqrt((v[0] - 3) * (v[0] - 3) + (v[1] - 3) * (v[1] - 3)), 9));
+        Assert.Empty(r.Issues);
+
+        var round = new CadSnapshot();
+        round.Circles.Add(new CadCircle("ПЛИТА", 0, 0, 3000));
+        var rr = PlatePlanFromCad.Contour(round, Opt());
+        Assert.Equal(72, rr.Contour!.Hull.Count);
+    }
+
     [Fact]
     public void Overlapping_hole_is_skipped_with_issue()
     {

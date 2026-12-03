@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.IO;
 using CScore.Fem.Wizards;
 using CScore.Fem.Wizards.Sketch;
@@ -50,8 +51,9 @@ public sealed class PlateDxfImportVM : ViewModelBase
         int u = OpenCS.Services.Cad.DxfFile.UnitIndexOf(mpu);
         _unitIndex = u >= 0 ? u : 0;
         FileHasUnits = u >= 0;
-        foreach (var l in _snapshot.Layers().Where(l => l.Polygons > 0))
-            Layers.Add(new PlateDxfLayerRowVM(l.Name, l.Polygons, PlatePlanFromCad.Guess(l.Name), Recompute));
+        // замкнутые контуры слоя — полилинии и окружности (CIRCLE: круглое отверстие или круглая плита)
+        foreach (var l in _snapshot.Layers().Where(l => l.Polygons + l.Circles > 0))
+            Layers.Add(new PlateDxfLayerRowVM(l.Name, l.Polygons + l.Circles, PlatePlanFromCad.Guess(l.Name), Recompute));
         Recompute();
     }
 
@@ -107,6 +109,12 @@ public sealed class PlateDxfImportVM : ViewModelBase
     {
         var r = PlatePlanFromCad.Contour(_snapshot, Options());
         Issues.Clear();
+        // единиц в файле нет — выбранные в окне легко пропустить, а ошибка в 10–1000 раз видна только по размерам
+        if (!FileHasUnits && r.Contour is { } u)
+        {
+            var (x0, y0, x1, y1) = PlateContourGeometry.Bounds(u);
+            Issues.Add(string.Format(CultureInfo.CurrentCulture, Loc.S("PlateDxf_NoUnits"), Units[_unitIndex], x1 - x0, y1 - y0));
+        }
         foreach (var i in r.Issues) Issues.Add(PlateWizardDxf.Text(i));
         Result = r;
         if (r.Contour is { } c)

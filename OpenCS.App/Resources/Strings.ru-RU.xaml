@@ -8665,6 +8665,7 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="PlateDxf_HullInvalid">Внешний контур: {0}</system:String>
    <system:String x:Key="PlateDxf_HoleInvalid">Отверстие: {0} — пропущено</system:String>
    <system:String x:Key="PlateDxf_HoleOutside">Отверстие вне контура плиты или на его кромке — пропущено</system:String>
+   <system:String x:Key="PlateDxf_NoUnits">В файле не заданы единицы ($INSUNITS) — взяты «{0}»: плита {1:0.###} × {2:0.###} м. Проверьте размеры</system:String>
    <system:String x:Key="PlateDxf_HullExtra">Второй контур плиты вне внешнего — пропущен (мастер строит одну плиту по наибольшему контуру)</system:String>
    <system:String x:Key="PlateDxf_HoleOverlap">Отверстие пересекает другое — пропущено</system:String>
    <system:String x:Key="WizardErrPlateSectionMissing">Сечения пластины «{0}» нет в проекте — выберите заново</system:String>

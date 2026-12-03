@@ -31,7 +31,8 @@ public static class PlatePlanFromCad
         var roles = new Dictionary<string, PlatePlanLayerRole>(o.Roles, StringComparer.OrdinalIgnoreCase);
         PlatePlanLayerRole Role(string layer) => roles.TryGetValue(layer, out var r) ? r : PlatePlanLayerRole.None;
 
-        var hulls = s.Polygons.Where(p => Role(p.Layer) == PlatePlanLayerRole.Hull).ToList();
+        var outlines = Outlines(s, o.MetersPerUnit);
+        var hulls = outlines.Where(p => Role(p.Layer) == PlatePlanLayerRole.Hull).ToList();
         if (hulls.Count == 0)
             return new(null, 0, 0, [new PlatePlanIssue("NoHull")]);
 
@@ -53,7 +54,7 @@ public static class PlatePlanFromCad
         var shell = new PlateContourParams { Hull = hull };
         var holes = new List<List<double[]>>();
         var candidates = hulls.Where(p => !ReferenceEquals(p, outer))
-            .Concat(s.Polygons.Where(p => Role(p.Layer) == PlatePlanLayerRole.Holes));
+            .Concat(outlines.Where(p => Role(p.Layer) == PlatePlanLayerRole.Holes));
         foreach (var p in candidates)
         {
             var h = Loop(p);
@@ -76,6 +77,28 @@ public static class PlatePlanFromCad
             holes.Add(h);
         }
         return new(new PlateContourParams { Hull = hull, Holes = holes }, sx, sy, issues);
+    }
+
+    /// <summary>Отклонение хорды от окружности чертежа (CIRCLE), м.</summary>
+    public const double CircleDeviationM = 1e-3;
+
+    /// <summary>
+    /// Замкнутые контуры чертежа: полилинии и окружности (CIRCLE — круглая плита или круглое отверстие под трубу).
+    /// Окружность — правильный многоугольник с отклонением хорды <see cref="CircleDeviationM"/>, от 16 до 72 сторон.
+    /// </summary>
+    public static List<CadPolygon> Outlines(CadSnapshot s, double metersPerUnit)
+    {
+        var list = new List<CadPolygon>(s.Polygons);
+        foreach (var c in s.Circles)
+        {
+            double rM = c.R * metersPerUnit;
+            double cos = 1 - CircleDeviationM / rM;
+            int n = cos <= -1 ? 16 : (int)Math.Ceiling(Math.PI / Math.Acos(Math.Max(-1, cos)));
+            n = Math.Clamp(n, 16, 72);
+            list.Add(new CadPolygon(c.Layer, [.. Enumerable.Range(0, n).Select(i =>
+                new CadPoint(c.X + c.R * Math.Cos(2 * Math.PI * i / n), c.Y + c.R * Math.Sin(2 * Math.PI * i / n)))]));
+        }
+        return list;
     }
 
     /// <summary>Роль слоя по имени: «плит», «slab», «перекр», «контур» — контур; «отв», «проём», «hole», «opening» — отверстия.</summary>
