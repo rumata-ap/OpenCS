@@ -38,8 +38,12 @@ public static partial class PlateWizard
             return node;
         }
         foreach (var (ax, ay, mask) in AnchorPoints(p)) Node(ax, ay, mask);
-        if (p.Columns is { } columns)
-            foreach (var (cx, cy) in ColumnPoints(p)) Node(cx, cy, ColumnMask(columns.Support));
+        var columns = Columns(p);
+        var heads = columns.Select(c =>
+        {
+            var g = p.ColumnGroups[c.Group];
+            return Node(c.X, c.Y, g.Kind == PlateColumnKind.Point ? ColumnMask(g.Support) : 0);
+        }).ToList();
 
         double z = p.Contour.Z;
         var frame = new Frame3D(new PlanarVector3(0, 0, z), new PlanarVector3(1, 0, 0), new PlanarVector3(0, 1, 0), new PlanarVector3(0, 0, 1));
@@ -106,6 +110,37 @@ public static partial class PlateWizard
             }
             model.NodeLoads.AddRange(nodeLoads.Values.OrderBy(n => -n.NodeId));
         }
+
+        // колонны-стержни: узлы низа, затем верха (после узлов плана — номера плана как на эскизе); КонЭ «C…» — нижние
+        // (I — низ, J — плита), затем верхние (I — плита, J — верх); сторона b — по углу колонны
+        FemNode End(double x, double y, double zz, int mask)
+        {
+            int n = model.Nodes.Count + 1;
+            var node = new FemNode { Id = -n, NodeTag = n.ToString(CultureInfo.InvariantCulture), X = x, Y = y, Z = zz, DofMask = mask };
+            model.Nodes.Add(node);
+            return node;
+        }
+        var bars = columns.Select((c, k) => (c, Head: heads[k], G: p.ColumnGroups[c.Group]))
+            .Where(b => b.G.Kind == PlateColumnKind.Bar).ToList();
+        var below = bars.Select(b => End(b.c.X, b.c.Y, z - b.G.HeightBelow, ColumnEndMask(b.G.Support))).ToList();
+        var above = bars.Select(b => b.G.Above ? End(b.c.X, b.c.Y, z + b.G.HeightAbove, ColumnEndMask(b.G.Support)) : null).ToList();
+        int tagNo = 0;
+        void Bar(FemNode i, FemNode j, PlateColumnAt c)
+        {
+            string tag = "C" + (++tagNo).ToString(CultureInfo.InvariantCulture);
+            double a = c.AngleDeg * Math.PI / 180;
+            var rot = BeamLocalAxisConvention.RotationDeg(new PlanarVector3(i.X, i.Y, i.Z), new PlanarVector3(j.X, j.Y, j.Z),
+                new PlanarVector3(Math.Cos(a), Math.Sin(a), 0)) ?? 0;
+            model.Members.Add(new FemMember
+            {
+                Id = -(model.Members.Count + 1), ElemTag = tag, ElemType = "beam", NodeIdsJson = $"[{i.NodeTag},{j.NodeTag}]",
+                RotationDeg = Math.Abs(rot) < 1e-9 ? 0 : rot,
+            });
+            model.MemberRoles[tag] = ColumnRole(c.Group);
+        }
+        for (int k = 0; k < bars.Count; k++) Bar(below[k], bars[k].Head, bars[k].c);
+        for (int k = 0; k < bars.Count; k++)
+            if (above[k] is { } top) Bar(bars[k].Head, top, bars[k].c);
         return model;
     }
 

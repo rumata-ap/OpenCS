@@ -35,6 +35,11 @@ public static class FemWizardRules
                 Required("concrete", s.Concrete);
                 Required("rebar", s.Rebar);
                 break;
+            case FemWizardSectionKind.RcCircle:
+                Positive(e, $"{prefix}.d", s.D);
+                Required("concrete", s.Concrete);
+                Required("rebar", s.Rebar);
+                break;
             case FemWizardSectionKind.SteelCatalog:
                 Required("profile", s.Profile);
                 Required("steel", s.Steel);

@@ -35,20 +35,7 @@ public static class PlateWizardValidator
             if (string.IsNullOrWhiteSpace(plate.Rebar)) e.Add(new("plate.rebar", "WizardErrRequired"));
         }
 
-        bool columnsOk = true;
-        if (p.Columns is { } c)
-        {
-            int n = e.Count;
-            if (c.CountX < 1) e.Add(new("columns.countX", "WizardErrPlateColumnCount"));
-            if (c.CountY < 1) e.Add(new("columns.countY", "WizardErrPlateColumnCount"));
-            if (c.CountX > 1) FemWizardRules.Positive(e, "columns.stepX", c.StepX);
-            if (c.CountY > 1) FemWizardRules.Positive(e, "columns.stepY", c.StepY);
-            FemWizardRules.Finite(e, "columns.x0", c.X0);
-            FemWizardRules.Finite(e, "columns.y0", c.Y0);
-            if (e.Count == n && sizeOk && PlateWizard.ColumnPoints(p).Any(q => !PlateWizard.Inside(p, q.X, q.Y)))
-                e.Add(new("columns", "WizardErrPlateColumnOutside"));
-            columnsOk = e.Count == n;
-        }
+        bool columnsOk = ColumnGroups(e, p, sizeOk);
         if (sizeOk && columnsOk && !PlateWizard.IsStable(p)) e.Add(new("sides", "WizardErrPlateMechanism"));
 
         if (p.LoadCases.Count == 0) e.Add(new("loadCases", "WizardErrLoadCasesEmpty"));
@@ -75,6 +62,49 @@ public static class PlateWizardValidator
             }
         }
         return e;
+    }
+
+    /// <summary>Допуск совпадения колонн, м.</summary>
+    public const double ColumnDuplicateM = 1e-3;
+
+    /// <summary>
+    /// Группы колонн: источник точек (<see cref="PlateColumnSources.Raw"/>), высоты и сечение стержня; при верном
+    /// контуре — в группе есть колонны в плите, колонны не совпадают (в группе и между группами). Пропуски вне плиты —
+    /// не ошибка (<see cref="PlateWizard.ColumnNotes"/>). Возвращает «колонны верны».
+    /// </summary>
+    static bool ColumnGroups(List<FemWizardIssue> e, PlateWizardParams p, bool contourOk)
+    {
+        int before = e.Count;
+        var sourcesOk = new bool[p.ColumnGroups.Count];
+        for (int i = 0; i < p.ColumnGroups.Count; i++)
+        {
+            var g = p.ColumnGroups[i];
+            string path = $"columnGroups[{i}]";
+            int n = e.Count;
+            FemWizardRules.Finite(e, $"{path}.angle", g.Angle);
+            var (_, err) = PlateColumnSources.Raw(p, i);
+            if (err != null) e.Add(new($"{path}.{err.Path}", err.Key, err.Args));
+            sourcesOk[i] = e.Count == n;
+            if (g.Kind != PlateColumnKind.Bar) continue;
+            FemWizardRules.Positive(e, $"{path}.heightBelow", g.HeightBelow);
+            if (g.Above) FemWizardRules.Positive(e, $"{path}.heightAbove", g.HeightAbove);
+            FemWizardRules.Section(e, $"{path}.section", g.Section);
+        }
+        if (!contourOk) return e.Count == before;
+
+        var columns = PlateWizard.Columns(p);
+        for (int i = 0; i < p.ColumnGroups.Count; i++)
+            if (sourcesOk[i] && !columns.Any(c => c.Group == i)) e.Add(new($"columnGroups[{i}]", "WizardErrPlateColumnsNone"));
+        var reported = new HashSet<int>();
+        for (int a = 0; a < columns.Count; a++)
+            for (int b = a + 1; b < columns.Count; b++)
+            {
+                var (ca, cb) = (columns[a], columns[b]);
+                if (Math.Abs(ca.X - cb.X) > ColumnDuplicateM || Math.Abs(ca.Y - cb.Y) > ColumnDuplicateM || !reported.Add(cb.Group)) continue;
+                e.Add(new($"columnGroups[{cb.Group}]", "WizardErrPlateColumnsDuplicate",
+                    PlateWizard.GroupName(p, ca.Group), cb.X, cb.Y));
+            }
+        return e.Count == before;
     }
 
     /// <summary>

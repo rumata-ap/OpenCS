@@ -66,10 +66,31 @@ public static class PlateWizardSketch
                 lu, lv, lnu, lnv));
         }
 
-        var columns = PlateWizard.ColumnPoints(p);
-        if (p.Columns is { } c)
-            foreach (var (u, v) in columns)
-                s.Items.Add(new SketchColumn(u, v, c.Support == PlateColumnSupport.Fixed ? SketchPlanSupport.Fixed : SketchPlanSupport.Pinned));
+        // оси сеток групп «сетка» (каждая сетка один раз, со сдвигом контура из DXF) — под колоннами; рамка их охватывает
+        var (sdx, sdy) = PlateColumnSources.DxfShift(p);
+        var drawn = new HashSet<CScore.Grids.CoordinateGrid>();
+        foreach (var g in p.ColumnGroups)
+            if (g.Source == PlateColumnSource.Grid && PlateColumnSources.FindGrid(p, g.Grid?.Name) is { } grid && drawn.Add(grid))
+                foreach (var ax in grid.Axes)
+                {
+                    var (x1, y1, _) = grid.ToOwner(ax.X1, ax.Y1);
+                    var (x2, y2, _) = grid.ToOwner(ax.X2, ax.Y2);
+                    s.Items.Insert(0, new SketchGridAxis(x1 + sdx, y1 + sdy, x2 + sdx, y2 + sdy, ax.Name));
+                    s.UMin = Math.Min(s.UMin, Math.Min(x1, x2) + sdx); s.UMax = Math.Max(s.UMax, Math.Max(x1, x2) + sdx);
+                    s.VMin = Math.Min(s.VMin, Math.Min(y1, y2) + sdy); s.VMax = Math.Max(s.VMax, Math.Max(y1, y2) + sdy);
+                }
+
+        var resolved = PlateWizard.Columns(p);
+        var columns = resolved.Select(c => (c.X, c.Y)).ToList();
+        foreach (var c in resolved)
+        {
+            var g = p.ColumnGroups[c.Group];
+            var kind = g.Support == PlateColumnSupport.Fixed ? SketchPlanSupport.Fixed : SketchPlanSupport.Pinned;
+            s.Items.Add(new SketchColumn(c.X, c.Y, kind, g.Kind == PlateColumnKind.Bar ? Trace(g.Section, c) : null));
+        }
+        for (int gi = 0; gi < p.ColumnGroups.Count; gi++)
+            if (resolved.FirstOrDefault(c => c.Group == gi) is { } first)
+                s.Items.Add(new SketchLabel(first.X, first.Y, PlateWizard.GroupName(p, gi), SketchLabelKind.Member, Below: true));
 
         // номера узлов — как у генератора: опорные вершины A, B, колонны, точки сил всех загружений по порядку
         var nodes = new List<(double U, double V)>();
@@ -91,10 +112,12 @@ public static class PlateWizardSketch
                 AtU: moved ? spread[i].X : null, AtV: moved ? spread[i].Y : null));
         }
 
-        if (p.Columns is { } cols)
+        // цепочки размеров — по первой группе шагами
+        if (p.ColumnGroups.FirstOrDefault(g => g.Source == PlateColumnSource.Steps) is { Steps: { } st }
+            && PlateColumnSources.ParseSteps(st.StepsX) is { } sx && PlateColumnSources.ParseSteps(st.StepsY) is { } sy)
         {
-            AddChain(s, ColumnChain(cols.X0, cols.StepX, cols.CountX, u0, u1), horizontal: true);
-            AddChain(s, ColumnChain(cols.Y0, cols.StepY, cols.CountY, v0, v1), horizontal: false);
+            AddChain(s, ColumnChain(PlateColumnSources.Coordinates(st.X0, sx), u0, u1), horizontal: true);
+            AddChain(s, ColumnChain(PlateColumnSources.Coordinates(st.Y0, sy), v0, v1), horizontal: false);
         }
         s.Items.Add(new SketchDimension(u0, u1, s.Items.OfType<SketchDimension>().Any() ? 1 : 0, a));
         s.Items.Add(new SketchDimensionV(v0, v1, s.Items.OfType<SketchDimensionV>().Any() ? 1 : 0, b));
@@ -138,11 +161,30 @@ public static class PlateWizardSketch
         return [.. labels.Select((l, i) => (pts[i].X, pts[i].Y, l.Text))];
     }
 
+    /// <summary>
+    /// След сечения колонны-стержня в плане около (x; y): прямоугольник b × h со стороной b по углу колонны, круг —
+    /// 24-угольник; сечение проекта и сталь — без следа (null).
+    /// </summary>
+    public static IReadOnlyList<(double U, double V)>? Trace(FemWizardSectionChoice section, PlateColumnAt c)
+    {
+        if (section.Kind == FemWizardSectionKind.RcCircle)
+        {
+            if (!(section.D > 0)) return null;
+            double r = section.D / 2;
+            return [.. Enumerable.Range(0, 24).Select(i => (c.X + r * Math.Cos(i * Math.PI / 12), c.Y + r * Math.Sin(i * Math.PI / 12)))];
+        }
+        if (section.Kind != FemWizardSectionKind.RcRectangle || !(section.B > 0) || !(section.H > 0)) return null;
+        double a = c.AngleDeg * Math.PI / 180, ux = Math.Cos(a), uy = Math.Sin(a);
+        double hb = section.B / 2, hh = section.H / 2;
+        (double, double) P(double sb, double sh) => (c.X + sb * hb * ux - sh * hh * uy, c.Y + sb * hb * uy + sh * hh * ux);
+        return [P(-1, -1), P(1, -1), P(1, 1), P(-1, 1)];
+    }
+
     /// <summary>Точки цепочки размеров колонн по оси: начало габарита, колонны, конец (без повторов).</summary>
-    static List<double> ColumnChain(double first, double step, int count, double from, double to)
+    static List<double> ColumnChain(IReadOnlyList<double> coords, double from, double to)
     {
         var points = new List<double> { from };
-        for (int i = 0; i < count; i++) points.Add(first + i * step);
+        points.AddRange(coords.Where(x => x >= from - 1e-9 && x <= to + 1e-9));
         points.Add(to);
         var result = new List<double>();
         foreach (double x in points.Order())

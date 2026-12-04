@@ -30,19 +30,30 @@ public static partial class PlateWizard
         _ => 0,
     };
 
-    /// <summary>Маска узла колонны: шарнир — Z, защемление — Z, UX, UY.</summary>
+    /// <summary>Маска узла колонны-точки: шарнир — Z, защемление — Z, UX, UY.</summary>
     public static int ColumnMask(PlateColumnSupport s) => s == PlateColumnSupport.Fixed ? Z | UX | UY : Z;
 
-    /// <summary>Точки колонн по рядам: сначала y, затем x; без колонн — пусто.</summary>
-    public static List<(double X, double Y)> ColumnPoints(PlateWizardParams p)
-    {
-        var result = new List<(double, double)>();
-        if (p.Columns is not { } c) return result;
-        for (int j = 0; j < c.CountY; j++)
-            for (int i = 0; i < c.CountX; i++)
-                result.Add((c.X0 + i * c.StepX, c.Y0 + j * c.StepY));
-        return result;
-    }
+    /// <summary>Маска дальнего конца колонны-стержня: шарнир — X, Y, Z; защемление — все шесть.</summary>
+    public static int ColumnEndMask(PlateColumnSupport s) => s == PlateColumnSupport.Fixed ? 63 : 7;
+
+    /// <summary>Роль сечения колонн группы <paramref name="group"/> (с нуля): «column1»…</summary>
+    public static string ColumnRole(int group) => "column" + (group + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>Подпись группы: имя или «Колонны N».</summary>
+    public static string GroupName(PlateWizardParams p, int group) =>
+        string.IsNullOrWhiteSpace(p.ColumnGroups[group].Name) ? $"Колонны {group + 1}" : p.ColumnGroups[group].Name.Trim();
+
+    /// <summary>Колонны в плите по группам (<see cref="PlateColumnSources.Resolve"/>).</summary>
+    public static List<PlateColumnAt> Columns(PlateWizardParams p) => PlateColumnSources.Resolve(p).Columns;
+
+    /// <summary>Точки колонн в плите: группы по порядку, внутри — по рядам (сначала y, затем x) или как в таблице.</summary>
+    public static List<(double X, double Y)> ColumnPoints(PlateWizardParams p) => [.. Columns(p).Select(c => (c.X, c.Y))];
+
+    /// <summary>Замечания о пропущенных колоннах (вне плиты, в отверстии): путь группы, ключ, аргументы (группа, x, y).</summary>
+    public static List<FemWizardIssue> ColumnNotes(PlateWizardParams p) =>
+        [.. PlateColumnSources.Resolve(p).Skipped.Select(s => new FemWizardIssue($"columnGroups[{s.Group}]",
+            s.Reason == "hole" ? "WizardNotePlateColumnInHole" : "WizardNotePlateColumnOutside",
+            GroupName(p, s.Group), s.X, s.Y))];
 
     /// <summary>Переходное (до многоугольной генерации): габарит контура от начала координат, a × b.</summary>
     public static (double A, double B) Size(PlateWizardParams p) =>
@@ -82,7 +93,7 @@ public static partial class PlateWizard
 
     /// <summary>
     /// Плита неизменяема из плоскости (контур проверен): есть защемлённая сторона или колонна либо три неколлинеарные
-    /// точки шарнирного опирания (вершины шарнирных сторон, шарнирные колонны).
+    /// точки шарнирного опирания (вершины шарнирных сторон, шарнирные колонны-точки и колонны-стержни с шарниром на конце).
     /// </summary>
     public static bool IsStable(PlateWizardParams p)
     {
@@ -90,9 +101,10 @@ public static partial class PlateWizard
         var sides = PlateContourSides.Split(hull);
         var supports = sides.Select(s => PlateContourSides.SupportOf(s, p.Sides)).ToList();
         if (supports.Contains(PlateEdgeSupport.Fixed)) return true;
-        var columns = ColumnPoints(p);
-        if (columns.Count > 0 && p.Columns!.Support == PlateColumnSupport.Fixed) return true;
-        var points = new List<(double X, double Y)>(columns);
+        // колонна-точка или стержень с защемлённым дальним концом держит повороты плиты; шарнирные — точки опирания
+        var columns = Columns(p);
+        if (columns.Any(c => p.ColumnGroups[c.Group].Support == PlateColumnSupport.Fixed)) return true;
+        var points = columns.Select(c => (c.X, c.Y)).ToList();
         for (int k = 0; k < sides.Count; k++)
         {
             if (supports[k] != PlateEdgeSupport.Pinned) continue;

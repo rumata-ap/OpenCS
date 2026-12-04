@@ -120,11 +120,12 @@ public class PlateWizardValidatorTests
     }
 
     [Fact]
-    public void Columns_CountAndInside()
+    public void Columns_StepsAndInside()
     {
-        Assert.Equal(["columns.countX"], Paths(P(p => p.Columns = new() { CountX = 0, CountY = 1 })));
-        Assert.Equal(["columns"], Paths(P(p => p.Columns = new() { CountX = 2, CountY = 1, StepX = 7 })));
-        Assert.Equal(["columns.stepY"], Paths(P(p => p.Columns = new() { CountX = 1, CountY = 2, StepY = 0 })));
+        // старая сетка колонн — группа «точка» шагами; колонна вне плиты — пропуск, не ошибка
+        Assert.Empty(Paths(P(p => p.Columns = new() { CountX = 2, CountY = 1, StepX = 7 })));
+        Assert.Equal(["columnGroups[0]"], Paths(P(p => p.Columns = new() { CountX = 1, CountY = 1, X0 = 7 })));
+        Assert.Equal(["columnGroups[0].steps.stepsY"], Paths(P(p => p.Columns = new() { CountX = 1, CountY = 2, StepY = 0 })));
         Assert.Empty(Paths(P(p => p.Columns = new() { CountX = 2, CountY = 2, StepX = 6, StepY = 6 }))); // в углах
     }
 
@@ -217,7 +218,9 @@ public class PlateWizardValidatorTests
         var p = FemWizardDefaultsForTests.Plate();
         p.Contour.Holes.Add([[2, 2], [4, 2], [4, 4], [2, 4]]);
         p.Columns = new() { CountX = 1, CountY = 1, X0 = 3, Y0 = 3 };
-        Assert.Contains(PlateWizardValidator.Validate(p), i => i.Path == "columns" && i.Key == "WizardErrPlateColumnOutside");
+        Assert.Contains(PlateWizardValidator.Validate(p), i => i.Path == "columnGroups[0]" && i.Key == "WizardErrPlateColumnsNone");
+        var note = Assert.Single(PlateWizard.ColumnNotes(p));
+        Assert.Equal("WizardNotePlateColumnInHole", note.Key);
     }
 }
 

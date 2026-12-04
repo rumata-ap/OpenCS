@@ -87,7 +87,103 @@ public sealed class PlateSideParams
 /// <summary>Опирание плиты на колонну: шарнир (только прогиб) или защемление (прогиб и повороты).</summary>
 public enum PlateColumnSupport { Pinned, Fixed }
 
-/// <summary>Сетка точечных опор-колонн: countX × countY с шагами, первая колонна в (x0; y0).</summary>
+/// <summary>Откуда группа берёт точки колонн.</summary>
+public enum PlateColumnSource
+{
+    /// <summary>Пересечения осей координационной сетки проекта.</summary>
+    Grid,
+    /// <summary>Шаги по X и Y от первой колонны.</summary>
+    Steps,
+    /// <summary>Таблица точек (x, y, угол).</summary>
+    Table,
+}
+
+/// <summary>Вид колонн группы.</summary>
+public enum PlateColumnKind
+{
+    /// <summary>Стержень с сечением вниз (и по флажку вверх), АЖТ в плите — автоматически.</summary>
+    Bar,
+    /// <summary>Точечная опора — узел плиты с маской.</summary>
+    Point,
+}
+
+/// <summary>Точка колонны: x, y, м; угол направления стороны b сечения к оси X, град.</summary>
+public sealed class PlateColumnPoint
+{
+    public double X { get; set; }
+    public double Y { get; set; }
+    public double Angle { get; set; }
+}
+
+/// <summary>Колонны по сетке осей проекта: имя сетки и диапазоны осей двух семейств («1–7», «А–Г»; пусто — все).</summary>
+public sealed class PlateColumnGridParams
+{
+    /// <summary>Имя сетки осей проекта.</summary>
+    public string Name { get; set; } = "";
+    /// <summary>Оси первого семейства: «1–7», «1,3,5–7»; пусто — все оси первого семейства.</summary>
+    public string Axes1 { get; set; } = "";
+    /// <summary>Оси второго семейства; пусто — все оси второго семейства.</summary>
+    public string Axes2 { get; set; } = "";
+}
+
+/// <summary>Колонны шагами: первая в (x0; y0), пролёты списком «3×6; 2×7,2» по X и Y (пусто — один ряд).</summary>
+public sealed class PlateColumnStepsParams
+{
+    public double X0 { get; set; }
+    public double Y0 { get; set; }
+    /// <summary>Пролёты по X: «3×6; 2×7,2» или «6 6 7,2»; пусто — колонны только в x0.</summary>
+    public string StepsX { get; set; } = "6";
+    /// <summary>Пролёты по Y; пусто — колонны только в y0.</summary>
+    public string StepsY { get; set; } = "6";
+}
+
+/// <summary>
+/// Группа колонн мастера плиты: источник точек (сетка осей, шаги, таблица), вид (стержень или точка), сечение стержня,
+/// высоты вниз и вверх, условие дальнего конца стержня (или опирание точки).
+/// </summary>
+public sealed class PlateColumnGroupParams
+{
+    /// <summary>Подпись группы на эскизе; пусто — «Колонны N».</summary>
+    public string Name { get; set; } = "";
+    /// <summary>Источник точек: grid, steps, table.</summary>
+    public PlateColumnSource Source { get; set; } = PlateColumnSource.Steps;
+    /// <summary>Сетка осей (source = grid).</summary>
+    public PlateColumnGridParams? Grid { get; set; }
+    /// <summary>Шаги (source = steps).</summary>
+    public PlateColumnStepsParams? Steps { get; set; }
+    /// <summary>Точки (source = table).</summary>
+    public List<PlateColumnPoint> Points { get; set; } = [];
+    /// <summary>Угол стороны b сечения к оси X, град (сетка — к повороту сетки добавляется, шаги — как есть).</summary>
+    public double Angle { get; set; }
+    /// <summary>Вид: bar — стержень, point — точечная опора.</summary>
+    public PlateColumnKind Kind { get; set; } = PlateColumnKind.Bar;
+    /// <summary>Сечение стержня (bar).</summary>
+    public FemWizardSectionChoice Section { get; set; } = new() { Kind = FemWizardSectionKind.RcRectangle, B = 0.4, H = 0.4 };
+    /// <summary>Высота колонны вниз от срединной плоскости плиты, м (bar).</summary>
+    public double HeightBelow { get; set; } = 3;
+    /// <summary>Есть колонна сверху (bar).</summary>
+    public bool Above { get; set; }
+    /// <summary>Высота колонны вверх, м (bar, above).</summary>
+    public double HeightAbove { get; set; } = 3;
+    /// <summary>Дальний конец стержня (шарнир — X, Y, Z; защемление — все) или опирание точки (шарнир — Z; защемление — Z, UX, UY).</summary>
+    public PlateColumnSupport Support { get; set; } = PlateColumnSupport.Fixed;
+    /// <summary>Группа создана разбором DXF — заменяется повторным импортом.</summary>
+    public bool FromDxf { get; set; }
+
+    /// <summary>Сетка колонн подсреза 1 (countX × countY) — группа «точка» шагами.</summary>
+    public static PlateColumnGroupParams FromLegacy(PlateColumnsParams c)
+    {
+        static string Spans(int count, double step) => count > 1
+            ? $"{count - 1}×{step.ToString("R", System.Globalization.CultureInfo.InvariantCulture)}" : "";
+        return new()
+        {
+            Name = "Колонны", Source = PlateColumnSource.Steps, Kind = PlateColumnKind.Point, Support = c.Support,
+            Steps = new() { X0 = c.X0, Y0 = c.Y0, StepsX = Spans(c.CountX, c.StepX), StepsY = Spans(c.CountY, c.StepY) },
+        };
+    }
+}
+
+/// <summary>Сетка точечных опор-колонн подсреза 1: countX × countY с шагами, первая колонна в (x0; y0). Только для чтения старых параметров.</summary>
 public sealed class PlateColumnsParams
 {
     /// <summary>Число колонн вдоль X.</summary>
@@ -148,8 +244,17 @@ public sealed class PlateWizardParams
     public PlateContourParams Contour { get; set; } = new();
     /// <summary>Условия сторон внешнего контура; сторона без условия (и пустой список) — свободна.</summary>
     public List<PlateSideParams> Sides { get; set; } = [];
-    /// <summary>Сетка колонн; null — нет.</summary>
-    public PlateColumnsParams? Columns { get; set; }
+    /// <summary>Группы колонн.</summary>
+    public List<PlateColumnGroupParams> ColumnGroups { get; set; } = [];
+    /// <summary>Старый формат (сетка countX × countY): при чтении переводится в группу «точка» шагами, не пишется.</summary>
+    public PlateColumnsParams? Columns
+    {
+        get => null;
+        set { if (value != null) ColumnGroups.Add(PlateColumnGroupParams.FromLegacy(value)); }
+    }
+    /// <summary>Сетки осей проекта для групп «сетка» (заполняют служба и окно; не сохраняется).</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyList<CScore.Grids.CoordinateGrid> Grids { get; set; } = [];
     /// <summary>Целевой шаг сетки пластины, м.</summary>
     public double MeshStepM { get; set; } = 0.25;
     /// <summary>Загружения с нагрузками.</summary>

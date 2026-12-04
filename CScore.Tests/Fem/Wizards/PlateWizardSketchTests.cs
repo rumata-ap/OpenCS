@@ -34,7 +34,7 @@ public class PlateWizardSketchTests
         var plate = Assert.Single(s.Items.OfType<SketchPlate>());
         Assert.Equal(4, plate.Hull.Count);
         Assert.Empty(plate.Holes);
-        Assert.Equal(["1", "2"], s.Items.OfType<SketchLabel>().Select(l => l.Text));
+        Assert.Equal(["1", "2"], s.Items.OfType<SketchLabel>().Where(l => l.Kind == SketchLabelKind.Node).Select(l => l.Text));
         Assert.Equal(0, Assert.Single(s.Items.OfType<SketchDimension>()).Row);
         Assert.Equal(6.0, Assert.Single(s.Items.OfType<SketchDimensionV>()).Value);
     }
@@ -56,15 +56,15 @@ public class PlateWizardSketchTests
         Assert.Equal([(3.0, 4.0), (6.0, 4.0)], s.Items.OfType<SketchColumn>().Select(c => (c.U, c.V)));
         Assert.All(s.Items.OfType<SketchColumn>(), c => Assert.Equal(SketchPlanSupport.Fixed, c.Kind));
         // номера — как у генератора: силы всех загружений
-        Assert.Equal(6, s.Items.OfType<SketchLabel>().Count());
+        Assert.Equal(6, s.Items.OfType<SketchLabel>().Where(l => l.Kind == SketchLabelKind.Node).Count());
         Assert.Equal(20.0, Assert.Single(s.Items.OfType<SketchNormalForce>()).Value);
         Assert.Equal([3.0, 3.0, 3.0], s.Items.OfType<SketchDimension>().Where(d => d.Row == 0).Select(d => d.Value));
         Assert.Equal(9.0, s.Items.OfType<SketchDimension>().Single(d => d.Row == 1).Value);
         Assert.Equal([4.0, 2.0], s.Items.OfType<SketchDimensionV>().Where(d => d.Col == 0).Select(d => d.Value));
 
         var g = PlateWizard.Generate(p);
-        Assert.Equal(g.Nodes.Count, s.Items.OfType<SketchLabel>().Count());
-        Assert.All(g.Nodes, n => Assert.Contains(s.Items.OfType<SketchLabel>(), l => l.Text == n.NodeTag && l.U == n.X && l.V == n.Y));
+        Assert.Equal(g.Nodes.Count, s.Items.OfType<SketchLabel>().Where(l => l.Kind == SketchLabelKind.Node).Count());
+        Assert.All(g.Nodes, n => Assert.Contains(s.Items.OfType<SketchLabel>().Where(l => l.Kind == SketchLabelKind.Node), l => l.Text == n.NodeTag && l.U == n.X && l.V == n.Y));
     }
 
     [Fact]
@@ -159,7 +159,7 @@ public class PlateWizardSketchTests
             p.Columns = new() { CountX = 1, CountY = 1, X0 = 3, Y0 = 3 };
             p.LoadCases[0].Loads.Add(new() { Kind = PlateLoadKind.Point, X = 3.05, Y = 3.02, F = 10 });
         });
-        var labels = PlateWizardSketch.Build(p, 0).Items.OfType<SketchLabel>().ToList();
+        var labels = PlateWizardSketch.Build(p, 0).Items.OfType<SketchLabel>().Where(l => l.Kind == SketchLabelKind.Node).ToList();
         var col = labels.Single(l => l.U == 3 && l.V == 3);
         var force = labels.Single(l => l.U == 3.05);
         Assert.NotNull(col.AtU);

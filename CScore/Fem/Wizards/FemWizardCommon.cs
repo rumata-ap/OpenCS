@@ -9,6 +9,8 @@ public enum FemWizardSectionKind
     RcRectangle,
     /// <summary>Новое (или равное существующее) стальное сечение по сортаменту.</summary>
     SteelCatalog,
+    /// <summary>Новое (или равное существующее) круглое ЖБ-сечение Ø d.</summary>
+    RcCircle,
 }
 
 /// <summary>Выбор сечения роли мастера (балка, колонна, пояс…). Поля других видов не используются.</summary>
@@ -22,6 +24,8 @@ public sealed class FemWizardSectionChoice
     public double B { get; set; } = 0.3;
     /// <summary>Высота h, м (rcRectangle).</summary>
     public double H { get; set; } = 0.6;
+    /// <summary>Диаметр, м (rcCircle).</summary>
+    public double D { get; set; } = 0.4;
     /// <summary>Класс бетона, например «B25» (rcRectangle).</summary>
     public string Concrete { get; set; } = "B25";
     /// <summary>Класс продольной арматуры, например «A500» (rcRectangle).</summary>

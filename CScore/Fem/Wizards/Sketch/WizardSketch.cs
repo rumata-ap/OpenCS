@@ -80,8 +80,12 @@ public sealed record SketchPlate(IReadOnlyList<(double U, double V)> Hull, IRead
 public sealed record SketchEdgeSupport(IReadOnlyList<(double U, double V)> Points, SketchPlanSupport Kind, string Label,
     IReadOnlyList<(double NU, double NV)> Normals, double LabelU, double LabelV, double LabelNU, double LabelNV) : SketchItem;
 
-/// <summary>Колонна (точечная опора) плиты в плане, м.</summary>
-public sealed record SketchColumn(double U, double V, SketchPlanSupport Kind) : SketchItem;
+/// <summary>Колонна плиты в плане, м: значок опоры; <see cref="Outline"/> — след сечения стержня с поворотом (null — без следа).</summary>
+public sealed record SketchColumn(double U, double V, SketchPlanSupport Kind, IReadOnlyList<(double U, double V)>? Outline = null)
+    : SketchItem;
+
+/// <summary>Ось координационной сетки в плане: отрезок, м, и имя (кружок у начала).</summary>
+public sealed record SketchGridAxis(double U1, double V1, double U2, double V2, string Name) : SketchItem;
 
 /// <summary>Равномерная нагрузка по всей плите, кПа (плюс вниз) — заливка контура с подписью.</summary>
 public sealed record SketchAreaLoad(double Q) : SketchItem;
