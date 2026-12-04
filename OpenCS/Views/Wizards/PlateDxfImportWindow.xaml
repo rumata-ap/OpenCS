@@ -52,7 +52,7 @@
             <h:WizardSketchCanvas Sketch="{Binding Preview}" ShowNodeLabels="False"/>
         </Border>
         <StackPanel Grid.Row="1" Grid.ColumnSpan="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
-            <Button Content="{DynamicResource WizardPlateDxfApply}" IsEnabled="{Binding CanApply}" IsDefault="True" MinWidth="90"
+            <Button x:Name="ApplyButton" Content="{DynamicResource WizardPlateDxfApply}" IsEnabled="{Binding CanApply}" IsDefault="True" MinWidth="90"
                     Padding="10,2" Margin="0,0,6,0" Click="Apply_Click"/>
             <Button Content="{DynamicResource Cancel}" IsCancel="True" MinWidth="80" Padding="10,2"/>
         </StackPanel>

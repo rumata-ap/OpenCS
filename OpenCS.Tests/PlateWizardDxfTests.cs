@@ -182,6 +182,31 @@ public sealed class PlateWizardDxfTests : IDisposable
         Assert.NotEmpty(vm.Issues);
     }
 
+    /// <summary>Окно DXF разбирает разметку; Enter из таблицы слоёв применяет (таблица не забирает его себе).</summary>
+    [Fact]
+    public void DialogWindow_EnterFromLayersGrid_Applies()
+    {
+        string path = PlanWithColumns();
+        StaThread.Run(() =>
+        {
+            var vm = new OpenCS.ViewModels.Wizards.PlateDxfImportVM(path);
+            var w = new OpenCS.Views.Wizards.PlateDxfImportWindow(vm) { ShowActivated = false, WindowStartupLocation = System.Windows.WindowStartupLocation.Manual, Left = -10000 };
+            bool? result = null;
+            w.Loaded += (_, _) =>
+            {
+                var grid = (System.Windows.Controls.DataGrid)System.Windows.LogicalTreeHelper.GetChildren((System.Windows.Controls.DockPanel)
+                    ((System.Windows.Controls.Grid)w.Content).Children[0]).OfType<System.Windows.Controls.DataGrid>().Single();
+                grid.Focus();
+                var args = new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,
+                    System.Windows.PresentationSource.FromVisual(grid)!, 0, System.Windows.Input.Key.Enter)
+                { RoutedEvent = System.Windows.Input.Keyboard.PreviewKeyDownEvent };
+                grid.RaiseEvent(args);
+            };
+            result = w.ShowDialog();
+            Assert.True(result);
+        });
+    }
+
     [Fact]
     public void PoolVM_HullSelected_CheckedHolesTaken_SelfExcluded()
     {
