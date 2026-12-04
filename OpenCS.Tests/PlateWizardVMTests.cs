@@ -158,6 +158,41 @@ public sealed class PlateWizardVMTests : IDisposable
     }
 
     [Fact]
+    public void Dxf_round_column_keeps_circle_trace_on_sketch()
+    {
+        var vm = New();
+        var contour = vm.Contour.ToParams();
+        var round = new PlateColumnGroupParams
+        {
+            Name = "Колонна Ø400", Source = PlateColumnSource.Table, FromDxf = true, Points = [new() { X = 3, Y = 3 }],
+            Section = new() { Kind = FemWizardSectionKind.RcCircle, D = 0.4, Concrete = "B25" },
+        };
+        vm.Contour.DxfPicker = () => new PlateContourImport(contour, null, [round]);
+        vm.Contour.FromDxfCommand.Execute(null);
+        var g = Assert.Single(vm.ColumnGroups);
+        Assert.Equal(FemWizardSectionKind.RcCircle, g.Section.Kind);
+        Assert.Equal(24, Assert.Single(vm.Sketch!.Items.OfType<SketchColumn>()).Outline!.Count);
+    }
+
+    [Fact]
+    public void Point_and_bar_keep_own_support()
+    {
+        var vm = New();
+        var g = vm.AddColumnGroup(PlateColumnSource.Table);
+        Assert.Equal(PlateColumnSupport.Fixed, g.Support);          // стержень — защемлённый низ
+        g.Kind = PlateColumnKind.Point;
+        Assert.Equal(PlateColumnSupport.Pinned, g.Support);         // точка — шарнир по умолчанию
+        g.Support = PlateColumnSupport.Fixed;
+        g.Kind = PlateColumnKind.Bar;
+        g.Support = PlateColumnSupport.Pinned;
+        g.Kind = PlateColumnKind.Point;
+        Assert.Equal(PlateColumnSupport.Fixed, g.Support);
+        Assert.Equal(PlateColumnSupport.Fixed, vm.ToParams().ColumnGroups[0].Support);
+        g.Kind = PlateColumnKind.Bar;
+        Assert.Equal(PlateColumnSupport.Pinned, vm.ToParams().ColumnGroups[0].Support);
+    }
+
+    [Fact]
     public void Legacy_columns_open_as_point_group()
     {
         var p = FemWizardDefaults.Plate();

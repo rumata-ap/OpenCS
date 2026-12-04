@@ -199,7 +199,8 @@ public sealed partial class WizardSketchCanvas
 
         foreach (var c in s.Items.OfType<SketchColumn>())
         {
-            // след сечения стержня — в масштабе с поворотом; мельче значка — только значок
+            // след сечения стержня — в масштабе с поворотом; значок опоры — только если след почти не виден (иначе
+            // квадрат защемления закрывал бы круглый след на мелком масштабе)
             if (c.Outline is { Count: >= 3 } o)
             {
                 var g = new StreamGeometry();
@@ -210,7 +211,7 @@ public sealed partial class WizardSketchCanvas
                 }
                 g.Freeze();
                 dc.DrawGeometry(TraceFill, SupportPen, g);
-                if (g.Bounds.Width >= 2 * ColumnHalf) continue;
+                if (g.Bounds.Width >= 3) continue;
             }
             var r = new Rect(X(c.U) - ColumnHalf, Y(c.V) - ColumnHalf, 2 * ColumnHalf, 2 * ColumnHalf);
             dc.DrawRectangle(c.Kind == SketchPlanSupport.Fixed ? BeamBrush : Brushes.White, SupportPen, r);

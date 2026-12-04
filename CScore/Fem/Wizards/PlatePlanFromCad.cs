@@ -139,16 +139,20 @@ public static class PlatePlanFromCad
         int bad = 0;
         foreach (var poly in s.Polygons.Where(q => roles.Contains(q.Layer)))
         {
-            if (Rectangle(poly.Points.Select(q => (q.X * k + shiftX, q.Y * k + shiftY)).ToList()) is { } c) cols.Add(c);
+            if (Rectangle(poly.Points.Select(q => (q.X * k + shiftX, q.Y * k + shiftY)).ToList()) is { } c)
+                cols.Add(c with { X = Round(c.X), Y = Round(c.Y) });
             else bad++;
         }
         foreach (var c in s.Circles.Where(q => roles.Contains(q.Layer)))
-            cols.Add(new(c.X * k + shiftX, c.Y * k + shiftY, 0, true, 2 * c.R * k, 2 * c.R * k));
+            cols.Add(new(Round(c.X * k + shiftX), Round(c.Y * k + shiftY), 0, true, Round(2 * c.R * k), Round(2 * c.R * k)));
         int open = s.Paths.Count(q => !q.Closed && roles.Contains(q.Layer));
         if (bad > 0) issues.Add(new("ColumnShape", bad.ToString(System.Globalization.CultureInfo.CurrentCulture)));
         if (open > 0) issues.Add(new("ColumnOpen", open.ToString(System.Globalization.CultureInfo.CurrentCulture)));
         return (cols, issues);
     }
+
+    /// <summary>Координата колонны, м, до микрометра: единицы и сдвиг чертежа дают хвосты вида 1,5000000000000036.</summary>
+    static double Round(double m) => Math.Round(m, 6) + 0.0;
 
     static PlateCadColumn? Rectangle(List<(double X, double Y)> pts)
     {

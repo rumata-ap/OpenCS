@@ -46,6 +46,7 @@ public class PlatePlanFromCadTests
         Assert.True(cols[4].Circle);
         Assert.Equal(0.4, cols[4].B, 9);
         Assert.Equal(["ColumnShape", "ColumnOpen"], issues.Select(i => i.Key));
+        Assert.All(cols, c => Assert.Equal(Math.Round(c.X, 6), c.X));                      // без хвостов сдвига и единиц
 
         var groups = PlatePlanFromCad.Groups(cols, "B30");
         Assert.Equal(["Колонна 400×400", "Колонна 600×300", "Колонна Ø400"], groups.Select(g => g.Name));

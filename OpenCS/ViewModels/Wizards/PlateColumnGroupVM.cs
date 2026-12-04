@@ -35,7 +35,8 @@ public sealed class PlateColumnGroupVM : FemWizardFieldVM
     int _count;
     PlateColumnSource _source = PlateColumnSource.Steps;
     PlateColumnKind _kind = PlateColumnKind.Bar;
-    PlateColumnSupport _support = PlateColumnSupport.Fixed;
+    // дальний конец стержня и опирание точки — свои значения: переключение вида не переносит одно в другое
+    PlateColumnSupport _barSupport = PlateColumnSupport.Fixed, _pointSupport = PlateColumnSupport.Pinned;
     string? _sourceError, _gridError, _axes1Error, _axes2Error, _x0Error, _y0Error, _stepsXError, _stepsYError, _pointsError,
         _angleError, _heightBelowError, _heightAboveError;
 
@@ -107,7 +108,7 @@ public sealed class PlateColumnGroupVM : FemWizardFieldVM
         set
         {
             if (!Set(ref _kind, value)) return;
-            OnPropertyChanged(nameof(IsBar)); OnPropertyChanged(nameof(IsPoint));
+            OnPropertyChanged(nameof(IsBar)); OnPropertyChanged(nameof(IsPoint)); OnPropertyChanged(nameof(Support));
         }
     }
     public bool IsBar => _kind == PlateColumnKind.Bar;
@@ -115,7 +116,16 @@ public sealed class PlateColumnGroupVM : FemWizardFieldVM
     public double HeightBelow { get => _heightBelow; set => Set(ref _heightBelow, value); }
     public bool Above { get => _above; set => Set(ref _above, value); }
     public double HeightAbove { get => _heightAbove; set => Set(ref _heightAbove, value); }
-    public PlateColumnSupport Support { get => _support; set => Set(ref _support, value); }
+    /// <summary>Дальний конец стержня (вид «стержень») или опирание точки (вид «точка»).</summary>
+    public PlateColumnSupport Support
+    {
+        get => IsBar ? _barSupport : _pointSupport;
+        set
+        {
+            if (IsBar) Set(ref _barSupport, value);
+            else Set(ref _pointSupport, value);
+        }
+    }
 
     /// <summary>Группа из DXF (заменяется повторным импортом).</summary>
     public bool FromDxf { get => _fromDxf; set => Set(ref _fromDxf, value); }
@@ -155,7 +165,7 @@ public sealed class PlateColumnGroupVM : FemWizardFieldVM
     public PlateColumnGroupParams ToParams() => new()
     {
         Name = _name, Source = _source, Angle = _angle, Kind = _kind, Section = Section.ToChoice(), HeightBelow = _heightBelow,
-        Above = _above, HeightAbove = _heightAbove, Support = _support, FromDxf = _fromDxf,
+        Above = _above, HeightAbove = _heightAbove, Support = Support, FromDxf = _fromDxf,
         Grid = _source == PlateColumnSource.Grid ? new() { Name = _gridName, Axes1 = _axes1, Axes2 = _axes2 } : null,
         Steps = _source == PlateColumnSource.Steps ? new() { X0 = _x0, Y0 = _y0, StepsX = _stepsX, StepsY = _stepsY } : null,
         Points = _source == PlateColumnSource.Table ? [.. Points.Select(p => p.ToParams())] : [],
@@ -164,8 +174,10 @@ public sealed class PlateColumnGroupVM : FemWizardFieldVM
     /// <summary>Поля из параметров (без события правки).</summary>
     public void Load(PlateColumnGroupParams g)
     {
-        (_name, _source, _angle, _kind, _heightBelow, _above, _heightAbove, _support, _fromDxf) =
-            (g.Name, g.Source, g.Angle, g.Kind, g.HeightBelow, g.Above, g.HeightAbove, g.Support, g.FromDxf);
+        (_name, _source, _angle, _kind, _heightBelow, _above, _heightAbove, _fromDxf) =
+            (g.Name, g.Source, g.Angle, g.Kind, g.HeightBelow, g.Above, g.HeightAbove, g.FromDxf);
+        (_barSupport, _pointSupport) = g.Kind == PlateColumnKind.Bar
+            ? (g.Support, PlateColumnSupport.Pinned) : (PlateColumnSupport.Fixed, g.Support);
         (_gridName, _axes1, _axes2) = g.Grid is { } gr ? (gr.Name, gr.Axes1, gr.Axes2) : (GridNames.FirstOrDefault() ?? "", "", "");
         (_x0, _y0, _stepsX, _stepsY) = g.Steps is { } s ? (s.X0, s.Y0, s.StepsX, s.StepsY) : (0, 0, "6", "6");
         Section.Load(g.Section);
