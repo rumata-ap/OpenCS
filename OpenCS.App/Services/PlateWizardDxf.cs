@@ -24,7 +24,7 @@ public static class PlateWizardDxf
         return (snap, mpu);
     }
 
-    /// <summary>Роли слоёв из строки <c>"ПЛИТА=hull;ОТВ=holes"</c>; ошибка разбора — <see cref="FormatException"/> с текстом.</summary>
+    /// <summary>Роли слоёв из строки <c>"ПЛИТА=hull;ОТВ=holes;КОЛОННЫ=columns"</c>; ошибка разбора — <see cref="FormatException"/> с текстом.</summary>
     public static Dictionary<string, PlatePlanLayerRole> ParseRoles(string text)
     {
         var roles = new Dictionary<string, PlatePlanLayerRole>(StringComparer.OrdinalIgnoreCase);
@@ -37,6 +37,7 @@ public static class PlateWizardDxf
             {
                 "hull" => PlatePlanLayerRole.Hull,
                 "holes" => PlatePlanLayerRole.Holes,
+                "columns" => PlatePlanLayerRole.Columns,
                 _ => throw new FormatException(string.Format(Loc.S("PlateDxfErrRole"), part)),
             };
         }
@@ -53,6 +54,24 @@ public static class PlateWizardDxf
         var r = PlatePlanFromCad.Contour(snapshot, options);
         messages = r.Issues.Select(Text).ToList();
         if (r.Contour is not { } c) return r;
+        // колонны — со сдвигом контура; группы прошлого импорта заменяются, ручные остаются
+        if (options.Roles.Values.Contains(PlatePlanLayerRole.Columns))
+        {
+            var (cols, colIssues) = PlatePlanFromCad.Columns(snapshot, options, r.ShiftX, r.ShiftY);
+            messages.AddRange(colIssues.Select(Text));
+            // колонны вне плиты и в отверстиях в группы не попадают (группа без колонн была бы ошибкой) — замечание
+            var hullOnly = new PlateContourParams { Hull = c.Hull };
+            var inside = new List<PlateCadColumn>();
+            foreach (var col in cols)
+            {
+                if (PlateContourGeometry.Inside(c, col.X, col.Y, PlateWizard.Tolerance)) { inside.Add(col); continue; }
+                bool hole = PlateContourGeometry.Inside(hullOnly, col.X, col.Y, PlateWizard.Tolerance);
+                messages.Add(string.Format(System.Globalization.CultureInfo.CurrentCulture,
+                    Loc.S(hole ? "WizardNotePlateColumnInHole" : "WizardNotePlateColumnOutside"), Loc.S("PlateDxfRoleColumns"), col.X, col.Y));
+            }
+            string concrete = p.Plate.Kind == FemWizardPlateKind.New && !string.IsNullOrWhiteSpace(p.Plate.Concrete) ? p.Plate.Concrete : "B25";
+            p.ColumnGroups = [.. p.ColumnGroups.Where(g => !g.FromDxf), .. PlatePlanFromCad.Groups(inside, concrete)];
+        }
         c.Z = p.Contour.Z;
         var uniform = PlateContourSides.Uniform(p.Contour.Hull, p.Sides);   // по сторонам прежнего контура
         p.Contour = c;
@@ -73,7 +92,12 @@ public static class PlateWizardDxf
         {
             Path = path, MetersPerUnit = options.MetersPerUnit, ShiftX = result.ShiftX, ShiftY = result.ShiftY,
             Layers = options.Roles.Where(r => r.Value != PlatePlanLayerRole.None)
-                .ToDictionary(r => r.Key, r => r.Value == PlatePlanLayerRole.Hull ? "hull" : "holes"),
+                .ToDictionary(r => r.Key, r => r.Value switch
+                {
+                    PlatePlanLayerRole.Hull => "hull",
+                    PlatePlanLayerRole.Columns => "columns",
+                    _ => "holes",
+                }),
         },
     };
 

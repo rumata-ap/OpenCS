@@ -60,11 +60,27 @@ public static class FemWizardAuthoring
     public static List<FieldError> Validate(DatabaseService db, PlateWizardParams p, string? tag, ISteelSortament? sortament,
         string? catalogDirectory = null)
     {
-        var e = Validate(db, PlateWizardValidator.Validate(p), tag, sortament, catalogDirectory);
+        WithGrids(db, p);
+        var e = Validate(db, PlateWizardValidator.Validate(p), tag, sortament, catalogDirectory, ColumnSections(p));
         if (!e.Any(x => x.Path.StartsWith("plate.", StringComparison.Ordinal)))
             e.AddRange(PlateErrors(db, p.Plate, catalogDirectory));
         return e;
     }
+
+    /// <summary>Сетки осей проекта — в параметры (для групп колонн «сетка»), если окно их ещё не передало.</summary>
+    static void WithGrids(DatabaseService db, PlateWizardParams p)
+    {
+        if (p.Grids.Count == 0 && p.ColumnGroups.Any(g => g.Source == PlateColumnSource.Grid)) p.Grids = db.GetCoordinateGrids(null);
+    }
+
+    /// <summary>Сечения групп колонн-стержней: префикс пути и выбор.</summary>
+    static (string Prefix, FemWizardSectionChoice Choice)[] ColumnSections(PlateWizardParams p) =>
+        [.. p.ColumnGroups.Select((g, i) => (g, i)).Where(x => x.g.Kind == PlateColumnKind.Bar)
+            .Select(x => ($"columnGroups[{x.i}].section", x.g.Section))];
+
+    /// <summary>Нужен сортамент: есть стальные колонны.</summary>
+    public static bool NeedsSortament(PlateWizardParams p) =>
+        p.ColumnGroups.Any(g => g.Kind == PlateColumnKind.Bar && g.Section.Kind == FemWizardSectionKind.SteelCatalog);
 
     static IEnumerable<FieldError> PlateErrors(DatabaseService db, FemWizardPlateChoice c, string? dir)
     {
@@ -142,7 +158,7 @@ public static class FemWizardAuthoring
                 if (FindSection(db, c.Tag!) == null)
                     yield return new($"{prefix}.tag", string.Format(Loc.S("WizardErrSectionMissing"), c.Tag!.Trim()));
                 break;
-            case FemWizardSectionKind.RcRectangle:
+            case FemWizardSectionKind.RcRectangle or FemWizardSectionKind.RcCircle:
                 if (Concrete(db, c.Concrete, dir) == null)
                     yield return new($"{prefix}.concrete", string.Format(Loc.S("WizardErrConcreteClass"), c.Concrete));
                 if (Rebar(db, c.Rebar, dir) == null)
@@ -190,13 +206,44 @@ public static class FemWizardAuthoring
     }
 
     /// <summary>Id сечения роли (параметры уже проверены <see cref="Validate"/>).</summary>
+    /// <param name="column">Колонна: новое ЖБ-сечение называется «Колонна 400×400 B25» / «Колонна Ø400 B25».</param>
     public static int ResolveSection(DatabaseService db, FemWizardSectionChoice c, ISteelSortament? sortament,
-        string? catalogDirectory, FemWizardCreatedItems created)
+        string? catalogDirectory, FemWizardCreatedItems created, bool column = false)
     {
         switch (c.Kind)
         {
             case FemWizardSectionKind.Existing:
                 return FindSection(db, c.Tag!)!.Id;
+            case FemWizardSectionKind.RcCircle:
+            {
+                var concrete = Ensure(db, Concrete(db, c.Concrete, catalogDirectory)!, created);
+                var rebar = Ensure(db, Rebar(db, c.Rebar, catalogDirectory)!, created);
+                double dMm = Math.Round(c.D * 1000, 1);
+                var rc = new ParametricRcSectionProjectService(db);
+                foreach (var s in db.CrossSections)
+                    if (rc.TryGetDefinition(s, out var d) && d.Shape == CScore.ParametricRc.ParametricRcShape.Circle
+                        && Math.Round(d.WidthM * 1000, 1) == dMm && d.ConcreteMaterialId == concrete.Id && d.LongitudinalMaterialId == rebar.Id
+                        && d.UpperRebar is not { Enabled: true } && d.LowerRebar is not { Enabled: true }
+                        && d.PolarRebar == CircleBars(dMm / 1000) && d.ExtraBars.Count == 0 && d.StirrupCuts.Count == 0)
+                    {
+                        if (!created.Sections.Contains(s.Tag)) created.ReusedSections.Add(s.Tag);
+                        return s.Id;
+                    }
+                string mm = dMm.ToString("0.#", CultureInfo.CurrentCulture);
+                string tag = column ? string.Format(CultureInfo.CurrentCulture, Loc.S("WizardColumnSectionTagCircle"), mm, concrete.Tag)
+                    : string.Format(CultureInfo.CurrentCulture, Loc.S("WizardRcCircleSectionTag"), mm, concrete.Tag);
+                var definition = CScore.ParametricRc.ParametricRcSectionDefinition.Circle(dMm / 1000) with
+                {
+                    Tag = FreeSectionTag(db, tag), ConcreteMaterialId = concrete.Id, LongitudinalMaterialId = rebar.Id,
+                    PolarRebar = CircleBars(dMm / 1000),
+                };
+                var section = new CrossSection { Num = NextNum(db), Tag = definition.Tag };
+                var result = rc.GenerateAndSave(section, definition);
+                if (result.Diagnostics.Count != 0)
+                    throw new InvalidOperationException(string.Format(Loc.S("WizardErrSectionBuild"), string.Join("; ", result.Diagnostics)));
+                created.Sections.Add(section.Tag);
+                return section.Id;
+            }
             case FemWizardSectionKind.RcRectangle:
             {
                 var concrete = Ensure(db, Concrete(db, c.Concrete, catalogDirectory)!, created);
@@ -212,6 +259,12 @@ public static class FemWizardAuthoring
                     }
                 var (definition, reason) = RcSectionBuilder.Build(profile, concrete.Id, rebar.Id, $"{concrete.Tag} {rebar.Tag}");
                 if (definition == null) throw new InvalidOperationException(string.Format(Loc.S("WizardErrSectionBuild"), reason));
+                if (column)
+                    definition = definition with
+                    {
+                        Tag = string.Format(CultureInfo.CurrentCulture, Loc.S("WizardColumnSectionTag"),
+                            key.WidthMm.ToString("0.#", CultureInfo.CurrentCulture), key.HeightMm.ToString("0.#", CultureInfo.CurrentCulture), concrete.Tag),
+                    };
                 definition = definition with { Tag = FreeSectionTag(db, definition.Tag) };
                 var section = new CrossSection { Num = NextNum(db), Tag = definition.Tag };
                 var result = rc.GenerateAndSave(section, definition);
@@ -243,6 +296,9 @@ public static class FemWizardAuthoring
             }
         }
     }
+
+    /// <summary>Круглое сечение без арматуры генератор не строит: конструктивные 8Ø16, ось в 50 мм от грани.</summary>
+    static CScore.ParametricRc.ParametricPolarRebar CircleBars(double d) => new(8, 0.016, d / 2 - 0.05);
 
     static int NextNum(DatabaseService db) => db.CrossSections.Select(s => s.Num).DefaultIfEmpty(0).Max() + 1;
 
@@ -331,8 +387,15 @@ public static class FemWizardAuthoring
     /// Gmsh по настройкам проекта.</summary>
     public static Task<FemWizardResult> CreatePlateAsync(IProjectContext app, PlateWizardParams p, string? tag,
         bool withAnalysis, ISteelSortament? sortament, CancellationToken ct, string? catalogDirectory = null) =>
-        CreateCoreAsync(app, Validate(app.Db, p, tag, sortament, catalogDirectory), () => PlateWizard.Generate(p),
-            [], tag, withAnalysis, sortament, catalogDirectory, ct, ("plate", FemWizardJson.Write(p)), [(PlateWizard.RolePlate, p.Plate)]);
+        CreateCoreAsync(app, Validate(app.Db, p, tag, sortament, catalogDirectory), () =>
+            {
+                foreach (var note in Localize(PlateWizard.ColumnNotes(p))) app.LogService.Warning(note.Message);
+                return PlateWizard.Generate(p);
+            },
+            [.. p.ColumnGroups.Select((g, i) => (g, i)).Where(x => x.g.Kind == PlateColumnKind.Bar)
+                .Select(x => (PlateWizard.ColumnRole(x.i), x.g.Section))],
+            tag, withAnalysis, sortament, catalogDirectory, ct, ("plate", FemWizardJson.Write(p)), [(PlateWizard.RolePlate, p.Plate)],
+            columnNames: true);
 
     /// <summary>
     /// «Пересоздать схему»: новая схема по параметрам под временным свободным именем; при успехе старая удаляется (с сеткой,
@@ -358,14 +421,15 @@ public static class FemWizardAuthoring
     static async Task<FemWizardResult> CreateCoreAsync(IProjectContext app, List<FieldError> errors, Func<FemWizardModel> generate,
         IReadOnlyList<(string Role, FemWizardSectionChoice Choice)> roles, string? tag, bool withAnalysis, ISteelSortament? sortament,
         string? catalogDirectory, CancellationToken ct, (string Kind, string Json) wizard,
-        IReadOnlyList<(string Role, FemWizardPlateChoice Choice)>? plateRoles = null)
+        IReadOnlyList<(string Role, FemWizardPlateChoice Choice)>? plateRoles = null, bool columnNames = false)
     {
         var created = new FemWizardCreatedItems();
         if (errors.Count > 0) return new(null, errors, null, null, created);
 
         var model = generate();
         var sectionIds = new Dictionary<string, int>();
-        foreach (var (role, choice) in roles) sectionIds[role] = ResolveSection(app.Db, choice, sortament, catalogDirectory, created);
+        foreach (var (role, choice) in roles)
+            sectionIds[role] = ResolveSection(app.Db, choice, sortament, catalogDirectory, created, columnNames);
         var plateIds = new Dictionary<string, int>();
         foreach (var (role, choice) in plateRoles ?? []) plateIds[role] = ResolvePlateSection(app.Db, choice, catalogDirectory, created);
         var schema = CreateSchema(app.Db, model, sectionIds, tag, plateIds);

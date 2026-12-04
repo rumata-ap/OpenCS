@@ -49,6 +49,76 @@ public sealed class PlateWizardDxfTests : IDisposable
         return path;
     }
 
+    /// <summary>План <see cref="Plan"/> со слоем «Колонны»: 400×400 в (4; 4) и (8; 3), 600×300 по Y в (3; 7), Ø400 в вырезе
+    /// Г (8; 7) и 400×400 в отверстии (2,5; 2,5) — пропуски, треугольник — не прямоугольник.</summary>
+    string PlanWithColumns()
+    {
+        var d = DxfDocument.Load(Plan());
+        var cols = new Layer("Колонны");
+        d.Layers.Add(cols);
+        Polyline2D Rect(double cx, double cy, double w, double h) => new(
+            new Polyline2DVertex[] { new(cx - w / 2, cy - h / 2), new(cx + w / 2, cy - h / 2), new(cx + w / 2, cy + h / 2), new(cx - w / 2, cy + h / 2) },
+            isClosed: true) { Layer = cols };
+        d.Entities.Add(Rect(4000, 4000, 400, 400));
+        d.Entities.Add(Rect(8000, 3000, 400, 400));
+        d.Entities.Add(Rect(3000, 7000, 300, 600));
+        d.Entities.Add(Rect(2500, 2500, 400, 400));
+        d.Entities.Add(new Circle(new Vector2(8000, 7000), 200) { Layer = cols });
+        d.Entities.Add(new Polyline2D(new Polyline2DVertex[] { new(6000, 2000), new(6500, 2000), new(6000, 2500) }, isClosed: true) { Layer = cols });
+        string path = Path.Combine(_dir, "plan-columns.dxf");
+        d.Save(path);
+        return path;
+    }
+
+    [Fact]
+    public void Apply_columns_groups_by_size_shift_repeat_replaces_only_dxf_groups()
+    {
+        var (snap, mpu) = PlateWizardDxf.Read(PlanWithColumns());
+        var roles = snap.Layers().ToDictionary(l => l.Name, l => PlatePlanFromCad.Guess(l.Name));
+        Assert.Equal(PlatePlanLayerRole.Columns, roles["Колонны"]);
+        var p = FemWizardDefaults.Plate();
+        p.ColumnGroups = [new() { Name = "Ручная", Source = PlateColumnSource.Table, Points = [new() { X = 1, Y = 1 }] }];
+        var options = new PlatePlanCadOptions(roles, mpu!.Value, ShiftToOrigin: true);
+        PlateWizardDxf.Apply(p, snap, options, out var messages);
+        Assert.Equal(["Ручная", "Колонна 400×400", "Колонна 600×300"], p.ColumnGroups.Select(g => g.Name));
+        Assert.Equal(2, p.ColumnGroups[1].Points.Count);
+        Assert.Contains(p.ColumnGroups[1].Points, q => Math.Abs(q.X - 3) < 1e-9 && Math.Abs(q.Y - 3) < 1e-9);   // сдвиг (−1; −1)
+        Assert.Equal(90, p.ColumnGroups[2].Points.Single().Angle, 6);
+        Assert.Contains(messages, m => m.Contains("не прямоугольной"));
+
+        PlateWizardDxf.Apply(p, snap, options, out _);
+        Assert.Equal(3, p.ColumnGroups.Count);
+        Assert.Equal("columns", PlateWizardDxf.Source("x.dxf", options, PlatePlanFromCad.Contour(snap, options)).Dxf!.Layers["Колонны"]);
+
+        // колонны в отверстии и в вырезе Г — в группы не попали, замечания
+        Assert.Contains(messages, m => m.Contains("в отверстии"));
+        Assert.Contains(messages, m => m.Contains("вне плиты"));
+        Assert.Empty(PlateWizard.ColumnNotes(p));
+    }
+
+    [Fact]
+    public async Task Cli_dxf_columns_layer_creates_column_bars()
+    {
+        string project = Path.Combine(_dir, "p.db");
+        Assert.Equal(CliExitCode.Ok, await CliApp.RunAsync(["new", project], new StringWriter(), new StringWriter()));
+        string json = Path.Combine(_dir, "plate.json");
+        var p = FemWizardDefaults.Plate();
+        p.MeshStepM = 0.5;
+        File.WriteAllText(json, FemWizardJson.Write(p));
+        var stderr = new StringWriter();
+        int code = await CliApp.RunAsync(["wizard", "plate", project, "--params", json, "--dxf", PlanWithColumns(),
+            "--layers", "Плита=hull;Отверстия=holes;Колонны=columns", "--tag", "К"], new StringWriter(), stderr);
+        Assert.True(code == CliExitCode.Ok, stderr.ToString());
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        using var db = new DatabaseService(project);
+        db.LoadAll();
+        var schema = db.FemSchemas.Single(s => s.Tag == "К");
+        Assert.Equal(["C1", "C2", "C3"], db.GetFemMembers(schema.Id).Where(m => m.ElemType == "beam").Select(m => m.ElemTag).Order());
+        Assert.Contains(db.CrossSections, s => s.Tag == "Колонна 400×400 B25");
+        var saved = FemWizardJson.Read<PlateWizardParams>(schema.WizardParamsJson!);
+        Assert.Equal(2, saved.ColumnGroups.Count);   // Ø400 в вырезе Г отсеян при импорте
+    }
+
     [Fact]
     public void Read_GuessedRoles_Shift_AllSidesPinned()
     {

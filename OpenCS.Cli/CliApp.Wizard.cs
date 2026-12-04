@@ -55,7 +55,7 @@ sealed partial class CliApp
             p => p.Chords.Kind == FemWizardSectionKind.SteelCatalog || p.Web.Kind == FemWizardSectionKind.SteelCatalog,
             FemWizardAuthoring.CreateTrussAsync),
             _wizardParams, _wizardTag, _wizardRun),
-        EditCommand("plate", "CliCmdWizardPlate", c => WizardAsync<PlateWizardParams>(c, _ => false,
+        EditCommand("plate", "CliCmdWizardPlate", c => WizardAsync<PlateWizardParams>(c, FemWizardAuthoring.NeedsSortament,
             FemWizardAuthoring.CreatePlateAsync, PlateFromDxf),
             _wizardParams, _wizardTag, _wizardRun, _wizardDxf, _wizardLayers, _wizardDxfUnits, _wizardShift),
     };

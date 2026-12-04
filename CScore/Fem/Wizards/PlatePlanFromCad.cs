@@ -4,7 +4,10 @@ using CScore.Planar;
 namespace CScore.Fem.Wizards;
 
 /// <summary>Роль слоя чертежа при построении плана плиты из DXF.</summary>
-public enum PlatePlanLayerRole { None, Hull, Holes }
+public enum PlatePlanLayerRole { None, Hull, Holes, Columns }
+
+/// <summary>Колонна из чертежа в осях плиты (после единиц и сдвига), м: центр, угол стороны B к оси X, град; круг — B = H = Ø.</summary>
+public sealed record PlateCadColumn(double X, double Y, double AngleDeg, bool Circle, double B, double H);
 
 /// <summary>
 /// Параметры разбора чертежа: роли слоёв (имя без учёта регистра), метров в единице чертежа, сдвиг левого нижнего угла
@@ -101,13 +104,109 @@ public static class PlatePlanFromCad
         return list;
     }
 
-    /// <summary>Роль слоя по имени: «плит», «slab», «перекр», «контур» — контур; «отв», «проём», «hole», «opening» — отверстия.</summary>
+    /// <summary>Роль слоя по имени: «плит», «slab», «перекр», «контур» — контур; «отв», «проём», «hole», «opening» — отверстия;
+    /// «колон», «column» — колонны.</summary>
     public static PlatePlanLayerRole Guess(string layer)
     {
         string l = layer.ToLowerInvariant();
+        if (new[] { "колон", "column" }.Any(l.Contains)) return PlatePlanLayerRole.Columns;
         if (new[] { "плит", "slab", "перекр", "контур" }.Any(l.Contains)) return PlatePlanLayerRole.Hull;
         if (new[] { "отв", "проём", "проем", "hole", "opening" }.Any(l.Contains)) return PlatePlanLayerRole.Holes;
         return PlatePlanLayerRole.None;
+    }
+
+    /// <summary>Допуск прямого угла прямоугольника колонны, град.</summary>
+    public const double ColumnRightAngleDeg = 1;
+
+    /// <summary>Допуск равенства противоположных сторон прямоугольника колонны, м.</summary>
+    public const double ColumnSideToleranceM = 1e-3;
+
+    /// <summary>
+    /// Колонны слоёв роли «Колонны»: замкнутый прямоугольник (коллинеарные вершины убираются; углы 90° ± 1°,
+    /// противоположные стороны равны ± 1 мм) — центр, B — длинная сторона, угол её направления в (−90°; 90°], у квадрата —
+    /// сторона, ближайшая к оси X, (−45°; 45°]; окружность — круг Ø. Прочие замкнутые контуры — замечание
+    /// <c>ColumnShape</c>, незамкнутые линии — <c>ColumnOpen</c> (аргумент — число). Точки — в метрах со сдвигом.
+    /// </summary>
+    public static (List<PlateCadColumn> Columns, List<PlatePlanIssue> Issues) Columns(CadSnapshot s, PlatePlanCadOptions o,
+        double shiftX, double shiftY)
+    {
+        var roles = new HashSet<string>(o.Roles.Where(r => r.Value == PlatePlanLayerRole.Columns).Select(r => r.Key),
+            StringComparer.OrdinalIgnoreCase);
+        var cols = new List<PlateCadColumn>();
+        var issues = new List<PlatePlanIssue>();
+        if (roles.Count == 0) return (cols, issues);
+        double k = o.MetersPerUnit;
+        int bad = 0;
+        foreach (var poly in s.Polygons.Where(q => roles.Contains(q.Layer)))
+        {
+            if (Rectangle(poly.Points.Select(q => (q.X * k + shiftX, q.Y * k + shiftY)).ToList()) is { } c) cols.Add(c);
+            else bad++;
+        }
+        foreach (var c in s.Circles.Where(q => roles.Contains(q.Layer)))
+            cols.Add(new(c.X * k + shiftX, c.Y * k + shiftY, 0, true, 2 * c.R * k, 2 * c.R * k));
+        int open = s.Paths.Count(q => !q.Closed && roles.Contains(q.Layer));
+        if (bad > 0) issues.Add(new("ColumnShape", bad.ToString(System.Globalization.CultureInfo.CurrentCulture)));
+        if (open > 0) issues.Add(new("ColumnOpen", open.ToString(System.Globalization.CultureInfo.CurrentCulture)));
+        return (cols, issues);
+    }
+
+    static PlateCadColumn? Rectangle(List<(double X, double Y)> pts)
+    {
+        // коллинеарные и совпадающие вершины — прочь
+        var v = new List<(double X, double Y)>(pts);
+        for (bool changed = true; changed && v.Count > 3;)
+        {
+            changed = false;
+            for (int i = 0; i < v.Count; i++)
+            {
+                var (a, b, c) = (v[(i + v.Count - 1) % v.Count], v[i], v[(i + 1) % v.Count]);
+                double cross = (b.X - a.X) * (c.Y - b.Y) - (b.Y - a.Y) * (c.X - b.X);
+                double la = Math.Sqrt((b.X - a.X) * (b.X - a.X) + (b.Y - a.Y) * (b.Y - a.Y));
+                double lc = Math.Sqrt((c.X - b.X) * (c.X - b.X) + (c.Y - b.Y) * (c.Y - b.Y));
+                if (la < 1e-9 || lc < 1e-9 || Math.Abs(cross) <= 1e-9 * la * lc)
+                {
+                    v.RemoveAt(i);
+                    changed = true;
+                    break;
+                }
+            }
+        }
+        if (v.Count != 4) return null;
+        var e = Enumerable.Range(0, 4).Select(i => (X: v[(i + 1) % 4].X - v[i].X, Y: v[(i + 1) % 4].Y - v[i].Y)).ToArray();
+        var len = e.Select(d => Math.Sqrt(d.X * d.X + d.Y * d.Y)).ToArray();
+        double sinTol = Math.Sin(ColumnRightAngleDeg * Math.PI / 180);
+        for (int i = 0; i < 4; i++)
+            if (Math.Abs(e[i].X * e[(i + 1) % 4].X + e[i].Y * e[(i + 1) % 4].Y) > sinTol * len[i] * len[(i + 1) % 4]) return null;
+        if (Math.Abs(len[0] - len[2]) > ColumnSideToleranceM || Math.Abs(len[1] - len[3]) > ColumnSideToleranceM) return null;
+        double cx = v.Average(q => q.X), cy = v.Average(q => q.Y);
+        double longSide = Math.Max(len[0], len[1]), shortSide = Math.Min(len[0], len[1]);
+        int side = len[0] >= len[1] ? 0 : 1;
+        if (Math.Abs(len[0] - len[1]) <= ColumnSideToleranceM)
+            side = Math.Abs(e[0].X) / len[0] >= Math.Abs(e[1].X) / len[1] ? 0 : 1;   // квадрат: сторона ближе к X
+        // направление стороны без знака: период 180°, у квадрата — 90°; итог в (−период/2; период/2]
+        double period = Math.Abs(len[0] - len[1]) <= ColumnSideToleranceM ? 90 : 180;
+        double ang = Math.Atan2(e[side].Y, e[side].X) * 180 / Math.PI;
+        ang -= period * Math.Floor((ang + period / 2 - 1e-9) / period);
+        return new(cx, cy, Math.Abs(ang) < 1e-9 ? 0 : Math.Round(ang, 6), false, Math.Round(longSide, 6), Math.Round(shortSide, 6));
+    }
+
+    /// <summary>
+    /// Группы колонн по размерам (мм, до 1 мм): «Колонна 400×400» / «Колонна Ø400», таблица точек с углами, стержень,
+    /// сечение ЖБ прямоугольник b × h или круг с бетоном <paramref name="concrete"/>, <see cref="PlateColumnGroupParams.FromDxf"/>.
+    /// </summary>
+    public static List<PlateColumnGroupParams> Groups(IReadOnlyList<PlateCadColumn> cols, string concrete)
+    {
+        static long Mm(double m) => (long)Math.Round(m * 1000);
+        return cols.GroupBy(c => (c.Circle, B: Mm(c.B), H: Mm(c.H)))
+            .Select(g => new PlateColumnGroupParams
+            {
+                Name = g.Key.Circle ? $"Колонна Ø{g.Key.B}" : $"Колонна {g.Key.B}×{g.Key.H}",
+                Source = PlateColumnSource.Table, Kind = PlateColumnKind.Bar, FromDxf = true,
+                Points = [.. g.Select(c => new PlateColumnPoint { X = c.X, Y = c.Y, Angle = c.AngleDeg })],
+                Section = g.Key.Circle
+                    ? new() { Kind = FemWizardSectionKind.RcCircle, D = g.Key.B / 1000.0, Concrete = concrete }
+                    : new() { Kind = FemWizardSectionKind.RcRectangle, B = g.Key.B / 1000.0, H = g.Key.H / 1000.0, Concrete = concrete },
+            }).ToList();
     }
 
     /// <summary>Текст ошибки топологии петли или null.</summary>

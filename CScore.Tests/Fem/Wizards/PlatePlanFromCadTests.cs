@@ -13,6 +13,50 @@ public class PlatePlanFromCadTests
         ["ПЛИТА"] = PlatePlanLayerRole.Hull, ["ОТВ"] = PlatePlanLayerRole.Holes,
     }, mpu, shift);
 
+    /// <summary>Прямоугольник b × h (мм) с центром (cx; cy), сторона b под углом deg.</summary>
+    static CadPolygon Rect(string layer, double cx, double cy, double b, double h, double deg)
+    {
+        double a = deg * Math.PI / 180, ux = Math.Cos(a), uy = Math.Sin(a);
+        (double, double) P(double sb, double sh) => (cx + sb * b / 2 * ux - sh * h / 2 * uy, cy + sb * b / 2 * uy + sh * h / 2 * ux);
+        return Poly(layer, P(-1, -1), P(1, -1), P(1, 1), P(-1, 1));
+    }
+
+    [Fact]
+    public void Columns_rectangles_circles_rest_noted_grouped_by_size()
+    {
+        var s = new CadSnapshot();
+        s.Polygons.Add(Rect("КОЛОННЫ", 1000, 1000, 400, 400, 0));
+        s.Polygons.Add(Rect("КОЛОННЫ", 7000, 1000, 400, 400, 30));
+        s.Polygons.Add(Rect("КОЛОННЫ", 4000, 4000, 300, 600, 0));          // длинная сторона вдоль Y → угол 90
+        var mid = Rect("КОЛОННЫ", 1000, 7000, 400, 400, 0);
+        s.Polygons.Add(Poly("КОЛОННЫ", [.. mid.Points.SelectMany((q, i) => new[] { (q.X, q.Y),
+            ((q.X + mid.Points[(i + 1) % 4].X) / 2, (q.Y + mid.Points[(i + 1) % 4].Y) / 2) })]));   // лишние вершины на сторонах
+        s.Circles.Add(new CadCircle("КОЛОННЫ", 7000, 7000, 200));
+        s.Polygons.Add(Poly("КОЛОННЫ", (0, 0), (500, 0), (0, 500)));
+        s.Paths.Add(new CadPath("КОЛОННЫ", [new(0, 0), new(100, 0)], closed: false, width: 0));
+        s.Polygons.Add(Rect("ПЛИТА", 4000, 4000, 400, 400, 0));             // не слой колонн
+
+        var o = new PlatePlanCadOptions(new Dictionary<string, PlatePlanLayerRole> { ["колонны"] = PlatePlanLayerRole.Columns }, 0.001, false);
+        var (cols, issues) = PlatePlanFromCad.Columns(s, o, -1, 0);
+        Assert.Equal(5, cols.Count);
+        Assert.Equal((0.0, 1.0, 0.0, 0.4, 0.4), (cols[0].X, cols[0].Y, cols[0].AngleDeg, cols[0].B, cols[0].H));
+        Assert.Equal(30, cols[1].AngleDeg, 6);
+        Assert.Equal((90.0, 0.6, 0.3), (cols[2].AngleDeg, cols[2].B, cols[2].H));
+        Assert.Equal((0.0, 0.4), (cols[3].AngleDeg, cols[3].B));
+        Assert.True(cols[4].Circle);
+        Assert.Equal(0.4, cols[4].B, 9);
+        Assert.Equal(["ColumnShape", "ColumnOpen"], issues.Select(i => i.Key));
+
+        var groups = PlatePlanFromCad.Groups(cols, "B30");
+        Assert.Equal(["Колонна 400×400", "Колонна 600×300", "Колонна Ø400"], groups.Select(g => g.Name));
+        Assert.Equal(3, groups[0].Points.Count);
+        Assert.All(groups, g => Assert.True(g.FromDxf));
+        Assert.Equal((FemWizardSectionKind.RcRectangle, 0.6, 0.3, "B30"), (groups[1].Section.Kind, groups[1].Section.B, groups[1].Section.H, groups[1].Section.Concrete));
+        Assert.Equal((FemWizardSectionKind.RcCircle, 0.4), (groups[2].Section.Kind, groups[2].Section.D));
+        Assert.Equal(PlatePlanLayerRole.Columns, PlatePlanFromCad.Guess("S-КОЛОННЫ"));
+        Assert.Equal(PlatePlanLayerRole.Columns, PlatePlanFromCad.Guess("Columns"));
+    }
+
     [Fact]
     public void Largest_hull_polygon_is_outer_smaller_on_hull_layer_are_holes_units_mm()
     {

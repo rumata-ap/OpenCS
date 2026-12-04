@@ -3,6 +3,9 @@ namespace CScore.Fem.Wizards;
 /// <summary>Общие проверки параметров мастеров схем: ошибки добавляются в список с путём поля и ключом локализации.</summary>
 public static class FemWizardRules
 {
+    /// <summary>Наименьший диаметр круглого ЖБ-сечения мастера, м.</summary>
+    public const double CircleMinD = 0.2;
+
     /// <summary>Конечное положительное число.</summary>
     public static void Positive(List<FemWizardIssue> e, string path, double v)
     {
@@ -37,6 +40,8 @@ public static class FemWizardRules
                 break;
             case FemWizardSectionKind.RcCircle:
                 Positive(e, $"{prefix}.d", s.D);
+                // круглое сечение строится с конструктивной арматурой 8Ø16 (ось в 50 мм от грани) — меньше 200 мм не помещается
+                if (double.IsFinite(s.D) && s.D > 0 && s.D < CircleMinD) e.Add(new($"{prefix}.d", "WizardErrCircleSmall", CircleMinD * 1000));
                 Required("concrete", s.Concrete);
                 Required("rebar", s.Rebar);
                 break;
