@@ -59,12 +59,21 @@
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
-            <TextBlock Text="{DynamicResource WizardSectionB}" Style="{StaticResource Cap}"/>
-            <TextBox Grid.Column="1" Text="{Binding BMm, Converter={StaticResource Num}, UpdateSourceTrigger=PropertyChanged, Delay=300}"/>
-            <TextBlock Grid.Column="3" Text="{DynamicResource WizardSectionH}" Style="{StaticResource Cap}"/>
-            <TextBox Grid.Column="4" Text="{Binding HMm, Converter={StaticResource Num}, UpdateSourceTrigger=PropertyChanged, Delay=300}"/>
+            <TextBlock Text="{DynamicResource WizardSectionB}" Style="{StaticResource Cap}"
+                       Visibility="{Binding IsRect, Converter={StaticResource BoolToVis}}"/>
+            <TextBox Grid.Column="1" Text="{Binding BMm, Converter={StaticResource Num}, UpdateSourceTrigger=PropertyChanged, Delay=300}"
+                     Visibility="{Binding IsRect, Converter={StaticResource BoolToVis}}"/>
+            <TextBlock Grid.Column="3" Text="{DynamicResource WizardSectionH}" Style="{StaticResource Cap}"
+                       Visibility="{Binding IsRect, Converter={StaticResource BoolToVis}}"/>
+            <TextBox Grid.Column="4" Text="{Binding HMm, Converter={StaticResource Num}, UpdateSourceTrigger=PropertyChanged, Delay=300}"
+                     Visibility="{Binding IsRect, Converter={StaticResource BoolToVis}}"/>
+            <TextBlock Text="{DynamicResource WizardSectionD}" Style="{StaticResource Cap}"
+                       Visibility="{Binding IsCircle, Converter={StaticResource BoolToVis}}"/>
+            <TextBox Grid.Column="1" Text="{Binding DMm, Converter={StaticResource Num}, UpdateSourceTrigger=PropertyChanged, Delay=300}"
+                     Visibility="{Binding IsCircle, Converter={StaticResource BoolToVis}}"/>
             <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding BError}" Style="{StaticResource Err}"/>
             <TextBlock Grid.Row="1" Grid.Column="4" Text="{Binding HError}" Style="{StaticResource Err}"/>
+            <TextBlock Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="5" Text="{Binding DError}" Style="{StaticResource Err}" Margin="110,1,0,3"/>
             <TextBlock Grid.Row="2" Text="{DynamicResource WizardConcrete}" Style="{StaticResource Cap}" Margin="0,4,8,0"/>
             <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding ConcreteClasses}" IsEditable="True" Margin="0,4,0,0"
                       Text="{Binding Concrete, UpdateSourceTrigger=PropertyChanged, Delay=300}"/>

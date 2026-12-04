@@ -61,15 +61,111 @@ public sealed class PlateWizardVMTests : IDisposable
         Assert.True(vm.SketchStale);
         Assert.Equal("Опирание кромок", vm.PathLabel(vm.Errors[0].Path));
 
-        vm.HasColumns = true;
-        vm.StepX = 3; vm.StepY = 3; vm.X0 = 1.5; vm.Y0 = 1.5;
+        var g = vm.AddColumnGroup(PlateColumnSource.Steps);
+        Assert.Equal(4, g.Count);                                  // по умолчанию — в углах габарита
+        g.X0 = 1.5; g.Y0 = 1.5; g.StepsX = "3"; g.StepsY = "3";
         Assert.Empty(vm.Errors);
         Assert.False(vm.SketchStale);
         Assert.Null(vm.EdgesError);
         Assert.Equal(4, vm.Sketch!.Items.OfType<SketchColumn>().Count());
+        Assert.All(vm.Sketch!.Items.OfType<SketchColumn>(), c => Assert.Equal(4, c.Outline!.Count));   // след 400 × 400
 
-        vm.StepX = 10;
-        Assert.Contains("Колонны выходят", vm.ColumnsError);
+        g.StepsX = "3;abc";
+        Assert.Contains("Пролёты", g.StepsXError);
+        Assert.NotNull(g.Error);
+        g.StepsX = "3";
+        g.X0 = 4.5;                                                // вторая колонна ряда — вне плиты: пропуск, не ошибка
+        Assert.Empty(vm.Errors);
+        Assert.Equal(2, g.Count);
+        Assert.Contains("вне плиты", vm.ColumnsWarning);
+        g.X0 = 10;
+        Assert.Contains("Ни одной", vm.ColumnsError);
+        Assert.Contains("Ни одной", g.SourceError);
+    }
+
+    [Fact]
+    public void Column_groups_round_trip_kinds_and_remove()
+    {
+        var vm = New();
+        var t = vm.AddColumnGroup(PlateColumnSource.Table);
+        Assert.Single(t.Points);
+        Assert.True(t.PastePoints("1\t1\t30\n5\t1\n5;5;0"));
+        Assert.Equal(3, t.Points.Count);
+        Assert.Equal(30, t.Points[0].Angle);
+        t.Kind = PlateColumnKind.Bar;
+        t.Section.Kind = FemWizardSectionKind.RcCircle;
+        t.Section.DMm = 500;
+        t.Above = true;
+        t.HeightAbove = 2.8;
+        var p = vm.ToParams();
+        var g = Assert.Single(p.ColumnGroups);
+        Assert.Equal((FemWizardSectionKind.RcCircle, 0.5, true, 2.8), (g.Section.Kind, g.Section.D, g.Above, g.HeightAbove));
+        Assert.Equal(FemWizardJson.Write(p), FemWizardJson.Write(New(p).ToParams()));
+
+        t.Section.DMm = 150;
+        Assert.NotNull(t.Section.DError);
+        vm.SelectedColumnGroup = t;
+        vm.RemoveColumnGroupCommand.Execute(null);
+        Assert.Empty(vm.ColumnGroups);
+        Assert.DoesNotContain(vm.Errors, e => e.Path.StartsWith("columnGroups", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Grid_group_uses_project_grids_and_reports_missing()
+    {
+        var grid = new CScore.Grids.CoordinateGrid
+        {
+            Name = "Оси", Axes =
+            [
+                new(Guid.NewGuid(), "1", 1, -1, 1, 7), new(Guid.NewGuid(), "2", 5, -1, 5, 7),
+                new(Guid.NewGuid(), "А", -1, 1, 7, 1), new(Guid.NewGuid(), "Б", -1, 5, 7, 5),
+            ],
+        };
+        var vm = new PlateWizardVM(["П-1"], CScore.Combinations.Sp20GammaDefaults.Standard, null, [], null, [grid]);
+        vm.Load(FemWizardDefaults.Plate());
+        Assert.True(vm.HasGrids);
+        var g = vm.AddColumnGroup(PlateColumnSource.Grid);
+        Assert.Equal("Оси", g.GridName);
+        Assert.Equal(4, g.Count);
+        Assert.Equal(4, vm.Sketch!.Items.OfType<SketchGridAxis>().Count());
+        g.Axes1 = "1–9";
+        Assert.Contains("«9»", g.Axes1Error);
+        g.Axes1 = "";
+        g.GridName = "Нет";
+        Assert.NotNull(g.GridError);
+
+        var noGrids = New();
+        Assert.False(noGrids.HasGrids);
+        Assert.True(noGrids.AddColumnGroup(PlateColumnSource.Grid).ShowNoGrids);
+    }
+
+    [Fact]
+    public void Dxf_import_replaces_only_dxf_groups()
+    {
+        var vm = New();
+        vm.AddColumnGroup(PlateColumnSource.Table).Name = "Ручная";
+        var contour = vm.Contour.ToParams();
+        PlateColumnGroupParams Dxf(string name) => new()
+        {
+            Name = name, Source = PlateColumnSource.Table, FromDxf = true, Points = [new() { X = 2, Y = 2 }],
+        };
+        vm.Contour.DxfPicker = () => new PlateContourImport(contour, null, [Dxf("Колонна 400×400")]);
+        vm.Contour.FromDxfCommand.Execute(null);
+        vm.Contour.DxfPicker = () => new PlateContourImport(contour, null, [Dxf("Колонна 500×500"), Dxf("Колонна Ø400")]);
+        vm.Contour.FromDxfCommand.Execute(null);
+        Assert.Equal(["Ручная", "Колонна 500×500", "Колонна Ø400"], vm.ColumnGroups.Select(g => g.Name));
+        Assert.Contains(vm.Errors, e => e.Path == "columnGroups[2]");   // точки двух DXF-групп совпали
+    }
+
+    [Fact]
+    public void Legacy_columns_open_as_point_group()
+    {
+        var p = FemWizardDefaults.Plate();
+        p.Columns = new() { CountX = 2, CountY = 2, StepX = 6, StepY = 6, Support = PlateColumnSupport.Fixed };
+        var vm = New(p);
+        var g = Assert.Single(vm.ColumnGroups);
+        Assert.Equal((PlateColumnSource.Steps, PlateColumnKind.Point, "1×6"), (g.Source, g.Kind, g.StepsX));
+        Assert.Equal(4, g.Count);
     }
 
     [Fact]

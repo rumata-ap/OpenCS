@@ -61,6 +61,15 @@ public sealed partial class WizardSketchCanvas
     }
 
     static readonly Pen GridPen = FrozenPen(Frozen(new SolidColorBrush(Color.FromRgb(0xDD, 0xDD, 0xDD))), 0.6);
+    static readonly Pen GridAxisPen = CreateGridAxisPen();
+    static readonly Brush TraceFill = Frozen(new SolidColorBrush(Color.FromArgb(0x80, 0x9E, 0x9E, 0x9E)));
+
+    static Pen CreateGridAxisPen()
+    {
+        var p = new Pen(Frozen(new SolidColorBrush(Color.FromRgb(0x90, 0x90, 0x90))), 0.8) { DashStyle = DashStyles.DashDot };
+        p.Freeze();
+        return p;
+    }
     static readonly Pen PlateEdgePen = FrozenPen(BeamBrush, 1.4);
     static readonly Pen SupportedEdgePen = FrozenPen(BeamBrush, 3);
 
@@ -108,6 +117,21 @@ public sealed partial class WizardSketchCanvas
             }
             shape = Loops(plate.Holes.Prepend(plate.Hull));
             holes = Loops(plate.Holes);
+        }
+
+        // оси сетки — штрихпунктир под плитой, имя в кружке у начала оси
+        foreach (var a in s.Items.OfType<SketchGridAxis>())
+        {
+            var p1 = new Point(X(a.U1), Y(a.V1));
+            var p2 = new Point(X(a.U2), Y(a.V2));
+            dc.DrawLine(GridAxisPen, p1, p2);
+            var ft = Text(a.Name, DimBrush);
+            var dir = p1 - p2;
+            if (dir.Length > 1) dir /= dir.Length;
+            double r = Math.Max(ft.Width, ft.Height) / 2 + 2;
+            var at = p1 + dir * r;
+            dc.DrawEllipse(Brushes.White, DimPen, at, r, r);
+            dc.DrawText(ft, new Point(at.X - ft.Width / 2, at.Y - ft.Height / 2));
         }
 
         if (shape != null && s.Items.OfType<SketchAreaLoad>().FirstOrDefault() is { } load)
@@ -175,9 +199,24 @@ public sealed partial class WizardSketchCanvas
 
         foreach (var c in s.Items.OfType<SketchColumn>())
         {
+            // след сечения стержня — в масштабе с поворотом; мельче значка — только значок
+            if (c.Outline is { Count: >= 3 } o)
+            {
+                var g = new StreamGeometry();
+                using (var ctx = g.Open())
+                {
+                    ctx.BeginFigure(new Point(X(o[0].U), Y(o[0].V)), true, true);
+                    ctx.PolyLineTo(o.Skip(1).Select(p => new Point(X(p.U), Y(p.V))).ToList(), true, false);
+                }
+                g.Freeze();
+                dc.DrawGeometry(TraceFill, SupportPen, g);
+                if (g.Bounds.Width >= 2 * ColumnHalf) continue;
+            }
             var r = new Rect(X(c.U) - ColumnHalf, Y(c.V) - ColumnHalf, 2 * ColumnHalf, 2 * ColumnHalf);
             dc.DrawRectangle(c.Kind == SketchPlanSupport.Fixed ? BeamBrush : Brushes.White, SupportPen, r);
         }
+        foreach (var l in s.Items.OfType<SketchLabel>().Where(l => l.Kind == SketchLabelKind.Member))
+            Label(l.Text, BeamBrush, X(l.U) + ColumnHalf + 3, Y(l.V) + ColumnHalf + 2);
 
         foreach (var f in s.Items.OfType<SketchNormalForce>())
         {

@@ -17,22 +17,24 @@ public sealed class FemWizardSectionVM : FemWizardFieldVM
     readonly ISteelSortament? _sortament;
     FemWizardSectionKind _kind = FemWizardSectionKind.RcRectangle;
     string? _existingTag;
-    double _bMm = 300, _hMm = 600;
+    double _bMm = 300, _hMm = 600, _dMm = 400;
     string _concrete = "B25", _rebar = "A500", _steel = "С255";
     SteelProfileKind _profileKind = SteelProfileKind.IBeam;
     SteelCatalogSubtype? _subtype;
     SteelCatalogProfileItem? _profile;
     string? _profileName, _standard;
     bool _loading;
-    string? _kindError, _tagError, _bError, _hError, _concreteError, _rebarError, _profileError, _steelError;
+    string? _kindError, _tagError, _bError, _hError, _dError, _concreteError, _rebarError, _profileError, _steelError;
 
-    public FemWizardSectionVM(IReadOnlyList<string> existingSections, ISteelSortament? sortament)
+    /// <param name="allowCircle">Есть вид «ЖБ круглое» (колонны плиты).</param>
+    public FemWizardSectionVM(IReadOnlyList<string> existingSections, ISteelSortament? sortament, bool allowCircle = false)
     {
         _sortament = sortament;
         ExistingTags = existingSections;
         Kinds =
         [
             new(FemWizardSectionKind.RcRectangle, Loc.S("WizardSectionRc")),
+            .. allowCircle ? new WizardOption<FemWizardSectionKind>[] { new(FemWizardSectionKind.RcCircle, Loc.S("WizardSectionRcCircle")) } : [],
             new(FemWizardSectionKind.SteelCatalog, Loc.S("WizardSectionSteel")),
             new(FemWizardSectionKind.Existing, Loc.S("WizardSectionExisting")),
         ];
@@ -70,13 +72,18 @@ public sealed class FemWizardSectionVM : FemWizardFieldVM
             {
                 OnPropertyChanged(nameof(IsExisting));
                 OnPropertyChanged(nameof(IsRc));
+                OnPropertyChanged(nameof(IsRect));
+                OnPropertyChanged(nameof(IsCircle));
                 OnPropertyChanged(nameof(IsSteel));
             }
         }
     }
 
     public bool IsExisting => _kind == FemWizardSectionKind.Existing;
-    public bool IsRc => _kind == FemWizardSectionKind.RcRectangle;
+    /// <summary>ЖБ (прямоугольное или круглое): бетон и арматура.</summary>
+    public bool IsRc => _kind is FemWizardSectionKind.RcRectangle or FemWizardSectionKind.RcCircle;
+    public bool IsRect => _kind == FemWizardSectionKind.RcRectangle;
+    public bool IsCircle => _kind == FemWizardSectionKind.RcCircle;
     public bool IsSteel => _kind == FemWizardSectionKind.SteelCatalog;
 
     public string? ExistingTag { get => _existingTag; set => Set(ref _existingTag, value); }
@@ -84,6 +91,8 @@ public sealed class FemWizardSectionVM : FemWizardFieldVM
     public double BMm { get => _bMm; set => Set(ref _bMm, value); }
     /// <summary>Высота h, мм.</summary>
     public double HMm { get => _hMm; set => Set(ref _hMm, value); }
+    /// <summary>Диаметр, мм (круг).</summary>
+    public double DMm { get => _dMm; set => Set(ref _dMm, value); }
     public string Concrete { get => _concrete; set => Set(ref _concrete, value ?? ""); }
     public string Rebar { get => _rebar; set => Set(ref _rebar, value ?? ""); }
     public string Steel { get => _steel; set => Set(ref _steel, value ?? ""); }
@@ -155,6 +164,7 @@ public sealed class FemWizardSectionVM : FemWizardFieldVM
         Tag = _existingTag,
         B = Math.Round(_bMm, 6) / 1000,
         H = Math.Round(_hMm, 6) / 1000,
+        D = Math.Round(_dMm, 6) / 1000,
         Concrete = _concrete,
         Rebar = _rebar,
         Profile = _profile?.Name ?? _profileName,
@@ -172,6 +182,7 @@ public sealed class FemWizardSectionVM : FemWizardFieldVM
             ExistingTag = c.Tag;
             BMm = Math.Round(c.B * 1000, 6);
             HMm = Math.Round(c.H * 1000, 6);
+            DMm = Math.Round(c.D * 1000, 6);
             Concrete = c.Concrete;
             Rebar = c.Rebar;
             Steel = c.Steel;
@@ -199,6 +210,7 @@ public sealed class FemWizardSectionVM : FemWizardFieldVM
     public string? TagError { get => _tagError; private set { _tagError = value; OnPropertyChanged(); } }
     public string? BError { get => _bError; private set { _bError = value; OnPropertyChanged(); } }
     public string? HError { get => _hError; private set { _hError = value; OnPropertyChanged(); } }
+    public string? DError { get => _dError; private set { _dError = value; OnPropertyChanged(); } }
     public string? ConcreteError { get => _concreteError; private set { _concreteError = value; OnPropertyChanged(); } }
     public string? RebarError { get => _rebarError; private set { _rebarError = value; OnPropertyChanged(); } }
     public string? ProfileError { get => _profileError; private set { _profileError = value; OnPropertyChanged(); } }
@@ -214,11 +226,12 @@ public sealed class FemWizardSectionVM : FemWizardFieldVM
         TagError = Get(prefix + ".tag");
         BError = Get(prefix + ".b");
         HError = Get(prefix + ".h");
+        DError = Get(prefix + ".d");
         ConcreteError = Get(prefix + ".concrete");
         RebarError = Get(prefix + ".rebar");
         ProfileError = Get(prefix + ".profile") ?? Get(prefix + ".standard");
         SteelError = Get(prefix + ".steel");
-        Error = Join(new[] { KindError, TagError, BError, HError, ConcreteError, RebarError, ProfileError, SteelError }
+        Error = Join(new[] { KindError, TagError, BError, HError, DError, ConcreteError, RebarError, ProfileError, SteelError }
             .Where(x => x != null)!);
     }
 }

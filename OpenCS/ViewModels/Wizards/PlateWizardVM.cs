@@ -54,30 +54,50 @@ public sealed class PlateWizardVM : ViewModelBase, IFemWizardPageVM
     static bool IsPlatePath(string path) => path.StartsWith("plate.", StringComparison.Ordinal);
 
     readonly Func<PlateWizardParams, IEnumerable<FieldError>>? _plateCheck;
+    readonly IReadOnlyList<string> _sections;
+    readonly ISteelSortament? _sortament;
+    readonly IReadOnlyList<CScore.Grids.CoordinateGrid> _grids;
     List<FieldError> _plateErrors = [];
-    bool _plateDirty = true, _loading, _showNodeLabels = true, _hasColumns, _sketchStale;
-    double _meshStepM = 0.25, _h = 0.2, _stepX = 6, _stepY = 6, _x0, _y0;
-    int _countX = 2, _countY = 2;
+    bool _plateDirty = true, _loading, _showNodeLabels = true, _sketchStale;
+    double _meshStepM = 0.25, _h = 0.2;
     string? _plateTag;
     string _concrete = "B25", _rebar = "A500";
     FemWizardPlateKind _plateKind = FemWizardPlateKind.New;
-    PlateColumnSupport _columnSupport;
     WizardSketch? _sketch;
     PlateSideRowVM? _selectedSide;
+    PlateColumnGroupVM? _selectedColumnGroup;
     IReadOnlyList<FieldError> _errors = [];
     string? _contourError, _meshStepError, _plateTagError, _hError, _concreteError, _rebarError, _edgesError,
-        _columnsError, _sidesWarning;
+        _columnsError, _columnsWarning, _sidesWarning;
 
+    /// <param name="existingSections">Сечения стержней проекта (колонны «из проекта»).</param>
+    /// <param name="sortament">Сортамент стали (стальные колонны); null — нет.</param>
+    /// <param name="grids">Сетки осей проекта (колонны «по сетке»).</param>
     public PlateWizardVM(IReadOnlyList<string> existingPlateSections, Sp20GammaDefaults gammaDefaults,
-        Func<PlateWizardParams, IEnumerable<FieldError>>? plateCheck = null)
+        Func<PlateWizardParams, IEnumerable<FieldError>>? plateCheck = null, IReadOnlyList<string>? existingSections = null,
+        ISteelSortament? sortament = null, IReadOnlyList<CScore.Grids.CoordinateGrid>? grids = null)
     {
         _plateCheck = plateCheck;
+        _sections = existingSections ?? [];
+        _sortament = sortament;
+        _grids = grids ?? [];
         ExistingPlateTags = existingPlateSections;
+        AddColumnGroupCommand = new RelayCommand(s => AddColumnGroup(s is PlateColumnSource src ? src
+            : Enum.TryParse<PlateColumnSource>(s?.ToString(), true, out var v) ? v : PlateColumnSource.Steps));
+        RemoveColumnGroupCommand = new RelayCommand(_ => RemoveColumnGroup(), _ => _selectedColumnGroup != null);
         LoadCases = new FemWizardLoadCasesVM(gammaDefaults,
             [new("uniform", Loc.S("WizardAddPlateUniform")), new("point", Loc.S("WizardAddPlatePoint"))], NewLoadRow)
         { LoadsHint = Loc.S("WizardPlateLoadsHint") };
         LoadCases.Edited += _ => Revalidate();
         Contour = new PlateContourVM(() => _meshStepM);
+        Contour.ColumnsImported += groups =>
+        {
+            // группы прошлого импорта DXF заменяются, ручные остаются
+            foreach (var g in ColumnGroups.Where(g => g.FromDxf).ToList()) ColumnGroups.Remove(g);
+            foreach (var g in groups) ColumnGroups.Add(NewGroupVM(g));
+            Renumber();
+            SelectedColumnGroup = ColumnGroups.FirstOrDefault(g => g.FromDxf) ?? SelectedColumnGroup;
+        };
         Contour.Changed += () =>
         {
             if (_loading) return;
@@ -155,8 +175,82 @@ public sealed class PlateWizardVM : ViewModelBase, IFemWizardPageVM
         new(PlateEdgeSupport.Free, Loc.S("WizardPlateEdgeFree")), new(PlateEdgeSupport.Pinned, Loc.S("WizardPlateEdgePinned")),
         new(PlateEdgeSupport.Fixed, Loc.S("WizardPlateEdgeFixed")),
     ];
-    public static IReadOnlyList<WizardOption<PlateColumnSupport>> ColumnSupportOptions =>
-        [new(PlateColumnSupport.Pinned, Loc.S("WizardPlateColumnPinned")), new(PlateColumnSupport.Fixed, Loc.S("WizardPlateColumnFixed"))];
+
+    /// <summary>Группы колонн.</summary>
+    public System.Collections.ObjectModel.ObservableCollection<PlateColumnGroupVM> ColumnGroups { get; } = [];
+
+    /// <summary>Группа, открытая в редакторе.</summary>
+    public PlateColumnGroupVM? SelectedColumnGroup
+    {
+        get => _selectedColumnGroup;
+        set
+        {
+            if (_selectedColumnGroup == value) return;
+            _selectedColumnGroup = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(HasSelectedColumnGroup));
+            System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+        }
+    }
+    public bool HasSelectedColumnGroup => _selectedColumnGroup != null;
+
+    /// <summary>Добавить группу (параметр — источник: Grid, Steps, Table).</summary>
+    public System.Windows.Input.ICommand AddColumnGroupCommand { get; }
+    public System.Windows.Input.ICommand RemoveColumnGroupCommand { get; }
+
+    /// <summary>В проекте есть сетки осей.</summary>
+    public bool HasGrids => _grids.Count > 0;
+
+    /// <summary>Колонны, пропущенные вне плиты и в отверстиях (замечание, не ошибка).</summary>
+    public string? ColumnsWarning { get => _columnsWarning; private set => Set(ref _columnsWarning, value); }
+
+    PlateColumnGroupVM NewGroupVM(PlateColumnGroupParams g)
+    {
+        var vm = new PlateColumnGroupVM(_sections, _sortament, [.. _grids.Select(x => x.Name)]);
+        vm.Load(g);
+        vm.Edited += _ => Revalidate();
+        return vm;
+    }
+
+    void Renumber()
+    {
+        for (int i = 0; i < ColumnGroups.Count; i++) ColumnGroups[i].Number = i + 1;
+        foreach (var g in ColumnGroups) g.Count = g.Count;   // подпись с номером
+        Revalidate();
+    }
+
+    /// <summary>
+    /// Новая группа: шаги — колонны в углах габарита плиты; сетка — первая сетка проекта, все оси; таблица — одна колонна в
+    /// центре габарита. Вид — стержень 400 × 400 с бетоном плиты, низ защемлён.
+    /// </summary>
+    public PlateColumnGroupVM AddColumnGroup(PlateColumnSource source)
+    {
+        var c = Contour.ToParams();
+        var (x0, y0, x1, y1) = c.Hull.Count > 0 ? PlateContourGeometry.Bounds(c) : (0, 0, 6, 6);
+        string F(double v) => Math.Round(v, 6).ToString(CultureInfo.InvariantCulture);
+        var g = new PlateColumnGroupParams
+        {
+            Source = source,
+            Section = new() { Kind = FemWizardSectionKind.RcRectangle, B = 0.4, H = 0.4, Concrete = _plateKind == FemWizardPlateKind.New ? _concrete : "B25" },
+            Steps = source == PlateColumnSource.Steps ? new() { X0 = x0, Y0 = y0, StepsX = F(x1 - x0), StepsY = F(y1 - y0) } : null,
+            Grid = source == PlateColumnSource.Grid ? new() { Name = _grids.FirstOrDefault()?.Name ?? "" } : null,
+            Points = source == PlateColumnSource.Table ? [new() { X = (x0 + x1) / 2, Y = (y0 + y1) / 2 }] : [],
+        };
+        var vm = NewGroupVM(g);
+        ColumnGroups.Add(vm);
+        SelectedColumnGroup = vm;
+        Renumber();
+        return vm;
+    }
+
+    void RemoveColumnGroup()
+    {
+        if (_selectedColumnGroup is not { } g) return;
+        int i = ColumnGroups.IndexOf(g);
+        ColumnGroups.Remove(g);
+        SelectedColumnGroup = ColumnGroups.Count == 0 ? null : ColumnGroups[Math.Min(i, ColumnGroups.Count - 1)];
+        Renumber();
+    }
 
     public double MeshStepM { get => _meshStepM; set => SetAndCheck(ref _meshStepM, value); }
 
@@ -176,15 +270,6 @@ public sealed class PlateWizardVM : ViewModelBase, IFemWizardPageVM
     public double H { get => _h; set => SetAndCheck(ref _h, value); }
     public string Concrete { get => _concrete; set => SetAndCheck(ref _concrete, value ?? ""); }
     public string Rebar { get => _rebar; set => SetAndCheck(ref _rebar, value ?? ""); }
-
-    public bool HasColumns { get => _hasColumns; set => SetAndCheck(ref _hasColumns, value); }
-    public int CountX { get => _countX; set => SetAndCheck(ref _countX, value); }
-    public int CountY { get => _countY; set => SetAndCheck(ref _countY, value); }
-    public double StepX { get => _stepX; set => SetAndCheck(ref _stepX, value); }
-    public double StepY { get => _stepY; set => SetAndCheck(ref _stepY, value); }
-    public double X0 { get => _x0; set => SetAndCheck(ref _x0, value); }
-    public double Y0 { get => _y0; set => SetAndCheck(ref _y0, value); }
-    public PlateColumnSupport ColumnSupport { get => _columnSupport; set => SetAndCheck(ref _columnSupport, value); }
 
     /// <summary>Эскиз: номера узлов (не сохраняется).</summary>
     public bool ShowNodeLabels { get => _showNodeLabels; set => Set(ref _showNodeLabels, value); }
@@ -310,9 +395,8 @@ public sealed class PlateWizardVM : ViewModelBase, IFemWizardPageVM
         Source = Contour.Source,
         Plate = new() { Kind = _plateKind, Tag = _plateTag, H = _h, Concrete = _concrete, Rebar = _rebar },
         Sides = [.. Sides.Select(s => s.ToParams())],
-        Columns = _hasColumns
-            ? new() { CountX = _countX, CountY = _countY, StepX = _stepX, StepY = _stepY, X0 = _x0, Y0 = _y0, Support = _columnSupport }
-            : null,
+        ColumnGroups = [.. ColumnGroups.Select(g => g.ToParams())],
+        Grids = _grids,
         LoadCases = LoadCases.Cases.Select(c =>
         {
             var lc = c.Header<PlateLoadCaseParams>();
@@ -328,15 +412,14 @@ public sealed class PlateWizardVM : ViewModelBase, IFemWizardPageVM
         {
             _meshStepM = p.MeshStepM;
             Contour.Load(p.Contour, p.Source);
-            var (x0, y0, x1, y1) = PlateContourGeometry.Bounds(p.Contour);
             (_plateKind, _plateTag, _h, _concrete, _rebar) = (p.Plate.Kind, p.Plate.Tag, p.Plate.H, p.Plate.Concrete, p.Plate.Rebar);
-            _hasColumns = p.Columns != null;
-            var c = p.Columns ?? new PlateColumnsParams { StepX = x1 - x0, StepY = y1 - y0, X0 = x0, Y0 = y0 };
-            (_countX, _countY, _stepX, _stepY, _x0, _y0, _columnSupport) = (c.CountX, c.CountY, c.StepX, c.StepY, c.X0, c.Y0, c.Support);
+            ColumnGroups.Clear();
+            foreach (var g in p.ColumnGroups) ColumnGroups.Add(NewGroupVM(g));
+            for (int i = 0; i < ColumnGroups.Count; i++) ColumnGroups[i].Number = i + 1;
+            SelectedColumnGroup = ColumnGroups.FirstOrDefault();
             LoadCases.Load(p.LoadCases.Select(lc => LoadCases.Row(lc, lc.Loads.Select(PlateLoadRowVM.Create))).ToList());
             foreach (var n in new[] { nameof(MeshStepM), nameof(PlateKind), nameof(IsNewPlate),
-                         nameof(IsExistingPlate), nameof(PlateTag), nameof(H), nameof(Concrete), nameof(Rebar), nameof(HasColumns),
-                         nameof(CountX), nameof(CountY), nameof(StepX), nameof(StepY), nameof(X0), nameof(Y0), nameof(ColumnSupport) })
+                         nameof(IsExistingPlate), nameof(PlateTag), nameof(H), nameof(Concrete), nameof(Rebar) })
                 OnPropertyChanged(n);
         }
         finally { _loading = false; }
@@ -366,12 +449,30 @@ public sealed class PlateWizardVM : ViewModelBase, IFemWizardPageVM
         else if (!plateOk) _plateDirty = true;
         Errors = errors;
         ApplyErrors(errors);
+        ColumnState(p, errors);
         bool fresh = !errors.Any(e => !IsPlatePath(e.Path));
         if (fresh)
             Sketch = PlateWizardSketch.Build(p, LoadCases.SelectedCaseIndex);
         SketchStale = !fresh && Sketch != null;
         Changed?.Invoke();
     }
+
+    /// <summary>Число колонн групп в плите и замечания о пропусках (контур верен).</summary>
+    void ColumnState(PlateWizardParams p, IReadOnlyList<FieldError> errors)
+    {
+        if (ColumnGroups.Count == 0 || errors.Any(e => e.Path.StartsWith("contour", StringComparison.Ordinal)))
+        {
+            foreach (var g in ColumnGroups) g.Count = 0;
+            ColumnsWarning = null;
+            return;
+        }
+        var cols = PlateWizard.Columns(p);
+        for (int i = 0; i < ColumnGroups.Count; i++) ColumnGroups[i].Count = cols.Count(c => c.Group == i);
+        ColumnsWarning = FemWizardFieldVM.Join(FemWizardAuthoring.Localize(PlateWizard.ColumnNotes(p)).Select(e => e.Message));
+    }
+
+    static readonly System.Text.RegularExpressions.Regex ColumnGroupPath =
+        new(@"^columnGroups\[(\d+)\]", System.Text.RegularExpressions.RegexOptions.Compiled);
 
     static readonly System.Text.RegularExpressions.Regex HolePath =
         new(@"^contour\.holes\[(\d+)\]", System.Text.RegularExpressions.RegexOptions.Compiled);
@@ -389,16 +490,20 @@ public sealed class PlateWizardVM : ViewModelBase, IFemWizardPageVM
             if (!d.TryGetValue(k, out var l)) d[k] = l = [];
             l.Add(m);
         }
+        for (int i = 0; i < ColumnGroups.Count; i++) ColumnGroups[i].ApplyErrors(errors, $"columnGroups[{i}]");
         foreach (var e in errors)
         {
+            if (ColumnGroupPath.IsMatch(e.Path))
+            {
+                Add(plain, "columns", e.Message);
+                continue;
+            }
             var m = IndexedPath.Match(e.Path);
             if (!m.Success)
             {
-                // ошибки полей колонн — одной строкой под блоком колонн; контура и отверстий — под контуром
-                Add(plain, e.Path.StartsWith("columns", StringComparison.Ordinal) ? "columns"
-                    : e.Path.StartsWith("contour", StringComparison.Ordinal) ? "contour" : e.Path,
-                    e.Path.StartsWith("columns.", StringComparison.Ordinal) || e.Path.StartsWith("contour.holes", StringComparison.Ordinal)
-                        ? $"{PathLabel(e.Path)}: {e.Message}" : e.Message);
+                // ошибки контура и отверстий — под контуром
+                Add(plain, e.Path.StartsWith("contour", StringComparison.Ordinal) ? "contour" : e.Path,
+                    e.Path.StartsWith("contour.holes", StringComparison.Ordinal) ? $"{PathLabel(e.Path)}: {e.Message}" : e.Message);
                 continue;
             }
             int i = int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
@@ -462,13 +567,8 @@ public sealed class PlateWizardVM : ViewModelBase, IFemWizardPageVM
             "plate.concrete" => Loc.S("WizardConcrete"),
             "plate.rebar" => Loc.S("WizardRebar"),
             "sides" => Loc.S("WizardPlateEdges"),
-            "columns" => Loc.S("WizardPlateColumns"),
-            "columns.countX" => Loc.S("WizardPlateCountX"),
-            "columns.countY" => Loc.S("WizardPlateCountY"),
-            "columns.stepX" => Loc.S("WizardPlateStepX"),
-            "columns.stepY" => Loc.S("WizardPlateStepY"),
-            "columns.x0" => Loc.S("WizardPlateX0"),
-            "columns.y0" => Loc.S("WizardPlateY0"),
+            _ when ColumnGroupPath.Match(path) is { Success: true } cg && int.Parse(cg.Groups[1].Value, CultureInfo.InvariantCulture) is var gi
+                => $"{Loc.S("WizardPlateColumns")} «{(gi < ColumnGroups.Count ? ColumnGroups[gi].Title : (gi + 1).ToString(CultureInfo.CurrentCulture))}»",
             "loadCases" => Loc.S("WizardLoadCases"),
             "tag" => Loc.S("WizardSchemaTag"),
             _ => path,

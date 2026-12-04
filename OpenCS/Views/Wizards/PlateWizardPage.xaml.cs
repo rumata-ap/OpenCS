@@ -29,7 +29,8 @@ public partial class PlateWizardPage : UserControl
         var dlg = new Microsoft.Win32.OpenFileDialog { Filter = Loc.S("DxfFileFilter"), Title = Loc.S("WizardPlateDxfTitle") };
         if (dlg.ShowDialog(Window.GetWindow(this)) != true) return null;
         PlateDxfImportVM dxf;
-        try { dxf = new PlateDxfImportVM(dlg.FileName); }
+        string concrete = DataContext is PlateWizardVM { IsNewPlate: true } vm && !string.IsNullOrWhiteSpace(vm.Concrete) ? vm.Concrete : "B25";
+        try { dxf = new PlateDxfImportVM(dlg.FileName, concrete); }
         catch (DxfFileException ex)
         {
             MessageBox.Show(Window.GetWindow(this), ex.Message, Loc.S("WizardPlateDxfTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);

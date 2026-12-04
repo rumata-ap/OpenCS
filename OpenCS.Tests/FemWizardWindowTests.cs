@@ -255,4 +255,45 @@ public sealed class FemWizardWindowTests : IDisposable
         thread.Join();
         Assert.Null(error);
     }
+
+    /// <summary>Подсрез 2: вкладка «Колонны» — разметка разбирается, редактор группы со сечением, следы колонн на эскизе.</summary>
+    [Fact]
+    public void PlatePage_ColumnsTab_ShowsGroupEditor_TracesOnSketch()
+    {
+        TestProjectDb.Create(DbPath);
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        StaThread.Run(() =>
+        {
+            using var ctx = HeadlessProjectContext.Open(DbPath, new TestLog(), new RecordingNotifier(), new RecordingBusyHost());
+            var vm = new FemWizardWindowVM(ctx, null, Path.Combine(_dir, "wizards.json"));
+            vm.Plate.Load(FemWizardDefaults.Plate());
+            var g = vm.Plate.AddColumnGroup(CScore.Fem.Wizards.PlateColumnSource.Steps);
+            g.X0 = 1.5; g.Y0 = 1.5; g.StepsX = "3"; g.StepsY = "3"; g.Angle = 30;
+            vm.Plate.AddColumnGroup(CScore.Fem.Wizards.PlateColumnSource.Table).Kind = CScore.Fem.Wizards.PlateColumnKind.Point;
+            vm.Plate.SelectedColumnGroup = g;
+            vm.Kind = "plate";
+            var window = new FemWizardWindow(vm);
+            window.Measure(new Size(1180, 760));
+            window.Arrange(new Rect(0, 0, 1180, 760));
+            window.UpdateLayout();
+            Pump();
+            var host = Assert.IsType<System.Windows.Controls.ContentControl>(window.FindName("PageHost"));
+            Layout(host);
+            var page = Assert.IsType<PlateWizardPage>(Find<PlateWizardPage>(host));
+            var tabs = Assert.IsType<System.Windows.Controls.TabControl>(Find<System.Windows.Controls.TabControl>(page));
+            // без Application заголовки (DynamicResource) пусты — вкладка по месту: «Контур», «Опоры», «Колонны», «Сечение»
+            Assert.Equal(4, tabs.Items.Count);
+            tabs.SelectedIndex = 2;
+            Layout(host);
+            Pump();
+            Assert.NotNull(Find<FemWizardSectionPanel>(page));
+            var list = Assert.IsType<System.Windows.Controls.ListBox>(Find<System.Windows.Controls.ListBox>(page));
+            Assert.Equal(2, list.Items.Count);
+            var canvas = Assert.IsType<WizardSketchCanvas>(window.FindName("SketchCanvas"));
+            var cols = canvas.Sketch!.Items.OfType<SketchColumn>().ToList();
+            Assert.Equal(5, cols.Count);                               // 4 шагами + 1 точка в центре
+            Assert.Equal(4, cols.Count(c => c.Outline != null));
+            window.Close();
+        });
+    }
 }

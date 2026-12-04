@@ -34,8 +34,9 @@ public sealed class PlateHoleVM : ViewModelBase
     public ObservableCollection<PlateVertexRowVM> Vertices { get; }
 }
 
-/// <summary>Контур, полученный извне (DXF или пул контуров), и его источник.</summary>
-public sealed record PlateContourImport(PlateContourParams Contour, PlatePlanSourceParams? Source);
+/// <summary>Контур, полученный извне (DXF или пул контуров), его источник и группы колонн из DXF (null — слоя колонн нет).</summary>
+public sealed record PlateContourImport(PlateContourParams Contour, PlatePlanSourceParams? Source,
+    IReadOnlyList<PlateColumnGroupParams>? Columns = null);
 
 /// <summary>
 /// Контур мастера плиты: режим «Пресет» (вершины строятся из размеров, пока <see cref="IsPresetLive"/>) или «Вершины»
@@ -72,6 +73,9 @@ public sealed class PlateContourVM : ViewModelBase
 
     /// <summary>Контур поменялся (вершины, отверстия, пресет).</summary>
     public event Action? Changed;
+
+    /// <summary>Из DXF пришли группы колонн (до <see cref="Changed"/>): заменяют группы прошлого импорта.</summary>
+    public event Action<IReadOnlyList<PlateColumnGroupParams>>? ColumnsImported;
 
     public static IReadOnlyList<WizardOption<PlateContourPresetKind>> PresetKinds =>
     [
@@ -210,10 +214,17 @@ public sealed class PlateContourVM : ViewModelBase
     }
 
     /// <summary>Разбор таблицы координат; null — не разобрана.</summary>
-    public static List<(double X, double Y)>? ParseTable(string? text)
+    public static List<(double X, double Y)>? ParseTable(string? text) =>
+        ParseRows(text, 2)?.Select(r => (r[0], r[1])).ToList();
+
+    /// <summary>
+    /// Разбор таблицы чисел: строки — записи, столбцы — как у <see cref="PasteHullText"/>; в строке не меньше
+    /// <paramref name="minColumns"/> чисел (лишние сохраняются). Null — не разобрана.
+    /// </summary>
+    public static List<double[]>? ParseRows(string? text, int minColumns)
     {
         if (string.IsNullOrWhiteSpace(text)) return null;
-        var result = new List<(double, double)>();
+        var result = new List<double[]>();
         foreach (var raw in text.Split('\n'))
         {
             string line = raw.Trim();
@@ -227,8 +238,8 @@ public sealed class PlateContourVM : ViewModelBase
                 if (!double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out double v)) return null;
                 nums.Add(v);
             }
-            if (nums.Count < 2) return null;
-            result.Add((nums[0], nums[1]));
+            if (nums.Count < minColumns) return null;
+            result.Add([.. nums]);
         }
         return result;
     }
@@ -309,6 +320,7 @@ public sealed class PlateContourVM : ViewModelBase
     {
         if (picker?.Invoke() is not { } r) return;
         Load(r.Contour, r.Source);
+        if (r.Columns != null) ColumnsImported?.Invoke(r.Columns);
         Changed?.Invoke();
     }
 

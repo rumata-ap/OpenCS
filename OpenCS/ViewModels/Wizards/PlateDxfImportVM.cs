@@ -44,9 +44,10 @@ public sealed class PlateDxfImportVM : ViewModelBase
     WizardSketch? _preview;
 
     /// <summary>Чтение чертежа; ошибки формата — <see cref="OpenCS.Services.Cad.DxfFileException"/>.</summary>
-    public PlateDxfImportVM(string path)
+    public PlateDxfImportVM(string path, string columnConcrete = "B25")
     {
         Path = path;
+        ColumnConcrete = columnConcrete;
         (_snapshot, double? mpu) = PlateWizardDxf.Read(path);
         int u = OpenCS.Services.Cad.DxfFile.UnitIndexOf(mpu);
         _unitIndex = u >= 0 ? u : 0;
@@ -66,8 +67,14 @@ public sealed class PlateDxfImportVM : ViewModelBase
     public static IReadOnlyList<WizardOption<PlatePlanLayerRole>> Roles =>
     [
         new(PlatePlanLayerRole.None, Loc.S("PlateDxfRoleNone")), new(PlatePlanLayerRole.Hull, Loc.S("PlateDxfRoleHull")),
-        new(PlatePlanLayerRole.Holes, Loc.S("PlateDxfRoleHoles")),
+        new(PlatePlanLayerRole.Holes, Loc.S("PlateDxfRoleHoles")), new(PlatePlanLayerRole.Columns, Loc.S("PlateDxfRoleColumns")),
     ];
+
+    /// <summary>Группы колонн из слоёв «Колонны» (null — таких слоёв нет).</summary>
+    public List<PlateColumnGroupParams>? Columns { get; private set; }
+
+    /// <summary>Класс бетона новых сечений колонн (бетон плиты окна).</summary>
+    public string ColumnConcrete { get; }
 
     public IReadOnlyList<string> Units { get; } = OpenCS.Services.Cad.DxfFile.UnitLabels();
 
@@ -116,11 +123,14 @@ public sealed class PlateDxfImportVM : ViewModelBase
             Issues.Add(string.Format(CultureInfo.CurrentCulture, Loc.S("PlateDxf_NoUnits"), Units[_unitIndex], x1 - x0, y1 - y0));
         }
         foreach (var i in r.Issues) Issues.Add(PlateWizardDxf.Text(i));
+        var notes = new List<string>();
+        Columns = PlateWizardDxf.ColumnGroups(_snapshot, Options(), r, ColumnConcrete, notes);
+        foreach (var n in notes) Issues.Add(n);
         Result = r;
         if (r.Contour is { } c)
         {
-            // превью: контур и номера сторон, без сетки и нагрузок
-            var p = new PlateWizardParams { Contour = c, MeshStepM = double.MaxValue };
+            // превью: контур, номера сторон и колонны, без сетки и нагрузок
+            var p = new PlateWizardParams { Contour = c, MeshStepM = double.MaxValue, ColumnGroups = Columns ?? [] };
             Preview = PlateWizardSketch.Build(p, -1);
         }
         else Preview = null;
@@ -130,6 +140,6 @@ public sealed class PlateDxfImportVM : ViewModelBase
     public PlateContourImport? Import()
     {
         var o = Options();
-        return _result?.Contour is { } c ? new PlateContourImport(c, PlateWizardDxf.Source(Path, o, _result)) : null;
+        return _result?.Contour is { } c ? new PlateContourImport(c, PlateWizardDxf.Source(Path, o, _result), Columns) : null;
     }
 }
