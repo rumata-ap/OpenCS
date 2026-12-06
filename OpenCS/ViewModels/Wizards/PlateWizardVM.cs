@@ -70,6 +70,9 @@ public sealed class PlateLoadRowVM : FemWizardLoadRowVM
             if (_zoneOptions.SequenceEqual(value)) return;
             _zoneOptions = value;
             OnPropertyChanged();
+            // список при замене снимает выбор (null в Zone не пишется); имя снова в списке — вернуть выбор в ячейку,
+            // иначе после повторного импорта DXF ячейка пуста при верной ссылке в строке
+            OnPropertyChanged(nameof(Zone));
         }
     }
 
