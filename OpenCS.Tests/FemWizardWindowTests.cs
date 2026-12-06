@@ -281,8 +281,8 @@ public sealed class FemWizardWindowTests : IDisposable
             Layout(host);
             var page = Assert.IsType<PlateWizardPage>(Find<PlateWizardPage>(host));
             var tabs = Assert.IsType<System.Windows.Controls.TabControl>(Find<System.Windows.Controls.TabControl>(page));
-            // без Application заголовки (DynamicResource) пусты — вкладка по месту: «Контур», «Опоры», «Колонны», «Сечение»
-            Assert.Equal(4, tabs.Items.Count);
+            // без Application заголовки (DynamicResource) пусты — вкладка по месту: «Контур», «Опоры», «Колонны», «Стены и балки», «Сечение»
+            Assert.Equal(5, tabs.Items.Count);
             tabs.SelectedIndex = 2;
             Layout(host);
             Pump();
@@ -293,6 +293,51 @@ public sealed class FemWizardWindowTests : IDisposable
             var cols = canvas.Sketch!.Items.OfType<SketchColumn>().ToList();
             Assert.Equal(5, cols.Count);                               // 4 шагами + 1 точка в центре
             Assert.Equal(4, cols.Count(c => c.Outline != null));
+            window.Close();
+        });
+    }
+
+    /// <summary>Подсрез 3: вкладка «Стены и балки» — разметка разбирается, редакторы стены и балки, линии на эскизе.</summary>
+    [Fact]
+    public void PlatePage_WallsBeamsTab_ShowsEditors_LinesOnSketch()
+    {
+        TestProjectDb.Create(DbPath);
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        StaThread.Run(() =>
+        {
+            using var ctx = HeadlessProjectContext.Open(DbPath, new TestLog(), new RecordingNotifier(), new RecordingBusyHost());
+            var vm = new FemWizardWindowVM(ctx, null, Path.Combine(_dir, "wizards.json"));
+            vm.Plate.Load(FemWizardDefaults.Plate());
+            vm.Plate.AddWall().Kind = CScore.Fem.Wizards.PlateWallKind.Plate;
+            vm.Plate.AddBeam();
+            vm.Plate.SelectedWall = vm.Plate.Walls[0];
+            vm.Kind = "plate";
+            var window = new FemWizardWindow(vm);
+            window.Measure(new Size(1180, 760));
+            window.Arrange(new Rect(0, 0, 1180, 760));
+            window.UpdateLayout();
+            Pump();
+            var host = Assert.IsType<System.Windows.Controls.ContentControl>(window.FindName("PageHost"));
+            Layout(host);
+            var page = Assert.IsType<PlateWizardPage>(Find<PlateWizardPage>(host));
+            var tabs = Assert.IsType<System.Windows.Controls.TabControl>(Find<System.Windows.Controls.TabControl>(page));
+            tabs.SelectedIndex = 3;
+            Layout(host);
+            Pump();
+            var wallEditor = Assert.IsType<System.Windows.Controls.StackPanel>(page.FindName("WallEditor"));
+            var beamEditor = Assert.IsType<System.Windows.Controls.StackPanel>(page.FindName("BeamEditor"));
+            Assert.Equal(Visibility.Visible, wallEditor.Visibility);
+            Assert.Equal(Visibility.Collapsed, beamEditor.Visibility);
+            vm.Plate.SelectedBeam = vm.Plate.Beams[0];
+            Layout(host);
+            Pump();
+            Assert.Equal(Visibility.Collapsed, wallEditor.Visibility);
+            Assert.Equal(Visibility.Visible, beamEditor.Visibility);
+            Assert.NotNull(Find<FemWizardSectionPanel>(beamEditor));
+            var canvas = Assert.IsType<WizardSketchCanvas>(window.FindName("SketchCanvas"));
+            var lines = canvas.Sketch!.Items.OfType<CScore.Fem.Wizards.Sketch.SketchPlanLine>().ToList();
+            Assert.Contains(lines, l => l.Kind == CScore.Fem.Wizards.Sketch.SketchPlanLineKind.WallPlate);
+            Assert.Contains(lines, l => l.Kind == CScore.Fem.Wizards.Sketch.SketchPlanLineKind.Beam);
             window.Close();
         });
     }

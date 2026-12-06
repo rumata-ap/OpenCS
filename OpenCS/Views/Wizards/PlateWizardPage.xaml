@@ -49,6 +49,38 @@
             <Setter Property="MaxHeight" Value="190"/>
             <Setter Property="Margin" Value="0,4,0,0"/>
         </Style>
+        <!-- Ломаные стен и балок (PlateLinesVM): список линий, таблица вершин выбранной, вставка -->
+        <DataTemplate x:Key="PlateLinesTemplate">
+            <StackPanel>
+                <TextBlock Text="{DynamicResource WizardPlateLines}" Style="{StaticResource Head}"/>
+                <WrapPanel>
+                    <Button Content="{DynamicResource WizardPlateLineAdd}" Style="{StaticResource Btn}" Command="{Binding AddLineCommand}"/>
+                    <Button Content="{DynamicResource WizardPlateLineRemove}" Style="{StaticResource Btn}" Command="{Binding RemoveLineCommand}"/>
+                    <Button Content="{DynamicResource WizardPlateColumnPaste}" Style="{StaticResource Btn}" Command="{Binding PasteCommand}"/>
+                </WrapPanel>
+                <TextBlock Text="{Binding LinesError}" Style="{StaticResource Err}"/>
+                <ListBox ItemsSource="{Binding Lines}" SelectedItem="{Binding SelectedLine}" MaxHeight="90" Margin="0,4,0,0">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel>
+                                <TextBlock Text="{Binding Title}"/>
+                                <TextBlock Text="{Binding Error}" Style="{StaticResource Err}" FontSize="11"/>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <DataGrid Style="{StaticResource Grid}" ItemsSource="{Binding SelectedLine.Points}"
+                          Visibility="{Binding HasSelectedLine, Converter={StaticResource BoolToVis}}">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="{DynamicResource WizardPlateLoadX}" Width="*"
+                                            Binding="{Binding X, Converter={StaticResource Num}, UpdateSourceTrigger=LostFocus}"/>
+                        <DataGridTextColumn Header="{DynamicResource WizardPlateLoadY}" Width="*"
+                                            Binding="{Binding Y, Converter={StaticResource Num}, UpdateSourceTrigger=LostFocus}"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+                <TextBlock Text="{DynamicResource WizardPlateLinesHint}" Style="{StaticResource Hint}"/>
+            </StackPanel>
+        </DataTemplate>
     </UserControl.Resources>
     <TabControl Margin="0,0,8,0">
         <!-- Контур: пресет или вершины, отверстия, преобразования, DXF и пул -->
@@ -403,6 +435,162 @@
                                   SelectedValue="{Binding Support}"/>
                     </Grid>
                 </StackPanel>
+            </StackPanel>
+        </TabItem>
+
+        <!-- Стены и балки: группы, вид стен, сечение, ломаные осей -->
+        <TabItem Header="{DynamicResource WizardPlateTabWallsBeams}">
+            <StackPanel Margin="6">
+                <TextBlock Text="{DynamicResource WizardPlateWalls}" Style="{StaticResource Head}"/>
+                <WrapPanel>
+                    <Button Content="{DynamicResource WizardPlateWallAdd}" Style="{StaticResource Btn}" Command="{Binding AddWallCommand}"/>
+                    <Button Content="{DynamicResource WizardPlateColumnRemove}" Style="{StaticResource Btn}" Command="{Binding RemoveWallCommand}"/>
+                </WrapPanel>
+                <ListBox x:Name="WallsList" ItemsSource="{Binding Walls}" SelectedItem="{Binding SelectedWall}" MaxHeight="90" Margin="0,6,0,0">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel>
+                                <TextBlock Text="{Binding Title}"/>
+                                <TextBlock Text="{Binding Error}" Style="{StaticResource Err}" FontSize="11"/>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <TextBlock Text="{Binding WallsWarning}" Foreground="DarkOrange" TextWrapping="Wrap" Margin="0,2,0,0"
+                           Visibility="{Binding Text, RelativeSource={RelativeSource Self}, Converter={x:Static local:WizardVisibility.NotEmpty}}"/>
+
+                <TextBlock Text="{DynamicResource WizardPlateBeams}" Style="{StaticResource Head}"/>
+                <WrapPanel>
+                    <Button Content="{DynamicResource WizardPlateBeamAdd}" Style="{StaticResource Btn}" Command="{Binding AddBeamCommand}"/>
+                    <Button Content="{DynamicResource WizardPlateColumnRemove}" Style="{StaticResource Btn}" Command="{Binding RemoveBeamCommand}"/>
+                </WrapPanel>
+                <ListBox x:Name="BeamsList" ItemsSource="{Binding Beams}" SelectedItem="{Binding SelectedBeam}" MaxHeight="90" Margin="0,6,0,0">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel>
+                                <TextBlock Text="{Binding Title}"/>
+                                <TextBlock Text="{Binding Error}" Style="{StaticResource Err}" FontSize="11"/>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+
+                <!-- Выбранная группа стен -->
+                <StackPanel x:Name="WallEditor" DataContext="{Binding SelectedWall}" Margin="0,8,0,0"
+                            Visibility="{Binding DataContext.HasSelectedWall, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVis}}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" MinWidth="170"/>
+                            <ColumnDefinition/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <TextBlock Text="{DynamicResource WizardPlateColumnName}" Style="{StaticResource Cap}"/>
+                        <TextBox Grid.Column="1" Margin="0,4,0,0" Width="200" HorizontalAlignment="Left"
+                                 Text="{Binding Name, UpdateSourceTrigger=PropertyChanged, Delay=300}"/>
+                        <TextBlock Grid.Row="1" Text="{DynamicResource WizardPlateWallKind}" Style="{StaticResource Cap}"/>
+                        <ComboBox Grid.Row="1" Grid.Column="1" Width="200" HorizontalAlignment="Left" Margin="0,4,0,0"
+                                  ItemsSource="{x:Static vm:PlateWallGroupVM.Kinds}" DisplayMemberPath="Label" SelectedValuePath="Value"
+                                  SelectedValue="{Binding Kind}"/>
+                        <TextBlock Grid.Row="2" Text="{Binding SupportCaption}" Style="{StaticResource Cap}"/>
+                        <ComboBox Grid.Row="2" Grid.Column="1" Width="150" HorizontalAlignment="Left" Margin="0,4,0,0"
+                                  ItemsSource="{x:Static vm:PlateWallGroupVM.Supports}" DisplayMemberPath="Label" SelectedValuePath="Value"
+                                  SelectedValue="{Binding Support}"/>
+                    </Grid>
+                    <!-- Стена-пластина: высота и сечение -->
+                    <StackPanel Visibility="{Binding IsPlate, Converter={StaticResource BoolToVis}}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" MinWidth="170"/>
+                                <ColumnDefinition/>
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <TextBlock Text="{DynamicResource WizardPlateWallHeight}" Style="{StaticResource Cap}"/>
+                            <TextBox Grid.Column="1" Width="90" HorizontalAlignment="Left" Margin="0,4,0,0"
+                                     Text="{Binding Height, Converter={StaticResource Num}, UpdateSourceTrigger=PropertyChanged, Delay=300}"/>
+                            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding HeightError}" Style="{StaticResource Err}"/>
+                        </Grid>
+                        <TextBlock Text="{DynamicResource WizardPlateWallSection}" Style="{StaticResource Head}"/>
+                        <ComboBox Width="260" HorizontalAlignment="Left" ItemsSource="{x:Static vm:PlateWizardVM.PlateKinds}" DisplayMemberPath="Label"
+                                  SelectedValuePath="Value" SelectedValue="{Binding PlateKind}"/>
+                        <Grid Margin="0,4,0,0" Visibility="{Binding IsExistingPlate, Converter={StaticResource BoolToVis}}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" MinWidth="170"/>
+                                <ColumnDefinition/>
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <TextBlock Text="{DynamicResource WizardPlateExistingTag}" Style="{StaticResource Cap}"/>
+                            <ComboBox Grid.Column="1" Width="260" HorizontalAlignment="Left" Margin="0,4,0,0" ItemsSource="{Binding ExistingPlateTags}"
+                                      SelectedItem="{Binding PlateTag}"/>
+                            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding PlateTagError}" Style="{StaticResource Err}"/>
+                        </Grid>
+                        <Grid Margin="0,4,0,0" Visibility="{Binding IsNewPlate, Converter={StaticResource BoolToVis}}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" MinWidth="170"/>
+                                <ColumnDefinition/>
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <TextBlock Text="{DynamicResource WizardPlateH}" Style="{StaticResource Cap}"/>
+                            <TextBox Grid.Column="1" Width="90" HorizontalAlignment="Left" Margin="0,4,0,0"
+                                     Text="{Binding H, Converter={StaticResource Num}, UpdateSourceTrigger=PropertyChanged, Delay=300}"/>
+                            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding HError}" Style="{StaticResource Err}"/>
+                            <TextBlock Grid.Row="2" Text="{DynamicResource WizardConcrete}" Style="{StaticResource Cap}"/>
+                            <ComboBox Grid.Row="2" Grid.Column="1" Width="90" HorizontalAlignment="Left" ItemsSource="{x:Static vm:PlateWizardVM.ConcreteClasses}"
+                                      IsEditable="True" Margin="0,4,0,0" Text="{Binding Concrete, UpdateSourceTrigger=PropertyChanged, Delay=300}"/>
+                            <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding ConcreteError}" Style="{StaticResource Err}"/>
+                            <TextBlock Grid.Row="4" Text="{DynamicResource WizardRebar}" Style="{StaticResource Cap}"/>
+                            <ComboBox Grid.Row="4" Grid.Column="1" Width="90" HorizontalAlignment="Left" ItemsSource="{x:Static vm:PlateWizardVM.RebarClasses}"
+                                      IsEditable="True" Margin="0,4,0,0" Text="{Binding Rebar, UpdateSourceTrigger=PropertyChanged, Delay=300}"/>
+                            <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding RebarError}" Style="{StaticResource Err}"/>
+                        </Grid>
+                    </StackPanel>
+                    <TextBlock Text="{DynamicResource WizardPlateWallsHint}" Style="{StaticResource Hint}"/>
+                    <ContentControl Content="{Binding Lines}" ContentTemplate="{StaticResource PlateLinesTemplate}"/>
+                </StackPanel>
+
+                <!-- Выбранная группа балок -->
+                <StackPanel x:Name="BeamEditor" DataContext="{Binding SelectedBeam}" Margin="0,8,0,0"
+                            Visibility="{Binding DataContext.HasSelectedBeam, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVis}}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" MinWidth="170"/>
+                            <ColumnDefinition/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <TextBlock Text="{DynamicResource WizardPlateColumnName}" Style="{StaticResource Cap}"/>
+                        <TextBox Grid.Column="1" Margin="0,4,0,0" Width="200" HorizontalAlignment="Left"
+                                 Text="{Binding Name, UpdateSourceTrigger=PropertyChanged, Delay=300}"/>
+                        <TextBlock Grid.Row="1" Text="{DynamicResource WizardPlateBeamEnd}" Style="{StaticResource Cap}"/>
+                        <ComboBox Grid.Row="1" Grid.Column="1" Width="150" HorizontalAlignment="Left" Margin="0,4,0,0"
+                                  ItemsSource="{x:Static vm:PlateBeamGroupVM.EndSupports}" DisplayMemberPath="Label" SelectedValuePath="Value"
+                                  SelectedValue="{Binding EndSupport}"/>
+                    </Grid>
+                    <TextBlock Text="{DynamicResource WizardSection}" Style="{StaticResource Head}"/>
+                    <local:FemWizardSectionPanel DataContext="{Binding Section}"/>
+                    <TextBlock Text="{DynamicResource WizardPlateBeamsHint}" Style="{StaticResource Hint}"/>
+                    <ContentControl Content="{Binding Lines}" ContentTemplate="{StaticResource PlateLinesTemplate}"/>
+                </StackPanel>
+                <TextBlock Text="{Binding WallsError}" Style="{StaticResource Err}"/>
+                <TextBlock Text="{Binding BeamsError}" Style="{StaticResource Err}"/>
             </StackPanel>
         </TabItem>
 

@@ -226,7 +226,8 @@ public sealed class PlateWizardDxfTests : IDisposable
         Assert.Equal(0, vm.UnitIndex);                            // мм
         Assert.Equal(PlatePlanLayerRole.Hull, vm.Layers.Single(l => l.Name == "Плита").Role);
         Assert.Equal(PlatePlanLayerRole.Holes, vm.Layers.Single(l => l.Name == "Отверстия").Role);
-        Assert.DoesNotContain(vm.Layers, l => l.Name == "Оси");   // без замкнутых контуров
+        // слой открытых линий виден (оси стен и балок), но без роли
+        Assert.Equal(PlatePlanLayerRole.None, vm.Layers.Single(l => l.Name == "Оси").Role);
         Assert.True(vm.CanApply);
         Assert.Single(vm.Result!.Contour!.Holes);
         Assert.NotNull(vm.Preview);

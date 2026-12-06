@@ -158,6 +158,108 @@ public sealed class PlateWizardVMTests : IDisposable
     }
 
     [Fact]
+    public void Walls_and_beams_round_trip_count_and_sketch()
+    {
+        var vm = New();
+        var w = vm.AddWall();
+        w.Name = "Стены 200";
+        w.Kind = PlateWallKind.Plate;
+        w.Height = 3.3;
+        w.Support = PlateWallSupport.Fixed;
+        var b = vm.AddBeam();
+        b.EndSupport = PlateBeamEndSupport.Pinned;
+        Assert.Same(b, vm.SelectedBeam);
+        Assert.Null(vm.SelectedWall);                                   // выбор одной группы снимает выбор другой
+        Assert.DoesNotContain(vm.Errors, e => e.Path.StartsWith("walls", StringComparison.Ordinal) || e.Path.StartsWith("beams", StringComparison.Ordinal));
+        Assert.Equal(1, w.Count);
+        Assert.Equal(1, b.Count);
+        Assert.Contains("1 уч.", w.Title);
+        var lines = vm.Sketch!.Items.OfType<SketchPlanLine>().ToList();
+        Assert.Contains(lines, l => l.Kind == SketchPlanLineKind.WallPlate);
+        Assert.Contains(lines, l => l.Kind == SketchPlanLineKind.Beam);
+
+        var p = vm.ToParams();
+        var back = New(p);
+        var bw = Assert.Single(back.Walls);
+        Assert.Equal(("Стены 200", PlateWallKind.Plate, 3.3, PlateWallSupport.Fixed), (bw.Name, bw.Kind, bw.Height, bw.Support));
+        Assert.Equal(p.Walls[0].Lines[0].Points, bw.Lines.ToParams()[0].Points);
+        var bb = Assert.Single(back.Beams);
+        Assert.Equal(PlateBeamEndSupport.Pinned, bb.EndSupport);
+        Assert.Equal(0.6, bb.Section.ToChoice().H);
+    }
+
+    [Fact]
+    public void Wall_line_errors_under_group_and_tab()
+    {
+        var vm = New();
+        var w = vm.AddWall();
+        w.Lines.SelectedLine!.Points.RemoveAt(1);                       // одна вершина — линия неверна
+        Assert.Contains(vm.Errors, e => e.Path == "walls[0].lines[0]");
+        Assert.NotNull(w.Error);
+        Assert.NotNull(w.Lines.Lines[0].Error);
+        Assert.NotNull(vm.WallsError);
+        Assert.Contains("Стены", vm.WallsError);
+        Assert.True(vm.SketchStale);
+        w.Lines.SelectedLine!.Points.Add(new PlateLineVertexRowVM(3, 6));
+        Assert.Null(vm.WallsError);
+        Assert.False(vm.SketchStale);
+    }
+
+    [Fact]
+    public void Wall_outside_slab_warns_not_errors()
+    {
+        var vm = New();
+        var w = vm.AddWall();
+        var (x0, y0, x1, y1) = PlateContourGeometry.Bounds(vm.Contour.ToParams());
+        string F(double v) => v.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        // одна линия в плите, другая вне её — замечание; вся группа вне плиты — ошибка
+        Assert.True(w.Lines.Paste($"{F((x0 + x1) / 2)} {F(y0)}\n{F((x0 + x1) / 2)} {F(y1)}\n\n{F(x1 + 1)} {F(y0)}\n{F(x1 + 1)} {F(y1)}"));
+        Assert.Equal(1, w.Count);
+        Assert.NotNull(vm.WallsWarning);
+        Assert.DoesNotContain(vm.Errors, e => e.Path.StartsWith("walls", StringComparison.Ordinal));
+        Assert.True(w.Lines.Paste($"{F(x1 + 1)} {F(y0)}\n{F(x1 + 1)} {F(y1)}"));
+        Assert.Contains(vm.Errors, e => e.Path == "walls[0]");
+    }
+
+    [Fact]
+    public void Lines_paste_blank_row_starts_new_line()
+    {
+        var lines = new PlateLinesVM();
+        int edits = 0;
+        lines.Edited += _ => edits++;
+        Assert.True(lines.Paste("0\t0\r\n1,5\t0\r\n2\t1\r\n\r\n4;4\r\n5;4\r\n\r\n7 7"));   // одиночная точка отброшена
+        Assert.Equal([3, 2], lines.Lines.Select(l => l.Points.Count));
+        Assert.Equal(1.5, lines.Lines[0].Points[1].X);
+        Assert.Equal("Линия 2 — 2 верш.", lines.Lines[1].Title);
+        Assert.True(edits > 0);
+        Assert.False(lines.Paste("a b"));
+        Assert.Equal(2, lines.Lines.Count);                              // ошибка разбора — линии прежние
+        lines.AddLine();
+        Assert.Equal([5.0, 4.0], [lines.Lines[2].Points[0].X, lines.Lines[2].Points[0].Y]);   // продолжение последней
+    }
+
+    [Fact]
+    public void Dxf_import_replaces_only_dxf_walls_and_beams()
+    {
+        var vm = New();
+        vm.AddWall().Name = "Ручная";
+        var contour = vm.Contour.ToParams();
+        PlateWallGroupParams W(string n) => new() { Name = n, FromDxf = true, Lines = [new() { Points = [[1, 1], [1, 5]] }] };
+        PlateBeamGroupParams B(string n) => new()
+        {
+            Name = n, FromDxf = true, Lines = [new() { Points = [[0, 3], [6, 3]] }],
+            Section = new() { Kind = FemWizardSectionKind.RcRectangle, B = 0.3, H = 0.6, Concrete = "B25" },
+        };
+        vm.Contour.DxfPicker = () => new PlateContourImport(contour, null, null, [W("Стены 200")], [B("Балки 300")]);
+        vm.Contour.FromDxfCommand.Execute(null);
+        vm.Contour.DxfPicker = () => new PlateContourImport(contour, null, null, [W("Стены 250")], [B("Балки 400")]);
+        vm.Contour.FromDxfCommand.Execute(null);
+        Assert.Equal(["Ручная", "Стены 250"], vm.Walls.Select(g => g.Name));
+        Assert.Equal(["Балки 400"], vm.Beams.Select(g => g.Name));
+        Assert.True(vm.Walls[1].FromDxf);
+    }
+
+    [Fact]
     public void Dxf_round_column_keeps_circle_trace_on_sketch()
     {
         var vm = New();

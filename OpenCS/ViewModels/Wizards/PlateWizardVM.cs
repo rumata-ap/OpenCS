@@ -66,9 +66,11 @@ public sealed class PlateWizardVM : ViewModelBase, IFemWizardPageVM
     WizardSketch? _sketch;
     PlateSideRowVM? _selectedSide;
     PlateColumnGroupVM? _selectedColumnGroup;
+    PlateWallGroupVM? _selectedWall;
+    PlateBeamGroupVM? _selectedBeam;
     IReadOnlyList<FieldError> _errors = [];
     string? _contourError, _meshStepError, _plateTagError, _hError, _concreteError, _rebarError, _edgesError,
-        _columnsError, _columnsWarning, _sidesWarning;
+        _columnsError, _columnsWarning, _sidesWarning, _wallsError, _beamsError, _wallsWarning;
 
     /// <param name="existingSections">Сечения стержней проекта (колонны «из проекта»).</param>
     /// <param name="sortament">Сортамент стали (стальные колонны); null — нет.</param>
@@ -85,6 +87,10 @@ public sealed class PlateWizardVM : ViewModelBase, IFemWizardPageVM
         AddColumnGroupCommand = new RelayCommand(s => AddColumnGroup(s is PlateColumnSource src ? src
             : Enum.TryParse<PlateColumnSource>(s?.ToString(), true, out var v) ? v : PlateColumnSource.Steps));
         RemoveColumnGroupCommand = new RelayCommand(_ => RemoveColumnGroup(), _ => _selectedColumnGroup != null);
+        AddWallCommand = new RelayCommand(_ => AddWall());
+        RemoveWallCommand = new RelayCommand(_ => RemoveWall(), _ => _selectedWall != null);
+        AddBeamCommand = new RelayCommand(_ => AddBeam());
+        RemoveBeamCommand = new RelayCommand(_ => RemoveBeam(), _ => _selectedBeam != null);
         LoadCases = new FemWizardLoadCasesVM(gammaDefaults,
             [new("uniform", Loc.S("WizardAddPlateUniform")), new("point", Loc.S("WizardAddPlatePoint"))], NewLoadRow)
         { LoadsHint = Loc.S("WizardPlateLoadsHint") };
@@ -97,6 +103,20 @@ public sealed class PlateWizardVM : ViewModelBase, IFemWizardPageVM
             foreach (var g in groups) ColumnGroups.Add(NewGroupVM(g));
             Renumber();
             SelectedColumnGroup = ColumnGroups.FirstOrDefault(g => g.FromDxf) ?? SelectedColumnGroup;
+        };
+        Contour.WallsImported += groups =>
+        {
+            foreach (var g in Walls.Where(g => g.FromDxf).ToList()) Walls.Remove(g);
+            foreach (var g in groups) Walls.Add(NewWallVM(g));
+            RenumberWalls();
+            SelectedWall = Walls.FirstOrDefault(g => g.FromDxf) ?? SelectedWall;
+        };
+        Contour.BeamsImported += groups =>
+        {
+            foreach (var g in Beams.Where(g => g.FromDxf).ToList()) Beams.Remove(g);
+            foreach (var g in groups) Beams.Add(NewBeamVM(g));
+            RenumberWalls();
+            SelectedBeam = Beams.FirstOrDefault(g => g.FromDxf) ?? SelectedBeam;
         };
         Contour.Changed += () =>
         {
@@ -252,6 +272,133 @@ public sealed class PlateWizardVM : ViewModelBase, IFemWizardPageVM
         Renumber();
     }
 
+    /// <summary>Группы стен.</summary>
+    public System.Collections.ObjectModel.ObservableCollection<PlateWallGroupVM> Walls { get; } = [];
+    /// <summary>Группы балок.</summary>
+    public System.Collections.ObjectModel.ObservableCollection<PlateBeamGroupVM> Beams { get; } = [];
+
+    /// <summary>Группа стен в редакторе (выбор снимает выбор балки).</summary>
+    public PlateWallGroupVM? SelectedWall
+    {
+        get => _selectedWall;
+        set
+        {
+            if (_selectedWall == value) return;
+            _selectedWall = value;
+            if (value != null) SelectedBeam = null;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(HasSelectedWall));
+            System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+        }
+    }
+    public bool HasSelectedWall => _selectedWall != null;
+
+    /// <summary>Группа балок в редакторе (выбор снимает выбор стены).</summary>
+    public PlateBeamGroupVM? SelectedBeam
+    {
+        get => _selectedBeam;
+        set
+        {
+            if (_selectedBeam == value) return;
+            _selectedBeam = value;
+            if (value != null) SelectedWall = null;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(HasSelectedBeam));
+            System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+        }
+    }
+    public bool HasSelectedBeam => _selectedBeam != null;
+
+    public System.Windows.Input.ICommand AddWallCommand { get; }
+    public System.Windows.Input.ICommand RemoveWallCommand { get; }
+    public System.Windows.Input.ICommand AddBeamCommand { get; }
+    public System.Windows.Input.ICommand RemoveBeamCommand { get; }
+
+    /// <summary>Части стен вне плиты и в отверстиях (замечание, не ошибка).</summary>
+    public string? WallsWarning { get => _wallsWarning; private set => Set(ref _wallsWarning, value); }
+    public string? WallsError { get => _wallsError; private set => Set(ref _wallsError, value); }
+    public string? BeamsError { get => _beamsError; private set => Set(ref _beamsError, value); }
+
+    PlateWallGroupVM NewWallVM(PlateWallGroupParams g)
+    {
+        var vm = new PlateWallGroupVM(ExistingPlateTags);
+        vm.Load(g);
+        vm.Edited += _ => Revalidate();
+        return vm;
+    }
+
+    PlateBeamGroupVM NewBeamVM(PlateBeamGroupParams g)
+    {
+        var vm = new PlateBeamGroupVM(_sections, _sortament);
+        vm.Load(g);
+        vm.Edited += _ => Revalidate();
+        return vm;
+    }
+
+    void RenumberWalls()
+    {
+        for (int i = 0; i < Walls.Count; i++) Walls[i].Number = i + 1;
+        for (int i = 0; i < Beams.Count; i++) Beams[i].Number = i + 1;
+        Revalidate();
+    }
+
+    /// <summary>Габарит контура и его центр (пустой контур — 6 × 6).</summary>
+    (double X0, double Y0, double X1, double Y1) Bounds()
+    {
+        var c = Contour.ToParams();
+        return c.Hull.Count > 0 ? PlateContourGeometry.Bounds(c) : (0, 0, 6, 6);
+    }
+
+    /// <summary>Новая группа стен: линейная опора, шарнир, ось по центру габарита вдоль Y; бетон стены-пластины — бетон плиты.</summary>
+    public PlateWallGroupVM AddWall()
+    {
+        var (x0, y0, x1, y1) = Bounds();
+        double cx = Math.Round((x0 + x1) / 2, 6);
+        var vm = NewWallVM(new PlateWallGroupParams
+        {
+            Lines = [new() { Points = [[cx, y0], [cx, y1]] }],
+            Plate = new() { H = 0.2, Concrete = _plateKind == FemWizardPlateKind.New ? _concrete : "B25", Rebar = _plateKind == FemWizardPlateKind.New ? _rebar : "A500" },
+        });
+        Walls.Add(vm);
+        SelectedWall = vm;
+        RenumberWalls();
+        return vm;
+    }
+
+    /// <summary>Новая группа балок: ЖБ 300 × 600 с бетоном плиты, ось по центру габарита вдоль X.</summary>
+    public PlateBeamGroupVM AddBeam()
+    {
+        var (x0, y0, x1, y1) = Bounds();
+        double cy = Math.Round((y0 + y1) / 2, 6);
+        var vm = NewBeamVM(new PlateBeamGroupParams
+        {
+            Lines = [new() { Points = [[x0, cy], [x1, cy]] }],
+            Section = new() { Kind = FemWizardSectionKind.RcRectangle, B = 0.3, H = 0.6, Concrete = _plateKind == FemWizardPlateKind.New ? _concrete : "B25" },
+        });
+        Beams.Add(vm);
+        SelectedBeam = vm;
+        RenumberWalls();
+        return vm;
+    }
+
+    void RemoveWall()
+    {
+        if (_selectedWall is not { } g) return;
+        int i = Walls.IndexOf(g);
+        Walls.Remove(g);
+        SelectedWall = Walls.Count == 0 ? null : Walls[Math.Min(i, Walls.Count - 1)];
+        RenumberWalls();
+    }
+
+    void RemoveBeam()
+    {
+        if (_selectedBeam is not { } g) return;
+        int i = Beams.IndexOf(g);
+        Beams.Remove(g);
+        SelectedBeam = Beams.Count == 0 ? null : Beams[Math.Min(i, Beams.Count - 1)];
+        RenumberWalls();
+    }
+
     public double MeshStepM { get => _meshStepM; set => SetAndCheck(ref _meshStepM, value); }
 
     public FemWizardPlateKind PlateKind
@@ -396,6 +543,8 @@ public sealed class PlateWizardVM : ViewModelBase, IFemWizardPageVM
         Plate = new() { Kind = _plateKind, Tag = _plateTag, H = _h, Concrete = _concrete, Rebar = _rebar },
         Sides = [.. Sides.Select(s => s.ToParams())],
         ColumnGroups = [.. ColumnGroups.Select(g => g.ToParams())],
+        Walls = [.. Walls.Select(g => g.ToParams())],
+        Beams = [.. Beams.Select(g => g.ToParams())],
         Grids = _grids,
         LoadCases = LoadCases.Cases.Select(c =>
         {
@@ -417,6 +566,14 @@ public sealed class PlateWizardVM : ViewModelBase, IFemWizardPageVM
             foreach (var g in p.ColumnGroups) ColumnGroups.Add(NewGroupVM(g));
             for (int i = 0; i < ColumnGroups.Count; i++) ColumnGroups[i].Number = i + 1;
             SelectedColumnGroup = ColumnGroups.FirstOrDefault();
+            Walls.Clear();
+            foreach (var g in p.Walls) Walls.Add(NewWallVM(g));
+            Beams.Clear();
+            foreach (var g in p.Beams) Beams.Add(NewBeamVM(g));
+            for (int i = 0; i < Walls.Count; i++) Walls[i].Number = i + 1;
+            for (int i = 0; i < Beams.Count; i++) Beams[i].Number = i + 1;
+            SelectedWall = Walls.FirstOrDefault();
+            if (Walls.Count == 0) SelectedBeam = Beams.FirstOrDefault();
             LoadCases.Load(p.LoadCases.Select(lc => LoadCases.Row(lc, lc.Loads.Select(PlateLoadRowVM.Create))).ToList());
             foreach (var n in new[] { nameof(MeshStepM), nameof(PlateKind), nameof(IsNewPlate),
                          nameof(IsExistingPlate), nameof(PlateTag), nameof(H), nameof(Concrete), nameof(Rebar) })
@@ -450,6 +607,7 @@ public sealed class PlateWizardVM : ViewModelBase, IFemWizardPageVM
         Errors = errors;
         ApplyErrors(errors);
         ColumnState(p, errors);
+        WallBeamState(p, errors);
         bool fresh = !errors.Any(e => !IsPlatePath(e.Path));
         if (fresh)
             Sketch = PlateWizardSketch.Build(p, LoadCases.SelectedCaseIndex);
@@ -471,6 +629,27 @@ public sealed class PlateWizardVM : ViewModelBase, IFemWizardPageVM
         ColumnsWarning = FemWizardFieldVM.Join(FemWizardAuthoring.Localize(PlateWizard.ColumnNotes(p)).Select(e => e.Message));
     }
 
+    /// <summary>Число кусков стен и отрезков балок групп, замечания о частях стен вне плиты (контур верен).</summary>
+    void WallBeamState(PlateWizardParams p, IReadOnlyList<FieldError> errors)
+    {
+        for (int i = 0; i < Beams.Count; i++) Beams[i].Count = p.Beams[i].Lines.Sum(l => Math.Max(0, l.Points.Count - 1));
+        if (Walls.Count == 0 || errors.Any(e => e.Path.StartsWith("contour", StringComparison.Ordinal)))
+        {
+            foreach (var g in Walls) g.Count = 0;
+            WallsWarning = null;
+            return;
+        }
+        var pieces = PlateWallLayout.Pieces(p.Contour, p.Walls).Pieces;
+        for (int i = 0; i < Walls.Count; i++) Walls[i].Count = pieces.Count(q => q.Group == i);
+        WallsWarning = FemWizardFieldVM.Join(FemWizardAuthoring.Localize(PlateWizard.WallNotes(p)).Select(e => e.Message));
+    }
+
+    static readonly System.Text.RegularExpressions.Regex WallPath =
+        new(@"^walls\[(\d+)\]", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    static readonly System.Text.RegularExpressions.Regex BeamPath =
+        new(@"^beams\[(\d+)\]", System.Text.RegularExpressions.RegexOptions.Compiled);
+
     static readonly System.Text.RegularExpressions.Regex ColumnGroupPath =
         new(@"^columnGroups\[(\d+)\]", System.Text.RegularExpressions.RegexOptions.Compiled);
 
@@ -491,11 +670,18 @@ public sealed class PlateWizardVM : ViewModelBase, IFemWizardPageVM
             l.Add(m);
         }
         for (int i = 0; i < ColumnGroups.Count; i++) ColumnGroups[i].ApplyErrors(errors, $"columnGroups[{i}]");
+        for (int i = 0; i < Walls.Count; i++) Walls[i].ApplyErrors(errors, $"walls[{i}]");
+        for (int i = 0; i < Beams.Count; i++) Beams[i].ApplyErrors(errors, $"beams[{i}]");
         foreach (var e in errors)
         {
             if (ColumnGroupPath.IsMatch(e.Path))
             {
                 Add(plain, "columns", e.Message);
+                continue;
+            }
+            if (WallPath.IsMatch(e.Path) || BeamPath.IsMatch(e.Path))
+            {
+                Add(plain, WallPath.IsMatch(e.Path) ? "walls" : "beams", $"{PathLabel(e.Path)}: {e.Message}");
                 continue;
             }
             var m = IndexedPath.Match(e.Path);
@@ -520,6 +706,8 @@ public sealed class PlateWizardVM : ViewModelBase, IFemWizardPageVM
         RebarError = P("plate.rebar");
         EdgesError = P("sides");
         ColumnsError = P("columns");
+        WallsError = P("walls");
+        BeamsError = P("beams");
         LoadCases.Error = P("loadCases");
         for (int i = 0; i < LoadCases.Cases.Count; i++)
         {
@@ -569,6 +757,10 @@ public sealed class PlateWizardVM : ViewModelBase, IFemWizardPageVM
             "sides" => Loc.S("WizardPlateEdges"),
             _ when ColumnGroupPath.Match(path) is { Success: true } cg && int.Parse(cg.Groups[1].Value, CultureInfo.InvariantCulture) is var gi
                 => $"{Loc.S("WizardPlateColumns")} «{(gi < ColumnGroups.Count ? ColumnGroups[gi].Title : (gi + 1).ToString(CultureInfo.CurrentCulture))}»",
+            _ when WallPath.Match(path) is { Success: true } w && int.Parse(w.Groups[1].Value, CultureInfo.InvariantCulture) is var wi
+                => $"{Loc.S("WizardPlateWalls")} «{(wi < Walls.Count ? Walls[wi].Title : (wi + 1).ToString(CultureInfo.CurrentCulture))}»",
+            _ when BeamPath.Match(path) is { Success: true } b && int.Parse(b.Groups[1].Value, CultureInfo.InvariantCulture) is var bi
+                => $"{Loc.S("WizardPlateBeams")} «{(bi < Beams.Count ? Beams[bi].Title : (bi + 1).ToString(CultureInfo.CurrentCulture))}»",
             "loadCases" => Loc.S("WizardLoadCases"),
             "tag" => Loc.S("WizardSchemaTag"),
             _ => path,

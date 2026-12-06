@@ -52,9 +52,10 @@ public sealed class PlateDxfImportVM : ViewModelBase
         int u = OpenCS.Services.Cad.DxfFile.UnitIndexOf(mpu);
         _unitIndex = u >= 0 ? u : 0;
         FileHasUnits = u >= 0;
-        // замкнутые контуры слоя — полилинии и окружности (CIRCLE: круглое отверстие или круглая плита)
-        foreach (var l in _snapshot.Layers().Where(l => l.Polygons + l.Circles > 0))
-            Layers.Add(new PlateDxfLayerRowVM(l.Name, l.Polygons + l.Circles, PlatePlanFromCad.Guess(l.Name), Recompute));
+        // объекты слоя — замкнутые контуры (полилинии и окружности: круглое отверстие или круглая плита) и оси (открытые
+        // линии стен и балок)
+        foreach (var l in _snapshot.Layers().Where(l => l.Polygons + l.Circles + l.Lines > 0))
+            Layers.Add(new PlateDxfLayerRowVM(l.Name, l.Polygons + l.Circles + l.Lines, PlatePlanFromCad.Guess(l.Name), Recompute));
         Recompute();
     }
 
@@ -68,10 +69,17 @@ public sealed class PlateDxfImportVM : ViewModelBase
     [
         new(PlatePlanLayerRole.None, Loc.S("PlateDxfRoleNone")), new(PlatePlanLayerRole.Hull, Loc.S("PlateDxfRoleHull")),
         new(PlatePlanLayerRole.Holes, Loc.S("PlateDxfRoleHoles")), new(PlatePlanLayerRole.Columns, Loc.S("PlateDxfRoleColumns")),
+        new(PlatePlanLayerRole.Walls, Loc.S("PlateDxfRoleWalls")), new(PlatePlanLayerRole.Beams, Loc.S("PlateDxfRoleBeams")),
     ];
 
     /// <summary>Группы колонн из слоёв «Колонны» (null — таких слоёв нет).</summary>
     public List<PlateColumnGroupParams>? Columns { get; private set; }
+
+    /// <summary>Группы стен из слоёв «Стены» (null — таких слоёв нет).</summary>
+    public List<PlateWallGroupParams>? Walls { get; private set; }
+
+    /// <summary>Группы балок из слоёв «Балки» (null — таких слоёв нет).</summary>
+    public List<PlateBeamGroupParams>? Beams { get; private set; }
 
     /// <summary>Класс бетона новых сечений колонн (бетон плиты окна).</summary>
     public string ColumnConcrete { get; }
@@ -125,12 +133,17 @@ public sealed class PlateDxfImportVM : ViewModelBase
         foreach (var i in r.Issues) Issues.Add(PlateWizardDxf.Text(i));
         var notes = new List<string>();
         Columns = PlateWizardDxf.ColumnGroups(_snapshot, Options(), r, ColumnConcrete, notes);
+        Walls = PlateWizardDxf.WallGroups(_snapshot, Options(), r, ColumnConcrete, notes);
+        Beams = PlateWizardDxf.BeamGroups(_snapshot, Options(), r, ColumnConcrete, notes);
         foreach (var n in notes) Issues.Add(n);
         Result = r;
         if (r.Contour is { } c)
         {
-            // превью: контур, номера сторон и колонны, без сетки и нагрузок
-            var p = new PlateWizardParams { Contour = c, MeshStepM = double.MaxValue, ColumnGroups = Columns ?? [] };
+            // превью: контур, номера сторон, колонны, стены и балки, без сетки и нагрузок
+            var p = new PlateWizardParams
+            {
+                Contour = c, MeshStepM = double.MaxValue, ColumnGroups = Columns ?? [], Walls = Walls ?? [], Beams = Beams ?? [],
+            };
             Preview = PlateWizardSketch.Build(p, -1);
         }
         else Preview = null;
@@ -140,6 +153,6 @@ public sealed class PlateDxfImportVM : ViewModelBase
     public PlateContourImport? Import()
     {
         var o = Options();
-        return _result?.Contour is { } c ? new PlateContourImport(c, PlateWizardDxf.Source(Path, o, _result), Columns) : null;
+        return _result?.Contour is { } c ? new PlateContourImport(c, PlateWizardDxf.Source(Path, o, _result), Columns, Walls, Beams) : null;
     }
 }

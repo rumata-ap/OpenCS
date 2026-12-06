@@ -34,9 +34,11 @@ public sealed class PlateHoleVM : ViewModelBase
     public ObservableCollection<PlateVertexRowVM> Vertices { get; }
 }
 
-/// <summary>Контур, полученный извне (DXF или пул контуров), его источник и группы колонн из DXF (null — слоя колонн нет).</summary>
+/// <summary>Контур, полученный извне (DXF или пул контуров), его источник и группы колонн, стен и балок из DXF (null —
+/// слоя такой роли нет).</summary>
 public sealed record PlateContourImport(PlateContourParams Contour, PlatePlanSourceParams? Source,
-    IReadOnlyList<PlateColumnGroupParams>? Columns = null);
+    IReadOnlyList<PlateColumnGroupParams>? Columns = null, IReadOnlyList<PlateWallGroupParams>? Walls = null,
+    IReadOnlyList<PlateBeamGroupParams>? Beams = null);
 
 /// <summary>
 /// Контур мастера плиты: режим «Пресет» (вершины строятся из размеров, пока <see cref="IsPresetLive"/>) или «Вершины»
@@ -76,6 +78,12 @@ public sealed class PlateContourVM : ViewModelBase
 
     /// <summary>Из DXF пришли группы колонн (до <see cref="Changed"/>): заменяют группы прошлого импорта.</summary>
     public event Action<IReadOnlyList<PlateColumnGroupParams>>? ColumnsImported;
+
+    /// <summary>Из DXF пришли группы стен (до <see cref="Changed"/>): заменяют группы прошлого импорта.</summary>
+    public event Action<IReadOnlyList<PlateWallGroupParams>>? WallsImported;
+
+    /// <summary>Из DXF пришли группы балок (до <see cref="Changed"/>): заменяют группы прошлого импорта.</summary>
+    public event Action<IReadOnlyList<PlateBeamGroupParams>>? BeamsImported;
 
     public static IReadOnlyList<WizardOption<PlateContourPresetKind>> PresetKinds =>
     [
@@ -229,7 +237,9 @@ public sealed class PlateContourVM : ViewModelBase
         {
             string line = raw.Trim();
             if (line.Length == 0) continue;
-            string[] cells = line.Contains('\t') ? line.Split('\t') : line.Contains(';') ? line.Split(';') : line.Split(',');
+            // табуляция, «;», «,»; без них — пробелы
+            string[] cells = line.Contains('\t') ? line.Split('\t') : line.Contains(';') ? line.Split(';')
+                : line.Contains(',') ? line.Split(',') : line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
             bool commaDecimal = line.Contains('\t') || line.Contains(';');
             var nums = new List<double>();
             foreach (var cell in cells.Select(c => c.Trim()).Where(c => c.Length > 0))
@@ -321,6 +331,8 @@ public sealed class PlateContourVM : ViewModelBase
         if (picker?.Invoke() is not { } r) return;
         Load(r.Contour, r.Source);
         if (r.Columns != null) ColumnsImported?.Invoke(r.Columns);
+        if (r.Walls != null) WallsImported?.Invoke(r.Walls);
+        if (r.Beams != null) BeamsImported?.Invoke(r.Beams);
         Changed?.Invoke();
     }
 
