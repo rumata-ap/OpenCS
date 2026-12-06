@@ -63,6 +63,50 @@ public sealed class FemElementLoad
         set { _valuesJson = value; _values = null; }
     }
 
+    /// <summary>
+    /// JSON-массив вершин [[x, y], …] в глобальных осях, м: полигон зоны (<see cref="FemLoadTargetKinds.Region"/>) или
+    /// ломаная погонной нагрузки (<see cref="FemElementLoadKinds.Line"/>); у остальных — пусто. Плоскость пластины
+    /// проецируется на XY вдоль Z. Писать — через <see cref="SetGeometry"/>.
+    /// </summary>
+    public string? GeometryJson
+    {
+        get => _geometryJson ??= _geometry == null ? null : JsonSerializer.Serialize(_geometry.Select(p => new[] { p.X, p.Y }));
+        set { _geometryJson = string.IsNullOrWhiteSpace(value) ? null : value; _geometry = null; }
+    }
+    string? _geometryJson;
+    IReadOnlyList<(double X, double Y)>? _geometry;
+
+    /// <summary>Вершины <see cref="GeometryJson"/>; пусто — геометрии нет или она не разобрана.</summary>
+    public IReadOnlyList<(double X, double Y)> Geometry => _geometry ??= ParseGeometry(_geometryJson);
+
+    /// <summary>Заменяет вершины геометрии (пусто — геометрии нет).</summary>
+    public void SetGeometry(IEnumerable<(double X, double Y)> points)
+    {
+        var list = points.ToList();
+        _geometry = list.Count == 0 ? null : list;
+        _geometryJson = null;
+    }
+
+    static IReadOnlyList<(double X, double Y)> ParseGeometry(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return [];
+        try
+        {
+            var points = JsonSerializer.Deserialize<double[][]>(json);
+            if (points == null || points.Any(p => p == null || p.Length < 2 || !double.IsFinite(p[0]) || !double.IsFinite(p[1]))) return [];
+            return points.Select(p => (p[0], p[1])).ToList();
+        }
+        catch (JsonException) { return []; }
+    }
+
+    /// <summary>Копия записи без Id (схема, загружение, цель, вид, значения и геометрия — те же).</summary>
+    public FemElementLoad Copy() => new()
+    {
+        SchemaId = SchemaId, LoadCaseId = LoadCaseId, Origin = Origin, TargetKind = TargetKind, TargetTagsJson = TargetTagsJson,
+        GroupId = GroupId, LoadKind = LoadKind, CoordinateSystem = CoordinateSystem, Axis = Axis, ValuesJson = ValuesJson,
+        GeometryJson = GeometryJson,
+    };
+
     /// <summary>Теги цели в порядке хранения.</summary>
     public IReadOnlyList<string> TargetTags => _tags ??= FemMemberGroup.ParseTags(_tagsJson!);
 
@@ -122,6 +166,9 @@ public static class FemElementLoadKinds
     public const string Edge = "edge";
     /// <summary>Собственный вес с коэффициентом.</summary>
     public const string SelfWeight = "self_weight";
+    /// <summary>Пластина: погонная [q], Н/м, по ломаной <see cref="FemElementLoad.Geometry"/> (цель — пластинчатые КонЭ,
+    /// линия вшивается в их сетку).</summary>
+    public const string Line = "line";
 }
 
 /// <summary>Виды цели нагрузки.</summary>
@@ -133,6 +180,9 @@ public static class FemLoadTargetKinds
     public const string Group = "group";
     /// <summary>КЭ сетки по тегам.</summary>
     public const string Elements = "elements";
+    /// <summary>Зона: КЭ пластинчатых КонЭ (теги цели) с центром (в плане XY) внутри полигона
+    /// <see cref="FemElementLoad.Geometry"/>; граница вшивается в сетку, поэтому КЭ целиком внутри или снаружи.</summary>
+    public const string Region = "region";
 }
 
 /// <summary>Происхождение нагрузок и загружений.</summary>

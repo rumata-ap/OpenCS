@@ -50,6 +50,10 @@ public static class FemElementLoadPieces
                 return [new FemLinePiece(g.Points[0] + axis * a, g.Points[0] + axis * b, dir * (qa * factor), dir * (qb * factor))];
             }
 
+            case FemElementLoadKinds.Line when g.IsShell && v.Count >= 1 && load.Geometry.Count >= 2:
+                return mesh.LinePath(load).Pieces.Where(p => ReferenceEquals(p.Element, e) || p.Element.ElemTag == e.ElemTag)
+                    .Select(p => (FemLoadPiece)new FemLinePiece(p.A, p.B, dir * (v[0] * factor), dir * (v[0] * factor))).ToList();
+
             case FemElementLoadKinds.Edge when g.IsShell && v.Count >= 4:
                 return FemElementLoadNodalizer.ShellEdge(g, v[0], v[1]) is var (i, j)
                     ? [new FemLinePiece(g.Points[i], g.Points[j], dir * (v[2] * factor), dir * (v[3] * factor))]

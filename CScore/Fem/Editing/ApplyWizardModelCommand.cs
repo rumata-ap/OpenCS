@@ -118,6 +118,7 @@ public sealed class ApplyWizardModelCommand(FemWizardModel model, IReadOnlyDicti
             {
                 SchemaId = schemaId, LoadCaseId = caseIds[l.LoadCaseId], Origin = l.Origin, TargetKind = l.TargetKind,
                 GroupId = l.GroupId, LoadKind = l.LoadKind, CoordinateSystem = l.CoordinateSystem, Axis = l.Axis,
+                GeometryJson = l.GeometryJson,
             };
             copy.SetTargetTags(l.TargetTags);
             copy.SetValues(l.Values);

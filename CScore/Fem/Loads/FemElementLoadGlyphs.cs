@@ -53,6 +53,24 @@ public static class FemElementLoadGlyphs
         {
             if (elements.Count == 0) return;
             var glyphs = new List<FemElementLoadGlyph>();
+            if (load.LoadKind == FemElementLoadKinds.Line)
+            {
+                // по стрелке на участок ломаной (участок — часть одного КЭ), в его середине
+                if (load.Values.Count < 1 || load.Geometry.Count < 2) return;
+                double value = load.Values[0] * factor;
+                foreach (var piece in mesh.LinePath(load, elements).Pieces)
+                {
+                    if (value == 0 || mesh.Geometry(piece.Element) is not { } g
+                        || FemElementLoadNodalizer.Direction(load, g, null) is not { } dir) continue;
+                    var glyph = new FemElementLoadGlyph(piece.Element.ElemTag, (piece.A + piece.B) * 0.5, dir * Math.Sign(value),
+                        Math.Abs(value), FemLoadGlyphUnit.LineLoad, Math.Sqrt(Math.Max(g.Area, 0)));
+                    loaded.Add(piece.Element.ElemTag);
+                    if (glyphs.Count == 0) labels.Add(new FemElementLoadLabel(glyph.Point, glyph.Magnitude, glyph.Unit, load.LoadKind));
+                    glyphs.Add(glyph);
+                }
+                arrows.AddRange(Thin(glyphs, Math.Max(1, maxArrowsPerLoad)));
+                return;
+            }
             foreach (var e in elements)
             {
                 if (mesh.Geometry(e) is not { } g) continue;

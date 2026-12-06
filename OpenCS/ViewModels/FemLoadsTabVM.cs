@@ -579,7 +579,7 @@ public sealed class FemLoadsTabVM : ViewModelBase
         {
             Id = source.Id, SchemaId = source.SchemaId, LoadCaseId = source.LoadCaseId, Origin = source.Origin,
             TargetKind = source.TargetKind, GroupId = source.GroupId, LoadKind = source.LoadKind,
-            CoordinateSystem = source.CoordinateSystem, Axis = source.Axis,
+            CoordinateSystem = source.CoordinateSystem, Axis = source.Axis, GeometryJson = source.GeometryJson,
         };
         copy.SetTargetTags(source.TargetTags);
         copy.SetValues(source.Values);

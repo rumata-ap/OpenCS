@@ -22,6 +22,11 @@ public static class FemElementLoadNodalizer
         Func<FemElement, Dictionary<string, double[]>?>? sink = null)
     {
         var elements = FemLoadTargets.Resolve(load, mesh, diagnostics);
+        if (load.LoadKind == FemElementLoadKinds.Line)
+        {
+            AccumulateLine(load, elements, mesh, factor, forces, diagnostics, sink);
+            return;
+        }
         var skipped = new List<string>();
         string? reason = null;
         foreach (var e in elements)
@@ -35,6 +40,46 @@ public static class FemElementLoadNodalizer
             diagnostics.Add(new("element_load_skipped",
                 $"Нагрузка {FemLoadTargets.Describe(load)}: пропущены КЭ {FemLoadTargets.Sample(skipped)} — {reason}.",
                 true, skipped.ToArray()));
+    }
+
+    /// <summary>
+    /// Погонная нагрузка [q] (Н/м) по ломаной в плане: участки по КЭ пластин (<see cref="FemLoadPlanPaths.Split"/>),
+    /// на участке — ∫Nᵢ q ds Гауссом по 3 точкам (точно для линейных функций формы на прямом участке). Участки вне КЭ
+    /// (отверстия, за плитой) не нагружают — замечание с длиной.
+    /// </summary>
+    static void AccumulateLine(FemElementLoad load, IReadOnlyList<FemElement> elements, FemLoadMeshContext mesh, double factor,
+        Dictionary<string, double[]> forces, List<FemValidationDiagnostic> diagnostics,
+        Func<FemElement, Dictionary<string, double[]>?>? sink)
+    {
+        if (elements.Count == 0) return;
+        if (load.Geometry.Count < 2 || load.Values.Count < 1)
+        {
+            diagnostics.Add(new("element_load_line_geometry",
+                $"Нагрузка {FemLoadTargets.Describe(load)}: нужны ломаная (не меньше двух вершин) и значение q.", true));
+            return;
+        }
+        var path = mesh.LinePath(load, elements);
+        foreach (var piece in path.Pieces)
+            AccumulateLinePiece(load, piece, mesh, factor, sink?.Invoke(piece.Element) ?? forces);
+        if (path.LoadedLength < path.TotalLength - 1e-6)
+            diagnostics.Add(new("element_load_line_outside",
+                $"Нагрузка {FemLoadTargets.Describe(load)}: {path.TotalLength - path.LoadedLength:0.###} м из {path.TotalLength:0.###} м " +
+                "ломаной вне пластин цели (отверстия, за контуром) — не нагружают.", false));
+    }
+
+    /// <summary>Узловые силы одного участка ломаной погонной нагрузки.</summary>
+    internal static void AccumulateLinePiece(FemElementLoad load, FemLinePathPiece piece, FemLoadMeshContext mesh, double factor,
+        Dictionary<string, double[]> forces)
+    {
+        if (mesh.Geometry(piece.Element) is not { } g || Direction(load, g, null) is not { } dir) return;
+        double q = load.Values[0] * factor, len = (piece.B - piece.A).Length;
+        double r = Math.Sqrt(0.6);
+        foreach (var (t, w) in new[] { (-r, 5.0 / 9), (0.0, 8.0 / 9), (r, 5.0 / 9) })
+        {
+            var at = piece.A + (piece.B - piece.A) * ((1 + t) / 2);
+            if (g.ShellShapeAt(at) is not { } n) continue;
+            for (int k = 0; k < n.Length; k++) Add(forces, g.NodeTags[k], dir * (q * w * len / 2 * n[k]), PlanarVector3.Zero);
+        }
     }
 
     /// <summary>Собственный вес всей сетки с коэффициентом (вниз по −Z): пластины γ·h, стержни γ·A.</summary>

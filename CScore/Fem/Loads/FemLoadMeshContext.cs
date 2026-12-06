@@ -56,6 +56,20 @@ public sealed class FemLoadMeshContext
         ?? (element.Origin == FemMember.MeshSourceImported ? null
             : element.SourceMemberTag is { } tag && MemberRotationDeg.TryGetValue(tag, out double r) ? r : 0);
 
+    readonly Dictionary<FemElementLoad, FemLinePath> _linePaths = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>Ломаная погонной нагрузки по КЭ цели (<see cref="FemLoadPlanPaths.Split"/>) — с кэшем на нагрузку:
+    /// разбор по КЭ (части фрагмента, глифы) не повторяет раскладку.</summary>
+    public FemLinePath LinePath(FemElementLoad load, IReadOnlyList<FemElement>? elements = null)
+    {
+        lock (_linePaths)
+        {
+            if (!_linePaths.TryGetValue(load, out var path))
+                _linePaths[load] = path = FemLoadPlanPaths.Split(load.Geometry, elements ?? FemLoadTargets.Resolve(load, this, []), this);
+            return path;
+        }
+    }
+
     /// <summary>Геометрия КЭ; null — у КЭ неизвестный узел или не 2–4 узла.</summary>
     public FemElementGeometry? Geometry(FemElement element)
     {

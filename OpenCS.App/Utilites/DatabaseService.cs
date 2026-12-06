@@ -33,7 +33,7 @@ namespace OpenCS.Utilites
          WriteIndented = false
       };
 
-      const int CurrentSchemaVersion = 107;
+      const int CurrentSchemaVersion = 108;
 
       /// <summary>
       /// Шаги миграции схемы: ключ — версия БД ДО шага, значение — переход к версии «ключ + 1».
@@ -127,6 +127,7 @@ namespace OpenCS.Utilites
             [104] = MigrateV105,
             [105] = MigrateV106,
             [106] = MigrateV107,
+            [107] = MigrateV108,
       };
 
       /// <summary>Текущая версия схемы БД.</summary>
@@ -695,7 +696,8 @@ namespace OpenCS.Utilites
                 load_kind TEXT NOT NULL DEFAULT 'uniform',
                 coordinate_system TEXT NOT NULL DEFAULT 'global',
                 axis TEXT NOT NULL DEFAULT 'z',
-                values_json TEXT NOT NULL DEFAULT '[]'
+                values_json TEXT NOT NULL DEFAULT '[]',
+                geometry_json TEXT
             );
             CREATE INDEX IF NOT EXISTS idx_fem_element_loads_schema_case ON fem_element_loads(schema_id, load_case_id);
             CREATE TABLE IF NOT EXISTS fem_mesh_node_loads (
@@ -835,6 +837,7 @@ namespace OpenCS.Utilites
          MigrateV104();
          MigrateV105();
          MigrateV107();
+         MigrateV108();
          MigrateV50();
 
          // Для новых БД сразу выставляем текущую версию, чтобы Migrate() не гнал старые миграции
@@ -2023,7 +2026,8 @@ namespace OpenCS.Utilites
                 load_kind TEXT NOT NULL DEFAULT 'uniform',
                 coordinate_system TEXT NOT NULL DEFAULT 'global',
                 axis TEXT NOT NULL DEFAULT 'z',
-                values_json TEXT NOT NULL DEFAULT '[]'
+                values_json TEXT NOT NULL DEFAULT '[]',
+                geometry_json TEXT
             );
             CREATE INDEX IF NOT EXISTS idx_fem_element_loads_schema_case ON fem_element_loads(schema_id, load_case_id);
             CREATE TABLE IF NOT EXISTS fem_mesh_node_loads (

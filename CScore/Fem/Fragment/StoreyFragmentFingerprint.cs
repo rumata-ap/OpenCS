@@ -56,7 +56,7 @@ public static class StoreyFragmentFingerprint
         Section("kinematic_loads", s.KinematicLoads.Select(l => J(Lc(l.LoadCaseId), nodeTag.GetValueOrDefault(l.NodeId, "?"),
             I(l.Dof), D(l.Value))));
         Section("element_loads", s.ElementLoads.Select(l => J(Lc(l.LoadCaseId), l.TargetKind, l.TargetTagsJson,
-            l.GroupId is int g ? groupTag.GetValueOrDefault(g, "?") : "", l.LoadKind, l.CoordinateSystem, l.Axis, l.ValuesJson)));
+            l.GroupId is int g ? groupTag.GetValueOrDefault(g, "?") : "", l.LoadKind, l.CoordinateSystem, l.Axis, l.GeometryJson is { } geo ? l.ValuesJson + "|" + geo : l.ValuesJson)));
         Section("mesh_node_loads", s.MeshNodeLoads.Select(l => J(Lc(l.LoadCaseId), l.MeshNodeTag,
             D(l.Fx), D(l.Fy), D(l.Fz), D(l.Mx), D(l.My), D(l.Mz))));
         Section("springs", s.Springs.Select(p => J(p.TargetKind, p.NodeTag,

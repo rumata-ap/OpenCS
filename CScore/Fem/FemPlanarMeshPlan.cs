@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using CScore.Fem.Loads;
 using CScore.Planar;
 
 namespace CScore.Fem;
@@ -279,8 +280,10 @@ public static class FemPlanarMeshPlan
         PlanarConstraintDerivationOptions? options = null,
         IReadOnlyList<(string Tag, PlanarRegion Region)>? laterRegions = null,
         RigidJunctionTraceSet? junctions = null,
-        IReadOnlyDictionary<string, RigidJunctionTraceSet?>? laterJunctions = null) =>
-        Constraints(schemaId, nodes, members, new FemPlanarMeshPrefix(prefixMesh), region, options, laterRegions, junctions, laterJunctions);
+        IReadOnlyDictionary<string, RigidJunctionTraceSet?>? laterJunctions = null,
+        IReadOnlyList<FemLoadPlanLine>? loadLines = null) =>
+        Constraints(schemaId, nodes, members, new FemPlanarMeshPrefix(prefixMesh), region, options, laterRegions, junctions, laterJunctions,
+            loadLines);
 
     /// <inheritdoc cref="Constraints(int, IReadOnlyList{FemNode}, IReadOnlyList{FemMember}, FemPlanarMaterializationResult, PlanarRegion, PlanarConstraintDerivationOptions?, IReadOnlyList{ValueTuple{string, PlanarRegion}}?, RigidJunctionTraceSet?)"/>
     /// <remarks>Чистая функция (префикс только читается) — области одной волны выводятся параллельно.</remarks>
@@ -293,7 +296,8 @@ public static class FemPlanarMeshPlan
         PlanarConstraintDerivationOptions? options = null,
         IReadOnlyList<(string Tag, PlanarRegion Region)>? laterRegions = null,
         RigidJunctionTraceSet? junctions = null,
-        IReadOnlyDictionary<string, RigidJunctionTraceSet?>? laterJunctions = null)
+        IReadOnlyDictionary<string, RigidJunctionTraceSet?>? laterJunctions = null,
+        IReadOnlyList<FemLoadPlanLine>? loadLines = null)
     {
         // Допуски плоскости и геометрии — как у швов: узлы готовой сетки соседней области на стыке отходят от плоскости и кромки этой на
         // микроны (импортные контуры «Музея»: плита и стоящая на её кромке стена — до 6 мкм), и при 10⁻⁸ из 42 м стыка
@@ -402,6 +406,19 @@ public static class FemPlanarMeshPlan
                                                                          p.V.ToString("G17", CultureInfo.InvariantCulture)))));
             fingerprint = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
                 System.Text.Encoding.UTF8.GetBytes(fingerprint + "|junctions:" + text))).ToLowerInvariant();
+        }
+
+        // Границы зон и ломаные погонных нагрузок (CScore.Fem.Loads): вшитая линия делит КЭ — зона берёт КЭ целиком,
+        // погонная нагрузка ложится на узлы линии.
+        var loadCurves = LoadLineConstraints(region, loadLines ?? [], options);
+        if (loadCurves.Count > 0)
+        {
+            foreach (var curve in loadCurves)
+                if (ids.Add(curve.Id)) constraints.Add(curve);
+            var text = string.Join("|", loadCurves.Select(c => string.Join(";", c.Geometry.Points.Select(p =>
+                p.U.ToString("G17", CultureInfo.InvariantCulture) + "," + p.V.ToString("G17", CultureInfo.InvariantCulture)))));
+            fingerprint = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+                System.Text.Encoding.UTF8.GetBytes(fingerprint + "|load-lines:" + text))).ToLowerInvariant();
         }
 
         int rigid = 0;
@@ -605,6 +622,48 @@ public static class FemPlanarMeshPlan
         return result;
     }
 
+    /// <summary>
+    /// Линии нагрузок в плане (<see cref="FemLoadPlanLine"/>, глобальные X, Y) → кривые области: вершины проецируются
+    /// на плоскость области вдоль Z (почти вертикальная область линий не получает), отрезки обрезаются областью
+    /// (<see cref="Clip"/>), куски по её контуру отбрасываются — контур и так граница сетки. Пересечения и наложения
+    /// кривых между собой делит построитель .geo.
+    /// </summary>
+    static List<PlanarConstraintObject> LoadLineConstraints(PlanarRegion region, IReadOnlyList<FemLoadPlanLine> lines,
+        PlanarConstraintDerivationOptions options)
+    {
+        var result = new List<PlanarConstraintObject>();
+        if (lines.Count == 0) return result;
+        var f = region.Frame;
+        double det = f.LocalX.X * f.LocalY.Y - f.LocalY.X * f.LocalX.Y;
+        if (Math.Abs(f.LocalZ.Z) < 0.1 || Math.Abs(det) < 1e-12) return result;
+        (double U, double V) Local(double x, double y)
+        {
+            double rx = x - f.Origin.X, ry = y - f.Origin.Y;
+            return ((rx * f.LocalY.Y - f.LocalY.X * ry) / det, (f.LocalX.X * ry - rx * f.LocalX.Y) / det);
+        }
+        double tol = options.GeometryToleranceM;
+        for (int l = 0; l < lines.Count; l++)
+        {
+            var pts = lines[l].Points.Select(p => Local(p.X, p.Y)).ToList();
+            if (lines[l].Closed) pts.Add(pts[0]);
+            int n = 0;
+            for (int s = 0; s + 1 < pts.Count; s++)
+                foreach (var (p0, q0) in Clip(pts[s], pts[s + 1], region, tol))
+                {
+                    var (p, q) = (SnapToContour(p0, region, tol), SnapToContour(q0, region, tol));
+                    if (Math.Abs(p.U - q.U) + Math.Abs(p.V - q.V) <= 1e-6) continue;
+                    var mid = ((p.U + q.U) / 2, (p.V + q.V) / 2);
+                    if (region.Contours.Any(c => OnBoundary(mid.Item1, mid.Item2, c, Math.Max(tol, MergeToleranceM)))) continue;
+                    var id = $"load-line:{l}:{n++}";
+                    var curve = PlanarConstraintObject.Curve(id, [new PlanarPoint2D(p.U, p.V), new PlanarPoint2D(q.U, q.V)],
+                        new PlanarStructuralFacet(PlanarStructuralKind.None), new PlanarMeshFacet(PlanarMeshKind.EmbeddedCurve), id);
+                    curve.IsDerived = true;
+                    curve.ToleranceM = Math.Max(tol, MergeToleranceM);
+                    result.Add(curve);
+                }
+        }
+        return result;
+    }
     /// <summary>
     /// Вершины следов АЖТ поздней области <paramref name="other"/>, лежащие на этой (в плоскости, внутри или на контуре), —
     /// точки стыка: поздняя область вшивает след, и его вершины на общей кромке стали бы узлами только у неё (висящие

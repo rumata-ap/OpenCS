@@ -215,6 +215,7 @@ public sealed class FemSchemaMeshService(DatabaseService db, GmshSettings gmsh)
             using var gate = new SemaphoreSlim(Math.Max(1, Environment.ProcessorCount));
             // Следы АЖТ не зависят от префикса — все заранее: ранняя область получает точки в вершинах следов поздних.
             var keptPoints = strictImported ? KeptPoints(storedNodes, storedElements) : [];
+            var loadLines = CScore.Fem.Loads.FemLoadPlanLines.ByMember(db.GetFemElementLoadsWithGeometry(schemaId));
             var allTraces = ordered.Select(p => junctionOptions != null
                 ? AwayFromKept(FemRigidJunctions.Build(p.Region, nodes, members, outlines, junctionOptions), p.Region, keptPoints, plateStep)
                 : null).ToArray();
@@ -227,7 +228,8 @@ public sealed class FemSchemaMeshService(DatabaseService db, GmshSettings gmsh)
                 await Task.Run(() => Parallel.For(0, wave.Count, new ParallelOptions { CancellationToken = cancellationToken }, k =>
                     constraints[k] = FemPlanarMeshPlan.Constraints(schemaId, nodes, members, prefix, ordered[wave[k]].Region, SeamOptions(),
                         laterRegions: plan.Later(ordered, wave[k]), junctions: traces[k],
-                        laterJunctions: LaterJunctions(plan, ordered, wave[k], allTraces))), cancellationToken);
+                        laterJunctions: LaterJunctions(plan, ordered, wave[k], allTraces),
+                        loadLines: loadLines.GetValueOrDefault(ordered[wave[k]].Member.ElemTag))), cancellationToken);
 
                 var settings = new PlanarMeshSettings[wave.Count];
                 var headers = new (int Id, string InputFingerprint, bool IsCalculable)?[wave.Count];
@@ -426,7 +428,9 @@ public sealed class FemSchemaMeshService(DatabaseService db, GmshSettings gmsh)
                     ordered[j].Region, keptPoints, step);
         return FemPlanarMeshPlan.Constraints(schemaId, nodes, members, prefixMesh, target, SeamOptions(),
             laterRegions: index >= 0 ? plan.Later(ordered, index) : null, junctions: traces,
-            laterJunctions: index >= 0 ? LaterJunctions(plan, ordered, index, allTraces) : null);
+            laterJunctions: index >= 0 ? LaterJunctions(plan, ordered, index, allTraces) : null,
+            loadLines: members.FirstOrDefault(m => m.PlanarRegionId == target.Id) is { } owner
+                ? CScore.Fem.Loads.FemLoadPlanLines.For(owner.ElemTag, db.GetFemElementLoadsWithGeometry(schemaId)) : null);
     }
 
     /// <summary>Узлы сохранённой (импортной) сетки — точки стыков, на которых следы АЖТ не ставят своих вершин. Только узлы

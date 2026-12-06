@@ -459,7 +459,7 @@ public static class FemKeptMeshUnlock
         var copy = new FemElementLoad
         {
             SchemaId = load.SchemaId, LoadCaseId = load.LoadCaseId, Origin = load.Origin, TargetKind = load.TargetKind,
-            LoadKind = load.LoadKind, CoordinateSystem = load.CoordinateSystem, Axis = load.Axis,
+            LoadKind = load.LoadKind, CoordinateSystem = load.CoordinateSystem, Axis = load.Axis, GeometryJson = load.GeometryJson,
         };
         copy.SetTargetTags(tags);
         copy.SetValues([.. load.Values]);

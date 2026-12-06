@@ -1,4 +1,4 @@
-﻿using CScore.Fem;
+using CScore.Fem;
 using Microsoft.Data.Sqlite;
 
 namespace OpenCS.Utilites
@@ -6,6 +6,18 @@ namespace OpenCS.Utilites
    /// <summary>Нагрузки сеточного уровня схемы: на КЭ (<see cref="FemElementLoad"/>) и на узлы сетки (<see cref="FemMeshNodeLoad"/>).</summary>
    public partial class DatabaseService
    {
+/// <summary>Миграция v108: геометрия нагрузки на КЭ в плане — полигон зоны и ломаная погонной нагрузки (мастер плиты,
+      /// подсрез 4).</summary>
+      void MigrateV108()
+      {
+         if (!ColumnExists("fem_element_loads", "geometry_json"))
+            MigExec("ALTER TABLE fem_element_loads ADD COLUMN geometry_json TEXT");
+      }
+
+      /// <summary>Нагрузки на КЭ схемы с геометрией в плане (зоны и погонные по ломаной) — для вшивания линий в сетку.</summary>
+      public List<FemElementLoad> GetFemElementLoadsWithGeometry(int schemaId) =>
+         QueryFemElementLoads(schemaId, "geometry_json IS NOT NULL");
+
       /// <summary>Нагрузки на КЭ схемы (все загружения или одно).</summary>
       public List<FemElementLoad> GetFemElementLoads(int schemaId, int? loadCaseId = null) =>
          QueryFemElementLoads(schemaId, "@lc IS NULL OR load_case_id=@lc", loadCaseId);
@@ -17,7 +29,7 @@ namespace OpenCS.Utilites
          using var cmd = _connection.CreateCommand();
          cmd.CommandText = $"""
             SELECT id, load_case_id, origin, target_kind, target_tags_json, group_id, load_kind,
-                   coordinate_system, axis, values_json
+                   coordinate_system, axis, values_json, geometry_json
             FROM fem_element_loads
             WHERE schema_id=@sid AND ({where})
             ORDER BY id
@@ -34,7 +46,7 @@ namespace OpenCS.Utilites
                Id = r.GetInt32(0), SchemaId = schemaId, LoadCaseId = r.GetInt32(1), Origin = Pooled(r.GetString(2)),
                TargetKind = Pooled(r.GetString(3)), TargetTagsJson = r.GetString(4), GroupId = r.IsDBNull(5) ? null : r.GetInt32(5),
                LoadKind = Pooled(r.GetString(6)), CoordinateSystem = Pooled(r.GetString(7)), Axis = Pooled(r.GetString(8)),
-               ValuesJson = r.GetString(9),
+               ValuesJson = r.GetString(9), GeometryJson = r.IsDBNull(10) ? null : r.GetString(10),
             });
          return result;
       }
@@ -86,8 +98,8 @@ namespace OpenCS.Utilites
          {
             cmd.CommandText = """
                INSERT INTO fem_element_loads (schema_id, load_case_id, origin, target_kind, target_tags_json, group_id,
-                                              load_kind, coordinate_system, axis, values_json)
-               VALUES (@sid, @lc, @origin, @tk, @tags, @gid, @kind, @cs, @axis, @vals)
+                                              load_kind, coordinate_system, axis, values_json, geometry_json)
+               VALUES (@sid, @lc, @origin, @tk, @tags, @gid, @kind, @cs, @axis, @vals, @geo)
             """;
             cmd.Parameters.AddWithValue("@sid", schemaId);
             var lcP = cmd.Parameters.Add("@lc", SqliteType.Integer);
@@ -99,6 +111,7 @@ namespace OpenCS.Utilites
             var csP = cmd.Parameters.Add("@cs", SqliteType.Text);
             var axisP = cmd.Parameters.Add("@axis", SqliteType.Text);
             var valsP = cmd.Parameters.Add("@vals", SqliteType.Text);
+            var geoP = cmd.Parameters.Add("@geo", SqliteType.Text);
             foreach (var load in elementLoads)
             {
                int lc = mapLoadCase(load.LoadCaseId);
@@ -112,6 +125,7 @@ namespace OpenCS.Utilites
                csP.Value = load.CoordinateSystem;
                axisP.Value = load.Axis;
                valsP.Value = load.ValuesJson;
+               geoP.Value = (object?)load.GeometryJson ?? DBNull.Value;
                cmd.ExecuteNonQuery();
                int id = (int)SQLitePCL.raw.sqlite3_last_insert_rowid(handle);
                if (!updateObjects) continue;

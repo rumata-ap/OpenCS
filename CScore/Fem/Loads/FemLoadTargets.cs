@@ -44,6 +44,24 @@ public static class FemLoadTargets
             case FemLoadTargetKinds.Members:
                 AddMembers(load.TargetTags);
                 break;
+            case FemLoadTargetKinds.Region:
+            {
+                if (load.Geometry.Count < 3)
+                {
+                    diagnostics.Add(new("element_load_region_polygon", $"Нагрузка {Describe(load)}: у зоны меньше трёх вершин."));
+                    return result;
+                }
+                var all = new List<FemElement>();
+                foreach (var t in load.TargetTags)
+                    if (mesh.ElementsByMemberTag.TryGetValue(t, out var list)) all.AddRange(list);
+                    else missing.Add(t);
+                if (missing.Count > 0)
+                    diagnostics.Add(new("element_load_member_without_mesh",
+                        $"Нагрузка {Describe(load)}: у КонЭ {Sample(missing)} нет КЭ сетки (не дискретизированы?).", true,
+                        missing.ToArray()));
+                foreach (var e in FemLoadPlanPaths.InZone(all, mesh, load.Geometry)) Add(e);
+                break;
+            }
             case FemLoadTargetKinds.Group:
                 if (load.GroupId is not { } id || !mesh.GroupsById.TryGetValue(id, out var group))
                     diagnostics.Add(new("element_load_group_missing", $"Нагрузка {Describe(load)}: группа {load.GroupId} не найдена."));
