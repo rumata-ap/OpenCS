@@ -87,6 +87,38 @@ public class FemFieldDialogVMTests
     }
 
     [Fact]
+    public void DisplacementField_LoadCaseChoice_ComponentsByHeader_ConstrainedTargets_RoundTrip()
+    {
+        var ctx = Plate() with { Constrained = new Dictionary<string, int> { ["25"] = 0b100, ["30"] = 0b111 } };
+        var vm = new FemFieldDialogVM(ctx, new FemFieldTargets(), tonToKn: 9.80665, loadCases: [(5, "Пост."), (6, "Осадка")]);
+        vm.LoadText("X;Y;Осадка, мм;φy\n2;2;-10;0.5\n7;2;-4;0", "s.csv");
+        vm.SetQuantity(FemFieldQuantities.Displacement);
+        Assert.True(vm.IsLoadCaseBound);
+        Assert.Equal(6, vm.LoadCaseId);                              // по умолчанию — последнее загружение
+        Assert.Equal(["uz", "ry"], vm.Columns.Select(c => c.Component));
+        Assert.Equal(["мм", "мрад"], vm.Columns.Select(c => c.Unit.Label));
+        Assert.Equal(FieldMethod.Match, vm.Method);
+        vm.Preview();
+        Assert.Equal(["25", "30"], vm.NodeTargets.Select(n => n.Tag));  // только закреплённые узлы
+        Assert.Null(vm.Validate());
+
+        vm.Method = FieldMethod.Interpolate;                         // для узлов нет — один к одному
+        vm.FixFreeDofs = true;
+        var f = vm.BuildField(1);
+        Assert.Equal(FieldMethod.Match, f.Definition.Settings.Method);
+        Assert.Equal(6, f.Definition.LoadCaseId);
+        Assert.True(f.Definition.FixFreeDofs);
+
+        f.Definition.Origin = "результат";
+        var again = new FemFieldDialogVM(ctx, new FemFieldTargets(), 9.80665, f, [(5, "Пост."), (6, "Осадка")]);
+        Assert.Equal(6, again.LoadCaseId);
+        Assert.True(again.FixFreeDofs);
+        Assert.Equal("результат", again.BuildField(1).Definition.Origin);
+        again.LoadCaseId = null;
+        Assert.NotNull(again.Validate());
+    }
+
+    [Fact]
     public void SetQuantity_RebuildsComponentsAndUnits()
     {
         var vm = new FemFieldDialogVM(Plate(), new FemFieldTargets(), tonToKn: 9.80665);

@@ -87,16 +87,22 @@ public sealed class FemFieldDialogVM : ViewModelBase
     readonly FemFieldDefinition? _existingDefinition;
     readonly bool _existingHasZ;
 
-    public FemFieldDialogVM(FemFieldMeshContext ctx, FemFieldTargets targets, double tonToKn, FemField? existing = null)
+    /// <param name="loadCases">Загружения схемы (Id, имя) — для величин нагрузочного рода (заданные смещения).</param>
+    public FemFieldDialogVM(FemFieldMeshContext ctx, FemFieldTargets targets, double tonToKn, FemField? existing = null,
+        IReadOnlyList<(int Id, string Tag)>? loadCases = null)
     {
         _ctx = ctx;
         _targets = targets;
         _tonToKn = tonToKn;
+        LoadCaseOptions = (loadCases ?? []).Select(c => new LoadCaseOption(c.Id, c.Tag)).ToList();
         if (existing != null)
         {
             _existingId = existing.Id;
             Name = existing.Name;
             Quantity = existing.Quantity;
+            LoadCaseId = existing.Definition.LoadCaseId;
+            FixFreeDofs = existing.Definition.FixFreeDofs;
+            _origin = existing.Definition.Origin;
             var a = existing.Definition.Alignment;
             (LengthScale, MirrorX, MirrorY, AngleDeg, Dx, Dy, Dz) = (a.Scale, a.MirrorX, a.MirrorY, a.AngleDeg, a.Dx, a.Dy, a.Dz);
             var s = existing.Definition.Settings;
@@ -122,7 +128,23 @@ public sealed class FemFieldDialogVM : ViewModelBase
         }
     }
 
+    /// <summary>Загружение схемы для выбора: Id и имя.</summary>
+    public sealed record LoadCaseOption(int Value, string Label)
+    {
+        public override string ToString() => Label;
+    }
+
+    readonly string? _origin;
+
     public string Name { get; set; } = "";
+    /// <summary>Загружения схемы (для заданных смещений).</summary>
+    public IReadOnlyList<LoadCaseOption> LoadCaseOptions { get; }
+    /// <summary>Загружение поля нагрузочного рода; null — не выбрано.</summary>
+    public int? LoadCaseId { get; set; }
+    /// <summary>Заданные смещения: задавать и свободные DOF (закрепляются во всех загружениях).</summary>
+    public bool FixFreeDofs { get; set; }
+    /// <summary>Величина нагрузочного рода (заданные смещения): выбор загружения виден.</summary>
+    public bool IsLoadCaseBound => FemFieldQuantities.Get(Quantity).LoadCaseBound;
     public string? SourceFile { get; private set; }
     public IReadOnlyList<string> Headers { get; private set; } = [];
     public int XColumn { get; set; }
@@ -230,6 +252,7 @@ public sealed class FemFieldDialogVM : ViewModelBase
         SetRows(Columns.Select(r => (r.ColumnIndex, r.Header)).ToList());
         if (IsNodes) Method = FieldMethod.Match;
         else if (Method == FieldMethod.Match) Method = FieldMethod.Interpolate;
+        if (IsLoadCaseBound && LoadCaseId == null && LoadCaseOptions.Count > 0) LoadCaseId = LoadCaseOptions[^1].Value;
         OnPropertyChanged(string.Empty);
     }
 
@@ -250,8 +273,20 @@ public sealed class FemFieldDialogVM : ViewModelBase
     static string DefaultComponent(string quantity, string header)
     {
         var components = FemFieldQuantities.Get(quantity).Components;
+        if (quantity == FemFieldQuantities.Displacement) return DisplacementComponent(header) ?? "uz";
         if (SpringComponent(header) is { } c && components.Contains(c)) return c;
         return components.Contains("kz") ? "kz" : components[0];
+    }
+
+    /// <summary>Компонента смещения по заголовку: «Ux», «dZ», «осадка» → uz, «φy»/«Ry»/«Uy рад»…; null — не узнана.</summary>
+    static string? DisplacementComponent(string header)
+    {
+        string h = header.TrimStart().ToLowerInvariant();
+        if (h.StartsWith("осад", StringComparison.Ordinal) || h.StartsWith("s,", StringComparison.Ordinal)) return "uz";
+        foreach (var (p, c) in new[] { ("ux", "ux"), ("uy", "uy"), ("uz", "uz"), ("dx", "ux"), ("dy", "uy"), ("dz", "uz"),
+                     ("φx", "rx"), ("φy", "ry"), ("φz", "rz"), ("rx", "rx"), ("ry", "ry"), ("rz", "rz") })
+            if (h.StartsWith(p, StringComparison.Ordinal)) return c;
+        return null;
     }
 
     static string? SpringComponent(string header)
@@ -355,6 +390,11 @@ public sealed class FemFieldDialogVM : ViewModelBase
         return issues.FirstOrDefault()?.Message;
     }
 
+    /// <summary>Способ переноса: пружины — один к одному; смещения — один к одному, ближайшая или IDW; пластины — как выбран.</summary>
+    FieldMethod MethodFor() => Quantity == FemFieldQuantities.Displacement
+        ? Method is FieldMethod.Nearest or FieldMethod.Idw ? Method : FieldMethod.Match
+        : IsNodes ? FieldMethod.Match : Method;
+
     /// <summary>Поле по текущим настройкам диалога (у открытого на правку — тот же Id).</summary>
     public FemField BuildField(int schemaId)
     {
@@ -368,8 +408,10 @@ public sealed class FemFieldDialogVM : ViewModelBase
             Columns = UsedColumns.Select(c => new FemFieldColumn(c.Header, c.Component, c.Unit.Label, c.Unit.ToSi)).ToList(),
             Alignment = Alignment,
             Targets = _targets,
-            Settings = new FieldSettings(IsNodes ? FieldMethod.Match : Method, MaxDistance, PlaneTolerance,
-                MatchTolerance: MatchTolerance),
+            Settings = new FieldSettings(MethodFor(), MaxDistance, PlaneTolerance, MatchTolerance: MatchTolerance),
+            LoadCaseId = IsLoadCaseBound ? LoadCaseId : null,
+            FixFreeDofs = IsLoadCaseBound && FixFreeDofs,
+            Origin = IsLoadCaseBound ? _origin : null,
         };
         return new FemField
         {

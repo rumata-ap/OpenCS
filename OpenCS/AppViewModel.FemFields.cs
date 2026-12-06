@@ -38,7 +38,8 @@ namespace OpenCS
       void OpenFemFieldDialog(FemSchema schema, FemFieldTargets targets, FemField? existing, bool newTable)
       {
          var ctx = FemFieldService.LoadContext(db, schema.Id);
-         var vm = new FemFieldDialogVM(ctx, targets, LiraImportSettings.TonToKnFactor, existing);
+         var vm = new FemFieldDialogVM(ctx, targets, LiraImportSettings.TonToKnFactor, existing,
+            [.. db.GetFemLoadCases(schema.Id).Select(c => (c.Id, c.Tag))]);
          var dialog = new Views.FemFieldDialog(vm) { Owner = Application.Current.MainWindow };
          if (newTable) dialog.Loaded += (_, _) => dialog.OpenCsvOnLoad();
          if (dialog.ShowDialog() != true) return;

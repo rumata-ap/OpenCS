@@ -8,6 +8,7 @@
     <Window.Resources>
         <!-- Десятичная запятая и точка в полях ввода; не число — значение не меняется. G10 — без хвостов 0.5999999999999995. -->
         <util:AnyDoubleConverter x:Key="AnyDoubleConverter"/>
+        <BooleanToVisibilityConverter x:Key="FieldBoolToVis"/>
     </Window.Resources>
     <DockPanel Margin="12">
         <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
@@ -34,6 +35,13 @@
 
                     <TextBlock Text="{DynamicResource FemFieldQuantity}" Margin="0,8,0,2"/>
                     <ComboBox x:Name="quantityBox" SelectionChanged="Quantity_Changed"/>
+                    <StackPanel Visibility="{Binding IsLoadCaseBound, Converter={StaticResource FieldBoolToVis}}">
+                        <TextBlock Text="{DynamicResource FemFieldLoadCase}" Margin="0,8,0,2"/>
+                        <ComboBox ItemsSource="{Binding LoadCaseOptions}" DisplayMemberPath="Label" SelectedValuePath="Value"
+                                  SelectedValue="{Binding LoadCaseId}"/>
+                        <CheckBox Content="{DynamicResource FemFieldFixFreeDofs}" IsChecked="{Binding FixFreeDofs}" Margin="0,6,0,0"/>
+                        <TextBlock Text="{DynamicResource FemFieldDisplacementHint}" Foreground="Gray" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                    </StackPanel>
 
                     <GroupBox Header="{DynamicResource FemFieldColumns}" Margin="0,8,0,0">
                         <StackPanel Margin="4">

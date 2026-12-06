@@ -6485,6 +6485,12 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="FemFieldQuantity">Величина</system:String>
    <system:String x:Key="FemFieldQuantityC1">Коэффициент постели C1 пластин</system:String>
    <system:String x:Key="FemFieldQuantitySpring">Жёсткость пружин узлов</system:String>
+   <system:String x:Key="FemFieldQuantityDisplacement">Заданные смещения опор</system:String>
+   <system:String x:Key="FemFieldLoadCase">Загружение</system:String>
+   <system:String x:Key="FemFieldDisplacementItemTitle">{0} — смещения в «{1}», точек: {2}</system:String>
+   <system:String x:Key="FemFieldNoLoadCaseShort">загружение не задано</system:String>
+   <system:String x:Key="FemFieldFixFreeDofs">Задавать и свободные степени свободы (закрепляются во всех загружениях)</system:String>
+   <system:String x:Key="FemFieldDisplacementHint">Цели — закреплённые узлы сетки (опоры, узлы схемы с закреплениями, линейные связи). Значение действует в выбранном загружении на закреплённые DOF узла; компоненты ux uy uz (мм, см, м), rx ry rz (мрад, рад, °), общие оси. Способ — один к одному, ближайшая или IDW.</system:String>
    <system:String x:Key="FemFieldMethod">Способ</system:String>
    <system:String x:Key="FemFieldMethodInterpolate">Интерполяция</system:String>
    <system:String x:Key="FemFieldMethodNearest">Ближайшая точка</system:String>

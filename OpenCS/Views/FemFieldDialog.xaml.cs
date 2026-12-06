@@ -26,6 +26,7 @@ public partial class FemFieldDialog : Window
         {
             Item(Loc.S("FemFieldQuantityC1"), FemFieldQuantities.FoundationC1),
             Item(Loc.S("FemFieldQuantitySpring"), FemFieldQuantities.Spring),
+            Item(Loc.S("FemFieldQuantityDisplacement"), FemFieldQuantities.Displacement),
         };
         methodBox.ItemsSource = new[]
         {
@@ -52,7 +53,7 @@ public partial class FemFieldDialog : Window
             zBox.SelectedIndex = _vm.ZColumn + 1;
             quantityBox.SelectedItem = quantityBox.Items.Cast<ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == _vm.Quantity);
             methodBox.SelectedItem = methodBox.Items.Cast<ComboBoxItem>().FirstOrDefault(i => (FieldMethod)i.Tag == _vm.Method);
-            methodBox.IsEnabled = !_vm.IsNodes;
+            methodBox.IsEnabled = !_vm.IsNodes || _vm.IsLoadCaseBound;
             lengthUnitBox.SelectedItem = lengthUnitBox.Items.Cast<ComboBoxItem>()
                 .FirstOrDefault(i => Math.Abs(double.Parse((string)i.Tag, CultureInfo.InvariantCulture) - _vm.LengthScale) < 1e-12);
         }

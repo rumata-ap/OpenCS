@@ -6485,6 +6485,12 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="FemFieldQuantity">Quantity</system:String>
    <system:String x:Key="FemFieldQuantityC1">Subgrade modulus C1 of plates</system:String>
    <system:String x:Key="FemFieldQuantitySpring">Node spring stiffness</system:String>
+   <system:String x:Key="FemFieldQuantityDisplacement">Prescribed support displacements</system:String>
+   <system:String x:Key="FemFieldLoadCase">Load case</system:String>
+   <system:String x:Key="FemFieldDisplacementItemTitle">{0} — displacements in “{1}”, points: {2}</system:String>
+   <system:String x:Key="FemFieldNoLoadCaseShort">no load case</system:String>
+   <system:String x:Key="FemFieldFixFreeDofs">Also prescribe free degrees of freedom (they become restrained in all load cases)</system:String>
+   <system:String x:Key="FemFieldDisplacementHint">Targets are restrained mesh nodes (supports, schema nodes with restraints, line supports). The value acts in the chosen load case on restrained DOFs of the node; components ux uy uz (mm, cm, m), rx ry rz (mrad, rad, °), global axes. Method — one-to-one, nearest or IDW.</system:String>
    <system:String x:Key="FemFieldMethod">Method</system:String>
    <system:String x:Key="FemFieldMethodInterpolate">Interpolation</system:String>
    <system:String x:Key="FemFieldMethodNearest">Nearest point</system:String>
