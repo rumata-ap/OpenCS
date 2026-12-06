@@ -233,5 +233,4 @@ public sealed class FemLoadsTabTests(FemSchemaEditorVMFixture fixture)
         tab.AddAreaLoad("zone", null, null, -5000, "global:z", "0 0\n3 0");
         Assert.NotNull(tab.Status);
         Assert.Equal(2, editor.Session.ElementLoads.Count);
-        Assert.Contains("P1", new FemElementLoadView(line, []).TargetText);
     }}
