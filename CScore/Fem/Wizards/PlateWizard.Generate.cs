@@ -187,6 +187,26 @@ public static partial class PlateWizard
                 model.ElementLoads.Add(load);
             }
 
+            // по зонам и линиям: одна нагрузка на КЭ на зону (q одной зоны в загружении суммируются); зона вне плиты — пропуск
+            foreach (var g in lcp.Loads.Where(l => l.Kind is PlateLoadKind.Zone or PlateLoadKind.Line)
+                         .GroupBy(l => (l.Kind, Name: l.Zone.Trim().ToLowerInvariant())))
+            {
+                double qz = g.Sum(l => l.Q);
+                var kind = g.Key.Kind == PlateLoadKind.Zone ? PlateZoneKind.Area : PlateZoneKind.Line;
+                var zone = p.Zones.First(z => z.Kind == kind && PlateWizardValidator.SameName(z.Name, g.Key.Name));
+                if (qz == 0 || PlateZoneLayout.Placement(p.Contour, zone) == PlateZonePlacement.Outside) continue;
+                var load = new FemElementLoad
+                {
+                    LoadCaseId = lc.Id, CoordinateSystem = "global", Axis = "z",
+                    TargetKind = kind == PlateZoneKind.Area ? FemLoadTargetKinds.Region : FemLoadTargetKinds.Members,
+                    LoadKind = kind == PlateZoneKind.Area ? FemElementLoadKinds.Uniform : FemElementLoadKinds.Line,
+                };
+                load.SetTargetTags([MemberTag]);
+                load.SetValues([-qz * Kilo]);
+                load.SetGeometry(zone.Points.Select(v => (v[0], v[1])));
+                model.ElementLoads.Add(load);
+            }
+
             var nodeLoads = new Dictionary<int, FemNodeLoad>();
             foreach (var l in lcp.Loads)
             {

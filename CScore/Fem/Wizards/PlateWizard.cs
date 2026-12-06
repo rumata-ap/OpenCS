@@ -88,8 +88,32 @@ public static partial class PlateWizard
         [.. PlateWallLayout.Pieces(p.Contour, p.Walls).Skipped.Select(s => new FemWizardIssue($"walls[{s.Group}]",
             s.Reason == "hole" ? "WizardNotePlateWallInHole" : "WizardNotePlateWallOutside", WallName(p, s.Group), s.X, s.Y))];
 
-    /// <summary>Все замечания мастера: колонны и стены.</summary>
-    public static List<FemWizardIssue> Notes(PlateWizardParams p) => [.. ColumnNotes(p), .. WallNotes(p)];
+    /// <summary>Подпись зоны или линии нагрузок: имя или «Зона N» / «Линия N».</summary>
+    public static string ZoneName(PlateWizardParams p, int zone) =>
+        string.IsNullOrWhiteSpace(p.Zones[zone].Name)
+            ? (p.Zones[zone].Kind == PlateZoneKind.Area ? "Зона " : "Линия ") + (zone + 1).ToString(System.Globalization.CultureInfo.InvariantCulture)
+            : p.Zones[zone].Name.Trim();
+
+    /// <summary>Замечания о зонах и линиях нагрузок вне плиты (нагрузка не создаётся) и частично вне плиты или над
+    /// отверстием (нагружается часть на плите). Зоны с неверной геометрией не оцениваются.</summary>
+    public static List<FemWizardIssue> ZoneNotes(PlateWizardParams p)
+    {
+        var result = new List<FemWizardIssue>();
+        if (p.Contour.Hull.Count < 3) return result;
+        for (int i = 0; i < p.Zones.Count; i++)
+        {
+            var z = p.Zones[i];
+            if (z.Points.Count < (z.Kind == PlateZoneKind.Area ? 3 : 2) || z.Points.Any(v => v is not { Length: 2 })) continue;
+            var place = PlateZoneLayout.Placement(p.Contour, z);
+            if (place == PlateZonePlacement.Inside) continue;
+            string kind = z.Kind == PlateZoneKind.Area ? "Zone" : "LoadLine";
+            result.Add(new($"zones[{i}]", $"WizardNotePlate{kind}{(place == PlateZonePlacement.Outside ? "Outside" : "Partial")}", ZoneName(p, i)));
+        }
+        return result;
+    }
+
+    /// <summary>Все замечания мастера: колонны, стены, зоны и линии нагрузок.</summary>
+    public static List<FemWizardIssue> Notes(PlateWizardParams p) => [.. ColumnNotes(p), .. WallNotes(p), .. ZoneNotes(p)];
 
     /// <summary>Допуск совпадения конца балки с колонной, м.</summary>
     public const double BeamEndToleranceM = 1e-3;

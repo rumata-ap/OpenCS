@@ -268,15 +268,48 @@ public enum PlateLoadKind
     Uniform,
     /// <summary>Сосредоточенная сила в точке.</summary>
     Point,
+    /// <summary>Равномерная по зоне (полигон из <see cref="PlateWizardParams.Zones"/>).</summary>
+    Zone,
+    /// <summary>Погонная по линии (ломаная из <see cref="PlateWizardParams.Zones"/>).</summary>
+    Line,
 }
 
-/// <summary>Нагрузка мастера плиты: равномерная q (кПа, плюс вниз) или сила F (кН, плюс вниз) в точке (x; y).</summary>
+/// <summary>Вид геометрии нагрузки: зона (полигон) или линия (ломаная).</summary>
+public enum PlateZoneKind
+{
+    /// <summary>Замкнутый полигон — нагрузка по площади.</summary>
+    Area,
+    /// <summary>Ломаная — погонная нагрузка.</summary>
+    Line,
+}
+
+/// <summary>
+/// Именованная зона или линия нагрузок мастера плиты: вершины [x, y], м (зона — открытым циклом, без повтора первой).
+/// На неё ссылаются нагрузки загружений по имени — одна зона служит нескольким загружениям (шахматные схемы).
+/// </summary>
+public sealed class PlateZoneParams
+{
+    /// <summary>Имя (уникально среди зон и линий); на него ссылается <see cref="PlateLoadParams.Zone"/>.</summary>
+    public string Name { get; set; } = "";
+    /// <summary>Вид: area — зона, line — линия.</summary>
+    public PlateZoneKind Kind { get; set; } = PlateZoneKind.Area;
+    /// <summary>Вершины [x, y], м.</summary>
+    public List<double[]> Points { get; set; } = [];
+    /// <summary>Создана разбором DXF — заменяется повторным импортом.</summary>
+    public bool FromDxf { get; set; }
+}
+
+/// <summary>
+/// Нагрузка мастера плиты (плюс вниз): равномерная q, кПа; по зоне q, кПа; по линии q, кН/м; сила F, кН, в точке (x; y).
+/// </summary>
 public sealed class PlateLoadParams
 {
-    /// <summary>Вид: uniform — по площади, point — сила в точке.</summary>
+    /// <summary>Вид: uniform — по площади, point — сила в точке, zone — по зоне, line — по линии.</summary>
     public PlateLoadKind Kind { get; set; } = PlateLoadKind.Uniform;
-    /// <summary>Равномерная нагрузка, кПа (плюс вниз).</summary>
+    /// <summary>Интенсивность: равномерная и по зоне — кПа, по линии — кН/м (плюс вниз).</summary>
     public double Q { get; set; }
+    /// <summary>Имя зоны или линии (<see cref="PlateZoneParams.Name"/>) для видов zone и line.</summary>
+    public string Zone { get; set; } = "";
     /// <summary>Абсцисса силы, м.</summary>
     public double X { get; set; }
     /// <summary>Ордината силы, м.</summary>
@@ -320,6 +353,8 @@ public sealed class PlateWizardParams
     public IReadOnlyList<CScore.Grids.CoordinateGrid> Grids { get; set; } = [];
     /// <summary>Целевой шаг сетки пластины, м.</summary>
     public double MeshStepM { get; set; } = 0.25;
+    /// <summary>Зоны и линии нагрузок (по имени на них ссылаются нагрузки загружений).</summary>
+    public List<PlateZoneParams> Zones { get; set; } = [];
     /// <summary>Загружения с нагрузками.</summary>
     public List<PlateLoadCaseParams> LoadCases { get; set; } = [];
     /// <summary>Откуда взят контур (для повтора импорта); null — задан в мастере.</summary>

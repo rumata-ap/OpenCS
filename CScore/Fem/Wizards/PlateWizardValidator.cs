@@ -30,6 +30,7 @@ public static class PlateWizardValidator
         bool beamsOk = Beams(e, p, sizeOk);
         if (sizeOk && columnsOk && wallsOk && beamsOk && !PlateWizard.IsStable(p)) e.Add(new("sides", "WizardErrPlateMechanism"));
 
+        Zones(e, p);
         if (p.LoadCases.Count == 0) e.Add(new("loadCases", "WizardErrLoadCasesEmpty"));
         var tags = FemWizardRules.NewTagSet();
         for (int i = 0; i < p.LoadCases.Count; i++)
@@ -45,6 +46,15 @@ public static class PlateWizardValidator
                     FemWizardRules.Finite(e, $"{path}.q", l.Q);
                     continue;
                 }
+                if (l.Kind is PlateLoadKind.Zone or PlateLoadKind.Line)
+                {
+                    FemWizardRules.Finite(e, $"{path}.q", l.Q);
+                    var kind = l.Kind == PlateLoadKind.Zone ? PlateZoneKind.Area : PlateZoneKind.Line;
+                    if (!p.Zones.Any(z => z.Kind == kind && SameName(z.Name, l.Zone)))
+                        e.Add(new($"{path}.zone", kind == PlateZoneKind.Area ? "WizardErrPlateLoadZoneMissing" : "WizardErrPlateLoadLineMissing",
+                            (l.Zone ?? "").Trim()));
+                    continue;
+                }
                 FemWizardRules.Finite(e, $"{path}.f", l.F);
                 bool xOk = double.IsFinite(l.X), yOk = double.IsFinite(l.Y);
                 if (!xOk) e.Add(new($"{path}.x", "WizardErrNumber"));
@@ -54,6 +64,35 @@ public static class PlateWizardValidator
             }
         }
         return e;
+    }
+
+    /// <summary>Имена зон совпадают (без учёта регистра и пробелов по краям).</summary>
+    public static bool SameName(string? a, string? b) =>
+        string.Equals((a ?? "").Trim(), (b ?? "").Trim(), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Зоны и линии нагрузок: имя обязательно и уникально; зона — петля без самопересечений (как контур), линия — не
+    /// меньше двух вершин, соседние не ближе 1 мм. Положение относительно плиты — замечание (<see cref="PlateWizard.ZoneNotes"/>).
+    /// </summary>
+    static void Zones(List<FemWizardIssue> e, PlateWizardParams p)
+    {
+        for (int i = 0; i < p.Zones.Count; i++)
+        {
+            var z = p.Zones[i];
+            string path = $"zones[{i}]";
+            if (string.IsNullOrWhiteSpace(z.Name) || p.Zones.Take(i).Any(o => SameName(o.Name, z.Name)))
+                e.Add(new($"{path}.name", "WizardErrPlateZoneName"));
+            if (z.Kind == PlateZoneKind.Area)
+            {
+                if (LoopError(z.Points, "зона") is { } err) e.Add(new($"{path}.points", "WizardErrPlateZone", err));
+                continue;
+            }
+            var pts = z.Points;
+            bool ok = pts.Count >= 2 && pts.All(v => v is { Length: 2 } && double.IsFinite(v[0]) && double.IsFinite(v[1]));
+            for (int k = 0; ok && k + 1 < pts.Count; k++)
+                ok = Math.Sqrt(Math.Pow(pts[k + 1][0] - pts[k][0], 2) + Math.Pow(pts[k + 1][1] - pts[k][1], 2)) >= PlateWallLayout.MinPieceM;
+            if (!ok) e.Add(new($"{path}.points", "WizardErrPlateLine"));
+        }
     }
 
     /// <summary>Поля сечения пластины (<c>{prefix}.tag|h|concrete|rebar</c>): сечение проекта или новое.</summary>
