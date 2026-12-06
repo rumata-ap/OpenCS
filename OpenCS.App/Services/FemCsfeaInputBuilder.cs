@@ -176,7 +176,14 @@ public static class FemCsfeaInputBuilder
                 data.Members, diag, imperfectionContext);
         IReadOnlyList<FemLoadCase> cases = loadCases;
         IReadOnlyList<FemMeshNodeLoad> meshNodeLoads = db.GetFemMeshNodeLoads(schemaId);
-        IReadOnlyList<FemMeshNodeKinematicLoad> meshKinematic = [];
+        // Поля заданных смещений — заданными перемещениями закреплённых узлов сетки в своих загружениях.
+        var fieldCtx = new CScore.Fem.Fields.FemFieldMeshContext(data.MeshNodes, data.Mesh, groups, data.Members, springs)
+        {
+            Constrained = FemConstrainedNodes.Of(supports, nodes, data.MeshNodes),
+        };
+        var fieldKinematic = FemFieldService.Kinematic(db, schemaId, fieldCtx, loadCases.Select(c => c.Id).ToHashSet());
+        foreach (var d in fieldKinematic.Diagnostics) diag.Add(FieldDiagnostic(d));
+        IReadOnlyList<FemMeshNodeKinematicLoad> meshKinematic = fieldKinematic.Loads;
         fragmentBc = null;
         if (schema is { IsFragment: true })
         {
@@ -184,8 +191,11 @@ public static class FemCsfeaInputBuilder
                 stages, loadCases);
             diag.AddRange(fragmentBc.Diagnostics);
             if (!fragmentBc.HasErrors)
-                (supports, meshNodeLoads, meshKinematic, cases, stages) =
+            {
+                (supports, meshNodeLoads, var cutKinematic, cases, stages) =
                     ApplyFragmentBoundary(fragmentBc, supports, meshNodeLoads, loadCases, stages);
+                meshKinematic = [.. fieldKinematic.Loads, .. cutKinematic];
+            }
         }
 
         var nodeLoads = db.GetFemNodeLoads(schemaId);
@@ -198,6 +208,7 @@ public static class FemCsfeaInputBuilder
             FemCanonicalValidator.AddImperfectionLoads(loadCases, ids, nodeLoads.Select(l => l.LoadCaseId), "узловые нагрузки", diag);
             FemCanonicalValidator.AddImperfectionLoads(loadCases, ids, memberLoads.Select(l => l.LoadCaseId), "нагрузки на стержни", diag);
             FemCanonicalValidator.AddImperfectionLoads(loadCases, ids, kinematic.Select(l => l.LoadCaseId), "кинематические нагрузки", diag);
+            FemCanonicalValidator.AddImperfectionLoads(loadCases, ids, fieldKinematic.Loads.Select(l => l.LoadCaseId), "поля заданных смещений", diag);
             FemCanonicalValidator.AddImperfectionLoads(loadCases, ids,
                 elementLoads.Select(l => l.LoadCaseId).Concat(meshNodeLoads.Select(l => l.LoadCaseId)), "нагрузки на КЭ и узлы сетки", diag);
             foreach (var lc in loadCases.Where(c => ids.Contains(c.Id) && c.SelfWeightFactor is { } k && k != 0))
@@ -371,6 +382,12 @@ public static class FemCsfeaInputBuilder
             result[c.StageIndex] = result[c.StageIndex] with { Terms = [.. result[c.StageIndex].Terms, (c.LoadCaseId, 1.0)] };
         return (merged, loads, kinematic, cases, result);
     }
+
+    /// <summary>Замечание поля → предупреждение подготовки (теги — первые пять в тексте).</summary>
+    static FemValidationDiagnostic FieldDiagnostic(CScore.Fem.Fields.FieldDiagnostic d) => new(d.Code,
+        d.Tags.Count == 0 ? d.Message + "."
+            : $"{d.Message}: {string.Join(", ", d.Tags.Take(5))}{(d.Tags.Count > 5 ? $" … (всего {d.Tags.Count})" : "")}.",
+        false, [.. d.Tags]);
 
     /// <summary>Происхождение ГУ и нагрузок, собранных из разрезов фрагмента (только во входе расчёта).</summary>
     public const string FragmentCutOrigin = "fragment:cut";

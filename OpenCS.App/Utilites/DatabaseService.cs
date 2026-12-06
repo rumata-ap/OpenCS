@@ -6606,7 +6606,7 @@ namespace OpenCS.Utilites
             InsertFemBoundaryCore(newSchemaId, meshSupports, springs, rigidBodies, updateObjects: false);
             InsertRigidBodiesCore("fem_node_rigid_bodies", newSchemaId, nodeRigidBodies, updateObjects: false);
             ReplaceFemLineSupportsCore(newSchemaId, lineSupports.Select(x => x.Clone()).ToList());
-            CopyFemFieldsCore(fields, paramOverrides, newSchemaId, newGroupIdByOld);
+            CopyFemFieldsCore(fields, paramOverrides, newSchemaId, newGroupIdByOld, newLoadCaseIdByOld);
             CopyFemImperfectionsCore(imperfections, newSchemaId, newLoadCaseIdByOld);
             CopyCoordinateGridsCore(sourceSchemaId, newSchemaId);
 

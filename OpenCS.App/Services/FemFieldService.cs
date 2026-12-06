@@ -17,8 +17,46 @@ public static class FemFieldService
 
     static object Gate(DatabaseService db) => Gates.GetValue(db, _ => new object());
 
-    public static FemFieldMeshContext LoadContext(DatabaseService db, int schemaId) =>
-        Context(db, schemaId, db.GetFemMeshElements(schemaId), db.GetFemSprings(schemaId));
+    /// <summary>Сетка схемы для полей; <paramref name="constrained"/> — с закреплёнными узлами (цели полей смещений; читает
+    /// линейные связи).</summary>
+    public static FemFieldMeshContext LoadContext(DatabaseService db, int schemaId, bool constrained = true)
+    {
+        var ctx = Context(db, schemaId, db.GetFemMeshElements(schemaId), db.GetFemSprings(schemaId));
+        return constrained ? ctx with { Constrained = ConstrainedNodes(db, schemaId) } : ctx;
+    }
+
+    /// <summary>Закреплённые узлы сетки схемы, как их видит расчёт (<see cref="FemConstrainedNodes"/>): опоры узлов сетки,
+    /// линейные связи, маски узлов схемы.</summary>
+    public static Dictionary<string, int> ConstrainedNodes(DatabaseService db, int schemaId)
+    {
+        var data = FemCheckSchemaData.Load(db, schemaId);
+        var lines = db.ResolveFemLineSupports(schemaId, data.Members, data.MeshNodes, data.Mesh, data.Regions);
+        var (supports, _) = lines.AppendTo(db.GetFemMeshNodeSupports(schemaId), []);
+        return FemConstrainedNodes.Of(supports, db.GetFemNodes(schemaId), data.MeshNodes);
+    }
+
+    /// <summary>
+    /// Заданные перемещения узлов сетки из включённых полей смещений (<see cref="FemFieldKinematics"/>): поля считаются на
+    /// текущей сетке без кэша; <paramref name="ctx"/> — с закреплёнными узлами. Замечания переноса — с именем поля.
+    /// </summary>
+    public static FemFieldKinematicsResult Kinematic(DatabaseService db, int schemaId, FemFieldMeshContext ctx,
+        IReadOnlyCollection<int> loadCaseIds)
+    {
+        var fields = db.GetFemFields(schemaId).Where(f => f.Enabled && f.Quantity == FemFieldQuantities.Displacement).ToList();
+        if (fields.Count == 0) return new([], []);
+        var layers = new List<FemFieldLayer>(fields.Count);
+        var diags = new List<FieldDiagnostic>();
+        foreach (var f in fields)
+        {
+            var computed = FemFieldEvaluator.Compute(f, ctx);
+            layers.Add(new FemFieldLayer(f, computed.Values));
+            // «узлы без точки таблицы» у смещений — норма (смещается часть опор); прочее — с именем поля
+            foreach (var d in computed.Evaluation.Diagnostics.Where(d => d.Code != "field_node_unmatched"))
+                diags.Add(d with { Message = $"Поле смещений «{f.Name}»: {d.Message}" });
+        }
+        var r = FemFieldKinematics.Build(layers, ctx.Constrained ?? new Dictionary<string, int>(), loadCaseIds);
+        return r with { Diagnostics = [.. diags, .. r.Diagnostics] };
+    }
 
     static FemFieldMeshContext Context(DatabaseService db, int schemaId, IReadOnlyList<FemElement> elements, IReadOnlyList<FemSpring> springs) =>
         new(db.GetFemMeshNodes(schemaId), elements,
@@ -30,7 +68,7 @@ public static class FemFieldService
     {
         lock (Gate(db))
         {
-            ctx ??= LoadContext(db, field.SchemaId);
+            ctx ??= LoadContext(db, field.SchemaId, field.Quantity == FemFieldQuantities.Displacement);
             var computed = FemFieldEvaluator.Compute(field, ctx);
             db.ReplaceFemFieldValues(field.Id, computed.Values, computed.Signature);
             field.MeshSignature = computed.Signature;
@@ -53,7 +91,8 @@ public static class FemFieldService
         var raw = db.GetFemMeshElements(schemaId);
         var elements = WithParentC1(db, schemaId, raw);
         var springs = db.GetFemSprings(schemaId);
-        var fields = db.GetFemFields(schemaId).Where(f => f.Enabled).ToList();
+        // поля смещений — не свойства КЭ и пружин: их считает Kinematic при подготовке расчёта
+        var fields = db.GetFemFields(schemaId).Where(f => f.Enabled && f.Quantity != FemFieldQuantities.Displacement).ToList();
         var overrides = db.GetFemParamOverrides(schemaId);
         if (fields.Count == 0 && overrides.Count == 0) return FemFieldOverlay.Apply(elements, springs, [], []);
 

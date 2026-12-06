@@ -312,7 +312,7 @@ namespace OpenCS.Utilites
       /// схеме нет, остаётся как есть: отбросить его нельзя — опустевшие цели означали бы «вся схема».
       /// </summary>
       void CopyFemFieldsCore(IReadOnlyList<FemField> fields, IReadOnlyList<FemParamOverride> overrides, int toSchemaId,
-         IReadOnlyDictionary<int, int> newGroupIdByOld)
+         IReadOnlyDictionary<int, int> newGroupIdByOld, IReadOnlyDictionary<int, int> newLoadCaseIdByOld)
       {
          // Новое поле встаёт последним — порядок исходной схемы сохраняется.
          foreach (var f in fields)
@@ -322,6 +322,9 @@ namespace OpenCS.Utilites
             f.MeshSignature = null;
             f.Definition.Targets.GroupIds = f.Definition.Targets.GroupIds
                .Select(g => newGroupIdByOld.TryGetValue(g, out int mapped) ? mapped : g).ToList();
+            // загружение поля смещений — загружение копии; не найденное — сброс (поле не действует, как в исходной)
+            if (f.Definition.LoadCaseId is int lc)
+               f.Definition.LoadCaseId = newLoadCaseIdByOld.TryGetValue(lc, out int mappedLc) ? mappedLc : null;
             SaveFemFieldCore(f);
          }
          ReplaceFemParamOverridesCore(toSchemaId, overrides);
