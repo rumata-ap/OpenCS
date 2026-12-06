@@ -8711,6 +8711,12 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="WizardErrPlateBeamOutside">Вершина балки ({0:0.###}; {1:0.###}) вне плиты</system:String>
    <system:String x:Key="WizardErrPlateBeamOnWall">Балка идёт по линии опоры группы «{0}» — уберите балку или стену</system:String>
    <system:String x:Key="WizardErrPlateZoneName">Имя обязательно и не должно повторяться среди зон и линий</system:String>
+   <system:String x:Key="FemFieldNoLoadCase">Не выбрано загружение — заданные смещения действуют в своём загружении.</system:String>
+   <system:String x:Key="CliFemFieldErrUnknownLoadCase">Загружение «{0}» не описано в схеме.</system:String>
+   <system:String x:Key="WizardErrPlateDispName">Имя обязательно и не должно повторяться среди полей смещений</system:String>
+   <system:String x:Key="WizardErrPlateDispLoadCase">Нет загружения «{0}» — выберите загружение мастера</system:String>
+   <system:String x:Key="WizardErrPlateDispPoints">Нужна хотя бы одна точка; координаты и смещения — числа</system:String>
+   <system:String x:Key="WizardNotePlateDispNoSupport">Поле смещений «{0}»: у точек {1} нет опоры в пределах радиуса — смещение там не действует</system:String>
    <system:String x:Key="WizardErrPlateZone">{0}</system:String>
    <system:String x:Key="WizardErrPlateLoadZoneMissing">Нет зоны «{0}» — выберите зону в строке нагрузки</system:String>
    <system:String x:Key="WizardErrPlateLoadLineMissing">Нет линии «{0}» — выберите линию в строке нагрузки</system:String>

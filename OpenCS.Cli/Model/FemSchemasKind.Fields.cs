@@ -24,13 +24,13 @@ sealed partial class FemSchemasKind
         List<(string Path, double[] Row)> Points, FieldMethod Method, double MaxDistance, double PlaneTolerance,
         double MatchTolerance, double Scale, double Dx, double Dy, double Dz, double AngleDeg, bool MirrorX, bool MirrorY,
         List<string> Groups, List<string> Members, List<string> Elems, List<string> Nodes, bool OnlyNodesWithSprings,
-        bool Enabled);
+        bool Enabled, string? LoadCase = null, bool FixFreeDofs = false, bool AllNodes = false);
 
     static readonly string[] FieldKeys = ["tag", "quantity", "hasZ", "columns", "points", "method", "maxDistanceM",
-        "planeToleranceM", "matchToleranceM", "alignment", "targets", "enabled"];
+        "planeToleranceM", "matchToleranceM", "alignment", "targets", "enabled", "loadCase", "fixFreeDofs"];
     static readonly string[] FieldColumnKeys = ["header", "component", "unit"];
     static readonly string[] FieldAlignKeys = ["scale", "dxM", "dyM", "dzM", "angleDeg", "mirrorX", "mirrorY"];
-    static readonly string[] FieldTargetKeys = ["groups", "members", "elems", "nodes", "onlyNodesWithSprings"];
+    static readonly string[] FieldTargetKeys = ["groups", "members", "elems", "nodes", "onlyNodesWithSprings", "allNodes"];
 
     /// <summary>Способы переноса в документе; у пружин (цели — узлы сетки) способ всегда «match».</summary>
     static readonly Dictionary<string, FieldMethod> FieldMethods = new()
@@ -47,12 +47,13 @@ sealed partial class FemSchemasKind
     {
         var groupTags = schema.MemberGroups.ToDictionary(g => g.Id, g => g.Tag);
         var items = new JsonArray();
-        foreach (var f in db.GetFemFields(schema.Id)) items.Add(FieldJson(f, groupTags));
+        var caseTags = db.GetFemLoadCases(schema.Id).ToDictionary(c => c.Id, c => c.Tag);
+        foreach (var f in db.GetFemFields(schema.Id)) items.Add(FieldJson(f, groupTags, caseTags));
         return items;
     }
 
     /// <summary>Поле в виде документа; им же сравнивается прежнее поле с документом (без изменений — не пишется).</summary>
-    static JsonObject FieldJson(FemField f, IReadOnlyDictionary<int, string> groupTags)
+    static JsonObject FieldJson(FemField f, IReadOnlyDictionary<int, string> groupTags, IReadOnlyDictionary<int, string> caseTags)
     {
         var def = f.Definition;
         var points = new JsonArray();
@@ -76,7 +77,8 @@ sealed partial class FemSchemasKind
             ["nodes"] = new JsonArray(t.NodeTags.Select(x => (JsonNode)x).ToArray()),
             ["onlyNodesWithSprings"] = t.OnlyNodesWithSprings,
         };
-        return new JsonObject
+        if (t.AllNodes) targets["allNodes"] = true;
+        var result = new JsonObject
         {
             ["tag"] = f.Name, ["quantity"] = f.Quantity, ["hasZ"] = f.HasZ, ["columns"] = columns, ["points"] = points,
             ["method"] = FieldMethodName(def.Settings.Method),
@@ -89,6 +91,13 @@ sealed partial class FemSchemasKind
             },
             ["targets"] = targets, ["enabled"] = f.Enabled,
         };
+        // поле нагрузочного рода (смещения) — с загружением схемы по имени
+        if (FemFieldQuantities.All.FirstOrDefault(q => q.Code == f.Quantity) is { LoadCaseBound: true })
+        {
+            result["loadCase"] = def.LoadCaseId is int lc && caseTags.TryGetValue(lc, out var tag) ? tag : null;
+            if (def.FixFreeDofs) result["fixFreeDofs"] = true;
+        }
+        return result;
     }
 
     // ── Разбор ──────────────────────────────────────────────────────────────────────────────
@@ -109,6 +118,7 @@ sealed partial class FemSchemasKind
             if (quantity != "" && known == null)
                 errors.Add($"{p}.quantity", string.Format(Loc.S("CliModelErrOneOf"), string.Join(", ", FemFieldQuantities.All.Select(q => q.Code))));
             bool spring = quantity == FemFieldQuantities.Spring;
+            bool displacement = quantity == FemFieldQuantities.Displacement;
             bool hasZ = SectionJson.Bool(o, "hasZ", p, errors) ?? false;
 
             var columns = new List<FieldColumnDoc>();
@@ -145,12 +155,14 @@ sealed partial class FemSchemasKind
                 }
             else errors.Add($"{p}.points", o["points"] is null ? Loc.S("CliModelErrRequired") : Loc.S("CliModelErrNotArray"));
 
-            FieldMethod method = spring ? FieldMethod.Match : FieldMethod.Interpolate;
+            FieldMethod method = spring || displacement ? FieldMethod.Match : FieldMethod.Interpolate;
             string? methodName = SectionJson.Str(o, "method", p, errors);
             if (methodName != null)
             {
                 if (!FieldMethods.TryGetValue(methodName, out method)) errors.Add($"{p}.method", string.Format(Loc.S("CliModelErrOneOf"), string.Join(", ", FieldMethods.Keys)));
                 else if (spring && method != FieldMethod.Match) errors.Add($"{p}.method", string.Format(Loc.S("CliModelErrOneOf"), "match"));
+                else if (displacement && method == FieldMethod.Interpolate)
+                    errors.Add($"{p}.method", string.Format(Loc.S("CliModelErrOneOf"), "match, nearest, idw"));
             }
 
             double maxDistance = SectionJson.Num(o, "maxDistanceM", p, errors) ?? 1;
@@ -177,7 +189,7 @@ sealed partial class FemSchemasKind
             var members = new List<string>();
             var elems = new List<string>();
             var nodes = new List<string>();
-            bool onlyWithSprings = true;
+            bool onlyWithSprings = true, allNodes = false;
             if (o["targets"] is JsonObject to)
             {
                 string tp = $"{p}.targets";
@@ -187,14 +199,17 @@ sealed partial class FemSchemasKind
                 elems = TagList(to["elems"], $"{tp}.elems", errors);
                 nodes = TagList(to["nodes"], $"{tp}.nodes", errors);
                 onlyWithSprings = SectionJson.Bool(to, "onlyNodesWithSprings", tp, errors) ?? true;
+                allNodes = SectionJson.Bool(to, "allNodes", tp, errors) ?? false;
             }
             else if (o["targets"] is not null) errors.Add($"{p}.targets", Loc.S("CliModelErrNotObject"));
 
             bool enabled = SectionJson.Bool(o, "enabled", p, errors) ?? true;
+            string? loadCase = SectionJson.Str(o, "loadCase", p, errors, required: displacement);
+            bool fixFree = SectionJson.Bool(o, "fixFreeDofs", p, errors) ?? false;
             if (tag != null)
                 list.Add(new FieldDoc(p, tag, quantity, hasZ, columns, points, method, maxDistance, planeTolerance,
                     matchTolerance, scale, dx, dy, dz, angle, mirrorX, mirrorY, groups, members, elems, nodes,
-                    onlyWithSprings, enabled));
+                    onlyWithSprings, enabled, loadCase, fixFree, allNodes));
         }
         return list;
     }
@@ -226,17 +241,23 @@ sealed partial class FemSchemasKind
         double tonToKn = ctx.Db.LoadLiraImportSettings()?.TonToKnFactor ?? LiraImportSettings.Default.TonToKnFactor;
         var groupTags = (d.Groups ?? []).Select(g => g.Tag).ToHashSet(StringComparer.CurrentCultureIgnoreCase);
         var memberTags = (d.Members ?? []).Select(m => m.Tag).ToHashSet(StringComparer.CurrentCultureIgnoreCase);
+        var caseTags = (d.LoadCases ?? []).Select(c => c.Tag).ToHashSet(StringComparer.Ordinal);
         if (target != null)
         {
             var session = FemSchemaAuthoring.OpenSession(ctx.Db, target);
             if (d.Groups == null) groupTags.UnionWith(session.MemberGroups.Select(g => g.Tag));
             if (d.Members == null) memberTags.UnionWith(session.Members.Select(m => m.ElemTag));
+            if (d.LoadCases == null) caseTags.UnionWith(session.LoadCases.Select(c => c.Tag));
         }
         var seen = new HashSet<string>(StringComparer.CurrentCultureIgnoreCase);
         foreach (var f in d.Fields)
         {
             if (!seen.Add(f.Tag)) errors.Add($"{f.Path}.tag", string.Format(Loc.S("CliModelErrDuplicateKey"), f.Tag));
-            foreach (var issue in FemFieldAuthoring.Validate(ToField(f, 0, new Dictionary<string, int>(), tonToKn)))
+            if (f.LoadCase != null && !caseTags.Contains(f.LoadCase))
+                errors.Add($"{f.Path}.loadCase", string.Format(Loc.S("CliFemFieldErrUnknownLoadCase"), f.LoadCase));
+            foreach (var issue in FemFieldAuthoring.Validate(ToField(f, 0, new Dictionary<string, int>(), tonToKn,
+                         caseTags.ToDictionary(t => t, _ => 1, StringComparer.Ordinal)))
+                         .Where(i => i.Path != "loadCase" || f.LoadCase == null))
                 errors.Add($"{f.Path}.{issue.Path}", issue.Message);
             for (int k = 0; k < f.Groups.Count; k++)
                 if (!groupTags.Contains(f.Groups[k])) errors.Add($"{f.Path}.targets.groups[{k}]", string.Format(Loc.S("CliFemFieldErrUnknownGroup"), f.Groups[k]));
@@ -260,6 +281,9 @@ sealed partial class FemSchemasKind
             .GroupBy(g => g.Tag, StringComparer.CurrentCultureIgnoreCase)
             .ToDictionary(g => g.Key, g => g.First().Id, StringComparer.CurrentCultureIgnoreCase);
         var groupTags = groups.ToDictionary(g => g.Id, g => g.Tag);
+        var loadCases = db.GetFemLoadCases(schema.Id);
+        var caseTags = loadCases.ToDictionary(c => c.Id, c => c.Tag);
+        var caseIds = loadCases.GroupBy(c => c.Tag, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First().Id, StringComparer.Ordinal);
         var existing = db.GetFemFields(schema.Id);
         var keep = d.Fields.Select(f => f.Tag).ToHashSet(StringComparer.CurrentCultureIgnoreCase);
         int removed = 0;
@@ -274,12 +298,12 @@ sealed partial class FemSchemasKind
         var order = new List<int>();
         foreach (var fd in d.Fields)
         {
-            var field = ToField(fd, schema.Id, groupIds, tonToKn);
+            var field = ToField(fd, schema.Id, groupIds, tonToKn, caseIds);
             var old = existing.FirstOrDefault(f => string.Equals(f.Name, fd.Tag, StringComparison.CurrentCultureIgnoreCase));
             if (old != null)
             {
                 (field.Id, field.SourceFile) = (old.Id, old.SourceFile);
-                if (JsonNode.DeepEquals(FieldJson(old, groupTags), FieldJson(field, groupTags)))
+                if (JsonNode.DeepEquals(FieldJson(old, groupTags, caseTags), FieldJson(field, groupTags, caseTags)))
                 {
                     order.Add(old.Id);
                     continue;
@@ -309,7 +333,8 @@ sealed partial class FemSchemasKind
     }
 
     /// <summary>Поле по документу; <paramref name="groupIds"/> — Id групп схемы по тегам (для проверки достаточно пустого).</summary>
-    static FemField ToField(FieldDoc fd, int schemaId, IReadOnlyDictionary<string, int> groupIds, double tonToKn)
+    static FemField ToField(FieldDoc fd, int schemaId, IReadOnlyDictionary<string, int> groupIds, double tonToKn,
+        IReadOnlyDictionary<string, int> caseIds)
     {
         var columns = fd.Columns.Select(c => new FemFieldColumn(c.Header, c.Component, c.Unit,
             FemFieldQuantities.Units(fd.Quantity, c.Component, tonToKn)
@@ -318,6 +343,7 @@ sealed partial class FemSchemasKind
         {
             GroupIds = fd.Groups.Where(groupIds.ContainsKey).Select(g => groupIds[g]).ToList(),
             MemberTags = fd.Members, ElemTags = fd.Elems, NodeTags = fd.Nodes, OnlyNodesWithSprings = fd.OnlyNodesWithSprings,
+            AllNodes = fd.AllNodes,
         };
         var points = fd.Points.Select(p => new FieldPoint(
             new FieldVec3(p.Row[0], p.Row[1], fd.HasZ ? p.Row[2] : 0),
@@ -331,6 +357,8 @@ sealed partial class FemSchemasKind
                 Alignment = new FieldAlignment(fd.Scale, fd.MirrorX, fd.MirrorY, fd.AngleDeg, fd.Dx, fd.Dy, fd.Dz),
                 Targets = targets,
                 Settings = new FieldSettings(fd.Method, fd.MaxDistance, fd.PlaneTolerance, MatchTolerance: fd.MatchTolerance),
+                LoadCaseId = fd.LoadCase != null && caseIds.TryGetValue(fd.LoadCase, out int lc) ? lc : null,
+                FixFreeDofs = fd.FixFreeDofs,
             },
         };
     }

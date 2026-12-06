@@ -356,6 +356,21 @@ public static class FemWizardAuthoring
             db.DeleteFemSchema(schema);
             throw new InvalidOperationException(string.Join("; ", diagnostics.Where(d => d.IsError).Select(d => d.Message)));
         }
+        if (model.Fields.Count > 0)
+        {
+            // загружение поля: Id модели → Id БД по имени (порядок и имена загружений модели сохраняются)
+            var byTag = db.GetFemLoadCases(schema.Id).GroupBy(c => c.Tag, StringComparer.Ordinal)
+                .ToDictionary(g => g.Key, g => g.First().Id, StringComparer.Ordinal);
+            var tagOf = model.LoadCases.ToDictionary(c => c.Id, c => c.Tag);
+            foreach (var f in model.Fields)
+            {
+                f.Id = 0;
+                f.SchemaId = schema.Id;
+                f.Definition.LoadCaseId = f.Definition.LoadCaseId is int id && tagOf.TryGetValue(id, out var t)
+                    && byTag.TryGetValue(t, out int dbId) ? dbId : null;
+                db.SaveFemField(f);
+            }
+        }
         return schema;
     }
 

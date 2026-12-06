@@ -24,6 +24,7 @@ public static class FemFieldAuthoring
             return issues;
         }
 
+        if (quantity.LoadCaseBound && f.Definition.LoadCaseId == null) issues.Add(new("loadCase", Loc.S("FemFieldNoLoadCase")));
         var columns = f.Definition.Columns;
         if (columns.Count == 0) issues.Add(new("columns", Loc.S("FemFieldNoValueColumns")));
         foreach (var c in columns)

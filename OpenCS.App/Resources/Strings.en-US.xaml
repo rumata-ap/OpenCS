@@ -8711,6 +8711,12 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="WizardErrPlateBeamOutside">Beam vertex ({0:0.###}; {1:0.###}) is outside the slab</system:String>
    <system:String x:Key="WizardErrPlateBeamOnWall">Beam runs along a support line of group “{0}” — remove the beam or the wall</system:String>
    <system:String x:Key="WizardErrPlateZoneName">A name is required and must be unique among zones and lines</system:String>
+   <system:String x:Key="FemFieldNoLoadCase">No load case selected — prescribed displacements act in their own load case.</system:String>
+   <system:String x:Key="CliFemFieldErrUnknownLoadCase">Load case “{0}” is not described in the schema.</system:String>
+   <system:String x:Key="WizardErrPlateDispName">A name is required and must be unique among displacement fields</system:String>
+   <system:String x:Key="WizardErrPlateDispLoadCase">No load case “{0}” — choose a wizard load case</system:String>
+   <system:String x:Key="WizardErrPlateDispPoints">At least one point is required; coordinates and displacements must be numbers</system:String>
+   <system:String x:Key="WizardNotePlateDispNoSupport">Displacement field “{0}”: points {1} have no support within the radius — no displacement there</system:String>
    <system:String x:Key="WizardErrPlateZone">{0}</system:String>
    <system:String x:Key="WizardErrPlateLoadZoneMissing">No zone “{0}” — choose a zone in the load row</system:String>
    <system:String x:Key="WizardErrPlateLoadLineMissing">No line “{0}” — choose a line in the load row</system:String>

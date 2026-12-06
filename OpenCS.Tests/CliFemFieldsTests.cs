@@ -244,4 +244,41 @@ public sealed class CliFemFieldsTests : IDisposable
             Assert.Equal(new[] { "Другое" }, db.GetFemFields(schema.Id).Select(f => f.Name).ToArray());
         }
     }
+
+    [Fact]
+    public async Task Apply_DisplacementField_BoundToLoadCase_ExportRoundTrip_UnknownCaseIsError()
+    {
+        string project = PathOf("d.db");
+        Assert.Equal(CliExitCode.Ok, (await Run("new", project)).Code);
+        string Disp(string loadCase) => WithFields($$"""
+            "loadCases": [ { "tag": "Пост", "type": "permanent" }, { "tag": "Осадка", "type": "long_term" } ],
+            "fields": [ { "tag": "Осадка опоры", "quantity": "displacement", "loadCase": "{{loadCase}}", "hasZ": true,
+              "columns": [ { "component": "uz", "unit": "мм" }, { "component": "ry", "unit": "мрад" } ],
+              "points": [ [0, 0, 3, -10, 0.5] ], "method": "idw", "maxDistanceM": 1.5, "targets": { "allNodes": true } } ]
+            """);
+        var bad = await Run("apply", project, Doc("bad.json", Disp("Нет")));
+        Assert.NotEqual(CliExitCode.Ok, bad.Code);
+        Assert.Contains("loadCase", bad.Err + bad.Out);
+
+        var r = await Run("apply", project, Doc("disp.json", Disp("Осадка")));
+        Assert.True(r.Code == CliExitCode.Ok, r.Err + r.Out);
+        var (db, schema) = Open(project);
+        using (db)
+        {
+            var f = Assert.Single(db.GetFemFields(schema.Id));
+            Assert.Equal(FemFieldQuantities.Displacement, f.Quantity);
+            Assert.Equal(db.GetFemLoadCases(schema.Id).Single(c => c.Tag == "Осадка").Id, f.Definition.LoadCaseId);
+            Assert.Equal(1e-3, f.Definition.Columns[0].UnitFactor, 12);
+            Assert.Equal(FieldMethod.Idw, f.Definition.Settings.Method);
+            Assert.True(f.Definition.Targets.AllNodes);
+        }
+        string e = PathOf("e.json");
+        Assert.Equal(CliExitCode.Ok, (await Run("export", "model", project, "--to", e)).Code);
+        var o = JsonNode.Parse(File.ReadAllText(e))!["femSchemas"]![0]!["fields"]![0]!.AsObject();
+        Assert.Equal("Осадка", o["loadCase"]!.GetValue<string>());
+        Assert.True(o["targets"]!["allNodes"]!.GetValue<bool>());
+        // повторный apply выгрузки поле не меняет (кэш и результаты не сбрасываются)
+        var again = await Run("apply", project, e);
+        Assert.True(again.Code == CliExitCode.Ok, again.Err + again.Out);
+    }
 }
