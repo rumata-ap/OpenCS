@@ -413,6 +413,30 @@ public sealed class FemWizardWindowTests : IDisposable
             d.LoadCase = lc;
             Assert.Null(d.Error);
 
+            // переименование загружения и возврат имени: выбор в списке «Загружение» возвращается сам
+            var editor = Assert.IsType<System.Windows.Controls.StackPanel>(page.FindName("DisplacementEditor"));
+            var caseBox = FindAll<System.Windows.Controls.ComboBox>(editor).First();
+            Assert.Equal(lc, caseBox.SelectedItem);
+            var row = vm.Plate.LoadCases.Cases[^1];
+            row.Tag = lc + "2";
+            Pump();
+            Assert.NotNull(d.LoadCaseError);
+            tabs.SelectedIndex = 0;
+            Layout(host);
+            Pump();
+            foreach (var t in new[] { lc + "2", lc[..^1], lc })
+            {
+                row.Tag = t;
+                Pump();
+            }
+            tabs.SelectedIndex = 5;
+            Pump();
+            Layout(host);
+            Pump();
+            Assert.Null(d.LoadCaseError);
+            Assert.Equal(lc, d.LoadCase);
+            Assert.Equal(lc, caseBox.SelectedItem);
+
             Assert.True(d.Paste("1,6\t1,4\t-5\n4.5;4.5;-3"));
             Assert.Equal(2, d.Points.Count);
             Assert.Equal(-5, d.Points[0].Uz);
