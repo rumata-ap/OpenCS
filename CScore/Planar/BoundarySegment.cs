@@ -1,6 +1,8 @@
 namespace CScore.Planar;
 
-public enum BoundaryLoop { Outer, Hole }
+/// <summary>Контур грани: внешний, отверстие; <see cref="Inner"/> — только у граней линейных связей пластин: отрезок
+/// ручной кривой внутри области (<c>FemLineSupportGeometry.IsInnerLine</c>).</summary>
+public enum BoundaryLoop { Outer, Hole, Inner }
 
 /// <summary>Роль размеченного участка границы PlanarRegion. Разметка — свойство геометрии,
 /// сама по себе не создаёт связей между объектами (см. PlanarConnection — будущая спека).</summary>

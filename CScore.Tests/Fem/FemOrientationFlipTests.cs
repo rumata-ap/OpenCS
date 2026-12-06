@@ -238,6 +238,28 @@ public class FemOrientationFlipTests
     }
 
     [Fact]
+    public void Flip_KeepsInnerLineSupport()
+    {
+        var input = Input();
+        var region = input.Regions[7];
+        region.ConstraintObjects.Add(PlanarConstraintObject.Curve("w", [new(0.5, 1), new(1.5, 1)],
+            new PlanarStructuralFacet(PlanarStructuralKind.None), new PlanarMeshFacet(PlanarMeshKind.EmbeddedCurve)));
+        var inner = FemLineSupportGeometry.Edges(input.Members[1], region).Single(e => e.Key.Loop == BoundaryLoop.Inner);
+        var s = new FemLineSupport { MemberTag = "П1", Mask = 0b100 };
+        s.AssignEdge(inner);
+        input.LineSupports.Add(s);
+
+        var r = FemOrientationFlip.Apply(input, ["П1"]);
+
+        Assert.Equal(2, r.LineSupports);
+        Assert.Empty(r.LostLineSupports);
+        Assert.Equal(BoundaryLoop.Inner, s.Loop);
+        var edge = FemLineSupportGeometry.Edges(input.Members[1], r.Regions.Single()).Single(e => e.Key == s.Key);
+        Assert.True((edge.A - inner.A).Length < Tol && (edge.B - inner.B).Length < Tol
+                    || (edge.A - inner.B).Length < Tol && (edge.B - inner.A).Length < Tol);
+    }
+
+    [Fact]
     public void Wall_KeepsVerticalY()
     {
         var frame = new Frame3D(PlanarVector3.Zero, new PlanarVector3(1, 0, 0), new PlanarVector3(0, 0, 1), new PlanarVector3(0, -1, 0));

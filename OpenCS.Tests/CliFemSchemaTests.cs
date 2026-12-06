@@ -316,6 +316,50 @@ public sealed class CliFemSchemaTests : IDisposable
     }
 
     [Fact]
+    public async Task Export_InnerLineSupport_AsLine_ApplyKeepsIt()
+    {
+        string first = await NewProject("in.db");
+        Assert.True((await Run("apply", first, Doc("seed.json", BoundarySeed))).Code == CliExitCode.Ok);
+        using (var db = new DatabaseService(first))
+        {
+            db.LoadAll();
+            var s = db.FemSchemas.Single(x => x.Tag == "Рама");
+            var member = db.GetFemMembers(s.Id).Single(m => m.ElemTag == "П1");
+            var region = db.GetPlanarRegions(s.Id).Single(r => r.Id == member.PlanarRegionId);
+            var (x, y) = CScore.Planar.PlanarRegionTopologyValidator.ToOpenLoop(region.Hull!.X, region.Hull.Y);
+            // линия поперёк области: от середины первой стороны к середине третьей
+            region.ConstraintObjects.Add(CScore.Planar.PlanarConstraintObject.Curve("w",
+                [new((x[0] + x[1]) / 2, (y[0] + y[1]) / 2), new((x[2] + x[3]) / 2, (y[2] + y[3]) / 2)],
+                new(CScore.Planar.PlanarStructuralKind.None), new(CScore.Planar.PlanarMeshKind.EmbeddedCurve)));
+            db.UpdatePlanarRegion(region, s.Id);
+            var edge = FemLineSupportGeometry.Edges(member, region).Single(e => e.Key.Loop == CScore.Planar.BoundaryLoop.Inner);
+            var inner = new FemLineSupport { Mask = 4, FixEdgeRotation = true };
+            inner.AssignEdge(edge);
+            db.ReplaceFemLineSupports(s.Id, [.. db.GetFemLineSupports(s.Id), inner]);
+        }
+        string e1 = PathOf("in.json");
+        Assert.True((await Run("export", "model", first, "--to", e1)).Code == CliExitCode.Ok);
+        var lines = JsonNode.Parse(File.ReadAllText(e1))!["femSchemas"]![0]!["lineSupports"]!.AsArray();
+        var line = Assert.Single(lines, l => l!["line"] != null)!;
+        Assert.Equal(1, (int)line["line"]!);
+        Assert.Equal("[1]", line["sides"]!.ToJsonString());
+
+        var apply = await Run("apply", first, e1);
+        Assert.True(apply.Code == CliExitCode.Ok, apply.Err);
+        using (var db = new DatabaseService(first))
+        {
+            db.LoadAll();
+            Assert.Single(db.GetFemLineSupports(db.FemSchemas.Single(x => x.Tag == "Рама").Id),
+                l => l.Loop == CScore.Planar.BoundaryLoop.Inner);
+        }
+        var doc = JsonNode.Parse(File.ReadAllText(e1))!;
+        doc["femSchemas"]![0]!["lineSupports"]!.AsArray().Single(l => l!["line"] != null)!["line"] = 5;
+        var bad = await Run("apply", first, Doc("bad.json", doc.ToJsonString()));
+        Assert.NotEqual(CliExitCode.Ok, bad.Code);
+        Assert.Contains("lineSupports", bad.Out + bad.Err);
+    }
+
+    [Fact]
     public async Task Apply_BoundaryErrors_WithPaths_NothingWritten()
     {
         string project = await NewProject();

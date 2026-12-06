@@ -46,6 +46,12 @@ public sealed class FemLineSupportDbTests
 
             db.DeleteFemSchema(copy);
             Assert.Empty(db.GetFemLineSupports(copy.Id));
+
+            // внутренняя линия пластины
+            var inner = new FemLineSupport { Mask = 4, FixEdgeRotation = true };
+            inner.AssignEdge(new FemPlateEdge(new FemPlateEdgeKey("P", BoundaryLoop.Inner, 2, 1), new(6, 0, 0), new(6, 1, 0), new(0, 0, 1)));
+            db.ReplaceFemLineSupports(schema.Id, [inner]);
+            Assert.Equal(new FemPlateEdgeKey("P", BoundaryLoop.Inner, 2, 1), db.GetFemLineSupports(schema.Id).Single().Key);
         }
         finally
         {

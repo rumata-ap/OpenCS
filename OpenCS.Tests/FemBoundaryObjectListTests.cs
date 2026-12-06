@@ -45,6 +45,23 @@ public sealed class FemBoundaryObjectListTests
         Assert.Equal([hole], FemBoundaryObjectList.ParseEdges("12/o1/2", out _)!);
     }
 
+    [Fact]
+    public void Edges_InnerLine_RoundTrip()
+    {
+        FemPlateEdgeKey line = new("P1", BoundaryLoop.Inner, 1, 0), outer = new("P1", BoundaryLoop.Outer, 0, 0);
+        try
+        {
+            OpenCS.Utilites.Loc.SetLanguage(OpenCS.Utilites.Loc.Russian);
+            string text = FemBoundaryObjectList.FormatEdges([line, outer]);
+            Assert.Equal("P1/1 P1/л2/1", text);
+            Assert.Equal([outer, line], FemBoundaryObjectList.ParseEdges(text, out _)!);
+            Assert.Equal([line], FemBoundaryObjectList.ParseEdges("P1/l2/1", out _)!);
+            OpenCS.Utilites.Loc.SetLanguage(OpenCS.Utilites.Loc.English);
+            Assert.Equal("P1/l2/1", FemBoundaryObjectList.FormatEdges([line]));
+        }
+        finally { OpenCS.Utilites.Loc.SetLanguage(null); }
+    }
+
     /// <summary>В английском интерфейсе отверстие — латинская «h1», а не кириллическая «о1»; разбор возвращает ту же грань.</summary>
     [Fact]
     public void Edges_Hole_EnglishLatinPrefix()

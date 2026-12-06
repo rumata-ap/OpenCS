@@ -241,4 +241,55 @@ public sealed class FemLineSupportTests
         Assert.Equal(4 * 15 + 1, set.Springs.Count);  // пружина — 14 отрезков зигзага и «земля», плюс линия
         Assert.True(FemBoundaryGlyphs.BuildLines([], 0.28).IsEmpty);
     }
+
+    static PlanarConstraintObject Line(string id, params (double U, double V)[] points) =>
+        PlanarConstraintObject.Curve(id, points.Select(p => new PlanarPoint2D(p.U, p.V)),
+            new PlanarStructuralFacet(PlanarStructuralKind.None), new PlanarMeshFacet(PlanarMeshKind.EmbeddedCurve));
+
+    [Fact]
+    public void Edges_InnerLines_FromManualCurves()
+    {
+        var (member, region) = Plate();
+        region.ConstraintObjects.Add(Line("w", (0.5, 1.5), (3, 1.5), (3, 0.2)));
+        var derived = Line("d", (0.2, 0.2), (0.8, 0.2));
+        derived.IsDerived = true;
+        region.ConstraintObjects.Add(derived);
+        region.ConstraintObjects.Add(PlanarConstraintObject.Point("p", new(3.5, 1.5),
+            new PlanarStructuralFacet(PlanarStructuralKind.None), new PlanarMeshFacet(PlanarMeshKind.EmbeddedPoint)));
+
+        var inner = FemLineSupportGeometry.Edges(member, region).Where(e => e.Key.Loop == BoundaryLoop.Inner).ToList();
+
+        Assert.Equal(2, inner.Count);
+        Assert.Equal(new FemPlateEdgeKey("P", BoundaryLoop.Inner, 0, 1), inner[1].Key);
+        Assert.Equal(new PlanarVector3(3, 1.5, 0), inner[1].A);
+        Assert.Equal(new PlanarVector3(3, 0.2, 0), inner[1].B);
+        Assert.Equal("P, линия 1, отрезок 2", inner[1].Key.ToString());
+    }
+
+    [Fact]
+    public void ToNodal_InnerLine_ChainOnMeshNodes()
+    {
+        var (member, region) = Plate();
+        region.Contours.RemoveAt(1);   // без отверстия
+        region.ConstraintObjects.Add(Line("w", (0, 1), (4, 1)));
+        var edges = FemLineSupportGeometry.EdgesByMember([member], [region]);
+        var nodes = new List<FemMeshNode>
+        {
+            Node("1", 0, 0), Node("2", 1, 0), Node("3", 3, 0), Node("4", 4, 0),
+            Node("5", 0, 1), Node("6", 1, 1), Node("7", 3, 1), Node("8", 4, 1),
+            Node("9", 0, 2), Node("10", 1, 2), Node("11", 3, 2), Node("12", 4, 2),
+        };
+        var elements = new List<FemElement>
+        {
+            Shell("1", "P", 1, 2, 5, 6), Shell("2", "P", 2, 3, 6, 7), Shell("3", "P", 3, 4, 7, 8),
+            Shell("4", "P", 5, 6, 9, 10), Shell("5", "P", 6, 7, 10, 11), Shell("6", "P", 7, 8, 11, 12),
+        };
+        var line = edges["P"].Single(e => e.Key.Loop == BoundaryLoop.Inner);
+
+        var r = FemLineSupportResolver.ToNodal([On(line, mask: 4)], edges, nodes, elements);
+
+        Assert.Empty(r.Diagnostics);
+        Assert.Equal(["5", "6", "7", "8"], r.Supports.Select(s => s.NodeTag));
+        Assert.Equal(4, r.Chains.Single().Nodes.Sum(n => n.Tributary), 12);
+    }
 }

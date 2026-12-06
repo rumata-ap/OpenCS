@@ -33,7 +33,7 @@ sealed partial class FemSchemasKind : IModelKind
     /// <summary>Местные DOF шарниров стержня — биты 0–5 маски <see cref="FemMember.ReleaseI"/>.</summary>
     static readonly string[] ReleaseDofs = ["n", "qy", "qz", "t", "my", "mz"];
     static readonly string[] RigidKeys = ["mode", "kind", "dofs"];
-    static readonly string[] LineKeys = ["member", "hole", "sides", "fix", "fixEdgeRotation", "springs"];
+    static readonly string[] LineKeys = ["member", "hole", "line", "sides", "fix", "fixEdgeRotation", "springs"];
     static readonly string[] ShellKeys = ["tag", "type", "kind", "plateSection", "meshStepM", "region"];
     static readonly string[] RegionKeys = ["outline", "holes", "xAxis", "normal"];
     static readonly string[] TorsionKeys = ["strategy", "gj", "task"];
@@ -206,7 +206,7 @@ sealed partial class FemSchemasKind : IModelKind
         IEnumerable<PlanarRegion> regions, Action<string> warn)
     {
         var edges = FemLineSupportGeometry.EdgesByMember(members, regions);
-        var entries = new List<(string Member, int Hole, FemLineSupport S, List<int> Sides)>();
+        var entries = new List<(string Member, int Hole, int Line, FemLineSupport S, List<int> Sides)>();
         foreach (var s in db.GetFemLineSupports(schema.Id).Where(s => s.IsActive))
         {
             if (FemLineSupportGeometry.Match(s, edges.GetValueOrDefault(s.MemberTag)) is not { } edge)
@@ -215,16 +215,18 @@ sealed partial class FemSchemasKind : IModelKind
                 continue;
             }
             int hole = edge.Key.Loop == BoundaryLoop.Hole ? edge.Key.HoleIndex + 1 : 0;
-            var entry = entries.FirstOrDefault(e => e.Member == s.MemberTag && e.Hole == hole && e.S.Mask == s.Mask
+            int line = edge.Key.Loop == BoundaryLoop.Inner ? edge.Key.HoleIndex + 1 : 0;
+            var entry = entries.FirstOrDefault(e => e.Member == s.MemberTag && e.Hole == hole && e.Line == line && e.S.Mask == s.Mask
                 && e.S.FixEdgeRotation == s.FixEdgeRotation && e.S.Stiffnesses.SequenceEqual(s.Stiffnesses));
-            if (entry.Sides == null) entries.Add(entry = (s.MemberTag, hole, s, []));
+            if (entry.Sides == null) entries.Add(entry = (s.MemberTag, hole, line, s, []));
             entry.Sides.Add(edge.Key.StartVertex + 1);
         }
         var result = new JsonArray();
-        foreach (var (member, hole, s, sides) in entries)
+        foreach (var (member, hole, line, s, sides) in entries)
         {
             var o = new JsonObject { ["member"] = member };
             if (hole > 0) o["hole"] = hole;
+            if (line > 0) o["line"] = line;
             o["sides"] = new JsonArray(sides.Order().Select(x => (JsonNode)x).ToArray());
             if ((s.Mask & FemBoundaryDofs.All) != 0) o["fix"] = DofArray(s.Mask & FemBoundaryDofs.All);
             if (s.FixEdgeRotation) o["fixEdgeRotation"] = true;
@@ -270,7 +272,8 @@ sealed partial class FemSchemasKind : IModelKind
 
     sealed record NodeDoc(string Path, int Tag, double X, double Y, double Z, int Mask, double[] K);
     sealed record RigidDoc(bool Off, bool Coupled, int Mask);
-    sealed record LineDoc(string Path, string Member, int Hole, List<(int Side, string Path)> Sides, int Mask, bool Rotation, double[] K);
+    sealed record LineDoc(string Path, string Member, int Hole, List<(int Side, string Path)> Sides, int Mask, bool Rotation, double[] K,
+        int Line = 0);
     sealed record RegionDoc(string Path, List<PlanarVector3> Outline, List<List<PlanarVector3>> Holes, PlanarVector3? XAxis,
         PlanarVector3? Normal = null);
     sealed record MemberDoc(string Path, string Tag, string Type, int[] Nodes, string? Section, double Rotation,
@@ -355,6 +358,13 @@ sealed partial class FemSchemasKind : IModelKind
                 if (Ordinal(lo["hole"]) is int h) hole = h;
                 else errors.Add($"{p}.hole", Loc.S("CliFemErrOrdinal"));
             }
+            int line = 0;
+            if (lo["line"] is not null)
+            {
+                if (Ordinal(lo["line"]) is int ln) line = ln;
+                else errors.Add($"{p}.line", Loc.S("CliFemErrOrdinal"));
+                if (lo["hole"] is not null) errors.Add($"{p}.line", Loc.S("CliFemErrLineAndHole"));
+            }
             var sides = new List<(int, string)>();
             if (lo["sides"] is JsonArray sa && sa.Count > 0)
                 for (int k = 0; k < sa.Count; k++)
@@ -367,7 +377,7 @@ sealed partial class FemSchemasKind : IModelKind
             bool rotation = SectionJson.Bool(lo, "fixEdgeRotation", p, errors) ?? false;
             var k6 = Springs(lo["springs"], mask, $"{p}.springs", errors);
             if (errors.Count == before && mask == 0 && !rotation && k6.All(v => v == 0)) errors.Add(p, Loc.S("CliFemErrLineEmpty"));
-            if (errors.Count == before) lines.Add(new LineDoc(p, member!, hole, sides, mask, rotation, k6));
+            if (errors.Count == before) lines.Add(new LineDoc(p, member!, hole, sides, mask, rotation, k6, line));
         }
         return lines;
     }
@@ -1028,6 +1038,36 @@ sealed partial class FemSchemasKind : IModelKind
             if (region == null)
             {
                 errors.Add($"{l.Path}.member", string.Format(Loc.S("CliFemErrLineMember"), l.Member));
+                continue;
+            }
+            if (l.Line > 0)
+            {
+                // внутренняя линия — отрезки ручной кривой области по номеру линии (в документе области линии не задаются)
+                var inner = FemLineSupportGeometry.Edges(member!, region)
+                    .Where(e => e.Key.Loop == BoundaryLoop.Inner && e.Key.HoleIndex == l.Line - 1).ToList();
+                if (inner.Count == 0)
+                {
+                    errors.Add($"{l.Path}.line", string.Format(Loc.S("CliFemErrNoLine"), l.Line, l.Member));
+                    continue;
+                }
+                foreach (var (side, path) in l.Sides)
+                {
+                    var edge = inner.FirstOrDefault(e => e.Key.StartVertex == side - 1);
+                    if (edge == null)
+                    {
+                        errors.Add(path, string.Format(Loc.S("CliFemErrNoSide"), side, inner.Count));
+                        continue;
+                    }
+                    if (!used.TryAdd(edge.Key, path))
+                    {
+                        errors.Add(path, string.Format(Loc.S("CliFemErrLineDuplicate"), used[edge.Key]));
+                        continue;
+                    }
+                    var support = new FemLineSupport { SchemaId = schema.Id, Mask = l.Mask, FixEdgeRotation = l.Rotation, Origin = FemLoadOrigin.Manual };
+                    support.SetStiffnesses(l.K);
+                    support.AssignEdge(edge);
+                    result.Add(support);
+                }
                 continue;
             }
             List<PlanarVector3>? loop;

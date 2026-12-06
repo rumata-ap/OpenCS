@@ -7887,6 +7887,8 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="CliFemErrNoDofs">нужно хотя бы одно направление</system:String>
    <system:String x:Key="CliFemErrLineMember">«{0}» — не пластина схемы с областью</system:String>
    <system:String x:Key="CliFemErrNoHole">у пластины «{1}» нет отверстия {0}</system:String>
+    <system:String x:Key="CliFemErrNoLine">у пластины «{1}» нет внутренней линии {0}</system:String>
+    <system:String x:Key="CliFemErrLineAndHole">задайте либо «hole» (отверстие), либо «line» (внутренняя линия)</system:String>
    <system:String x:Key="CliFemErrNoSide">нет стороны {0} — у контура сторон {1}</system:String>
    <system:String x:Key="CliFemErrLineDuplicate">грань уже задана в {0}</system:String>
    <system:String x:Key="CliFemLineSupportLost">схема «{0}»: линейная связь {1} потеряла грань — не выгружена</system:String>

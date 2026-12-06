@@ -124,6 +124,7 @@
         "properties": {
           "member": { "$ref": "#/$defs/tag", "description": "Пластина (тег КонЭ)" },
           "hole": { "type": "integer", "minimum": 1, "description": "Номер отверстия (с 1); нет — внешний контур" },
+          "line": { "type": "integer", "minimum": 1, "description": "Номер внутренней линии пластины (с 1; ручная кривая области); sides — номера её отрезков" },
           "sides": { "type": "array", "items": { "type": "integer", "minimum": 1 }, "minItems": 1, "uniqueItems": true, "description": "Номера сторон контура (с 1)" },
           "fix": { "$ref": "#/$defs/dofs", "description": "Закреплённые направления (общие оси)" },
           "fixEdgeRotation": { "type": "boolean", "default": false, "description": "Закрепить поворот кромки (вокруг нормали к грани в плоскости пластины)" },

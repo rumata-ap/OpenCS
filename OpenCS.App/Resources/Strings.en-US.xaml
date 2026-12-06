@@ -7887,6 +7887,8 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="CliFemErrNoDofs">at least one direction is required</system:String>
    <system:String x:Key="CliFemErrLineMember">«{0}» is not a shell member of the schema with a region</system:String>
    <system:String x:Key="CliFemErrNoHole">shell «{1}» has no hole {0}</system:String>
+    <system:String x:Key="CliFemErrNoLine">shell «{1}» has no inner line {0}</system:String>
+    <system:String x:Key="CliFemErrLineAndHole">give either «hole» or «line» (inner line)</system:String>
    <system:String x:Key="CliFemErrNoSide">no side {0} — the loop has {1} sides</system:String>
    <system:String x:Key="CliFemErrLineDuplicate">the edge is already given in {0}</system:String>
    <system:String x:Key="CliFemLineSupportLost">schema «{0}»: line support {1} lost its edge — not exported</system:String>

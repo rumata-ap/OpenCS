@@ -44,7 +44,7 @@ namespace OpenCS.Utilites
             result.Add(new FemLineSupport
             {
                Id = r.GetInt32(0), SchemaId = schemaId, MemberTag = r.GetString(1),
-               Loop = r.GetString(2) == "hole" ? BoundaryLoop.Hole : BoundaryLoop.Outer,
+               Loop = r.GetString(2) switch { "hole" => BoundaryLoop.Hole, "inner" => BoundaryLoop.Inner, _ => BoundaryLoop.Outer },
                HoleIndex = r.GetInt32(3), StartVertex = r.GetInt32(4),
                X1 = r.GetDouble(5), Y1 = r.GetDouble(6), Z1 = r.GetDouble(7),
                X2 = r.GetDouble(8), Y2 = r.GetDouble(9), Z2 = r.GetDouble(10),
@@ -94,7 +94,7 @@ namespace OpenCS.Utilites
             cmd.Parameters.Clear();
             cmd.Parameters.AddWithValue("@sid", schemaId);
             cmd.Parameters.AddWithValue("@mt", s.MemberTag);
-            cmd.Parameters.AddWithValue("@loop", s.Loop == BoundaryLoop.Hole ? "hole" : "outer");
+            cmd.Parameters.AddWithValue("@loop", s.Loop switch { BoundaryLoop.Hole => "hole", BoundaryLoop.Inner => "inner", _ => "outer" });
             cmd.Parameters.AddWithValue("@hole", s.HoleIndex);
             cmd.Parameters.AddWithValue("@sv", s.StartVertex);
             cmd.Parameters.AddWithValue("@x1", s.X1);

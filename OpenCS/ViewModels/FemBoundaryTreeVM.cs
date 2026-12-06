@@ -508,11 +508,15 @@ public static class FemBoundaryObjectList
 
     /// <summary>
     /// «12/3» — сторона 3 внешнего контура КонЭ 12, «12/о1/2» — сторона 2 отверстия 1 (в английском интерфейсе —
-    /// латинская «h1»: кириллическая «о» там неотличима от латинской и чужда; разбор принимает обе).
+    /// латинская «h1»: кириллическая «о» там неотличима от латинской и чужда; разбор принимает обе), «12/л1/2» — отрезок 2
+    /// внутренней линии 1 (в английском — «l1»).
     /// </summary>
-    public static string FormatEdge(FemPlateEdgeKey key) => key.Loop == BoundaryLoop.Outer
-        ? $"{key.MemberTag}/{key.StartVertex + 1}"
-        : $"{key.MemberTag}/{(Loc.Language == Loc.English ? "h" : "о")}{key.HoleIndex + 1}/{key.StartVertex + 1}";
+    public static string FormatEdge(FemPlateEdgeKey key) => key.Loop switch
+    {
+        BoundaryLoop.Outer => $"{key.MemberTag}/{key.StartVertex + 1}",
+        BoundaryLoop.Inner => $"{key.MemberTag}/{(Loc.Language == Loc.English ? "l" : "л")}{key.HoleIndex + 1}/{key.StartVertex + 1}",
+        _ => $"{key.MemberTag}/{(Loc.Language == Loc.English ? "h" : "о")}{key.HoleIndex + 1}/{key.StartVertex + 1}",
+    };
 
     public static string FormatEdges(IEnumerable<FemPlateEdgeKey> keys) => string.Join(" ", keys.Distinct()
         .OrderBy(k => int.TryParse(k.MemberTag, out int n) ? n : int.MaxValue).ThenBy(k => k.MemberTag, StringComparer.Ordinal)
@@ -531,6 +535,8 @@ public static class FemBoundaryObjectList
                 2 when Positive(parts[1]) is int side => new(parts[0], BoundaryLoop.Outer, 0, side - 1),
                 3 when parts[1].Length > 1 && "оOoHhО".Contains(parts[1][0]) && Positive(parts[1][1..]) is int hole &&
                        Positive(parts[2]) is int side => new(parts[0], BoundaryLoop.Hole, hole - 1, side - 1),
+                3 when parts[1].Length > 1 && "лЛlL".Contains(parts[1][0]) && Positive(parts[1][1..]) is int line &&
+                       Positive(parts[2]) is int segment => new(parts[0], BoundaryLoop.Inner, line - 1, segment - 1),
                 _ => null,
             };
             if (key == null || parts[0].Length == 0)

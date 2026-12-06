@@ -107,10 +107,13 @@ public sealed class FemLineSupport
 /// <summary>Ключ грани пластинчатого КонЭ: КонЭ, контур, номер отверстия, начальная вершина.</summary>
 public readonly record struct FemPlateEdgeKey(string MemberTag, BoundaryLoop Loop, int HoleIndex, int StartVertex)
 {
-    /// <summary>«КонЭ 12, сторона 3» / «КонЭ 12, отверстие 1, сторона 2» (стороны с 1).</summary>
-    public override string ToString() => Loop == BoundaryLoop.Outer
-        ? $"{MemberTag}, сторона {StartVertex + 1}"
-        : $"{MemberTag}, отверстие {HoleIndex + 1}, сторона {StartVertex + 1}";
+    /// <summary>«КонЭ 12, сторона 3» / «КонЭ 12, отверстие 1, сторона 2» / «КонЭ 12, линия 1, отрезок 2» (с 1).</summary>
+    public override string ToString() => Loop switch
+    {
+        BoundaryLoop.Outer => $"{MemberTag}, сторона {StartVertex + 1}",
+        BoundaryLoop.Inner => $"{MemberTag}, линия {HoleIndex + 1}, отрезок {StartVertex + 1}",
+        _ => $"{MemberTag}, отверстие {HoleIndex + 1}, сторона {StartVertex + 1}",
+    };
 }
 
 /// <summary>Грань пластинчатого КонЭ в общих осях; <paramref name="Normal"/> — нормаль пластины.</summary>
@@ -128,7 +131,19 @@ public static class FemLineSupportGeometry
     /// <summary>Пластинчатый КонЭ, у которого есть грани (оболочка с областью).</summary>
     public static bool HasEdges(FemMember member) => member.ElemType == "shell" && member.PlanarRegionId != null;
 
-    /// <summary>Стороны внешнего контура и отверстий области КонЭ в общих осях (нумерация — как у разметки сетки).</summary>
+    /// <summary>
+    /// Кривая области — внутренняя линия пластины (на неё назначается линейная связь, как на сторону): ручная (не
+    /// выведенная), геометрия «кривая» не меньше чем из двух точек, вшивается в сетку.
+    /// </summary>
+    public static bool IsInnerLine(PlanarConstraintObject o) =>
+        !o.IsDerived && o.Geometry.Kind == PlanarConstraintGeometryKind.Curve && o.Geometry.Points.Count >= 2 &&
+        o.MeshFacet.Kind is PlanarMeshKind.EmbeddedCurve or PlanarMeshKind.ConformingPartition;
+
+    /// <summary>
+    /// Стороны внешнего контура и отверстий области КонЭ в общих осях (нумерация — как у разметки сетки), затем отрезки
+    /// внутренних линий (<see cref="IsInnerLine"/>: <see cref="BoundaryLoop.Inner"/>, номер линии — по порядку таких
+    /// кривых, вершина — номер отрезка).
+    /// </summary>
     public static List<FemPlateEdge> Edges(FemMember member, PlanarRegion region)
     {
         var result = new List<FemPlateEdge>();
@@ -146,6 +161,16 @@ public static class FemLineSupportGeometry
                 result.Add(new FemPlateEdge(new FemPlateEdgeKey(member.ElemTag, loop, hole, i),
                     ToGlobal(region.Frame, x[i], y[i]), ToGlobal(region.Frame, x[j], y[j]), region.Frame.LocalZ));
             }
+        }
+        int line = 0;
+        foreach (var o in region.ConstraintObjects.Where(IsInnerLine))
+        {
+            var pts = o.Geometry.Points;
+            for (int i = 0; i + 1 < pts.Count; i++)
+                result.Add(new FemPlateEdge(new FemPlateEdgeKey(member.ElemTag, BoundaryLoop.Inner, line, i),
+                    ToGlobal(region.Frame, pts[i].U, pts[i].V), ToGlobal(region.Frame, pts[i + 1].U, pts[i + 1].V),
+                    region.Frame.LocalZ));
+            line++;
         }
         return result;
     }
