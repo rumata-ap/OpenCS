@@ -281,8 +281,8 @@ public sealed class FemWizardWindowTests : IDisposable
             Layout(host);
             var page = Assert.IsType<PlateWizardPage>(Find<PlateWizardPage>(host));
             var tabs = Assert.IsType<System.Windows.Controls.TabControl>(Find<System.Windows.Controls.TabControl>(page));
-            // без Application заголовки (DynamicResource) пусты — вкладка по месту: «Контур», «Опоры», «Колонны», «Стены и балки», «Сечение»
-            Assert.Equal(5, tabs.Items.Count);
+            // без Application заголовки (DynamicResource) пусты — вкладка по месту: «Контур», «Опоры», «Колонны», «Стены и балки», «Зоны нагрузок», «Сечение»
+            Assert.Equal(6, tabs.Items.Count);
             tabs.SelectedIndex = 2;
             Layout(host);
             Pump();
