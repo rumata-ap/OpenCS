@@ -268,6 +268,8 @@ public static partial class PlateWizard
                     });
                     model.MemberRoles[tag] = BeamRole(g);
                 }
+
+        DisplacementFields(p, model);
         return model;
     }
 

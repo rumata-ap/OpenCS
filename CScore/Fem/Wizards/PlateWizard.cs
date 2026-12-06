@@ -112,8 +112,9 @@ public static partial class PlateWizard
         return result;
     }
 
-    /// <summary>Все замечания мастера: колонны, стены, зоны и линии нагрузок.</summary>
-    public static List<FemWizardIssue> Notes(PlateWizardParams p) => [.. ColumnNotes(p), .. WallNotes(p), .. ZoneNotes(p)];
+    /// <summary>Все замечания мастера: колонны, стены, зоны и линии нагрузок, точки смещений без опоры.</summary>
+    public static List<FemWizardIssue> Notes(PlateWizardParams p) =>
+        [.. ColumnNotes(p), .. WallNotes(p), .. ZoneNotes(p), .. DisplacementNotes(p)];
 
     /// <summary>Допуск совпадения конца балки с колонной, м.</summary>
     public const double BeamEndToleranceM = 1e-3;

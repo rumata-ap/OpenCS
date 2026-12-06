@@ -63,7 +63,31 @@ public static class PlateWizardValidator
                     e.Add(new($"{path}.x", "WizardErrPlatePointOutside"));
             }
         }
+        Displacements(e, p);
         return e;
+    }
+
+    /// <summary>
+    /// Поля смещений: имя обязательно и уникально; загружение — из загружений мастера; хотя бы одна точка, все числа
+    /// конечны; радиус &gt; 0. Точки без опоры рядом — замечание (<see cref="PlateWizard.DisplacementNotes"/>).
+    /// </summary>
+    static void Displacements(List<FemWizardIssue> e, PlateWizardParams p)
+    {
+        for (int i = 0; i < p.Displacements.Count; i++)
+        {
+            var d = p.Displacements[i];
+            string path = $"displacements[{i}]";
+            if (string.IsNullOrWhiteSpace(d.Name) || p.Displacements.Take(i).Any(o => SameName(o.Name, d.Name)))
+                e.Add(new($"{path}.name", "WizardErrPlateDispName"));
+            if (!p.LoadCases.Any(c => SameName(c.Tag, d.LoadCase)))
+                e.Add(new($"{path}.loadCase", "WizardErrPlateDispLoadCase", (d.LoadCase ?? "").Trim()));
+            FemWizardRules.Positive(e, $"{path}.radius", d.Radius);
+            foreach (var (v, name) in new[] { (d.ShiftX, "shiftX"), (d.ShiftY, "shiftY"), (d.ShiftZ, "shiftZ") })
+                FemWizardRules.Finite(e, $"{path}.{name}", v);
+            bool ok = d.Points.Count > 0 && d.Points.All(q =>
+                new[] { q.X, q.Y, q.Ux, q.Uy, q.Uz, q.Rx, q.Ry, q.Rz, q.Z ?? 0 }.All(double.IsFinite));
+            if (!ok) e.Add(new($"{path}.points", "WizardErrPlateDispPoints"));
+        }
     }
 
     /// <summary>Имена зон совпадают (без учёта регистра и пробелов по краям).</summary>

@@ -318,6 +318,49 @@ public sealed class PlateLoadParams
     public double F { get; set; }
 }
 
+/// <summary>Как точки поля смещений переходят на опоры: по точкам (одна точка — одна опора в пределах радиуса) или
+/// интерполяцией обратными расстояниями на все опорные узлы в радиусе (стены, сплошные поля осадок).</summary>
+public enum PlateDisplacementMethod { Points, Interpolate }
+
+/// <summary>Точка поля смещений: x, y, м; z, м (null — низ колонны-стержня в этой точке плана, иначе отметка плиты);
+/// перемещения Ux, Uy, Uz — мм, повороты φx, φy, φz — мрад (общие оси, знак — по осям).</summary>
+public sealed class PlateDisplacementPoint
+{
+    public double X { get; set; }
+    public double Y { get; set; }
+    public double? Z { get; set; }
+    public double Ux { get; set; }
+    public double Uy { get; set; }
+    public double Uz { get; set; }
+    public double Rx { get; set; }
+    public double Ry { get; set; }
+    public double Rz { get; set; }
+}
+
+/// <summary>
+/// Поле заданных смещений опор мастера плиты (кинематическая нагрузка загружения): точки — таблица или перемещения узлов
+/// из результата; со схемой создаётся поле величины «заданные смещения», цели — закреплённые узлы сетки.
+/// </summary>
+public sealed class PlateDisplacementParams
+{
+    /// <summary>Имя поля (уникально среди полей смещений).</summary>
+    public string Name { get; set; } = "";
+    /// <summary>Имя загружения мастера, в котором действуют смещения.</summary>
+    public string LoadCase { get; set; } = "";
+    /// <summary>Перенос точек на опоры.</summary>
+    public PlateDisplacementMethod Method { get; set; } = PlateDisplacementMethod.Points;
+    /// <summary>Радиус, м: допуск поиска опоры (по точкам) или радиус влияния (интерполяция).</summary>
+    public double Radius { get; set; } = 0.5;
+    /// <summary>Точки поля.</summary>
+    public List<PlateDisplacementPoint> Points { get; set; } = [];
+    /// <summary>Совмещение точек с планом мастера: сдвиг, м (точки из результата другой схемы).</summary>
+    public double ShiftX { get; set; }
+    public double ShiftY { get; set; }
+    public double ShiftZ { get; set; }
+    /// <summary>Происхождение точек («результат: …»); null — введены таблицей.</summary>
+    public string? Origin { get; set; }
+}
+
 /// <summary>Загружение мастера плиты с нагрузками.</summary>
 public sealed class PlateLoadCaseParams : FemWizardLoadCaseParams
 {
@@ -357,6 +400,8 @@ public sealed class PlateWizardParams
     public List<PlateZoneParams> Zones { get; set; } = [];
     /// <summary>Загружения с нагрузками.</summary>
     public List<PlateLoadCaseParams> LoadCases { get; set; } = [];
+    /// <summary>Поля заданных смещений опор по загружениям.</summary>
+    public List<PlateDisplacementParams> Displacements { get; set; } = [];
     /// <summary>Откуда взят контур (для повтора импорта); null — задан в мастере.</summary>
     public PlatePlanSourceParams? Source { get; set; }
 }

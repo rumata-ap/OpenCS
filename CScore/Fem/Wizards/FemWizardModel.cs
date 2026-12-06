@@ -30,4 +30,7 @@ public sealed class FemWizardModel
     public List<FemLineSupport> LineSupports { get; } = [];
     /// <summary>Нагрузки на КЭ с целью «теги КонЭ»; <c>LoadCaseId</c> — Id загружения модели.</summary>
     public List<FemElementLoad> ElementLoads { get; } = [];
+    /// <summary>Поля схемы (заданные смещения); <see cref="Fields.FemFieldDefinition.LoadCaseId"/> — Id загружения модели,
+    /// Id схемы и загружения в БД назначает служба.</summary>
+    public List<Fields.FemField> Fields { get; } = [];
 }
