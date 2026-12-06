@@ -26,6 +26,21 @@ public partial class FemWizardWindow : Window
             TagBox.Focus();
             TagBox.SelectAll();
         };
+        // Enter в таблице (строки колонн, вершин, нагрузок), не обработанный ею самой, не нажимает «Создать»: иначе
+        // Enter в последней строке создаёт схему и запускает расчёт
+        AddHandler(KeyDownEvent, new KeyEventHandler((_, e) =>
+        {
+            if (e.Key == Key.Enter && IsInDataGrid(e.OriginalSource as DependencyObject)) e.Handled = true;
+        }));
+    }
+
+    /// <summary>Элемент лежит в таблице (DataGrid) окна.</summary>
+    internal static bool IsInDataGrid(DependencyObject? d)
+    {
+        for (; d != null; d = d is System.Windows.Media.Visual or System.Windows.Media.Media3D.Visual3D
+                 ? System.Windows.Media.VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d))
+            if (d is DataGrid) return true;
+        return false;
     }
 
     void Cancel_Click(object sender, RoutedEventArgs e) => Close();

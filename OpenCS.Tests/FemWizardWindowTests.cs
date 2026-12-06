@@ -338,6 +338,22 @@ public sealed class FemWizardWindowTests : IDisposable
             var lines = canvas.Sketch!.Items.OfType<CScore.Fem.Wizards.Sketch.SketchPlanLine>().ToList();
             Assert.Contains(lines, l => l.Kind == CScore.Fem.Wizards.Sketch.SketchPlanLineKind.WallPlate);
             Assert.Contains(lines, l => l.Kind == CScore.Fem.Wizards.Sketch.SketchPlanLineKind.Beam);
+            // Enter в таблице вершин, не обработанный ею, гасится окном — «Создать» (IsDefault) не срабатывает
+            var grid = Assert.IsType<System.Windows.Controls.DataGrid>(Find<System.Windows.Controls.DataGrid>(beamEditor));
+            Assert.True(FemWizardWindow.IsInDataGrid(grid));
+            Assert.False(FemWizardWindow.IsInDataGrid(beamEditor));
+            var enter = new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,
+                PresentationSource.FromVisual(grid) ?? new System.Windows.Interop.HwndSource(new System.Windows.Interop.HwndSourceParameters()), 0,
+                System.Windows.Input.Key.Enter) { RoutedEvent = System.Windows.Input.Keyboard.KeyDownEvent };
+            window.RaiseEvent(enter);
+            Assert.False(enter.Handled);                                // вне таблицы — не трогаем
+            enter.Handled = false;
+            enter.Source = null;
+            var inGrid = new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice, enter.InputSource, 0,
+                System.Windows.Input.Key.Enter) { RoutedEvent = System.Windows.Input.Keyboard.KeyDownEvent };
+            grid.RaiseEvent(inGrid);
+            Assert.True(inGrid.Handled);
+            Assert.Single(vm.Plate.Beams);
             window.Close();
         });
     }
