@@ -83,6 +83,61 @@ public static partial class PlateWizard
             s.Reason == "hole" ? "WizardNotePlateColumnInHole" : "WizardNotePlateColumnOutside",
             GroupName(p, s.Group), s.X, s.Y))];
 
+    /// <summary>Замечания о пропущенных частях стен (вне плиты, в отверстии): путь группы, ключ, аргументы (группа, x, y).</summary>
+    public static List<FemWizardIssue> WallNotes(PlateWizardParams p) =>
+        [.. PlateWallLayout.Pieces(p.Contour, p.Walls).Skipped.Select(s => new FemWizardIssue($"walls[{s.Group}]",
+            s.Reason == "hole" ? "WizardNotePlateWallInHole" : "WizardNotePlateWallOutside", WallName(p, s.Group), s.X, s.Y))];
+
+    /// <summary>Все замечания мастера: колонны и стены.</summary>
+    public static List<FemWizardIssue> Notes(PlateWizardParams p) => [.. ColumnNotes(p), .. WallNotes(p)];
+
+    /// <summary>Допуск совпадения конца балки с колонной, м.</summary>
+    public const double BeamEndToleranceM = 1e-3;
+
+    /// <summary>
+    /// Конец балки опёрт не балкой: колонна в точке (± 1 мм), кусок стены через точку или опёртая (не свободная) сторона
+    /// внешнего контура через точку.
+    /// </summary>
+    public static bool BeamEndSupported(PlateWizardParams p, double x, double y, IReadOnlyList<PlateWallPiece> pieces)
+    {
+        if (Columns(p).Any(c => Math.Abs(c.X - x) <= BeamEndToleranceM && Math.Abs(c.Y - y) <= BeamEndToleranceM)) return true;
+        if (pieces.Any(q => DistanceToSegment(q.X1, q.Y1, q.X2, q.Y2, x, y) <= BeamEndToleranceM)) return true;
+        var hull = p.Contour.Hull;
+        foreach (var side in PlateContourSides.Split(hull))
+        {
+            if (PlateContourSides.SupportOf(side, p.Sides) == PlateEdgeSupport.Free) continue;
+            foreach (int i in PlateContourSides.Edges(side, hull.Count))
+            {
+                var a = hull[i]; var b = hull[(i + 1) % hull.Count];
+                if (DistanceToSegment(a[0], a[1], b[0], b[1], x, y) <= BeamEndToleranceM) return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>Свободные концы балок (первая и последняя вершины верных ломаных, не опёртые — <see cref="BeamEndSupported"/>):
+    /// группа и точка.</summary>
+    public static List<(int Group, double X, double Y)> FreeBeamEnds(PlateWizardParams p, IReadOnlyList<PlateWallPiece> pieces)
+    {
+        var result = new List<(int, double, double)>();
+        for (int g = 0; g < p.Beams.Count; g++)
+            foreach (var line in p.Beams[g].Lines)
+            {
+                if (line.Points.Count < 2 || line.Points.Any(v => v is not { Length: 2 })) continue;
+                foreach (var v in new[] { line.Points[0], line.Points[^1] })
+                    if (!BeamEndSupported(p, v[0], v[1], pieces)) result.Add((g, v[0], v[1]));
+            }
+        return result;
+    }
+
+    static double DistanceToSegment(double ax, double ay, double bx, double by, double px, double py)
+    {
+        double dx = bx - ax, dy = by - ay, len2 = dx * dx + dy * dy;
+        double t = len2 > 0 ? Math.Clamp(((px - ax) * dx + (py - ay) * dy) / len2, 0, 1) : 0;
+        double ex = ax + t * dx - px, ey = ay + t * dy - py;
+        return Math.Sqrt(ex * ex + ey * ey);
+    }
+
     /// <summary>Переходное (до многоугольной генерации): габарит контура от начала координат, a × b.</summary>
     public static (double A, double B) Size(PlateWizardParams p) =>
         p.Contour.Hull.Count == 0 ? (0, 0) : (p.Contour.Hull.Max(v => v[0]), p.Contour.Hull.Max(v => v[1]));
@@ -133,6 +188,15 @@ public static partial class PlateWizard
         var columns = Columns(p);
         if (columns.Any(c => p.ColumnGroups[c.Group].Support == PlateColumnSupport.Fixed)) return true;
         var points = columns.Select(c => (c.X, c.Y)).ToList();
+        // стены: защемлённая держит повороты; шарнирные — концы кусков; свободные концы балок с опорой — точки или защемление
+        var pieces = PlateWallLayout.Pieces(p.Contour, p.Walls).Pieces;
+        if (pieces.Any(q => p.Walls[q.Group].Support == PlateWallSupport.Fixed)) return true;
+        foreach (var q in pieces) { points.Add((q.X1, q.Y1)); points.Add((q.X2, q.Y2)); }
+        foreach (var (g, x, y) in FreeBeamEnds(p, pieces))
+        {
+            if (p.Beams[g].EndSupport == PlateBeamEndSupport.Fixed) return true;
+            if (p.Beams[g].EndSupport == PlateBeamEndSupport.Pinned) points.Add((x, y));
+        }
         for (int k = 0; k < sides.Count; k++)
         {
             if (supports[k] != PlateEdgeSupport.Pinned) continue;

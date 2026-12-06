@@ -161,6 +161,76 @@ public class PlateWizardValidatorTests
         })));
     }
 
+    static PlateLineParams L(params double[][] pts) => new() { Points = [.. pts] };
+
+    static List<(string Path, string Key)> Issues(PlateWizardParams p) =>
+        PlateWizardValidator.Validate(p).Select(i => (i.Path, i.Key)).ToList();
+
+    [Fact]
+    public void Walls_field_errors()
+    {
+        Assert.Equal([("walls[0].lines", "WizardErrPlateLinesEmpty")], Issues(P(p => p.Walls = [new()])));
+        Assert.Equal([("walls[0].lines[0]", "WizardErrPlateLine")], Issues(P(p => p.Walls = [new() { Lines = [L([1, 1])] }])));
+        Assert.Equal([("walls[0].lines[0]", "WizardErrPlateLine")],
+            Issues(P(p => p.Walls = [new() { Lines = [L([1, 1], [1, 1.0005])] }])));
+        Assert.Equal([("walls[0].height", "WizardErrPositive"), ("walls[0].plate.h", "WizardErrPositive")],
+            Issues(P(p => p.Walls = [new() { Kind = PlateWallKind.Plate, Height = 0, Plate = new() { H = 0 }, Lines = [L([1, 1], [5, 1])] }])));
+        Assert.Equal([("walls[0]", "WizardErrPlateWallsNone")], Issues(P(p => p.Walls = [new() { Lines = [L([7, 1], [9, 1])] }])));
+        Assert.Equal([("walls[1]", "WizardErrPlateWallsOverlap")], Issues(P(p => p.Walls =
+            [new() { Lines = [L([1, 1], [5, 1])] }, new() { Lines = [L([4, 1], [5.5, 1])] }])));
+        // стена-пластина на том же месте — не наложение линий
+        Assert.Empty(Issues(P(p => p.Walls =
+            [new() { Lines = [L([1, 1], [5, 1])] }, new() { Kind = PlateWallKind.Plate, Lines = [L([4, 1], [5.5, 1])] }])));
+    }
+
+    [Fact]
+    public void Beams_field_errors()
+    {
+        Assert.Equal([("beams[0].lines", "WizardErrPlateLinesEmpty"), ("beams[0].section.h", "WizardErrPositive")],
+            Issues(P(p => p.Beams = [new() { Section = new() { Kind = FemWizardSectionKind.RcRectangle, B = 0.3, H = 0 } }])));
+        Assert.Equal([("beams[0].lines[0]", "WizardErrPlateBeamOutside")], Issues(P(p => p.Beams = [new() { Lines = [L([1, 1], [7, 1])] }])));
+        Assert.Equal([("beams[0].lines[0]", "WizardErrPlateBeamOnWall")], Issues(P(p =>
+        {
+            p.Walls = [new() { Lines = [L([0, 3], [6, 3])] }];
+            p.Beams = [new() { Lines = [L([1, 1], [1, 3], [4, 3])] }];
+        })));
+        Assert.Empty(Issues(P(p => p.Beams = [new() { Lines = [L([0, 3], [6, 3])] }])));
+    }
+
+    [Fact]
+    public void Walls_and_beam_ends_in_stability()
+    {
+        // свободные стороны: одна шарнирная стена — механизм, две параллельные — устойчиво
+        Assert.Equal(["sides"], Paths(P(p => { p.Sides = Edges(F, F, F, F); p.Walls = [new() { Lines = [L([1, 0], [1, 6])] }]; })));
+        Assert.Empty(Paths(P(p => { p.Sides = Edges(F, F, F, F); p.Walls = [new() { Lines = [L([1, 0], [1, 6]), L([5, 0], [5, 6])] }]; })));
+        Assert.Empty(Paths(P(p =>
+        {
+            p.Sides = Edges(F, F, F, F);
+            p.Walls = [new() { Support = PlateWallSupport.Fixed, Lines = [L([1, 0], [1, 6])] }];
+        })));
+        // шарнирная сторона + шарнирный свободный конец балки вне её прямой
+        Assert.Equal(["sides"], Paths(P(p => { p.Sides = Edges(H, F, F, F); p.Beams = [new() { Lines = [L([3, 0], [3, 5])] }]; })));
+        Assert.Empty(Paths(P(p =>
+        {
+            p.Sides = Edges(H, F, F, F);
+            p.Beams = [new() { EndSupport = PlateBeamEndSupport.Pinned, Lines = [L([3, 0], [3, 5])] }];
+        })));
+    }
+
+    [Fact]
+    public void Wall_notes_outside_and_hole()
+    {
+        var p = P(p =>
+        {
+            p.Contour.Holes = [[[2, 2], [3, 2], [3, 3], [2, 3]]];
+            p.Walls = [new() { Name = "Наружные", Lines = [L([-1, 2.5], [5, 2.5])] }];
+        });
+        Assert.Empty(Paths(p));
+        var notes = PlateWizard.Notes(p);
+        Assert.Equal(["WizardNotePlateWallOutside", "WizardNotePlateWallInHole"], notes.Select(n => n.Key));
+        Assert.Equal("Наружные", notes[0].Args[0]);
+    }
+
     [Fact]
     public void Columns_StepsAndInside()
     {

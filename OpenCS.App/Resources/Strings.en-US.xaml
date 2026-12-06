@@ -7887,8 +7887,8 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="CliFemErrNoDofs">at least one direction is required</system:String>
    <system:String x:Key="CliFemErrLineMember">«{0}» is not a shell member of the schema with a region</system:String>
    <system:String x:Key="CliFemErrNoHole">shell «{1}» has no hole {0}</system:String>
-    <system:String x:Key="CliFemErrNoLine">shell «{1}» has no inner line {0}</system:String>
-    <system:String x:Key="CliFemErrLineAndHole">give either «hole» or «line» (inner line)</system:String>
+   <system:String x:Key="CliFemErrNoLine">shell «{1}» has no inner line {0}</system:String>
+   <system:String x:Key="CliFemErrLineAndHole">give either «hole» or «line» (inner line)</system:String>
    <system:String x:Key="CliFemErrNoSide">no side {0} — the loop has {1} sides</system:String>
    <system:String x:Key="CliFemErrLineDuplicate">the edge is already given in {0}</system:String>
    <system:String x:Key="CliFemLineSupportLost">schema «{0}»: line support {1} lost its edge — not exported</system:String>
@@ -8692,6 +8692,14 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="WizardErrPlateColumnsDuplicate">Column at ({1:0.###}; {2:0.###}) coincides with a column of group “{0}”</system:String>
    <system:String x:Key="WizardNotePlateColumnOutside">“{0}”: column ({1:0.###}; {2:0.###}) is outside the slab — skipped</system:String>
    <system:String x:Key="WizardNotePlateColumnInHole">“{0}”: column ({1:0.###}; {2:0.###}) is in an opening — skipped</system:String>
+   <system:String x:Key="WizardNotePlateWallOutside">“{0}”: part of a wall near ({1:0.###}; {2:0.###}) is outside the slab — skipped</system:String>
+   <system:String x:Key="WizardNotePlateWallInHole">“{0}”: part of a wall near ({1:0.###}; {2:0.###}) is in an opening — skipped</system:String>
+   <system:String x:Key="WizardErrPlateLinesEmpty">Add at least one line</system:String>
+   <system:String x:Key="WizardErrPlateLine">A line needs at least two numeric vertices, neighbours at least 1 mm apart</system:String>
+   <system:String x:Key="WizardErrPlateWallsNone">No wall of the group lies in the slab</system:String>
+   <system:String x:Key="WizardErrPlateWallsOverlap">Wall overlaps a wall of group “{0}”</system:String>
+   <system:String x:Key="WizardErrPlateBeamOutside">Beam vertex ({0:0.###}; {1:0.###}) is outside the slab</system:String>
+   <system:String x:Key="WizardErrPlateBeamOnWall">Beam runs along a support line of group “{0}” — remove the beam or the wall</system:String>
    <system:String x:Key="PlateDxf_ColumnShape">Columns layer: {0} non-rectangular outline(s) skipped</system:String>
    <system:String x:Key="PlateDxf_ColumnOpen">Columns layer: {0} open line(s) skipped</system:String>
    <system:String x:Key="PlateDxfRoleColumns">Columns</system:String>
