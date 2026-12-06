@@ -357,4 +357,75 @@ public sealed class FemWizardWindowTests : IDisposable
             window.Close();
         });
     }
+
+    static IEnumerable<T> FindAll<T>(DependencyObject root) where T : DependencyObject
+    {
+        for (int i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var c = System.Windows.Media.VisualTreeHelper.GetChild(root, i);
+            if (c is T t) yield return t;
+            foreach (var f in FindAll<T>(c)) yield return f;
+        }
+    }
+
+    /// <summary>Подсрез 4: повторный импорт DXF заменяет зоны «слой-N» — списки «Зона/линия» в строках нагрузок снова
+    /// показывают выбранную зону (выбор не теряется при замене списка).</summary>
+    [Fact]
+    public void PlatePage_DxfReimport_KeepsZoneSelectionInLoadRows()
+    {
+        TestProjectDb.Create(DbPath);
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        StaThread.Run(() =>
+        {
+            using var ctx = HeadlessProjectContext.Open(DbPath, new TestLog(), new RecordingNotifier(), new RecordingBusyHost());
+            var vm = new FemWizardWindowVM(ctx, null, Path.Combine(_dir, "wizards.json"));
+            var p = FemWizardDefaults.Plate();
+            List<CScore.Fem.Wizards.PlateZoneParams> Dxf() =>
+            [
+                new() { Name = "ЗОНЫ-1", Kind = CScore.Fem.Wizards.PlateZoneKind.Area, FromDxf = true,
+                        Points = [[0, 0], [2, 0], [2, 2], [0, 2]] },
+                new() { Name = "ЗОНЫ-2", Kind = CScore.Fem.Wizards.PlateZoneKind.Area, FromDxf = true,
+                        Points = [[2, 2], [4, 2], [4, 4], [2, 4]] },
+                new() { Name = "ЗОНЫ-3", Kind = CScore.Fem.Wizards.PlateZoneKind.Line, FromDxf = true,
+                        Points = [[0, 3], [5, 3]] },
+            ];
+            p.Zones = [new() { Name = "Ручная", Kind = CScore.Fem.Wizards.PlateZoneKind.Area, Points = [[4, 0], [5, 0], [5, 1], [4, 1]] },
+                       .. Dxf()];
+            var loads = p.LoadCases[1].Loads;
+            loads.Clear();
+            loads.Add(new() { Kind = CScore.Fem.Wizards.PlateLoadKind.Zone, Zone = "ЗОНЫ-1", Q = 5 });
+            loads.Add(new() { Kind = CScore.Fem.Wizards.PlateLoadKind.Zone, Zone = "ЗОНЫ-2", Q = 3 });
+            loads.Add(new() { Kind = CScore.Fem.Wizards.PlateLoadKind.Line, Zone = "ЗОНЫ-3", Q = 4 });
+            vm.Plate.Load(p);
+            vm.Kind = "plate";
+            vm.Plate.LoadCases.SelectedCase = vm.Plate.LoadCases.Cases[1];
+            var window = new FemWizardWindow(vm);
+            void Lay()
+            {
+                var root = (FrameworkElement)window.Content;
+                root.Measure(new Size(1180, 1400));
+                root.Arrange(new Rect(0, 0, 1180, 1400));
+                root.UpdateLayout();
+                Pump();
+            }
+            string[] Shown() => [.. FindAll<System.Windows.Controls.ComboBox>((FrameworkElement)window.Content)
+                .Where(c => c.DataContext is PlateLoadRowVM { HasZone: true })
+                .Select(c => c.SelectedItem as string ?? "<пусто>")];
+            Lay();
+            Assert.Equal(["ЗОНЫ-1", "ЗОНЫ-2", "ЗОНЫ-3"], Shown());
+
+            // списки выбора строк при тех же именах не подменяются: замена зон пачкой, а не по одной (по одной список
+            // на время теряет имя, и ComboBox показанного окна сбрасывает выбор — ячейка пуста при верной ссылке)
+            var rows = vm.Plate.LoadCases.Cases[1].Loads.OfType<PlateLoadRowVM>().ToList();
+            var options = rows.Select(r => r.ZoneOptions).ToList();
+            vm.Plate.Contour.DxfPicker = () => new PlateContourImport(p.Contour, null, Zones: Dxf());
+            vm.Plate.Contour.FromDxfCommand.Execute(null);
+            for (int i = 0; i < rows.Count; i++) Assert.Same(options[i], rows[i].ZoneOptions);
+            Lay();
+            Assert.Equal(4, vm.Plate.Zones.Count);
+            Assert.Equal(["ЗОНЫ-1", "ЗОНЫ-2", "ЗОНЫ-3"], vm.Plate.LoadCases.Cases[1].Loads.OfType<PlateLoadRowVM>().Select(r => r.Zone));
+            Assert.Equal(["ЗОНЫ-1", "ЗОНЫ-2", "ЗОНЫ-3"], Shown());
+            window.Close();
+        });
+    }
 }

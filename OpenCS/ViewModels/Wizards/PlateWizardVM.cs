@@ -100,7 +100,7 @@ public sealed class PlateWizardVM : ViewModelBase, IFemWizardPageVM
     readonly ISteelSortament? _sortament;
     readonly IReadOnlyList<CScore.Grids.CoordinateGrid> _grids;
     List<FieldError> _plateErrors = [];
-    bool _plateDirty = true, _loading, _showNodeLabels = true, _sketchStale;
+    bool _plateDirty = true, _loading, _showNodeLabels = true, _sketchStale, _zonesBatch;
     double _meshStepM = 0.25, _h = 0.2;
     string? _plateTag;
     string _concrete = "B25", _rebar = "A500";
@@ -141,7 +141,12 @@ public sealed class PlateWizardVM : ViewModelBase, IFemWizardPageVM
         AddZoneCommand = new RelayCommand(_ => AddZone(PlateZoneKind.Area));
         AddLoadLineCommand = new RelayCommand(_ => AddZone(PlateZoneKind.Line));
         RemoveZoneCommand = new RelayCommand(_ => RemoveZone(), _ => _selectedZone != null);
-        Zones.CollectionChanged += (_, _) => { UpdateZoneOptions(); Revalidate(); };
+        Zones.CollectionChanged += (_, _) =>
+        {
+            if (_zonesBatch) return;                  // замена пачкой — списки и проверка после неё
+            UpdateZoneOptions();
+            Revalidate();
+        };
         Contour = new PlateContourVM(() => _meshStepM);
         Contour.ColumnsImported += groups =>
         {
@@ -167,9 +172,18 @@ public sealed class PlateWizardVM : ViewModelBase, IFemWizardPageVM
         };
         Contour.ZonesImported += zones =>
         {
-            // зоны прошлого импорта заменяются (имена «слой-N» те же — ссылки нагрузок сохраняются), ручные остаются
-            foreach (var z in Zones.Where(z => z.FromDxf).ToList()) Zones.Remove(z);
-            foreach (var z in zones) Zones.Add(NewZoneVM(z));
+            // зоны прошлого импорта заменяются (имена «слой-N» те же — ссылки нагрузок сохраняются), ручные остаются.
+            // Списки выбора в строках — один раз после замены: по одной зоне список на время теряет имя, и ComboBox
+            // строки сбрасывает выбор (в окне ячейка пуста при верной ссылке); при тех же именах список не меняется вовсе
+            _zonesBatch = true;
+            try
+            {
+                foreach (var z in Zones.Where(z => z.FromDxf).ToList()) Zones.Remove(z);
+                foreach (var z in zones) Zones.Add(NewZoneVM(z));
+            }
+            finally { _zonesBatch = false; }
+            UpdateZoneOptions();
+            Revalidate();
             SelectedZone = Zones.FirstOrDefault(z => z.FromDxf) ?? SelectedZone;
         };
         Contour.Changed += () =>
