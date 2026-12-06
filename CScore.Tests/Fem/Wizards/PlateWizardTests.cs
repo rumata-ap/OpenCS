@@ -338,6 +338,99 @@ public class PlateWizardValidatorTests
 
 public class PlateWizardTests
 {
+    static PlateLineParams L(params double[][] pts) => new() { Points = [.. pts] };
+
+    [Fact]
+    public void Generate_inner_wall_line_curve_and_support()
+    {
+        var m = PlateWizard.Generate(P(p =>
+        {
+            FemWizardDefaultsForTests.SetRect(p, 12, 1, PlateEdgeSupport.Free, PlateEdgeSupport.Pinned, PlateEdgeSupport.Free, PlateEdgeSupport.Pinned);
+            p.Walls = [new() { Lines = [L([6, 0], [6, 1])] }];
+        }));
+        var region = Assert.Single(m.Regions);
+        var curve = Assert.Single(region.ConstraintObjects);
+        Assert.Equal(("wall:0", PlanarMeshKind.EmbeddedCurve, "Стены 1"), (curve.Id, curve.MeshFacet.Kind, curve.Tag));
+        var inner = Assert.Single(m.LineSupports, s => s.Loop == BoundaryLoop.Inner);
+        Assert.Equal(("P1", 0, 0, 4, true), (inner.MemberTag, inner.HoleIndex, inner.StartVertex, inner.Mask, inner.FixEdgeRotation));
+        Assert.Equal((6.0, 0.0, 6.0, 1.0), (inner.X1, inner.Y1, inner.X2, inner.Y2));
+        Assert.Equal(2, m.LineSupports.Count(s => s.Loop == BoundaryLoop.Outer));
+    }
+
+    [Fact]
+    public void Generate_wall_along_edge_splits_contour()
+    {
+        var m = PlateWizard.Generate(P(p =>
+        {
+            p.Sides = FemWizardDefaultsForTests.Sides6(PlateEdgeSupport.Free, PlateEdgeSupport.Free, PlateEdgeSupport.Free, PlateEdgeSupport.Free);
+            p.Walls =
+            [
+                new() { Support = PlateWallSupport.Fixed, Lines = [L([0, 0], [3, 0])] },
+                new() { Lines = [L([6, 0], [6, 6])] },
+            ];
+        }));
+        var region = Assert.Single(m.Regions);
+        Assert.Equal(5, PlanarRegionTopologyValidator.ToOpenLoop(region.Hull!.X, region.Hull.Y).X.Length);
+        Assert.Empty(region.ConstraintObjects);
+        var fixedEdge = Assert.Single(m.LineSupports, s => s.Mask == (4 | 8 | 16));
+        Assert.Equal(3, Math.Abs(fixedEdge.X2 - fixedEdge.X1), 9);
+        Assert.Equal(0, fixedEdge.Y1 + fixedEdge.Y2, 9);
+        Assert.False(fixedEdge.FixEdgeRotation);
+        Assert.Equal(2, m.LineSupports.Count);   // (3;0)–(6;0) — без связи
+        var pinned = m.LineSupports.Single(s => s.Mask == 4);
+        Assert.True(pinned.FixEdgeRotation);
+        Assert.Equal((6.0, 6.0), (pinned.X1, pinned.X2));
+    }
+
+    [Fact]
+    public void Generate_side_and_wall_on_same_edge_merge()
+    {
+        var m = PlateWizard.Generate(P(p => p.Walls = [new() { Support = PlateWallSupport.Fixed, Lines = [L([0, 0], [6, 0])] }]));
+        Assert.Equal(4, m.LineSupports.Count);
+        var bottom = m.LineSupports.Single(s => Math.Abs(s.Y1) < 1e-9 && Math.Abs(s.Y2) < 1e-9);
+        Assert.Equal((4 | 8 | 16, false), (bottom.Mask, bottom.FixEdgeRotation));
+    }
+
+    [Fact]
+    public void Generate_wall_plate_region_and_bottom_support()
+    {
+        var m = PlateWizard.Generate(P(p => p.Walls = [new() { Kind = PlateWallKind.Plate, Support = PlateWallSupport.Fixed, Lines = [L([1, 3], [5, 3])] }]));
+        Assert.Equal(["P1", "W1"], m.Regions.Select(r => r.Tag));
+        var wall = m.Regions[1];
+        Assert.Equal(new PlanarVector3(1, 3, -3), wall.Frame.Origin);
+        Assert.Equal(new PlanarVector3(0, 0, 1), wall.Frame.LocalY);
+        var member = m.Members.Single(x => x.ElemTag == "W1");
+        Assert.Equal(("shell", "wall"), (member.ElemType, member.Kind));
+        Assert.Equal("wall1", m.PlateRoles["W1"]);
+        var bottom = Assert.Single(m.LineSupports, s => s.MemberTag == "W1");
+        Assert.Equal(63, bottom.Mask);
+        Assert.Equal((-3.0, -3.0), (bottom.Z1, bottom.Z2));
+        Assert.Equal(4, Math.Abs(bottom.X2 - bottom.X1), 9);
+        Assert.Empty(m.Regions[0].ConstraintObjects);
+    }
+
+    [Fact]
+    public void Generate_beams_bars_and_end_supports()
+    {
+        var m = PlateWizard.Generate(P(p => p.Beams =
+        [
+            new() { Lines = [L([0, 3], [3, 3], [6, 3])] },
+            new() { EndSupport = PlateBeamEndSupport.Pinned, Lines = [L([1, 1], [1, 5])] },
+        ]));
+        var beams = m.Members.Where(x => x.ElemType == "beam").ToList();
+        Assert.Equal(["B1", "B2", "B3"], beams.Select(b => b.ElemTag));
+        Assert.Equal(["beam1", "beam1", "beam2"], beams.Select(b => m.MemberRoles[b.ElemTag]));
+        FemNode At(double x, double y) => m.Nodes.Single(n => Math.Abs(n.X - x) < 1e-9 && Math.Abs(n.Y - y) < 1e-9);
+        Assert.Equal(0, At(0, 3).DofMask);     // на шарнирной стороне — опирается через неё
+        Assert.Equal(0, At(3, 3).DofMask);
+        Assert.Equal(4, At(1, 1).DofMask);     // свободный конец — опора группы
+        Assert.Equal(4, At(1, 5).DofMask);
+        Assert.Equal($"[{At(0, 3).NodeTag},{At(3, 3).NodeTag}]", beams[0].NodeIdsJson);
+        // балка вдоль Y — сторона b вдоль X: местная ось сечения горизонтальна
+        var (_, y, _) = BeamLocalAxisConvention.Frame(new PlanarVector3(1, 1, 0), new PlanarVector3(1, 5, 0), beams[2].RotationDeg);
+        Assert.Equal(0, y.Z, 9);
+    }
+
     static PlateWizardParams P(Action<PlateWizardParams>? change = null)
     {
         var p = new PlateWizardParams

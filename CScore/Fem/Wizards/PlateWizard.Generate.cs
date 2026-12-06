@@ -45,10 +45,34 @@ public static partial class PlateWizard
             return Node(c.X, c.Y, g.Kind == PlateColumnKind.Point ? ColumnMask(g.Support) : 0);
         }).ToList();
 
+        // балки: узлы вершин (после колонн — номера плана как на эскизе); свободный конец — с маской опоры группы
+        var (pieces, _) = PlateWallLayout.Pieces(p.Contour, p.Walls);
+        var beamNodes = new List<List<List<FemNode>>>();
+        for (int g = 0; g < p.Beams.Count; g++)
+        {
+            var lines = new List<List<FemNode>>();
+            foreach (var line in p.Beams[g].Lines)
+            {
+                var nodes = new List<FemNode>();
+                for (int k = 0; k < line.Points.Count; k++)
+                {
+                    var v = line.Points[k];
+                    bool end = k == 0 || k == line.Points.Count - 1;
+                    int mask = end && !BeamEndSupported(p, v[0], v[1], pieces) ? BeamEndMask(p.Beams[g].EndSupport) : 0;
+                    nodes.Add(Node(v[0], v[1], mask));
+                }
+                lines.Add(nodes);
+            }
+            beamNodes.Add(lines);
+        }
+
+        // контур области — с вершинами в концах стен по кромке (опора кромки — только на куске стены)
+        var contour = PlateWallLayout.WithBreaks(p.Contour,
+            pieces.Where(q => q.Place == PlateWallPlace.Boundary).SelectMany(q => new[] { (q.X1, q.Y1), (q.X2, q.Y2) }));
         double z = p.Contour.Z;
         var frame = new Frame3D(new PlanarVector3(0, 0, z), new PlanarVector3(1, 0, 0), new PlanarVector3(0, 1, 0), new PlanarVector3(0, 0, 1));
         static Contour Loop(List<double[]> v) => new() { X = v.Select(q => q[0]).ToList(), Y = v.Select(q => q[1]).ToList() };
-        var region = PlanarRegion.CreateFromContour(Loop(p.Contour.Hull), p.Contour.Holes.Select(Loop).ToList(),
+        var region = PlanarRegion.CreateFromContour(Loop(contour.Hull), contour.Holes.Select(Loop).ToList(),
             frame: frame, tag: MemberTag);
         region.MeshMaxElementSizeM = p.MeshStepM;
         model.Regions.Add(region);
@@ -59,20 +83,84 @@ public static partial class PlateWizard
         model.Members.Add(member);
         model.PlateRoles[MemberTag] = RolePlate;
 
-        // грани линейных связей нумеруются по нормализованному (против часовой) обходу области — стороны считаем по нему же;
-        // условие стороны ищется по концам, разворот обхода его не теряет
-        var edges = FemLineSupportGeometry.Edges(member, region).Where(e => e.Key.Loop == BoundaryLoop.Outer).ToList();
-        var hull = PlanHull(p);
+        // стены-линии внутри плиты: ручная кривая области (вшивается в сетку) и связь на её отрезке
+        var lineSupports = new List<FemLineSupport>();
+        int innerNo = 0;
+        foreach (var q in pieces.Where(q => q.Place == PlateWallPlace.Inner && p.Walls[q.Group].Kind == PlateWallKind.Line))
+        {
+            region.ConstraintObjects.Add(PlanarConstraintObject.Curve($"wall:{innerNo}", [new(q.X1, q.Y1), new(q.X2, q.Y2)],
+                new PlanarStructuralFacet(PlanarStructuralKind.None), new PlanarMeshFacet(PlanarMeshKind.EmbeddedCurve), WallName(p, q.Group)));
+            innerNo++;
+        }
+        var allEdges = FemLineSupportGeometry.Edges(member, region);
+        int k0 = 0;
+        foreach (var q in pieces.Where(q => q.Place == PlateWallPlace.Inner && p.Walls[q.Group].Kind == PlateWallKind.Line))
+        {
+            var support = p.Walls[q.Group].Support;
+            var s = new FemLineSupport { Mask = WallLineMask(support), FixEdgeRotation = support == PlateWallSupport.Pinned };
+            s.AssignEdge(allEdges.Single(e => e.Key.Loop == BoundaryLoop.Inner && e.Key.HoleIndex == k0));
+            lineSupports.Add(s);
+            k0++;
+        }
+
+        // связи граней контура: стороны (грани нумеруются по нормализованному обходу области; условие стороны — по
+        // концам) и стены по кромке; на одной грани условия объединяются
+        var byEdge = new Dictionary<FemPlateEdgeKey, FemLineSupport>();
+        void EdgeSupport(FemPlateEdge edge, int mask, bool fixRotation)
+        {
+            if (!byEdge.TryGetValue(edge.Key, out var s))
+            {
+                byEdge[edge.Key] = s = new FemLineSupport();
+                s.AssignEdge(edge);
+            }
+            s.Mask |= mask;
+            s.FixEdgeRotation = (s.FixEdgeRotation || fixRotation) && (s.Mask & (UX | UY)) != (UX | UY);
+        }
+        var outer = allEdges.Where(e => e.Key.Loop == BoundaryLoop.Outer).ToList();
+        var hull = PlanHull(new PlateWizardParams { Contour = contour });
         foreach (var side in PlateContourSides.Split(hull))
         {
             var support = PlateContourSides.SupportOf(side, p.Sides);
             if (support == PlateEdgeSupport.Free) continue;
             foreach (int i in PlateContourSides.Edges(side, hull.Count))
+                EdgeSupport(outer.Single(e => e.Key.StartVertex == i), EdgeMask(support), support == PlateEdgeSupport.Pinned);
+        }
+        foreach (var q in pieces.Where(q => q.Place == PlateWallPlace.Boundary && p.Walls[q.Group].Kind == PlateWallKind.Line))
+        {
+            var support = p.Walls[q.Group].Support;
+            var loop = q.Loop < 0 ? BoundaryLoop.Outer : BoundaryLoop.Hole;
+            foreach (var e in allEdges.Where(e => e.Key.Loop == loop && (loop == BoundaryLoop.Outer || e.Key.HoleIndex == q.Loop)
+                                                  && OnPiece(q, e.A) && OnPiece(q, e.B)))
+                EdgeSupport(e, WallLineMask(support), support == PlateWallSupport.Pinned);
+        }
+        model.LineSupports.AddRange(byEdge.Values.OrderBy(s => s.Loop).ThenBy(s => s.HoleIndex).ThenBy(s => s.StartVertex));
+        model.LineSupports.AddRange(lineSupports);
+
+        // стены-пластины: вертикальная область на кусок вниз на высоту, низ закреплён
+        int wallNo = 0;
+        foreach (var q in pieces.Where(q => p.Walls[q.Group].Kind == PlateWallKind.Plate))
+        {
+            var g = p.Walls[q.Group];
+            string tag = "W" + (++wallNo).ToString(CultureInfo.InvariantCulture);
+            double len = q.Length;
+            var ex = new PlanarVector3((q.X2 - q.X1) / len, (q.Y2 - q.Y1) / len, 0);
+            var ey = new PlanarVector3(0, 0, 1);
+            var wallFrame = new Frame3D(new PlanarVector3(q.X1, q.Y1, z - g.Height), ex, ey, ex.Cross(ey));
+            var wall = PlanarRegion.CreateFromContour(new Contour { X = [0, len, len, 0], Y = [0, 0, g.Height, g.Height] },
+                [], frame: wallFrame, tag: tag);
+            wall.MeshMaxElementSizeM = p.MeshStepM;
+            model.Regions.Add(wall);
+            var wm = new FemMember
             {
-                var s = new FemLineSupport { Mask = EdgeMask(support), FixEdgeRotation = support == PlateEdgeSupport.Pinned };
-                s.AssignEdge(edges.Single(e => e.Key.StartVertex == i));
-                model.LineSupports.Add(s);
-            }
+                Id = -(model.Members.Count + 1), ElemTag = tag, ElemType = "shell", NodeIdsJson = "[]", Kind = "wall",
+            };
+            model.Members.Add(wm);
+            model.PlateRoles[tag] = WallRole(q.Group);
+            var bottom = FemLineSupportGeometry.Edges(wm, wall).Single(e => e.Key.Loop == BoundaryLoop.Outer
+                && Math.Abs(e.A.Z - (z - g.Height)) < 1e-9 && Math.Abs(e.B.Z - (z - g.Height)) < 1e-9);
+            var s = new FemLineSupport { Mask = WallBottomMask(g.Support) };
+            s.AssignEdge(bottom);
+            model.LineSupports.Add(s);
         }
 
         for (int ci = 0; ci < p.LoadCases.Count; ci++)
@@ -141,7 +229,35 @@ public static partial class PlateWizard
         for (int k = 0; k < bars.Count; k++) Bar(below[k], bars[k].Head, bars[k].c);
         for (int k = 0; k < bars.Count; k++)
             if (above[k] is { } top) Bar(bars[k].Head, top, bars[k].c);
+
+        // балки: КонЭ «B…» по отрезкам ломаных в срединной плоскости; сторона b — горизонтально поперёк оси
+        int beamNo = 0;
+        for (int g = 0; g < beamNodes.Count; g++)
+            foreach (var nodes in beamNodes[g])
+                for (int k = 0; k + 1 < nodes.Count; k++)
+                {
+                    var (i, j) = (nodes[k], nodes[k + 1]);
+                    double dx = j.X - i.X, dy = j.Y - i.Y, len = Math.Sqrt(dx * dx + dy * dy);
+                    string tag = "B" + (++beamNo).ToString(CultureInfo.InvariantCulture);
+                    var rot = BeamLocalAxisConvention.RotationDeg(new PlanarVector3(i.X, i.Y, i.Z), new PlanarVector3(j.X, j.Y, j.Z),
+                        new PlanarVector3(-dy / len, dx / len, 0)) ?? 0;
+                    model.Members.Add(new FemMember
+                    {
+                        Id = -(model.Members.Count + 1), ElemTag = tag, ElemType = "beam", NodeIdsJson = $"[{i.NodeTag},{j.NodeTag}]",
+                        RotationDeg = Math.Abs(rot) < 1e-9 ? 0 : rot,
+                    });
+                    model.MemberRoles[tag] = BeamRole(g);
+                }
         return model;
+    }
+
+    /// <summary>Точка лежит на куске стены (± допуск раскладки).</summary>
+    static bool OnPiece(PlateWallPiece q, PlanarVector3 a)
+    {
+        double dx = q.X2 - q.X1, dy = q.Y2 - q.Y1, len2 = dx * dx + dy * dy;
+        double t = Math.Clamp(((a.X - q.X1) * dx + (a.Y - q.Y1) * dy) / len2, 0, 1);
+        double ex = q.X1 + t * dx - a.X, ey = q.Y1 + t * dy - a.Y;
+        return ex * ex + ey * ey <= PlateWallLayout.Tolerance * PlateWallLayout.Tolerance * 4;
     }
 
     /// <summary>Ключ координаты узла: суммы шагов с плавающей точкой округляются до нанометра.</summary>
