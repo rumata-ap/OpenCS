@@ -436,6 +436,7 @@ public sealed class FemWizardWindowTests : IDisposable
             Assert.Null(d.LoadCaseError);
             Assert.Equal(lc, d.LoadCase);
             Assert.Equal(lc, caseBox.SelectedItem);
+            Assert.Equal(caseBox.Items.IndexOf(lc), caseBox.SelectedIndex);
             // выбор, снятый списком при верной ссылке поля, возвращается сам
             caseBox.SelectedItem = null;
             Pump();
