@@ -8733,6 +8733,8 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="PlateDxfRoleBeams">Beams</system:String>
    <system:String x:Key="PlateDxf_WallShape">Walls layer: {0} shape(s) that are neither an axis nor a narrow rectangle skipped</system:String>
    <system:String x:Key="PlateDxf_BeamShape">Beams layer: {0} shape(s) that are neither an axis nor a narrow rectangle skipped</system:String>
+   <system:String x:Key="PlateDxfRoleZones">Load zones</system:String>
+   <system:String x:Key="PlateDxf_ZoneInvalid">Zones layer: self-intersecting outlines — {0}, skipped</system:String>
    <system:String x:Key="WizardPlateTabColumns">Columns</system:String>
    <system:String x:Key="WizardPlateColumnAddGrid">+ By grid</system:String>
    <system:String x:Key="WizardPlateColumnAddSteps">+ By spans</system:String>
@@ -8835,7 +8837,7 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="CliDescribeWizardExample">Sample parameters file:</system:String>
    <system:String x:Key="CliDescribeWizardFooter">Create a schema: opencs wizard &lt;kind&gt; &lt;project&gt; --params file.json [--tag name] [--run]&#10;Slab from a drawing: opencs wizard plate &lt;project&gt; --params file.json --dxf plan.dxf --layers "SLAB=hull;OPENINGS=holes" [--units mm|cm|m] [--shift]&#10;Layer roles: hull — slab outline (the largest closed contour is outer, others are openings), holes — openings.</system:String>
    <system:String x:Key="CliOptWizardDxf">Slab: DXF plan drawing — its outline replaces the contour of the parameters</system:String>
-   <system:String x:Key="CliOptWizardLayers">Slab: DXF layer roles, “LAYER=hull;LAYER=holes;LAYER=columns;LAYER=walls;LAYER=beams” (default — guess from layer names)</system:String>
+   <system:String x:Key="CliOptWizardLayers">Slab: DXF layer roles, “LAYER=hull;LAYER=holes;LAYER=columns;LAYER=walls;LAYER=beams;LAYER=zones” (default — guess from layer names)</system:String>
    <system:String x:Key="CliOptWizardShift">Slab: move the lower-left corner of the outline bounds to the origin</system:String>
    <system:String x:Key="CliErrWizardDxfNoContour">No slab outline obtained from “{0}”.</system:String>
    <system:String x:Key="CliWizardDxfShift">Outline shifted by ({0}; {1}) m</system:String>

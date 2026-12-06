@@ -8733,6 +8733,8 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="PlateDxfRoleBeams">Балки</system:String>
    <system:String x:Key="PlateDxf_WallShape">Слой стен: фигур не оси и не узкого прямоугольника — {0}, пропущены</system:String>
    <system:String x:Key="PlateDxf_BeamShape">Слой балок: фигур не оси и не узкого прямоугольника — {0}, пропущены</system:String>
+   <system:String x:Key="PlateDxfRoleZones">Зоны нагрузок</system:String>
+   <system:String x:Key="PlateDxf_ZoneInvalid">Слой зон: самопересекающихся контуров — {0}, пропущены</system:String>
    <system:String x:Key="WizardPlateTabColumns">Колонны</system:String>
    <system:String x:Key="WizardPlateColumnAddGrid">+ По сетке осей</system:String>
    <system:String x:Key="WizardPlateColumnAddSteps">+ Шагами</system:String>
@@ -8835,7 +8837,7 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="CliDescribeWizardExample">Образец файла параметров:</system:String>
    <system:String x:Key="CliDescribeWizardFooter">Создать схему: opencs wizard &lt;вид&gt; &lt;проект&gt; --params файл.json [--tag имя] [--run]&#10;Плита по чертежу: opencs wizard plate &lt;проект&gt; --params файл.json --dxf план.dxf --layers "ПЛИТА=hull;ОТВ=holes" [--units mm|cm|m] [--shift]&#10;Роли слоёв: hull — контур плиты (наибольший замкнутый контур — внешний, прочие — отверстия), holes — отверстия.</system:String>
    <system:String x:Key="CliOptWizardDxf">Плита: чертёж DXF плана — контур заменяет contour параметров</system:String>
-   <system:String x:Key="CliOptWizardLayers">Плита: роли слоёв DXF, «СЛОЙ=hull;СЛОЙ=holes;СЛОЙ=columns;СЛОЙ=walls;СЛОЙ=beams» (по умолчанию — угадать по именам слоёв)</system:String>
+   <system:String x:Key="CliOptWizardLayers">Плита: роли слоёв DXF, «СЛОЙ=hull;СЛОЙ=holes;СЛОЙ=columns;СЛОЙ=walls;СЛОЙ=beams;СЛОЙ=zones» (по умолчанию — угадать по именам слоёв)</system:String>
    <system:String x:Key="CliOptWizardShift">Плита: сдвинуть левый нижний угол габарита контура в начало координат</system:String>
    <system:String x:Key="CliErrWizardDxfNoContour">Контур плиты из «{0}» не получен.</system:String>
    <system:String x:Key="CliWizardDxfShift">Контур сдвинут на ({0}; {1}) м</system:String>

@@ -4,7 +4,7 @@ using CScore.Planar;
 namespace CScore.Fem.Wizards;
 
 /// <summary>Роль слоя чертежа при построении плана плиты из DXF.</summary>
-public enum PlatePlanLayerRole { None, Hull, Holes, Columns, Walls, Beams }
+public enum PlatePlanLayerRole { None, Hull, Holes, Columns, Walls, Beams, Zones }
 
 /// <summary>Ось стены или балки из чертежа, м (после единиц и сдвига): вершины ломаной; ширина — короткая сторона узкого
 /// прямоугольника, null — ось линией.</summary>
@@ -108,12 +108,13 @@ public static class PlatePlanFromCad
         return list;
     }
 
-    /// <summary>Роль слоя по имени: «колон», «column» — колонны; «стен», «wall» — стены; «балк», «ригел», «beam» — балки;
+    /// <summary>Роль слоя по имени: «колон», «column» — колонны; «зон», «zone», «нагруз», «load» — зоны нагрузок; «стен», «wall» — стены; «балк», «ригел», «beam» — балки;
     /// «плит», «slab», «перекр», «контур» — контур; «отв», «проём», «hole», «opening» — отверстия.</summary>
     public static PlatePlanLayerRole Guess(string layer)
     {
         string l = layer.ToLowerInvariant();
         if (new[] { "колон", "column" }.Any(l.Contains)) return PlatePlanLayerRole.Columns;
+        if (new[] { "зон", "zone", "нагруз", "load" }.Any(l.Contains)) return PlatePlanLayerRole.Zones;
         if (new[] { "стен", "wall" }.Any(l.Contains)) return PlatePlanLayerRole.Walls;
         if (new[] { "балк", "ригел", "beam" }.Any(l.Contains)) return PlatePlanLayerRole.Beams;
         if (new[] { "плит", "slab", "перекр", "контур" }.Any(l.Contains)) return PlatePlanLayerRole.Hull;
@@ -279,6 +280,38 @@ public static class PlatePlanFromCad
             Section = new() { Kind = FemWizardSectionKind.RcRectangle, B = g.Key / 1000.0, H = BeamDefaultHeightM, Concrete = concrete },
             Lines = [.. g.Select(l => new PlateLineParams { Points = [.. l.Points.Select(p => new[] { p.X, p.Y })] })],
         })];
+
+    /// <summary>
+    /// Зоны и линии нагрузок слоёв роли «Зоны»: замкнутые контуры (и окружности) — зоны, открытые полилинии — линии; имя —
+    /// «слой-N» по порядку в слое. Самопересекающиеся контуры — замечание <c>ZoneInvalid</c> (число). Точки — в метрах со
+    /// сдвигом, до микрометра; <see cref="PlateZoneParams.FromDxf"/>.
+    /// </summary>
+    public static (List<PlateZoneParams> Zones, List<PlatePlanIssue> Issues) Zones(CadSnapshot s, PlatePlanCadOptions o,
+        double shiftX, double shiftY)
+    {
+        var layers = new HashSet<string>(o.Roles.Where(r => r.Value == PlatePlanLayerRole.Zones).Select(r => r.Key), StringComparer.OrdinalIgnoreCase);
+        var zones = new List<PlateZoneParams>();
+        var issues = new List<PlatePlanIssue>();
+        if (layers.Count == 0) return (zones, issues);
+        double k = o.MetersPerUnit;
+        var count = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        string Name(string layer) => $"{layer}-{(count[layer] = count.GetValueOrDefault(layer) + 1)}";
+        int bad = 0;
+        foreach (var poly in Outlines(s, k).Where(q => layers.Contains(q.Layer)))
+        {
+            var loop = poly.Points.Select(q => new[] { Round(q.X * k + shiftX), Round(q.Y * k + shiftY) }).ToList();
+            if (Invalid(loop, "Zone") != null) { bad++; continue; }
+            zones.Add(new() { Name = Name(poly.Layer), Kind = PlateZoneKind.Area, Points = loop, FromDxf = true });
+        }
+        foreach (var path in s.Paths.Where(q => !q.Closed && layers.Contains(q.Layer)))
+            zones.Add(new()
+            {
+                Name = Name(path.Layer), Kind = PlateZoneKind.Line, FromDxf = true,
+                Points = [.. path.Points.Select(q => new[] { Round(q.X * k + shiftX), Round(q.Y * k + shiftY) })],
+            });
+        if (bad > 0) issues.Add(new("ZoneInvalid", bad.ToString(System.Globalization.CultureInfo.CurrentCulture)));
+        return (zones, issues);
+    }
 
     /// <summary>Текст ошибки топологии петли или null.</summary>
     static string? Invalid(List<double[]> loop, string name)

@@ -222,4 +222,23 @@ public class PlatePlanFromCadTests
     [InlineData("проёмы", PlatePlanLayerRole.Holes)]
     [InlineData("Оси", PlatePlanLayerRole.None)]
     public void Guess_by_layer_name(string layer, PlatePlanLayerRole role) => Assert.Equal(role, PlatePlanFromCad.Guess(layer));
-}
+
+    [Fact]
+    public void Zones_from_outlines_and_open_paths()
+    {
+        var s = new CadSnapshot();
+        s.Polygons.Add(Poly("ЗОНЫ", (0, 0), (3000, 0), (3000, 2000), (0, 2000)));
+        s.Polygons.Add(Poly("ЗОНЫ", (0, 0), (1000, 1000), (1000, 0), (0, 1000)));   // восьмёрка — замечание
+        s.Circles.Add(new CadCircle("ЗОНЫ", 5000, 5000, 500));
+        s.Paths.Add(new CadPath("ЗОНЫ", [new(0, 3000), new(6000, 3000)], closed: false, width: 0));
+        var (zones, issues) = PlatePlanFromCad.Zones(s, Roles(("ЗОНЫ", PlatePlanLayerRole.Zones)), 1, 0);
+        Assert.Equal(["ЗОНЫ-1", "ЗОНЫ-2", "ЗОНЫ-3"], zones.Select(z => z.Name));
+        Assert.Equal([PlateZoneKind.Area, PlateZoneKind.Area, PlateZoneKind.Line], zones.Select(z => z.Kind));
+        Assert.Equal([1.0, 0.0], zones[0].Points[0]);
+        Assert.True(zones[1].Points.Count >= 16);
+        Assert.Equal([7.0, 3.0], zones[2].Points[1]);
+        Assert.All(zones, z => Assert.True(z.FromDxf));
+        Assert.Equal([new PlatePlanIssue("ZoneInvalid", "1")], issues);
+        Assert.Equal(PlatePlanLayerRole.Zones, PlatePlanFromCad.Guess("Зоны нагрузок"));
+        Assert.Equal(PlatePlanLayerRole.Zones, PlatePlanFromCad.Guess("LOADS"));
+    }}

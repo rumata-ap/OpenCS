@@ -162,6 +162,13 @@ public sealed class PlateWizardVM : ViewModelBase, IFemWizardPageVM
             RenumberWalls();
             SelectedBeam = Beams.FirstOrDefault(g => g.FromDxf) ?? SelectedBeam;
         };
+        Contour.ZonesImported += zones =>
+        {
+            // зоны прошлого импорта заменяются (имена «слой-N» те же — ссылки нагрузок сохраняются), ручные остаются
+            foreach (var z in Zones.Where(z => z.FromDxf).ToList()) Zones.Remove(z);
+            foreach (var z in zones) Zones.Add(NewZoneVM(z));
+            SelectedZone = Zones.FirstOrDefault(z => z.FromDxf) ?? SelectedZone;
+        };
         Contour.Changed += () =>
         {
             if (_loading) return;

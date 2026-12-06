@@ -38,7 +38,7 @@ public sealed class PlateHoleVM : ViewModelBase
 /// слоя такой роли нет).</summary>
 public sealed record PlateContourImport(PlateContourParams Contour, PlatePlanSourceParams? Source,
     IReadOnlyList<PlateColumnGroupParams>? Columns = null, IReadOnlyList<PlateWallGroupParams>? Walls = null,
-    IReadOnlyList<PlateBeamGroupParams>? Beams = null);
+    IReadOnlyList<PlateBeamGroupParams>? Beams = null, IReadOnlyList<PlateZoneParams>? Zones = null);
 
 /// <summary>
 /// Контур мастера плиты: режим «Пресет» (вершины строятся из размеров, пока <see cref="IsPresetLive"/>) или «Вершины»
@@ -84,6 +84,9 @@ public sealed class PlateContourVM : ViewModelBase
 
     /// <summary>Из DXF пришли группы балок (до <see cref="Changed"/>): заменяют группы прошлого импорта.</summary>
     public event Action<IReadOnlyList<PlateBeamGroupParams>>? BeamsImported;
+
+    /// <summary>Из DXF пришли зоны и линии нагрузок (до <see cref="Changed"/>): заменяют зоны прошлого импорта.</summary>
+    public event Action<IReadOnlyList<PlateZoneParams>>? ZonesImported;
 
     public static IReadOnlyList<WizardOption<PlateContourPresetKind>> PresetKinds =>
     [
@@ -333,6 +336,7 @@ public sealed class PlateContourVM : ViewModelBase
         if (r.Columns != null) ColumnsImported?.Invoke(r.Columns);
         if (r.Walls != null) WallsImported?.Invoke(r.Walls);
         if (r.Beams != null) BeamsImported?.Invoke(r.Beams);
+        if (r.Zones != null) ZonesImported?.Invoke(r.Zones);
         Changed?.Invoke();
     }
 

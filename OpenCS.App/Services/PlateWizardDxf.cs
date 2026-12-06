@@ -40,6 +40,7 @@ public static class PlateWizardDxf
                 "columns" => PlatePlanLayerRole.Columns,
                 "walls" => PlatePlanLayerRole.Walls,
                 "beams" => PlatePlanLayerRole.Beams,
+                "zones" => PlatePlanLayerRole.Zones,
                 _ => throw new FormatException(string.Format(Loc.S("PlateDxfErrRole"), part)),
             };
         }
@@ -64,6 +65,8 @@ public static class PlateWizardDxf
             p.Walls = [.. p.Walls.Where(g => !g.FromDxf), .. walls];
         if (BeamGroups(snapshot, options, r, concrete, messages) is { } beams)
             p.Beams = [.. p.Beams.Where(g => !g.FromDxf), .. beams];
+        if (Zones(snapshot, options, r, messages) is { } zones)
+            p.Zones = [.. p.Zones.Where(z => !z.FromDxf), .. zones];
         c.Z = p.Contour.Z;
         var uniform = PlateContourSides.Uniform(p.Contour.Hull, p.Sides);   // по сторонам прежнего контура
         p.Contour = c;
@@ -123,6 +126,15 @@ public static class PlateWizardDxf
         return PlatePlanFromCad.BeamGroups(lines, concrete);
     }
 
+    /// <summary>Зоны и линии нагрузок слоёв роли «Зоны» (со сдвигом контура); null — роли нет или нет контура.</summary>
+    public static List<PlateZoneParams>? Zones(CadSnapshot snapshot, PlatePlanCadOptions options, PlatePlanCadResult r, List<string> messages)
+    {
+        if (r.Contour == null || !options.Roles.Values.Contains(PlatePlanLayerRole.Zones)) return null;
+        var (zones, issues) = PlatePlanFromCad.Zones(snapshot, options, r.ShiftX, r.ShiftY);
+        messages.AddRange(issues.Select(Text));
+        return zones;
+    }
+
     /// <summary>Источник для параметров (повтор импорта): файл, единицы, сдвиг итога, роли слоёв кроме «нет».</summary>
     public static PlatePlanSourceParams Source(string path, PlatePlanCadOptions options, PlatePlanCadResult result) => new()
     {
@@ -136,6 +148,7 @@ public static class PlateWizardDxf
                     PlatePlanLayerRole.Columns => "columns",
                     PlatePlanLayerRole.Walls => "walls",
                     PlatePlanLayerRole.Beams => "beams",
+                    PlatePlanLayerRole.Zones => "zones",
                     _ => "holes",
                 }),
         },

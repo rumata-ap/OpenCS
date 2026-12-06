@@ -110,6 +110,7 @@ public sealed class PlateWizardDxfTests : IDisposable
         var layers = PlateWizardDxf.Source("x.dxf", options, PlatePlanFromCad.Contour(snap, options)).Dxf!.Layers;
         Assert.Equal(("walls", "beams"), (layers["Стены"], layers["Балки"]));
         Assert.Equal(PlatePlanLayerRole.Walls, PlateWizardDxf.ParseRoles("С=walls;Б=beams")["С"]);
+        Assert.Equal(PlatePlanLayerRole.Zones, PlateWizardDxf.ParseRoles("З=zones")["З"]);
     }
 
     [Fact]

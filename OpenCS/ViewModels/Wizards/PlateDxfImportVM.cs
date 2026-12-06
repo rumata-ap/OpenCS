@@ -70,7 +70,11 @@ public sealed class PlateDxfImportVM : ViewModelBase
         new(PlatePlanLayerRole.None, Loc.S("PlateDxfRoleNone")), new(PlatePlanLayerRole.Hull, Loc.S("PlateDxfRoleHull")),
         new(PlatePlanLayerRole.Holes, Loc.S("PlateDxfRoleHoles")), new(PlatePlanLayerRole.Columns, Loc.S("PlateDxfRoleColumns")),
         new(PlatePlanLayerRole.Walls, Loc.S("PlateDxfRoleWalls")), new(PlatePlanLayerRole.Beams, Loc.S("PlateDxfRoleBeams")),
+        new(PlatePlanLayerRole.Zones, Loc.S("PlateDxfRoleZones")),
     ];
+
+    /// <summary>Зоны и линии нагрузок из слоёв «Зоны» (null — таких слоёв нет).</summary>
+    public List<PlateZoneParams>? Zones { get; private set; }
 
     /// <summary>Группы колонн из слоёв «Колонны» (null — таких слоёв нет).</summary>
     public List<PlateColumnGroupParams>? Columns { get; private set; }
@@ -135,6 +139,7 @@ public sealed class PlateDxfImportVM : ViewModelBase
         Columns = PlateWizardDxf.ColumnGroups(_snapshot, Options(), r, ColumnConcrete, notes);
         Walls = PlateWizardDxf.WallGroups(_snapshot, Options(), r, ColumnConcrete, notes);
         Beams = PlateWizardDxf.BeamGroups(_snapshot, Options(), r, ColumnConcrete, notes);
+        Zones = PlateWizardDxf.Zones(_snapshot, Options(), r, notes);
         foreach (var n in notes) Issues.Add(n);
         Result = r;
         if (r.Contour is { } c)
@@ -143,6 +148,7 @@ public sealed class PlateDxfImportVM : ViewModelBase
             var p = new PlateWizardParams
             {
                 Contour = c, MeshStepM = double.MaxValue, ColumnGroups = Columns ?? [], Walls = Walls ?? [], Beams = Beams ?? [],
+                Zones = Zones ?? [],
             };
             Preview = PlateWizardSketch.Build(p, -1);
         }
@@ -153,6 +159,6 @@ public sealed class PlateDxfImportVM : ViewModelBase
     public PlateContourImport? Import()
     {
         var o = Options();
-        return _result?.Contour is { } c ? new PlateContourImport(c, PlateWizardDxf.Source(Path, o, _result), Columns, Walls, Beams) : null;
+        return _result?.Contour is { } c ? new PlateContourImport(c, PlateWizardDxf.Source(Path, o, _result), Columns, Walls, Beams, Zones) : null;
     }
 }
