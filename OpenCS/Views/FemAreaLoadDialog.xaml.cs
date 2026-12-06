@@ -29,20 +29,23 @@ public partial class FemAreaLoadDialog : Window
     public string Direction => directionCombo.SelectedValue as string ?? "global:z";
     public double PressurePa { get; private set; }
 
+    /// <summary>Ключ подписи поля значения: у ломаной — погонная, кН/м; иначе — давление, кПа.</summary>
+    string ValueCaptionKey => TargetMode == "line" ? "FemAreaLoadValueLine" : "FemAreaLoadValue";
+
     void TargetChanged(object sender, SelectionChangedEventArgs e)
     {
         if (groupCombo == null) return;
         groupCombo.Visibility = TargetMode == "group" ? Visibility.Visible : Visibility.Collapsed;
         tagsBox.Visibility = TargetMode == "list" ? Visibility.Visible : Visibility.Collapsed;
         geometryPanel.Visibility = TargetMode is "zone" or "line" ? Visibility.Visible : Visibility.Collapsed;
-        valueCaption.SetResourceReference(TextBlock.TextProperty, TargetMode == "line" ? "FemAreaLoadValueLine" : "FemAreaLoadValue");
+        valueCaption.SetResourceReference(TextBlock.TextProperty, ValueCaptionKey);
     }
 
     void Ok_Click(object sender, RoutedEventArgs e)
     {
-        // Нераспознанное — «нужно число», ноль — «ненулевое давление»: ошибка у поля.
+        // Нераспознанное — «нужно число», ноль — «не ноль»: ошибка у поля с подписью по цели (давление или погонная).
         Helpers.FieldCheck.Clear(valueBox);
-        if (!Helpers.FieldCheck.Read(this, valueBox, "FemAreaLoadValue", out var kpa, Helpers.FieldCheck.NonZero)) return;
+        if (!Helpers.FieldCheck.Read(this, valueBox, ValueCaptionKey, out var kpa, Helpers.FieldCheck.NonZero)) return;
         PressurePa = kpa * 1e3;   // кПа → Па; у ломаной — кН/м → Н/м
         if (Validate?.Invoke(this) is { } error) { ShowError(error); return; }
         DialogResult = true;
