@@ -8711,8 +8711,8 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="WizardErrPlateBeamOnWall">Beam runs along a support line of group “{0}” — remove the beam or the wall</system:String>
    <system:String x:Key="WizardErrPlateZoneName">A name is required and must be unique among zones and lines</system:String>
    <system:String x:Key="WizardErrPlateZone">{0}</system:String>
-   <system:String x:Key="WizardErrPlateLoadZoneMissing">No zone “{0}” — choose a zone on the Loads tab</system:String>
-   <system:String x:Key="WizardErrPlateLoadLineMissing">No line “{0}” — choose a line on the Loads tab</system:String>
+   <system:String x:Key="WizardErrPlateLoadZoneMissing">No zone “{0}” — choose a zone in the load row</system:String>
+   <system:String x:Key="WizardErrPlateLoadLineMissing">No line “{0}” — choose a line in the load row</system:String>
    <system:String x:Key="WizardNotePlateZoneOutside">Zone “{0}” is outside the slab — no load is created</system:String>
    <system:String x:Key="WizardNotePlateZonePartial">Zone “{0}” is partly outside the slab or over an opening — only the part on the slab is loaded</system:String>
    <system:String x:Key="WizardNotePlateLoadLineOutside">Line “{0}” is outside the slab — no load is created</system:String>

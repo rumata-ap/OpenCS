@@ -8711,8 +8711,8 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="WizardErrPlateBeamOnWall">Балка идёт по линии опоры группы «{0}» — уберите балку или стену</system:String>
    <system:String x:Key="WizardErrPlateZoneName">Имя обязательно и не должно повторяться среди зон и линий</system:String>
    <system:String x:Key="WizardErrPlateZone">{0}</system:String>
-   <system:String x:Key="WizardErrPlateLoadZoneMissing">Нет зоны «{0}» — выберите зону на вкладке «Нагрузки»</system:String>
-   <system:String x:Key="WizardErrPlateLoadLineMissing">Нет линии «{0}» — выберите линию на вкладке «Нагрузки»</system:String>
+   <system:String x:Key="WizardErrPlateLoadZoneMissing">Нет зоны «{0}» — выберите зону в строке нагрузки</system:String>
+   <system:String x:Key="WizardErrPlateLoadLineMissing">Нет линии «{0}» — выберите линию в строке нагрузки</system:String>
    <system:String x:Key="WizardNotePlateZoneOutside">Зона «{0}» вне плиты — нагрузка по ней не создаётся</system:String>
    <system:String x:Key="WizardNotePlateZonePartial">Зона «{0}» частично вне плиты или над отверстием — нагружается часть на плите</system:String>
    <system:String x:Key="WizardNotePlateLoadLineOutside">Линия «{0}» вне плиты — нагрузка по ней не создаётся</system:String>
