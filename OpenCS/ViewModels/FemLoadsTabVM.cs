@@ -205,7 +205,9 @@ public sealed class FemElementLoadRow(FemLoadsTabVM owner, FemElementLoad load, 
     readonly FemElementLoadView _view = new(load, groups);
     public FemElementLoad Load { get; } = load;
     public override object Source => Load;
-    public override bool IsEditable => _view.IsManual && Load.LoadKind == FemElementLoadKinds.Uniform;
+    /// <summary>Ручная равномерная (кПа) и погонная по ломаной (кН/м): значение и направление; геометрия — копией.</summary>
+    public override bool IsEditable =>
+        _view.IsManual && Load.LoadKind is FemElementLoadKinds.Uniform or FemElementLoadKinds.Line;
     public string Kind => Loc.S("FemElementLoadKind_" + Load.LoadKind);
     public string Target => _view.TargetText;
     public string? OriginText => _view.IsManual ? null : FemMeshNodeRow.DescribeOrigin(Load.Origin);
@@ -217,8 +219,12 @@ public sealed class FemElementLoadRow(FemLoadsTabVM owner, FemElementLoad load, 
         {
             if (!IsEditable) { Refresh(); return; }
             if (!owner.TryNumber(value, this, out var kpa)) return;
-            if (kpa == 0) { owner.Reject(Loc.S("FemAreaLoadZero"), this); return; }
-            Replace(l => l.SetValues([kpa * 1e3]));
+            if (kpa == 0)
+            {
+                owner.Reject(Loc.S(Load.LoadKind == FemElementLoadKinds.Line ? "FemAreaLoadZeroLine" : "FemAreaLoadZero"), this);
+                return;
+            }
+            Replace(l => l.SetValues([kpa * 1e3]));   // кПа → Па; у погонной — кН/м → Н/м
         }
     }
 

@@ -4529,6 +4529,7 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="FemAreaLoadDelete">Удалить выбранную</system:String>
     <system:String x:Key="FemAreaLoadNoCase">Выберите загружение.</system:String>
     <system:String x:Key="FemAreaLoadZero">Введите ненулевое давление, кПа.</system:String>
+    <system:String x:Key="FemAreaLoadZeroLine">Введите ненулевую погонную нагрузку, кН/м.</system:String>
     <system:String x:Key="FemAreaLoadNoSelection">Ничего не выделено: выделите пластины (КонЭ) или КЭ сетки в 3D-виде.</system:String>
     <system:String x:Key="FemAreaLoadNoGroup">Выберите группу.</system:String>
     <system:String x:Key="FemAreaLoadNoTags">Введите номера КЭ.</system:String>
@@ -7955,7 +7956,7 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="FemMemberLoadPx">Px, кН</system:String>
    <system:String x:Key="FemMemberLoadPy">Py, кН</system:String>
    <system:String x:Key="FemMemberLoadPz">Pz, кН</system:String>
-   <system:String x:Key="FemLoadsColAreaValueTip">Равномерная — кПа на пластинах, кН/м на стержнях; сосредоточенная — кН; собственный вес — коэффициент.</system:String>
+   <system:String x:Key="FemLoadsColAreaValueTip">Равномерная — кПа на пластинах, кН/м на стержнях; погонная по ломаной — кН/м; сосредоточенная — кН; собственный вес — коэффициент.</system:String>
    <system:String x:Key="FemAreaLoadCase">Загружение: {0}</system:String>
    <system:String x:Key="CliFemErrVector3">Нужен массив из трёх чисел [x, y, z].</system:String>
    <system:String x:Key="CliFemErrOnlyPermanent">Только у постоянного загружения (type: permanent).</system:String>

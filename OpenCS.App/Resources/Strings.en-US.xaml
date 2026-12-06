@@ -4529,6 +4529,7 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="FemAreaLoadDelete">Delete selected</system:String>
     <system:String x:Key="FemAreaLoadNoCase">Select a load case.</system:String>
     <system:String x:Key="FemAreaLoadZero">Enter a non-zero pressure, kPa.</system:String>
+    <system:String x:Key="FemAreaLoadZeroLine">Enter a non-zero line load, kN/m.</system:String>
     <system:String x:Key="FemAreaLoadNoSelection">Nothing selected: select plates (members) or mesh elements in the 3D view.</system:String>
     <system:String x:Key="FemAreaLoadNoGroup">Select a group.</system:String>
     <system:String x:Key="FemAreaLoadNoTags">Enter element numbers.</system:String>
@@ -7955,7 +7956,7 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="FemMemberLoadPx">Px, kN</system:String>
    <system:String x:Key="FemMemberLoadPy">Py, kN</system:String>
    <system:String x:Key="FemMemberLoadPz">Pz, kN</system:String>
-   <system:String x:Key="FemLoadsColAreaValueTip">Uniform — kPa on plates, kN/m on bars; point — kN; self-weight — factor.</system:String>
+   <system:String x:Key="FemLoadsColAreaValueTip">Uniform — kPa on plates, kN/m on bars; polyline line load — kN/m; point — kN; self-weight — factor.</system:String>
    <system:String x:Key="FemAreaLoadCase">Load case: {0}</system:String>
    <system:String x:Key="CliFemErrVector3">Expected an array of three numbers [x, y, z].</system:String>
    <system:String x:Key="CliFemErrOnlyPermanent">Only for a permanent load case (type: permanent).</system:String>
