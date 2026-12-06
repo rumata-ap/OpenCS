@@ -110,6 +110,9 @@ public sealed record SketchMeshGrid(double Step) : SketchItem;
 /// зона в загружении не нагружена — только контур).</summary>
 public sealed record SketchZone(IReadOnlyList<(double U, double V)> Points, string Name, double Q) : SketchItem;
 
+/// <summary>Точка заданного смещения опоры в плане, м, с подписью компонент (загружение — выбранное на эскизе).</summary>
+public sealed record SketchDisplacement(double U, double V, string Text) : SketchItem;
+
 /// <summary>Линия погонной нагрузки в плане: ломаная, м, имя; q — сумма нагрузок по линии выбранного загружения, кН/м
 /// (плюс вниз; 0 — не нагружена).</summary>
 public sealed record SketchLoadLine(IReadOnlyList<(double U, double V)> Points, string Name, double Q) : SketchItem;

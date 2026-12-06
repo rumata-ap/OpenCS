@@ -83,6 +83,9 @@ public sealed partial class WizardSketchCanvas
     static readonly Pen ZoneLoadedPen = CreateDashPen(LoadBrush, 1.4);
     static readonly Pen ZoneIdlePen = CreateDashPen(Frozen(new SolidColorBrush(Color.FromRgb(0x9E, 0x9E, 0x9E))), 1);
     static readonly Pen LoadLinePen = FrozenPen(LoadBrush, 2.4);
+    static readonly Brush DisplacementBrush = Frozen(new SolidColorBrush(Color.FromRgb(0x6A, 0x1B, 0x9A)));
+    static readonly Brush DisplacementFill = Frozen(new SolidColorBrush(Color.FromArgb(0x60, 0x6A, 0x1B, 0x9A)));
+    static readonly Pen DisplacementPen = FrozenPen(DisplacementBrush, 1.2);
 
     static Pen CreateDashPen(Brush brush, double width)
     {
@@ -353,6 +356,22 @@ public sealed partial class WizardSketchCanvas
             }
             else dc.DrawEllipse(PointBrush, null, c, 2, 2);
             Label(Number(Math.Abs(f.Value)) + " " + Loc.S("WizardUnitKn"), PointBrush, c.X + ForceR + 3, c.Y - ForceR - LabelH + 4);
+        }
+
+        // смещения опор выбранного загружения — ромб с подписью компонент (мм, мрад)
+        foreach (var d in s.Items.OfType<SketchDisplacement>())
+        {
+            var c = new Point(X(d.U), Y(d.V));
+            double r = ForceR;
+            var g = new StreamGeometry();
+            using (var ctx = g.Open())
+            {
+                ctx.BeginFigure(new Point(c.X, c.Y - r), true, true);
+                ctx.PolyLineTo([new Point(c.X + r, c.Y), new Point(c.X, c.Y + r), new Point(c.X - r, c.Y)], true, false);
+            }
+            g.Freeze();
+            dc.DrawGeometry(DisplacementFill, DisplacementPen, g);
+            Label(d.Text, DisplacementBrush, c.X + r + 3, c.Y + 2);
         }
 
         if (ShowNodeLabels && plate != null)

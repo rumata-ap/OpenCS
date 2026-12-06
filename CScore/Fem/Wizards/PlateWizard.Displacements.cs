@@ -38,6 +38,43 @@ public static partial class PlateWizard
             && Math.Sqrt((e.X - x) * (e.X - x) + (e.Y - y) * (e.Y - y)) <= radius);
     }
 
+    /// <summary>
+    /// Опорные точки мастера для совмещения точек смещений (из результата другой схемы): колонны (стержень — низ, точка —
+    /// отметка плиты), куски стен и опёртые стороны — с шагом сетки по длине (отметка плиты; низ стены-пластины).
+    /// </summary>
+    public static List<FieldVec3> SupportPoints(PlateWizardParams p)
+    {
+        var result = new List<FieldVec3>();
+        double z = p.Contour.Z, step = p.MeshStepM > 0 ? p.MeshStepM : 0.5;
+        foreach (var c in Columns(p))
+        {
+            var g = p.ColumnGroups[c.Group];
+            result.Add(new FieldVec3(c.X, c.Y, g.Kind == PlateColumnKind.Bar ? z - g.HeightBelow : z));
+        }
+        void Segment(double x1, double y1, double x2, double y2, double zz)
+        {
+            double len = Math.Sqrt((x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1));
+            int n = Math.Max(1, (int)Math.Ceiling(len / step));
+            for (int k = 0; k <= n; k++) result.Add(new FieldVec3(x1 + (x2 - x1) * k / n, y1 + (y2 - y1) * k / n, zz));
+        }
+        if (p.Contour.Hull.Count >= 3)
+        {
+            foreach (var q in PlateWallLayout.Pieces(p.Contour, p.Walls).Pieces)
+                Segment(q.X1, q.Y1, q.X2, q.Y2, p.Walls[q.Group].Kind == PlateWallKind.Plate ? z - p.Walls[q.Group].Height : z);
+            var hull = p.Contour.Hull;
+            foreach (var side in PlateContourSides.Split(hull))
+            {
+                if (PlateContourSides.SupportOf(side, p.Sides) == PlateEdgeSupport.Free) continue;
+                foreach (int i in PlateContourSides.Edges(side, hull.Count))
+                {
+                    var a = hull[i]; var b = hull[(i + 1) % hull.Count];
+                    Segment(a[0], a[1], b[0], b[1], z);
+                }
+            }
+        }
+        return result;
+    }
+
     /// <summary>Замечания о точках полей смещений без опоры рядом (в пределах радиуса поля): смещение там не действует.
     /// Поля с неверными точками или радиусом не оцениваются.</summary>
     public static List<FemWizardIssue> DisplacementNotes(PlateWizardParams p)

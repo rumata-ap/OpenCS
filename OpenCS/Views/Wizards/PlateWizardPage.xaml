@@ -654,6 +654,110 @@
                 <TextBlock Text="{DynamicResource WizardPlateZonesHint}" Style="{StaticResource Hint}"/>
             </StackPanel>
         </TabItem>
+        <!-- Заданные смещения опор: поля по загружениям — таблица точек или перемещения из результата -->
+        <TabItem Header="{DynamicResource WizardPlateTabDisplacements}">
+            <StackPanel Margin="6">
+                <TextBlock Text="{DynamicResource WizardPlateDisplacements}" Style="{StaticResource Head}"/>
+                <WrapPanel>
+                    <Button Content="{DynamicResource WizardPlateDispAdd}" Style="{StaticResource Btn}" Command="{Binding AddDisplacementCommand}"/>
+                    <Button Content="{DynamicResource WizardPlateDispRemove}" Style="{StaticResource Btn}" Command="{Binding RemoveDisplacementCommand}"/>
+                </WrapPanel>
+                <ListBox x:Name="DisplacementsList" ItemsSource="{Binding Displacements}" SelectedItem="{Binding SelectedDisplacement}"
+                         MaxHeight="110" Margin="0,6,0,0">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel>
+                                <TextBlock Text="{Binding Title}"/>
+                                <TextBlock Text="{Binding Error}" Style="{StaticResource Err}" FontSize="11"/>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <TextBlock Text="{Binding DisplacementsWarning}" Foreground="DarkOrange" TextWrapping="Wrap" Margin="0,2,0,0"
+                           Visibility="{Binding Text, RelativeSource={RelativeSource Self}, Converter={x:Static local:WizardVisibility.NotEmpty}}"/>
+                <StackPanel x:Name="DisplacementEditor" DataContext="{Binding SelectedDisplacement}" Margin="0,8,0,0"
+                            Visibility="{Binding DataContext.HasSelectedDisplacement, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVis}}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" MinWidth="170"/>
+                            <ColumnDefinition/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <TextBlock Text="{DynamicResource WizardPlateDispName}" Style="{StaticResource Cap}"/>
+                        <TextBox Grid.Column="1" Margin="0,4,0,0" Width="200" HorizontalAlignment="Left"
+                                 Text="{Binding Name, UpdateSourceTrigger=PropertyChanged, Delay=300}"/>
+                        <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding NameError}" Style="{StaticResource Err}"/>
+                        <TextBlock Grid.Row="2" Text="{DynamicResource WizardPlateDispLoadCase}" Style="{StaticResource Cap}"/>
+                        <ComboBox Grid.Row="2" Grid.Column="1" Width="200" HorizontalAlignment="Left" Margin="0,4,0,0"
+                                  ItemsSource="{Binding LoadCaseOptions}" SelectedItem="{Binding LoadCase}"/>
+                        <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding LoadCaseError}" Style="{StaticResource Err}"/>
+                        <TextBlock Grid.Row="4" Text="{DynamicResource WizardPlateDispMethod}" Style="{StaticResource Cap}"/>
+                        <ComboBox Grid.Row="4" Grid.Column="1" Width="200" HorizontalAlignment="Left" Margin="0,4,0,0"
+                                  ItemsSource="{x:Static vm:PlateDisplacementVM.Methods}" DisplayMemberPath="Label" SelectedValuePath="Value"
+                                  SelectedValue="{Binding Method}"/>
+                        <TextBlock Grid.Row="5" Text="{Binding RadiusLabel}" Style="{StaticResource Cap}"/>
+                        <TextBox Grid.Row="5" Grid.Column="1" Margin="0,4,0,0" Width="80" HorizontalAlignment="Left"
+                                 Text="{Binding Radius, Converter={StaticResource Num}, UpdateSourceTrigger=PropertyChanged, Delay=300}"/>
+                        <TextBlock Grid.Row="6" Grid.Column="1" Text="{Binding RadiusError}" Style="{StaticResource Err}"/>
+                        <TextBlock Grid.Row="7" Text="{DynamicResource WizardPlateDispShift}" Style="{StaticResource Cap}"/>
+                        <StackPanel Grid.Row="7" Grid.Column="1" Orientation="Horizontal" Margin="0,4,0,0">
+                            <TextBlock Text="X" VerticalAlignment="Center" Margin="0,0,3,0"/>
+                            <TextBox Width="60" Text="{Binding ShiftX, Converter={StaticResource Num}, UpdateSourceTrigger=PropertyChanged, Delay=300}"/>
+                            <TextBlock Text="Y" VerticalAlignment="Center" Margin="8,0,3,0"/>
+                            <TextBox Width="60" Text="{Binding ShiftY, Converter={StaticResource Num}, UpdateSourceTrigger=PropertyChanged, Delay=300}"/>
+                            <TextBlock Text="Z" VerticalAlignment="Center" Margin="8,0,3,0"/>
+                            <TextBox Width="60" Text="{Binding ShiftZ, Converter={StaticResource Num}, UpdateSourceTrigger=PropertyChanged, Delay=300}"/>
+                        </StackPanel>
+                    </Grid>
+                    <TextBlock Text="{DynamicResource WizardPlateDispPoints}" Style="{StaticResource Head}"/>
+                    <WrapPanel>
+                        <Button Content="{DynamicResource WizardPlateColumnPaste}" Style="{StaticResource Btn}" Command="{Binding PasteCommand}"/>
+                        <Button Content="{DynamicResource WizardPlateDispFromResult}" Style="{StaticResource Btn}"
+                                Command="{Binding DataContext.DisplacementFromResultCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
+                        <Button Content="{DynamicResource WizardPlateDispFit}" Style="{StaticResource Btn}"
+                                Command="{Binding DataContext.FitDisplacementCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
+                    </WrapPanel>
+                    <TextBlock Text="{Binding Origin}" Style="{StaticResource Hint}"
+                               Visibility="{Binding HasOrigin, Converter={StaticResource BoolToVis}}"/>
+                    <TextBlock Text="{Binding FitSummary}" Style="{StaticResource Hint}"
+                               Visibility="{Binding Text, RelativeSource={RelativeSource Self}, Converter={x:Static local:WizardVisibility.NotEmpty}}"/>
+                    <DataGrid x:Name="DisplacementPointsGrid" Style="{StaticResource Grid}" ItemsSource="{Binding Points}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="{DynamicResource WizardPlateLoadX}" Width="*"
+                                                Binding="{Binding X, Converter={StaticResource Num}, UpdateSourceTrigger=LostFocus}"/>
+                            <DataGridTextColumn Header="{DynamicResource WizardPlateLoadY}" Width="*"
+                                                Binding="{Binding Y, Converter={StaticResource Num}, UpdateSourceTrigger=LostFocus}"/>
+                            <DataGridTextColumn Header="{DynamicResource WizardPlateDispZ}" Width="*"
+                                                Binding="{Binding ZText, UpdateSourceTrigger=LostFocus}"/>
+                            <DataGridTextColumn Header="{DynamicResource WizardPlateDispColUz}" Width="*"
+                                                Binding="{Binding Uz, Converter={StaticResource Num}, UpdateSourceTrigger=LostFocus}"/>
+                            <DataGridTextColumn Header="{DynamicResource WizardPlateDispColUx}" Width="*"
+                                                Binding="{Binding Ux, Converter={StaticResource Num}, UpdateSourceTrigger=LostFocus}"/>
+                            <DataGridTextColumn Header="{DynamicResource WizardPlateDispColUy}" Width="*"
+                                                Binding="{Binding Uy, Converter={StaticResource Num}, UpdateSourceTrigger=LostFocus}"/>
+                            <DataGridTextColumn Header="{DynamicResource WizardPlateDispColRx}" Width="*"
+                                                Binding="{Binding Rx, Converter={StaticResource Num}, UpdateSourceTrigger=LostFocus}"/>
+                            <DataGridTextColumn Header="{DynamicResource WizardPlateDispColRy}" Width="*"
+                                                Binding="{Binding Ry, Converter={StaticResource Num}, UpdateSourceTrigger=LostFocus}"/>
+                            <DataGridTextColumn Header="{DynamicResource WizardPlateDispColRz}" Width="*"
+                                                Binding="{Binding Rz, Converter={StaticResource Num}, UpdateSourceTrigger=LostFocus}"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <TextBlock Text="{Binding PointsError}" Style="{StaticResource Err}"/>
+                </StackPanel>
+                <TextBlock Text="{Binding DisplacementsError}" Style="{StaticResource Err}"/>
+                <TextBlock Text="{DynamicResource WizardPlateDispHint}" Style="{StaticResource Hint}"/>
+            </StackPanel>
+        </TabItem>
         <!-- Сечение и сетка -->
         <TabItem Header="{DynamicResource WizardPlateTabSection}">
             <StackPanel Margin="6">

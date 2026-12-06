@@ -137,7 +137,13 @@ public sealed class PlateWizardVM : ViewModelBase, IFemWizardPageVM
             [new("uniform", Loc.S("WizardAddPlateUniform")), new("zone", Loc.S("WizardAddPlateZone")), new("line", Loc.S("WizardAddPlateLine")),
              new("point", Loc.S("WizardAddPlatePoint"))], NewLoadRow)
         { LoadsHint = Loc.S("WizardPlateLoadsHint") };
-        LoadCases.Edited += _ => { UpdateZoneOptions(); Revalidate(); };
+        LoadCases.Edited += _ => { UpdateZoneOptions(); UpdateDisplacementOptions(); Revalidate(); };
+        AddDisplacementCommand = new RelayCommand(_ => AddDisplacement());
+        RemoveDisplacementCommand = new RelayCommand(_ => RemoveDisplacement(), _ => _selectedDisplacement != null);
+        DisplacementFromResultCommand = new RelayCommand(_ => TakeFromResult(),
+            _ => _selectedDisplacement != null && ResultSource != null && ResultPicker != null);
+        FitDisplacementCommand = new RelayCommand(_ => FitDisplacement(), _ => _selectedDisplacement is { Points.Count: > 0 });
+        Displacements.CollectionChanged += (_, _) => Revalidate();
         AddZoneCommand = new RelayCommand(_ => AddZone(PlateZoneKind.Area));
         AddLoadLineCommand = new RelayCommand(_ => AddZone(PlateZoneKind.Line));
         RemoveZoneCommand = new RelayCommand(_ => RemoveZone(), _ => _selectedZone != null);
@@ -550,6 +556,127 @@ public sealed class PlateWizardVM : ViewModelBase, IFemWizardPageVM
                 r.ZoneOptions = r.IsLine ? lines : r.IsZone ? areas : [];
     }
 
+    /// <summary>Поля заданных смещений опор.</summary>
+    public System.Collections.ObjectModel.ObservableCollection<PlateDisplacementVM> Displacements { get; } = [];
+
+    PlateDisplacementVM? _selectedDisplacement;
+    string? _displacementsWarning, _displacementsError;
+
+    /// <summary>Поле смещений в редакторе.</summary>
+    public PlateDisplacementVM? SelectedDisplacement
+    {
+        get => _selectedDisplacement;
+        set
+        {
+            if (_selectedDisplacement == value) return;
+            _selectedDisplacement = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(HasSelectedDisplacement));
+            System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+        }
+    }
+    public bool HasSelectedDisplacement => _selectedDisplacement != null;
+
+    public System.Windows.Input.ICommand AddDisplacementCommand { get; }
+    public System.Windows.Input.ICommand RemoveDisplacementCommand { get; }
+    public System.Windows.Input.ICommand DisplacementFromResultCommand { get; }
+    public System.Windows.Input.ICommand FitDisplacementCommand { get; }
+
+    /// <summary>Источник «из результата» (диалог по БД проекта); null — недоступно (тесты, консоль).</summary>
+    public Func<PlateDisplacementResultVM>? ResultSource { get; set; }
+
+    /// <summary>Окно выбора результата (задаёт страница): точки или null — отмена.</summary>
+    public Func<PlateDisplacementResultVM, FemDisplacementTable?>? ResultPicker { get; set; }
+
+    /// <summary>Точки смещений без опоры рядом (замечание, не ошибка).</summary>
+    public string? DisplacementsWarning { get => _displacementsWarning; private set => Set(ref _displacementsWarning, value); }
+    public string? DisplacementsError { get => _displacementsError; private set => Set(ref _displacementsError, value); }
+
+    PlateDisplacementVM NewDisplacementVM(PlateDisplacementParams d)
+    {
+        var vm = PlateDisplacementVM.Create(d);
+        vm.LoadCaseOptions = LoadCaseNames();
+        vm.Edited += _ => Revalidate();
+        return vm;
+    }
+
+    List<string> LoadCaseNames() => [.. LoadCases.Cases.Select(c => c.Tag.Trim()).Where(t => t.Length > 0)];
+
+    void UpdateDisplacementOptions()
+    {
+        var names = LoadCaseNames();
+        foreach (var d in Displacements) d.LoadCaseOptions = names;
+    }
+
+    /// <summary>
+    /// Новое поле: имя «Смещения N», загружение — выбранное (иначе последнее), одна точка — первая колонна (иначе центр
+    /// габарита) с осадкой 10 мм.
+    /// </summary>
+    public PlateDisplacementVM AddDisplacement()
+    {
+        int n = 1;
+        string name;
+        do name = string.Format(CultureInfo.CurrentCulture, Loc.S("WizardPlateDispNew"), n++);
+        while (Displacements.Any(d => PlateWizardValidator.SameName(d.Name, name)));
+        var names = LoadCaseNames();
+        int sel = LoadCases.SelectedCaseIndex;
+        string lc = sel >= 0 && sel < LoadCases.Cases.Count ? LoadCases.Cases[sel].Tag.Trim() : names.LastOrDefault() ?? "";
+        var p = ToParams();
+        var (x0, y0, x1, y1) = Bounds();
+        var (px, py) = (Math.Round((x0 + x1) / 2, 6), Math.Round((y0 + y1) / 2, 6));
+        try { if (PlateWizard.Columns(p).FirstOrDefault() is { } c) (px, py) = (c.X, c.Y); }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { }
+        var vm = NewDisplacementVM(new PlateDisplacementParams
+        {
+            Name = name, LoadCase = lc, Points = [new PlateDisplacementPoint { X = px, Y = py, Uz = -10 }],
+        });
+        Displacements.Add(vm);
+        SelectedDisplacement = vm;
+        return vm;
+    }
+
+    void RemoveDisplacement()
+    {
+        if (_selectedDisplacement is not { } d) return;
+        int i = Displacements.IndexOf(d);
+        Displacements.Remove(d);
+        SelectedDisplacement = Displacements.Count == 0 ? null : Displacements[Math.Min(i, Displacements.Count - 1)];
+    }
+
+    void TakeFromResult()
+    {
+        if (_selectedDisplacement is not { } d || ResultSource == null || ResultPicker == null) return;
+        if (ResultPicker(ResultSource()) is { } table) d.SetFromResult(table);
+    }
+
+    /// <summary>
+    /// «Совместить с опорами»: сдвиг точек поля к опорам мастера (<see cref="PlateWizard.SupportPoints"/>) итерациями
+    /// «ближайшая опора → средний сдвиг» (<see cref="CScore.Fem.Fields.FieldAlignmentFit.ByPoints"/>); с Z у всех точек — и по
+    /// вертикали. Итог — невязка под кнопкой.
+    /// </summary>
+    public void FitDisplacement()
+    {
+        if (_selectedDisplacement is not { Points.Count: > 0 } d) return;
+        var p = ToParams();
+        List<CScore.Fem.Fields.FieldVec3> targets;
+        try { targets = PlateWizard.SupportPoints(p); }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { targets = []; }
+        if (targets.Count == 0)
+        {
+            d.FitSummary = Loc.S("WizardPlateDispFitNoSupports");
+            return;
+        }
+        bool hasZ = d.Points.All(q => q.Z != null);
+        var source = d.Points.Select(q => new CScore.Fem.Fields.FieldVec3(q.X, q.Y, q.Z ?? p.Contour.Z)).ToList();
+        var start = new CScore.Fem.Fields.FieldAlignment(Dx: d.ShiftX, Dy: d.ShiftY, Dz: hasZ ? d.ShiftZ : 0);
+        var fit = CScore.Fem.Fields.FieldAlignmentFit.ByPoints(start, source, targets, hasZ);
+        double R(double v) => Math.Round(v, 4) + 0.0;
+        d.ShiftX = R(fit.Alignment.Dx);
+        d.ShiftY = R(fit.Alignment.Dy);
+        if (hasZ) d.ShiftZ = R(fit.Alignment.Dz);
+        d.FitSummary = string.Format(CultureInfo.CurrentCulture, Loc.S("WizardPlateDispFitSummary"), fit.Median, fit.Max);
+    }
+
     public double MeshStepM { get => _meshStepM; set => SetAndCheck(ref _meshStepM, value); }
 
     public FemWizardPlateKind PlateKind
@@ -713,6 +840,7 @@ public sealed class PlateWizardVM : ViewModelBase, IFemWizardPageVM
         Walls = [.. Walls.Select(g => g.ToParams())],
         Beams = [.. Beams.Select(g => g.ToParams())],
         Zones = [.. Zones.Select(z => z.ToParams())],
+        Displacements = [.. Displacements.Select(d => d.ToParams())],
         Grids = _grids,
         LoadCases = LoadCases.Cases.Select(c =>
         {
@@ -747,6 +875,9 @@ public sealed class PlateWizardVM : ViewModelBase, IFemWizardPageVM
             SelectedZone = Zones.FirstOrDefault();
             LoadCases.Load(p.LoadCases.Select(lc => LoadCases.Row(lc, lc.Loads.Select(PlateLoadRowVM.Create))).ToList());
             UpdateZoneOptions();
+            Displacements.Clear();
+            foreach (var d in p.Displacements) Displacements.Add(NewDisplacementVM(d));
+            SelectedDisplacement = Displacements.FirstOrDefault();
             foreach (var n in new[] { nameof(MeshStepM), nameof(PlateKind), nameof(IsNewPlate),
                          nameof(IsExistingPlate), nameof(PlateTag), nameof(H), nameof(Concrete), nameof(Rebar) })
                 OnPropertyChanged(n);
@@ -782,6 +913,8 @@ public sealed class PlateWizardVM : ViewModelBase, IFemWizardPageVM
         WallBeamState(p, errors);
         ZonesWarning = errors.Any(e => e.Path.StartsWith("contour", StringComparison.Ordinal)) ? null
             : FemWizardFieldVM.Join(FemWizardAuthoring.Localize(PlateWizard.ZoneNotes(p)).Select(e => e.Message));
+        DisplacementsWarning = errors.Any(e => e.Path.StartsWith("contour", StringComparison.Ordinal)) ? null
+            : FemWizardFieldVM.Join(FemWizardAuthoring.Localize(PlateWizard.DisplacementNotes(p)).Select(e => e.Message));
         bool fresh = !errors.Any(e => !IsPlatePath(e.Path));
         if (fresh)
             Sketch = PlateWizardSketch.Build(p, LoadCases.SelectedCaseIndex);
@@ -824,6 +957,9 @@ public sealed class PlateWizardVM : ViewModelBase, IFemWizardPageVM
     static readonly System.Text.RegularExpressions.Regex ZonePath =
         new(@"^zones\[(\d+)\]", System.Text.RegularExpressions.RegexOptions.Compiled);
 
+    static readonly System.Text.RegularExpressions.Regex DisplacementPath =
+        new(@"^displacements\[(\d+)\]", System.Text.RegularExpressions.RegexOptions.Compiled);
+
     static readonly System.Text.RegularExpressions.Regex BeamPath =
         new(@"^beams\[(\d+)\]", System.Text.RegularExpressions.RegexOptions.Compiled);
 
@@ -850,8 +986,14 @@ public sealed class PlateWizardVM : ViewModelBase, IFemWizardPageVM
         for (int i = 0; i < Walls.Count; i++) Walls[i].ApplyErrors(errors, $"walls[{i}]");
         for (int i = 0; i < Beams.Count; i++) Beams[i].ApplyErrors(errors, $"beams[{i}]");
         for (int i = 0; i < Zones.Count; i++) Zones[i].ApplyErrors(errors, $"zones[{i}]");
+        for (int i = 0; i < Displacements.Count; i++) Displacements[i].ApplyErrors(errors, $"displacements[{i}]");
         foreach (var e in errors)
         {
+            if (DisplacementPath.IsMatch(e.Path))
+            {
+                Add(plain, "displacements", $"{PathLabel(e.Path)}: {e.Message}");
+                continue;
+            }
             if (ZonePath.IsMatch(e.Path))
             {
                 Add(plain, "zones", $"{PathLabel(e.Path)}: {e.Message}");
@@ -892,6 +1034,7 @@ public sealed class PlateWizardVM : ViewModelBase, IFemWizardPageVM
         WallsError = P("walls");
         BeamsError = P("beams");
         ZonesError = P("zones");
+        DisplacementsError = P("displacements");
         LoadCases.Error = P("loadCases");
         for (int i = 0; i < LoadCases.Cases.Count; i++)
         {
@@ -948,6 +1091,8 @@ public sealed class PlateWizardVM : ViewModelBase, IFemWizardPageVM
                 => $"{Loc.S("WizardPlateBeams")} «{(bi < Beams.Count ? Beams[bi].Title : (bi + 1).ToString(CultureInfo.CurrentCulture))}»",
             _ when ZonePath.Match(path) is { Success: true } z && int.Parse(z.Groups[1].Value, CultureInfo.InvariantCulture) is var zi
                 => $"{Loc.S("WizardPlateZones")} «{(zi < Zones.Count ? Zones[zi].Name : (zi + 1).ToString(CultureInfo.CurrentCulture))}»",
+            _ when DisplacementPath.Match(path) is { Success: true } dm && int.Parse(dm.Groups[1].Value, CultureInfo.InvariantCulture) is var di
+                => $"{Loc.S("WizardPlateDisplacements")} «{(di < Displacements.Count ? Displacements[di].Name : (di + 1).ToString(CultureInfo.CurrentCulture))}»",
             "loadCases" => Loc.S("WizardLoadCases"),
             "tag" => Loc.S("WizardSchemaTag"),
             _ => path,

@@ -44,6 +44,7 @@ public sealed class FemWizardWindowVM : ViewModelBase
             app.Db.GetCoordinateGrids(null))
         {
             PoolContours = [.. app.Db.Contours],
+            ResultSource = () => new PlateDisplacementResultVM(app.Db),
         };
         Plate.Load(prefs.Plate ?? FemWizardDefaults.Plate());
         foreach (IFemWizardPageVM page in new IFemWizardPageVM[] { Beam, Frame, Truss, Plate })

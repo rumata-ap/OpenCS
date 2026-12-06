@@ -181,7 +181,25 @@ public static class PlateWizardSketch
         if (hasLoad)
             foreach (var l in p.LoadCases[loadCaseIndex].Loads)
                 if (l.Kind == PlateLoadKind.Point && l.F != 0) s.Items.Add(new SketchNormalForce(l.X, l.Y, l.F));
+
+        // смещения опор выбранного загружения: точки полей (со сдвигом) с подписью ненулевых компонент
+        if (hasLoad)
+            foreach (var d in p.Displacements.Where(d => PlateWizardValidator.SameName(d.LoadCase, p.LoadCases[loadCaseIndex].Tag)))
+                foreach (var dp in d.Points)
+                {
+                    var (x, y) = PlateWizard.DisplacementAt(d, dp);
+                    if (double.IsFinite(x) && double.IsFinite(y)) s.Items.Add(new SketchDisplacement(x, y, DisplacementLabel(dp)));
+                }
         return s;
+    }
+
+    /// <summary>Подпись точки смещений: ненулевые компоненты («Δz −10», «φy 0,5»; мм и мрад) или «0».</summary>
+    public static string DisplacementLabel(PlateDisplacementPoint q)
+    {
+        var parts = new[] { ("Δx", q.Ux), ("Δy", q.Uy), ("Δz", q.Uz), ("φx", q.Rx), ("φy", q.Ry), ("φz", q.Rz) }
+            .Where(t => t.Item2 != 0 && double.IsFinite(t.Item2))
+            .Select(t => $"{t.Item1} {t.Item2.ToString("0.###", CultureInfo.CurrentCulture).Replace('-', '−')}").ToList();
+        return parts.Count == 0 ? "0" : string.Join("; ", parts);
     }
 
     /// <summary>

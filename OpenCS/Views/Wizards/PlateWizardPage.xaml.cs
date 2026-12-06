@@ -20,6 +20,7 @@ public partial class PlateWizardPage : UserControl
             if (DataContext is not PlateWizardVM vm) return;
             vm.Contour.DxfPicker = PickDxf;
             vm.Contour.PoolPicker = vm.PoolContours.Count > 0 ? () => PickPool(vm) : null;
+            vm.ResultPicker = PickResult;
             System.Windows.Input.CommandManager.InvalidateRequerySuggested();
         };
     }
@@ -38,6 +39,12 @@ public partial class PlateWizardPage : UserControl
         }
         var w = new PlateDxfImportWindow(dxf) { Owner = Window.GetWindow(this) };
         return w.ShowDialog() == true ? dxf.Import() : null;
+    }
+
+    OpenCS.Services.FemDisplacementTable? PickResult(PlateDisplacementResultVM source)
+    {
+        var w = new PlateDisplacementResultWindow(source) { Owner = Window.GetWindow(this) };
+        return w.ShowDialog() == true ? w.Table : null;
     }
 
     PlateContourImport? PickPool(PlateWizardVM vm)

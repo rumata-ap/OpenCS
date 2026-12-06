@@ -281,8 +281,9 @@ public sealed class FemWizardWindowTests : IDisposable
             Layout(host);
             var page = Assert.IsType<PlateWizardPage>(Find<PlateWizardPage>(host));
             var tabs = Assert.IsType<System.Windows.Controls.TabControl>(Find<System.Windows.Controls.TabControl>(page));
-            // без Application заголовки (DynamicResource) пусты — вкладка по месту: «Контур», «Опоры», «Колонны», «Стены и балки», «Зоны нагрузок», «Сечение»
-            Assert.Equal(6, tabs.Items.Count);
+            // без Application заголовки (DynamicResource) пусты — вкладка по месту: «Контур», «Опоры», «Колонны», «Стены и балки»,
+            // «Зоны нагрузок», «Смещения», «Сечение»
+            Assert.Equal(7, tabs.Items.Count);
             tabs.SelectedIndex = 2;
             Layout(host);
             Pump();
@@ -354,6 +355,75 @@ public sealed class FemWizardWindowTests : IDisposable
             grid.RaiseEvent(inGrid);
             Assert.True(inGrid.Handled);
             Assert.Single(vm.Plate.Beams);
+            window.Close();
+        });
+    }
+
+    /// <summary>
+    /// Подсрез 5: вкладка «Смещения» — новое поле берёт выбранное загружение и первую колонну, точки на эскизе (только в
+    /// своём загружении), ошибка загружения у поля, вставка из буфера, «Совместить с опорами», параметры туда и обратно.
+    /// </summary>
+    [Fact]
+    public void PlatePage_DisplacementsTab_EditorSketchErrorsFitRoundTrip()
+    {
+        TestProjectDb.Create(DbPath);
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        StaThread.Run(() =>
+        {
+            using var ctx = HeadlessProjectContext.Open(DbPath, new TestLog(), new RecordingNotifier(), new RecordingBusyHost());
+            var vm = new FemWizardWindowVM(ctx, null, Path.Combine(_dir, "wizards.json"));
+            vm.Plate.Load(FemWizardDefaults.Plate());
+            var g = vm.Plate.AddColumnGroup(CScore.Fem.Wizards.PlateColumnSource.Steps);
+            g.X0 = 1.5; g.Y0 = 1.5; g.StepsX = "3"; g.StepsY = "3";
+            vm.Plate.LoadCases.SelectedCase = vm.Plate.LoadCases.Cases[^1];
+            string lc = vm.Plate.LoadCases.Cases[^1].Tag;
+            var d = vm.Plate.AddDisplacement();
+            Assert.Equal(lc, d.LoadCase);
+            Assert.Equal((1.5, 1.5, -10.0), (d.Points[0].X, d.Points[0].Y, d.Points[0].Uz));
+            Assert.Contains(lc, d.LoadCaseOptions);
+            vm.Kind = "plate";
+            var window = new FemWizardWindow(vm);
+            window.Measure(new Size(1180, 760));
+            window.Arrange(new Rect(0, 0, 1180, 760));
+            window.UpdateLayout();
+            Pump();
+            var host = Assert.IsType<System.Windows.Controls.ContentControl>(window.FindName("PageHost"));
+            Layout(host);
+            var page = Assert.IsType<PlateWizardPage>(Find<PlateWizardPage>(host));
+            var tabs = Assert.IsType<System.Windows.Controls.TabControl>(Find<System.Windows.Controls.TabControl>(page));
+            tabs.SelectedIndex = 5;
+            Layout(host);
+            Pump();
+            Assert.Equal(Visibility.Visible, Assert.IsType<System.Windows.Controls.StackPanel>(page.FindName("DisplacementEditor")).Visibility);
+            Assert.NotNull(vm.Plate.ResultSource);
+            Assert.NotNull(vm.Plate.ResultPicker);
+            var canvas = Assert.IsType<WizardSketchCanvas>(window.FindName("SketchCanvas"));
+            var marks = canvas.Sketch!.Items.OfType<CScore.Fem.Wizards.Sketch.SketchDisplacement>().ToList();
+            Assert.Equal("Δz −10", Assert.Single(marks).Text);
+            vm.Plate.LoadCases.SelectedCase = vm.Plate.LoadCases.Cases[0];
+            Pump();
+            if (vm.Plate.LoadCases.Cases.Count > 1)
+                Assert.Empty(vm.Plate.Sketch!.Items.OfType<CScore.Fem.Wizards.Sketch.SketchDisplacement>());
+
+            // ошибка загружения — у поля и в списке; эскиз помечен устаревшим
+            d.LoadCase = "Нет такого";
+            Assert.NotNull(d.LoadCaseError);
+            Assert.NotNull(d.Error);
+            Assert.True(vm.Plate.SketchStale);
+            d.LoadCase = lc;
+            Assert.Null(d.Error);
+
+            Assert.True(d.Paste("1,6\t1,4\t-5\n4.5;4.5;-3"));
+            Assert.Equal(2, d.Points.Count);
+            Assert.Equal(-5, d.Points[0].Uz);
+            vm.Plate.FitDisplacement();
+            Assert.NotNull(d.FitSummary);
+            Assert.True(double.IsFinite(d.ShiftX) && double.IsFinite(d.ShiftY));
+
+            var back = vm.Plate.ToParams().Displacements.Single();
+            Assert.Equal((lc, 2, d.ShiftX), (back.LoadCase, back.Points.Count, back.ShiftX));
+            vm.Plate.Load(vm.Plate.ToParams());
+            Assert.Equal(2, vm.Plate.Displacements.Single().Points.Count);
             window.Close();
         });
     }

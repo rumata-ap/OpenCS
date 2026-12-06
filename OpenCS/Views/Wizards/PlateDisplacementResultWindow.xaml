@@ -1,0 +1,21 @@
+<Window x:Class="OpenCS.Views.Wizards.PlateDisplacementResultWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="{DynamicResource WizardPlateDispResultTitle}" Width="560" SizeToContent="Height" MinWidth="420"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" ResizeMode="CanResizeWithGrip">
+    <!-- DataContext — PlateDisplacementResultVM: источник, загружение, «только опорные узлы»; «Взять» — точки в таблицу поля -->
+    <StackPanel Margin="12">
+        <TextBlock Text="{DynamicResource WizardPlateDispResultHint}" TextWrapping="Wrap" Foreground="DimGray" Margin="0,0,0,8"/>
+        <TextBlock Text="{DynamicResource WizardPlateDispResultSource}"/>
+        <ComboBox ItemsSource="{Binding Sources}" SelectedItem="{Binding Source}" Margin="0,2,0,8"/>
+        <TextBlock Text="{DynamicResource WizardPlateDispResultCase}"/>
+        <ComboBox ItemsSource="{Binding Cases}" SelectedItem="{Binding Case}" Margin="0,2,0,8"/>
+        <CheckBox Content="{DynamicResource WizardPlateDispResultOnlySupports}" IsChecked="{Binding OnlyConstrained}" Margin="0,0,0,8"/>
+        <TextBlock Text="{Binding Notes}" Foreground="DarkOrange" TextWrapping="Wrap" Margin="0,0,0,4"/>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0">
+            <Button Content="{DynamicResource WizardPlateDispResultTake}" IsEnabled="{Binding CanTake}" IsDefault="True" MinWidth="90"
+                    Padding="10,2" Margin="0,0,6,0" Click="Take_Click"/>
+            <Button Content="{DynamicResource Cancel}" IsCancel="True" MinWidth="80" Padding="10,2"/>
+        </StackPanel>
+    </StackPanel>
+</Window>
