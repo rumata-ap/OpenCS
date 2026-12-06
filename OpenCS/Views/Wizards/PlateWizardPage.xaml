@@ -697,7 +697,7 @@
                                  Text="{Binding Name, UpdateSourceTrigger=PropertyChanged, Delay=300}"/>
                         <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding NameError}" Style="{StaticResource Err}"/>
                         <TextBlock Grid.Row="2" Text="{DynamicResource WizardPlateDispLoadCase}" Style="{StaticResource Cap}"/>
-                        <ComboBox Grid.Row="2" Grid.Column="1" Width="200" HorizontalAlignment="Left" Margin="0,4,0,0"
+                        <ComboBox x:Name="DisplacementLoadCaseBox" Grid.Row="2" Grid.Column="1" Width="200" HorizontalAlignment="Left" Margin="0,4,0,0"
                                   ItemsSource="{Binding LoadCaseOptions}" SelectedItem="{Binding LoadCase}"/>
                         <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding LoadCaseError}" Style="{StaticResource Err}"/>
                         <TextBlock Grid.Row="4" Text="{DynamicResource WizardPlateDispMethod}" Style="{StaticResource Cap}"/>

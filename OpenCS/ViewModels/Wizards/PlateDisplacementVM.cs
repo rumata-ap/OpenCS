@@ -106,10 +106,6 @@ public sealed class PlateDisplacementVM : FemWizardFieldVM
             _loadCaseOptions = value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(LoadCase));
-            // ComboBox окна сбрасывает выбор при замене списка и в отложенной обработке — имя снова в списке (загружение
-            // переименовали и вернули) — выбор возвращается и после неё, иначе поле «Загружение» пусто при верной ссылке
-            System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => OnPropertyChanged(nameof(LoadCase)),
-                System.Windows.Threading.DispatcherPriority.Background);
         }
     }
 
