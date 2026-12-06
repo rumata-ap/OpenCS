@@ -202,6 +202,65 @@ public sealed class PlateColumnsParams
     public PlateColumnSupport Support { get; set; } = PlateColumnSupport.Pinned;
 }
 
+/// <summary>Ломаная в плане плиты: вершины [x, y], м, не меньше двух.</summary>
+public sealed class PlateLineParams
+{
+    /// <summary>Вершины [x, y], м.</summary>
+    public List<double[]> Points { get; set; } = [];
+}
+
+/// <summary>Вид стен группы.</summary>
+public enum PlateWallKind
+{
+    /// <summary>Линейная опора плиты по оси стены (вшитая в сетку линия с закреплением).</summary>
+    Line,
+    /// <summary>Стена-пластина вниз от плиты на высоту, низ закреплён.</summary>
+    Plate,
+}
+
+/// <summary>Условие стены: линейная опора — шарнир (прогиб) или защемление (прогиб и повороты); низ стены-пластины — шарнир или защемление.</summary>
+public enum PlateWallSupport { Pinned, Fixed }
+
+/// <summary>
+/// Группа стен мастера плиты: оси ломаными; вид — линейная опора плиты (по кромке плиты — опора кромки) или
+/// стена-пластина вниз на высоту с сечением пластины.
+/// </summary>
+public sealed class PlateWallGroupParams
+{
+    /// <summary>Подпись группы на эскизе; пусто — «Стены N».</summary>
+    public string Name { get; set; } = "";
+    /// <summary>Вид: line — линейная опора, plate — стена-пластина.</summary>
+    public PlateWallKind Kind { get; set; } = PlateWallKind.Line;
+    /// <summary>Оси стен ломаными.</summary>
+    public List<PlateLineParams> Lines { get; set; } = [];
+    /// <summary>Линейная опора: pinned — шарнир (Z), fixed — защемление (Z, UX, UY); стена-пластина — то же для низа (X Y Z / все).</summary>
+    public PlateWallSupport Support { get; set; } = PlateWallSupport.Pinned;
+    /// <summary>Высота стены-пластины вниз от срединной плоскости плиты, м.</summary>
+    public double Height { get; set; } = 3;
+    /// <summary>Сечение стены-пластины: толщина, бетон, арматура или сечение пластины проекта.</summary>
+    public FemWizardPlateChoice Plate { get; set; } = new() { H = 0.2 };
+    /// <summary>Группа создана разбором DXF — заменяется повторным импортом.</summary>
+    public bool FromDxf { get; set; }
+}
+
+/// <summary>Опора конца балки, не лежащего на колонне, стене или опёртой стороне: none — нет, pinned — шарнир (Z), fixed — защемление (Z, UX, UY).</summary>
+public enum PlateBeamEndSupport { None, Pinned, Fixed }
+
+/// <summary>Группа балок-рёбер мастера плиты: оси ломаными в срединной плоскости плиты, сечение, опора свободных концов.</summary>
+public sealed class PlateBeamGroupParams
+{
+    /// <summary>Подпись группы на эскизе; пусто — «Балки N».</summary>
+    public string Name { get; set; } = "";
+    /// <summary>Оси балок ломаными (в срединной плоскости плиты).</summary>
+    public List<PlateLineParams> Lines { get; set; } = [];
+    /// <summary>Сечение балок.</summary>
+    public FemWizardSectionChoice Section { get; set; } = new() { Kind = FemWizardSectionKind.RcRectangle, B = 0.3, H = 0.6 };
+    /// <summary>Опора концов ломаной, не опёртых колонной, стеной или стороной.</summary>
+    public PlateBeamEndSupport EndSupport { get; set; } = PlateBeamEndSupport.None;
+    /// <summary>Группа создана разбором DXF — заменяется повторным импортом.</summary>
+    public bool FromDxf { get; set; }
+}
+
 /// <summary>Вид нагрузки мастера плиты.</summary>
 public enum PlateLoadKind
 {
@@ -252,6 +311,10 @@ public sealed class PlateWizardParams
         get => null;
         set { if (value != null) ColumnGroups.Add(PlateColumnGroupParams.FromLegacy(value)); }
     }
+    /// <summary>Группы стен.</summary>
+    public List<PlateWallGroupParams> Walls { get; set; } = [];
+    /// <summary>Группы балок.</summary>
+    public List<PlateBeamGroupParams> Beams { get; set; } = [];
     /// <summary>Сетки осей проекта для групп «сетка» (заполняют служба и окно; не сохраняется).</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public IReadOnlyList<CScore.Grids.CoordinateGrid> Grids { get; set; } = [];

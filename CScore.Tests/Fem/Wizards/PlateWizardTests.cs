@@ -49,6 +49,48 @@ public class PlateWizardJsonTests
         Assert.Null(p.Columns);
         Assert.Equal((FemWizardPlateKind.New, 0.2, "B25"), (p.Plate.Kind, p.Plate.H, p.Plate.Concrete));
         Assert.Throws<JsonException>(() => FemWizardJson.Read<PlateWizardParams>("""{ "width": 3 }"""));
+        Assert.Empty(p.Walls);
+        Assert.Empty(p.Beams);
+    }
+
+    [Fact]
+    public void Walls_and_beams_round_trip()
+    {
+        var p = new PlateWizardParams
+        {
+            Walls =
+            [
+                new()
+                {
+                    Name = "Стены", Kind = PlateWallKind.Plate, Support = PlateWallSupport.Fixed, Height = 2.8,
+                    Plate = new() { H = 0.25, Concrete = "B30" },
+                    Lines = [new() { Points = [[0, 0], [6, 0]] }, new() { Points = [[3, 0], [3, 4], [5, 4]] }],
+                },
+            ],
+            Beams =
+            [
+                new()
+                {
+                    EndSupport = PlateBeamEndSupport.Pinned, FromDxf = true,
+                    Section = new() { Kind = FemWizardSectionKind.SteelCatalog, Profile = "30Б1", Steel = "С255" },
+                    Lines = [new() { Points = [[1, 1], [5, 1]] }],
+                },
+            ],
+        };
+        string json = FemWizardJson.Write(p);
+        var back = FemWizardJson.Read<PlateWizardParams>(json);
+        Assert.Equal(json, FemWizardJson.Write(back));
+        Assert.Contains("\"kind\": \"plate\"", json);
+        Assert.Contains("\"endSupport\": \"pinned\"", json);
+        Assert.Equal(0.25, back.Walls[0].Plate.H);
+        Assert.Equal([3.0, 4.0], back.Walls[0].Lines[1].Points[1]);
+        Assert.Equal("30Б1", back.Beams[0].Section.Profile);
+        Assert.Equal(("wall2", "beam1"), (PlateWizard.WallRole(1), PlateWizard.BeamRole(0)));
+        Assert.Equal(("Стены", "Балки 1"), (PlateWizard.WallName(back, 0), PlateWizard.BeamName(back, 0)));
+        Assert.Equal((4, 4 | 8 | 16, 7, 63, 0, 4), (PlateWizard.WallLineMask(PlateWallSupport.Pinned),
+            PlateWizard.WallLineMask(PlateWallSupport.Fixed), PlateWizard.WallBottomMask(PlateWallSupport.Pinned),
+            PlateWizard.WallBottomMask(PlateWallSupport.Fixed), PlateWizard.BeamEndMask(PlateBeamEndSupport.None),
+            PlateWizard.BeamEndMask(PlateBeamEndSupport.Pinned)));
     }
 }
 

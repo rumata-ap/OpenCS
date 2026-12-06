@@ -39,6 +39,34 @@ public static partial class PlateWizard
     /// <summary>Роль сечения колонн группы <paramref name="group"/> (с нуля): «column1»…</summary>
     public static string ColumnRole(int group) => "column" + (group + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
 
+    /// <summary>Роль сечения пластины стен группы <paramref name="group"/> (с нуля): «wall1»…</summary>
+    public static string WallRole(int group) => "wall" + (group + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>Роль сечения балок группы <paramref name="group"/> (с нуля): «beam1»…</summary>
+    public static string BeamRole(int group) => "beam" + (group + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>Подпись группы стен: имя или «Стены N».</summary>
+    public static string WallName(PlateWizardParams p, int group) =>
+        string.IsNullOrWhiteSpace(p.Walls[group].Name) ? $"Стены {group + 1}" : p.Walls[group].Name.Trim();
+
+    /// <summary>Подпись группы балок: имя или «Балки N».</summary>
+    public static string BeamName(PlateWizardParams p, int group) =>
+        string.IsNullOrWhiteSpace(p.Beams[group].Name) ? $"Балки {group + 1}" : p.Beams[group].Name.Trim();
+
+    /// <summary>Маска линейной опоры стены: шарнир — Z (+ поворот вдоль линии флагом), защемление — Z, UX, UY.</summary>
+    public static int WallLineMask(PlateWallSupport s) => s == PlateWallSupport.Fixed ? Z | UX | UY : Z;
+
+    /// <summary>Маска низа стены-пластины: шарнир — X, Y, Z; защемление — все шесть.</summary>
+    public static int WallBottomMask(PlateWallSupport s) => s == PlateWallSupport.Fixed ? 63 : 7;
+
+    /// <summary>Маска свободного конца балки: нет — 0, шарнир — Z, защемление — Z, UX, UY.</summary>
+    public static int BeamEndMask(PlateBeamEndSupport s) => s switch
+    {
+        PlateBeamEndSupport.Pinned => Z,
+        PlateBeamEndSupport.Fixed => Z | UX | UY,
+        _ => 0,
+    };
+
     /// <summary>Подпись группы: имя или «Колонны N».</summary>
     public static string GroupName(PlateWizardParams p, int group) =>
         string.IsNullOrWhiteSpace(p.ColumnGroups[group].Name) ? $"Колонны {group + 1}" : p.ColumnGroups[group].Name.Trim();
