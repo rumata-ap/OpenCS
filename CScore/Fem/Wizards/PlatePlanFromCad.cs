@@ -4,7 +4,11 @@ using CScore.Planar;
 namespace CScore.Fem.Wizards;
 
 /// <summary>Роль слоя чертежа при построении плана плиты из DXF.</summary>
-public enum PlatePlanLayerRole { None, Hull, Holes, Columns }
+public enum PlatePlanLayerRole { None, Hull, Holes, Columns, Walls, Beams }
+
+/// <summary>Ось стены или балки из чертежа, м (после единиц и сдвига): вершины ломаной; ширина — короткая сторона узкого
+/// прямоугольника, null — ось линией.</summary>
+public sealed record PlateCadLine(IReadOnlyList<(double X, double Y)> Points, double? Width);
 
 /// <summary>Колонна из чертежа в осях плиты (после единиц и сдвига), м: центр, угол стороны B к оси X, град; круг — B = H = Ø.</summary>
 public sealed record PlateCadColumn(double X, double Y, double AngleDeg, bool Circle, double B, double H);
@@ -104,12 +108,14 @@ public static class PlatePlanFromCad
         return list;
     }
 
-    /// <summary>Роль слоя по имени: «плит», «slab», «перекр», «контур» — контур; «отв», «проём», «hole», «opening» — отверстия;
-    /// «колон», «column» — колонны.</summary>
+    /// <summary>Роль слоя по имени: «колон», «column» — колонны; «стен», «wall» — стены; «балк», «ригел», «beam» — балки;
+    /// «плит», «slab», «перекр», «контур» — контур; «отв», «проём», «hole», «opening» — отверстия.</summary>
     public static PlatePlanLayerRole Guess(string layer)
     {
         string l = layer.ToLowerInvariant();
         if (new[] { "колон", "column" }.Any(l.Contains)) return PlatePlanLayerRole.Columns;
+        if (new[] { "стен", "wall" }.Any(l.Contains)) return PlatePlanLayerRole.Walls;
+        if (new[] { "балк", "ригел", "beam" }.Any(l.Contains)) return PlatePlanLayerRole.Beams;
         if (new[] { "плит", "slab", "перекр", "контур" }.Any(l.Contains)) return PlatePlanLayerRole.Hull;
         if (new[] { "отв", "проём", "проем", "hole", "opening" }.Any(l.Contains)) return PlatePlanLayerRole.Holes;
         return PlatePlanLayerRole.None;
@@ -212,6 +218,67 @@ public static class PlatePlanFromCad
                     : new() { Kind = FemWizardSectionKind.RcRectangle, B = g.Key.B / 1000.0, H = g.Key.H / 1000.0, Concrete = concrete },
             }).ToList();
     }
+
+    /// <summary>Наименьшее отношение длинной стороны к короткой у прямоугольника стены или балки.</summary>
+    public const double LineRectangleAspect = 2;
+
+    /// <summary>
+    /// Оси слоёв роли <paramref name="role"/> (стены или балки): открытые полилинии — ломаные (ширины нет); замкнутый
+    /// узкий прямоугольник (длинная сторона ≥ 2 коротких) — ось по длинной стороне через центр, ширина — короткая
+    /// сторона; прочие замкнутые контуры и окружности — замечание <c>WallShape</c>/<c>BeamShape</c> (число). Точки — в
+    /// метрах со сдвигом, до микрометра.
+    /// </summary>
+    public static (List<PlateCadLine> Lines, List<PlatePlanIssue> Issues) Lines(CadSnapshot s, PlatePlanCadOptions o,
+        PlatePlanLayerRole role, double shiftX, double shiftY)
+    {
+        var layers = new HashSet<string>(o.Roles.Where(r => r.Value == role).Select(r => r.Key), StringComparer.OrdinalIgnoreCase);
+        var lines = new List<PlateCadLine>();
+        var issues = new List<PlatePlanIssue>();
+        if (layers.Count == 0) return (lines, issues);
+        double k = o.MetersPerUnit;
+        foreach (var path in s.Paths.Where(q => !q.Closed && layers.Contains(q.Layer)))
+            lines.Add(new([.. path.Points.Select(q => (Round(q.X * k + shiftX), Round(q.Y * k + shiftY)))], null));
+        int bad = s.Circles.Count(c => layers.Contains(c.Layer));
+        foreach (var poly in s.Polygons.Where(q => layers.Contains(q.Layer)))
+        {
+            if (Rectangle(poly.Points.Select(q => (q.X * k + shiftX, q.Y * k + shiftY)).ToList()) is { Circle: false } r
+                && r.B >= LineRectangleAspect * r.H - ColumnSideToleranceM)
+            {
+                double a = r.AngleDeg * Math.PI / 180, dx = r.B / 2 * Math.Cos(a), dy = r.B / 2 * Math.Sin(a);
+                lines.Add(new([(Round(r.X - dx), Round(r.Y - dy)), (Round(r.X + dx), Round(r.Y + dy))], r.H));
+            }
+            else bad++;
+        }
+        if (bad > 0)
+            issues.Add(new(role == PlatePlanLayerRole.Walls ? "WallShape" : "BeamShape", bad.ToString(System.Globalization.CultureInfo.CurrentCulture)));
+        return (lines, issues);
+    }
+
+    /// <summary>Группы стен по толщине (мм, до 1 мм): «Стены 200» — стена-линия с толщиной сечения пластины, оси без
+    /// толщины — «Стены»; <see cref="PlateWallGroupParams.FromDxf"/>.</summary>
+    public static List<PlateWallGroupParams> WallGroups(IReadOnlyList<PlateCadLine> lines, string concrete) =>
+        [.. lines.GroupBy(l => l.Width is { } w ? (long)Math.Round(w * 1000) : 0L).OrderBy(g => g.Key).Select(g => new PlateWallGroupParams
+        {
+            Name = g.Key > 0 ? $"Стены {g.Key}" : "Стены", Kind = PlateWallKind.Line, FromDxf = true,
+            Plate = new() { H = g.Key > 0 ? g.Key / 1000.0 : 0.2, Concrete = concrete },
+            Lines = [.. g.Select(l => new PlateLineParams { Points = [.. l.Points.Select(p => new[] { p.X, p.Y })] })],
+        })];
+
+    /// <summary>Высота сечения балки из DXF по умолчанию, м (в плане её нет).</summary>
+    public const double BeamDefaultHeightM = 0.6;
+
+    /// <summary>Ширина балки из оси без ширины, м.</summary>
+    public const double BeamDefaultWidthM = 0.3;
+
+    /// <summary>Группы балок по ширине (мм, до 1 мм): «Балки 300×600» — ЖБ b × 0,6 м с бетоном <paramref name="concrete"/>,
+    /// оси без ширины — b = 0,3 м; <see cref="PlateBeamGroupParams.FromDxf"/>.</summary>
+    public static List<PlateBeamGroupParams> BeamGroups(IReadOnlyList<PlateCadLine> lines, string concrete) =>
+        [.. lines.GroupBy(l => (long)Math.Round((l.Width ?? BeamDefaultWidthM) * 1000)).OrderBy(g => g.Key).Select(g => new PlateBeamGroupParams
+        {
+            Name = $"Балки {g.Key}×{BeamDefaultHeightM * 1000:0}", FromDxf = true,
+            Section = new() { Kind = FemWizardSectionKind.RcRectangle, B = g.Key / 1000.0, H = BeamDefaultHeightM, Concrete = concrete },
+            Lines = [.. g.Select(l => new PlateLineParams { Points = [.. l.Points.Select(p => new[] { p.X, p.Y })] })],
+        })];
 
     /// <summary>Текст ошибки топологии петли или null.</summary>
     static string? Invalid(List<double[]> loop, string name)

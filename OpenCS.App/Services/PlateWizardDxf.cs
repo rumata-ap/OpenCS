@@ -38,6 +38,8 @@ public static class PlateWizardDxf
                 "hull" => PlatePlanLayerRole.Hull,
                 "holes" => PlatePlanLayerRole.Holes,
                 "columns" => PlatePlanLayerRole.Columns,
+                "walls" => PlatePlanLayerRole.Walls,
+                "beams" => PlatePlanLayerRole.Beams,
                 _ => throw new FormatException(string.Format(Loc.S("PlateDxfErrRole"), part)),
             };
         }
@@ -58,6 +60,10 @@ public static class PlateWizardDxf
         string concrete = p.Plate.Kind == FemWizardPlateKind.New && !string.IsNullOrWhiteSpace(p.Plate.Concrete) ? p.Plate.Concrete : "B25";
         if (ColumnGroups(snapshot, options, r, concrete, messages) is { } groups)
             p.ColumnGroups = [.. p.ColumnGroups.Where(g => !g.FromDxf), .. groups];
+        if (WallGroups(snapshot, options, r, concrete, messages) is { } walls)
+            p.Walls = [.. p.Walls.Where(g => !g.FromDxf), .. walls];
+        if (BeamGroups(snapshot, options, r, concrete, messages) is { } beams)
+            p.Beams = [.. p.Beams.Where(g => !g.FromDxf), .. beams];
         c.Z = p.Contour.Z;
         var uniform = PlateContourSides.Uniform(p.Contour.Hull, p.Sides);   // по сторонам прежнего контура
         p.Contour = c;
@@ -94,6 +100,29 @@ public static class PlateWizardDxf
         return PlatePlanFromCad.Groups(inside, concrete);
     }
 
+    /// <summary>
+    /// Группы стен слоёв роли «Стены» по толщине (со сдвигом контура); замечания о прочих фигурах — в
+    /// <paramref name="messages"/> (стены вне плиты отмечает мастер при проверке). Null — роли нет или нет контура.
+    /// </summary>
+    public static List<PlateWallGroupParams>? WallGroups(CadSnapshot snapshot, PlatePlanCadOptions options, PlatePlanCadResult r,
+        string concrete, List<string> messages)
+    {
+        if (r.Contour == null || !options.Roles.Values.Contains(PlatePlanLayerRole.Walls)) return null;
+        var (lines, issues) = PlatePlanFromCad.Lines(snapshot, options, PlatePlanLayerRole.Walls, r.ShiftX, r.ShiftY);
+        messages.AddRange(issues.Select(Text));
+        return PlatePlanFromCad.WallGroups(lines, concrete);
+    }
+
+    /// <summary>Группы балок слоёв роли «Балки» по ширине (со сдвигом контура); null — роли нет или нет контура.</summary>
+    public static List<PlateBeamGroupParams>? BeamGroups(CadSnapshot snapshot, PlatePlanCadOptions options, PlatePlanCadResult r,
+        string concrete, List<string> messages)
+    {
+        if (r.Contour == null || !options.Roles.Values.Contains(PlatePlanLayerRole.Beams)) return null;
+        var (lines, issues) = PlatePlanFromCad.Lines(snapshot, options, PlatePlanLayerRole.Beams, r.ShiftX, r.ShiftY);
+        messages.AddRange(issues.Select(Text));
+        return PlatePlanFromCad.BeamGroups(lines, concrete);
+    }
+
     /// <summary>Источник для параметров (повтор импорта): файл, единицы, сдвиг итога, роли слоёв кроме «нет».</summary>
     public static PlatePlanSourceParams Source(string path, PlatePlanCadOptions options, PlatePlanCadResult result) => new()
     {
@@ -105,6 +134,8 @@ public static class PlateWizardDxf
                 {
                     PlatePlanLayerRole.Hull => "hull",
                     PlatePlanLayerRole.Columns => "columns",
+                    PlatePlanLayerRole.Walls => "walls",
+                    PlatePlanLayerRole.Beams => "beams",
                     _ => "holes",
                 }),
         },

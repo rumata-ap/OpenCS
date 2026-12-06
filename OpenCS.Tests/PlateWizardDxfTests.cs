@@ -70,6 +70,70 @@ public sealed class PlateWizardDxfTests : IDisposable
         return path;
     }
 
+    /// <summary>План <see cref="Plan"/> со слоями «Стены» (ось по левой кромке, прямоугольник 3000×200 у (7; 4)) и «Балки»
+    /// (ось x = 4 м через всю плиту, квадрат — не балка).</summary>
+    string PlanWithWallsBeams()
+    {
+        var d = DxfDocument.Load(Plan());
+        var walls = new Layer("Стены");
+        var beams = new Layer("Балки");
+        d.Layers.Add(walls); d.Layers.Add(beams);
+        Polyline2D Rect(Layer l, double cx, double cy, double w, double h) => new(
+            new Polyline2DVertex[] { new(cx - w / 2, cy - h / 2), new(cx + w / 2, cy - h / 2), new(cx + w / 2, cy + h / 2), new(cx - w / 2, cy + h / 2) },
+            isClosed: true) { Layer = l };
+        d.Entities.Add(new Polyline2D(new Polyline2DVertex[] { new(1000, 1000), new(1000, 9000) }) { Layer = walls });
+        d.Entities.Add(Rect(walls, 7000, 4000, 3000, 200));
+        d.Entities.Add(new Line(new Vector2(4000, 1000), new Vector2(4000, 9000)) { Layer = beams });
+        d.Entities.Add(Rect(beams, 8000, 2000, 500, 500));
+        string path = Path.Combine(_dir, "plan-walls.dxf");
+        d.Save(path);
+        return path;
+    }
+
+    [Fact]
+    public void Apply_walls_and_beams_groups_repeat_replaces_only_dxf_groups()
+    {
+        var (snap, mpu) = PlateWizardDxf.Read(PlanWithWallsBeams());
+        var roles = snap.Layers().ToDictionary(l => l.Name, l => PlatePlanFromCad.Guess(l.Name));
+        Assert.Equal((PlatePlanLayerRole.Walls, PlatePlanLayerRole.Beams), (roles["Стены"], roles["Балки"]));
+        var p = FemWizardDefaults.Plate();
+        p.Walls = [new() { Name = "Ручная", Lines = [new() { Points = [[1, 1], [2, 1]] }] }];
+        var options = new PlatePlanCadOptions(roles, mpu!.Value, ShiftToOrigin: true);
+        PlateWizardDxf.Apply(p, snap, options, out var messages);
+        Assert.Equal(["Ручная", "Стены", "Стены 200"], p.Walls.Select(g => g.Name));
+        Assert.Equal([[0.0, 0.0], [0.0, 8.0]], p.Walls[1].Lines.Single().Points);   // сдвиг (−1; −1)
+        Assert.Equal(["Балки 300×600"], p.Beams.Select(g => g.Name));
+        Assert.Contains(messages, m => m.Contains("Слой балок"));
+        PlateWizardDxf.Apply(p, snap, options, out _);
+        Assert.Equal(3, p.Walls.Count);
+        Assert.Single(p.Beams);
+        var layers = PlateWizardDxf.Source("x.dxf", options, PlatePlanFromCad.Contour(snap, options)).Dxf!.Layers;
+        Assert.Equal(("walls", "beams"), (layers["Стены"], layers["Балки"]));
+        Assert.Equal(PlatePlanLayerRole.Walls, PlateWizardDxf.ParseRoles("С=walls;Б=beams")["С"]);
+    }
+
+    [Fact]
+    public async Task Cli_dxf_walls_and_beams_layers_create_schema()
+    {
+        string project = Path.Combine(_dir, "pw.db");
+        Assert.Equal(CliExitCode.Ok, await CliApp.RunAsync(["new", project], new StringWriter(), new StringWriter()));
+        string json = Path.Combine(_dir, "plate-w.json");
+        var p = FemWizardDefaults.Plate();
+        p.MeshStepM = 0.5;
+        File.WriteAllText(json, FemWizardJson.Write(p));
+        var stderr = new StringWriter();
+        int code = await CliApp.RunAsync(["wizard", "plate", project, "--params", json, "--dxf", PlanWithWallsBeams(),
+            "--layers", "Плита=hull;Отверстия=holes;Стены=walls;Балки=beams", "--tag", "СБ"], new StringWriter(), stderr);
+        Assert.True(code == CliExitCode.Ok, stderr.ToString());
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        using var db = new DatabaseService(project);
+        db.LoadAll();
+        var schema = db.FemSchemas.Single(s => s.Tag == "СБ");
+        Assert.Equal(["B1"], db.GetFemMembers(schema.Id).Where(m => m.ElemType == "beam").Select(m => m.ElemTag));
+        Assert.Contains(db.CrossSections, s => s.Tag == "Балка 300×600 B25");
+        Assert.Single(db.GetFemLineSupports(schema.Id), l => l.Loop == CScore.Planar.BoundaryLoop.Inner);
+    }
+
     [Fact]
     public void Apply_columns_groups_by_size_shift_repeat_replaces_only_dxf_groups()
     {

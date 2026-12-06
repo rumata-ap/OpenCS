@@ -21,6 +21,64 @@ public class PlatePlanFromCadTests
         return Poly(layer, P(-1, -1), P(1, -1), P(1, 1), P(-1, 1));
     }
 
+    static PlatePlanCadOptions Roles(params (string Layer, PlatePlanLayerRole Role)[] roles) =>
+        new(roles.ToDictionary(r => r.Layer, r => r.Role), 0.001, false);
+
+    [Fact]
+    public void Walls_from_axes_and_rectangles()
+    {
+        var s = new CadSnapshot();
+        s.Paths.Add(new CadPath("СТЕНЫ", [new(0, 0), new(6000, 0), new(6000, 4000)], closed: false, width: 0));
+        s.Polygons.Add(Rect("СТЕНЫ", 3000, 2000, 4000, 200, 30));
+        s.Paths.Add(new CadPath("СТЕНЫ", Rect("СТЕНЫ", 3000, 2000, 4000, 200, 30).Points, closed: true, width: 0));  // замкнутая — не ось
+        s.Polygons.Add(Rect("СТЕНЫ", 8000, 8000, 400, 400, 0));     // квадрат — замечание
+        s.Circles.Add(new CadCircle("СТЕНЫ", 1000, 1000, 100));      // окружность — замечание
+        s.Paths.Add(new CadPath("ДРУГОЕ", [new(0, 0), new(1000, 0)], closed: false, width: 0));
+
+        var (lines, issues) = PlatePlanFromCad.Lines(s, Roles(("СТЕНЫ", PlatePlanLayerRole.Walls)), PlatePlanLayerRole.Walls, 1, 2);
+
+        Assert.Equal(2, lines.Count);
+        Assert.Equal([(1.0, 2.0), (7.0, 2.0), (7.0, 6.0)], lines[0].Points);
+        Assert.Null(lines[0].Width);
+        Assert.Equal(0.2, lines[1].Width!.Value, 9);
+        var (c0, c1) = (lines[1].Points[0], lines[1].Points[1]);
+        Assert.Equal((4.0, 4.0), ((c0.X + c1.X) / 2, (c0.Y + c1.Y) / 2));
+        Assert.Equal(4.0, Math.Sqrt(Math.Pow(c1.X - c0.X, 2) + Math.Pow(c1.Y - c0.Y, 2)), 6);
+        Assert.Equal(30, Math.Atan2(c1.Y - c0.Y, c1.X - c0.X) * 180 / Math.PI, 4);   // концы — до микрометра
+        Assert.Equal([new PlatePlanIssue("WallShape", "2")], issues);
+
+        var groups = PlatePlanFromCad.WallGroups(lines, "B30");
+        Assert.Equal(["Стены", "Стены 200"], groups.Select(g => g.Name));
+        Assert.All(groups, g => Assert.True(g.FromDxf && g.Kind == PlateWallKind.Line && g.Plate.Concrete == "B30"));
+        Assert.Equal(0.2, groups[1].Plate.H, 9);
+    }
+
+    [Fact]
+    public void Beams_grouped_by_width()
+    {
+        var s = new CadSnapshot();
+        s.Paths.Add(new CadPath("БАЛКИ", [new(0, 0), new(6000, 0)], closed: false, width: 0));
+        s.Polygons.Add(Rect("БАЛКИ", 3000, 3000, 6000, 400, 90));
+        s.Polygons.Add(Rect("БАЛКИ", 3000, 5000, 6000, 400, 0));
+        var (lines, issues) = PlatePlanFromCad.Lines(s, Roles(("БАЛКИ", PlatePlanLayerRole.Beams)), PlatePlanLayerRole.Beams, 0, 0);
+        Assert.Empty(issues);
+        var groups = PlatePlanFromCad.BeamGroups(lines, "B25");
+        Assert.Equal(["Балки 300×600", "Балки 400×600"], groups.Select(g => g.Name));
+        Assert.Equal((1, 2), (groups[0].Lines.Count, groups[1].Lines.Count));
+        Assert.Equal((0.4, 0.6, "B25"), (groups[1].Section.B, groups[1].Section.H, groups[1].Section.Concrete));
+    }
+
+    [Fact]
+    public void Guess_walls_and_beams()
+    {
+        Assert.Equal(PlatePlanLayerRole.Walls, PlatePlanFromCad.Guess("СТЕНЫ"));
+        Assert.Equal(PlatePlanLayerRole.Walls, PlatePlanFromCad.Guess("Wall-1"));
+        Assert.Equal(PlatePlanLayerRole.Beams, PlatePlanFromCad.Guess("БАЛКИ"));
+        Assert.Equal(PlatePlanLayerRole.Beams, PlatePlanFromCad.Guess("Ригели"));
+        Assert.Equal(PlatePlanLayerRole.Beams, PlatePlanFromCad.Guess("beam"));
+        Assert.Equal(PlatePlanLayerRole.Columns, PlatePlanFromCad.Guess("КОЛОННЫ"));
+    }
+
     [Fact]
     public void Columns_rectangles_circles_rest_noted_grouped_by_size()
     {
