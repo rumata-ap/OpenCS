@@ -4535,7 +4535,16 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="FemAreaLoadTargetGroup">group “{0}”</system:String>
     <system:String x:Key="FemAreaLoadTargetMembers">members {0}</system:String>
     <system:String x:Key="FemAreaLoadTargetElements">elements {0}</system:String>
-    <system:String x:Key="FemElementLoadKind_uniform">Uniform</system:String>
+    <system:String x:Key="FemAreaLoadTargetRegion">zone ({1} vert.) on members {0}</system:String>
+    <system:String x:Key="FemAreaLoadTargetLine">polyline ({1} vert.) on members {0}</system:String>
+    <system:String x:Key="FemAreaLoadTargetZoneItem">Plate zone by polygon</system:String>
+    <system:String x:Key="FemAreaLoadTargetLineItem">Line load along a polyline on plates</system:String>
+    <system:String x:Key="FemAreaLoadGeometryHint">Plan vertices: rows “x y”, m (global axes). Plates — selected members, otherwise all plates of the schema. The zone boundary and the polyline are embedded in the mesh when it is built</system:String>
+    <system:String x:Key="FemAreaLoadZoneVertices">Zone: at least three vertices “x y” are required</system:String>
+    <system:String x:Key="FemAreaLoadLineVertices">Polyline: at least two vertices “x y” are required</system:String>
+    <system:String x:Key="FemAreaLoadNoPlates">The schema has no plates</system:String>
+    <system:String x:Key="FemAreaLoadValueLine">Line load, kN/m</system:String>
+    <system:String x:Key="FemElementLoadKind_line">Line</system:String>    <system:String x:Key="FemElementLoadKind_uniform">Uniform</system:String>
     <system:String x:Key="FemElementLoadKind_nodal">Nodal</system:String>
     <system:String x:Key="FemElementLoadKind_point">Point</system:String>
     <system:String x:Key="FemElementLoadKind_trapezoid">Trapezoid</system:String>

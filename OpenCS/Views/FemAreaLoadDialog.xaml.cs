@@ -24,6 +24,8 @@ public partial class FemAreaLoadDialog : Window
     public string TargetMode => targetCombo.SelectedValue as string ?? "selection";
     public FemMemberGroup? Group => groupCombo.SelectedItem as FemMemberGroup;
     public string TagsText => tagsBox.Text;
+    /// <summary>Вершины зоны или ломаной: строки «x y», м.</summary>
+    public string GeometryText => geometryBox.Text;
     public string Direction => directionCombo.SelectedValue as string ?? "global:z";
     public double PressurePa { get; private set; }
 
@@ -32,6 +34,8 @@ public partial class FemAreaLoadDialog : Window
         if (groupCombo == null) return;
         groupCombo.Visibility = TargetMode == "group" ? Visibility.Visible : Visibility.Collapsed;
         tagsBox.Visibility = TargetMode == "list" ? Visibility.Visible : Visibility.Collapsed;
+        geometryPanel.Visibility = TargetMode is "zone" or "line" ? Visibility.Visible : Visibility.Collapsed;
+        valueCaption.SetResourceReference(TextBlock.TextProperty, TargetMode == "line" ? "FemAreaLoadValueLine" : "FemAreaLoadValue");
     }
 
     void Ok_Click(object sender, RoutedEventArgs e)
@@ -39,7 +43,7 @@ public partial class FemAreaLoadDialog : Window
         // Нераспознанное — «нужно число», ноль — «ненулевое давление»: ошибка у поля.
         Helpers.FieldCheck.Clear(valueBox);
         if (!Helpers.FieldCheck.Read(this, valueBox, "FemAreaLoadValue", out var kpa, Helpers.FieldCheck.NonZero)) return;
-        PressurePa = kpa * 1e3;
+        PressurePa = kpa * 1e3;   // кПа → Па; у ломаной — кН/м → Н/м
         if (Validate?.Invoke(this) is { } error) { ShowError(error); return; }
         DialogResult = true;
     }

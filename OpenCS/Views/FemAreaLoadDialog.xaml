@@ -12,13 +12,19 @@
             <ComboBoxItem Tag="selection" Content="{DynamicResource FemAreaLoadTargetSelection}"/>
             <ComboBoxItem Tag="group" Content="{DynamicResource FemAreaLoadTargetGroupItem}"/>
             <ComboBoxItem Tag="list" Content="{DynamicResource FemAreaLoadTargetList}"/>
+            <ComboBoxItem Tag="zone" Content="{DynamicResource FemAreaLoadTargetZoneItem}"/>
+            <ComboBoxItem Tag="line" Content="{DynamicResource FemAreaLoadTargetLineItem}"/>
         </ComboBox>
+        <StackPanel x:Name="geometryPanel" Visibility="Collapsed" Margin="0,0,0,4">
+            <TextBox x:Name="geometryBox" AcceptsReturn="True" Height="90" VerticalScrollBarVisibility="Auto" FontFamily="Consolas"/>
+            <TextBlock Text="{DynamicResource FemAreaLoadGeometryHint}" Foreground="Gray" FontSize="11" TextWrapping="Wrap" MaxWidth="320"/>
+        </StackPanel>
         <ComboBox x:Name="groupCombo" DisplayMemberPath="Tag" Visibility="Collapsed" Margin="0,0,0,4"/>
         <TextBox x:Name="tagsBox" Visibility="Collapsed" Margin="0,0,0,4" ToolTip="{DynamicResource FemAreaLoadTagsHint}"/>
         <Grid Margin="0,4,0,0">
             <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
             <StackPanel Margin="0,0,4,0">
-                <TextBlock Text="{DynamicResource FemAreaLoadValue}"/>
+                <TextBlock x:Name="valueCaption" Text="{DynamicResource FemAreaLoadValue}"/>
                 <TextBox x:Name="valueBox" Text="-1"/>
             </StackPanel>
             <StackPanel Grid.Column="1" Margin="4,0,0,0">

@@ -539,10 +539,11 @@ public sealed class FemLoadsTabVM : ViewModelBase
     }
 
     /// <summary>Площадная нагрузка из диалога (цель — выделенное, группа или список КЭ).</summary>
-    public void AddAreaLoad(string targetMode, FemMemberGroup? group, string? tagsText, double pressurePa, string direction)
+    public void AddAreaLoad(string targetMode, FemMemberGroup? group, string? tagsText, double pressurePa, string direction,
+        string? geometryText = null)
     {
         var dir = direction.Split(':');
-        Status = Editor.ApplyAreaLoad(targetMode, group, tagsText, pressurePa, dir[0], dir[1]);
+        Status = Editor.ApplyAreaLoad(targetMode, group, tagsText, pressurePa, dir[0], dir[1], geometryText);
     }
 
     /// <summary>Удаляет строки (любых видов нагрузок) одной отменой.</summary>

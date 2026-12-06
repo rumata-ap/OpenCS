@@ -211,4 +211,27 @@ public sealed class FemLoadsTabTests(FemSchemaEditorVMFixture fixture)
         session.Undo();
         Assert.Equal([a, b], session.MeshNodeLoads);
     }
-}
+
+    [Fact]
+    public void Zone_and_line_loads_from_dialog_target_plates_with_geometry()
+    {
+        var (editor, tab, g, _) = NewTab();
+        editor.Session.Members.Add(new FemMember { Id = 22, ElemTag = "P1", ElemType = "shell", NodeIdsJson = "[]" });
+        tab.AddAreaLoad("zone", null, null, -5000, "global:z", "0 0\n3 0\n3 2");
+        Assert.Null(tab.Status);
+        var zone = editor.Session.ElementLoads.Single();
+        Assert.Equal((FemLoadTargetKinds.Region, FemElementLoadKinds.Uniform), (zone.TargetKind, zone.LoadKind));
+        Assert.Equal(["P1"], zone.TargetTags);
+        Assert.Equal(3, zone.Geometry.Count);
+        Assert.Equal(g.Id, zone.LoadCaseId);
+
+        tab.AddAreaLoad("line", null, null, -2000, "global:z", "0 1\n4 1");
+        var line = editor.Session.ElementLoads.Last();
+        Assert.Equal((FemLoadTargetKinds.Members, FemElementLoadKinds.Line), (line.TargetKind, line.LoadKind));
+        Assert.Equal([-2000.0], line.Values);
+
+        tab.AddAreaLoad("zone", null, null, -5000, "global:z", "0 0\n3 0");
+        Assert.NotNull(tab.Status);
+        Assert.Equal(2, editor.Session.ElementLoads.Count);
+        Assert.Contains("P1", new FemElementLoadView(line, []).TargetText);
+    }}

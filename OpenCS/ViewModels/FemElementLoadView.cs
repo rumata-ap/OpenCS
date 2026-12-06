@@ -35,7 +35,10 @@ public sealed class FemElementLoadView(FemElementLoad load, IReadOnlyList<FemMem
     {
         FemLoadTargetKinds.Group => string.Format(Loc.S("FemAreaLoadTargetGroup"),
             groups.FirstOrDefault(g => g.Id == Load.GroupId)?.Tag ?? $"#{Load.GroupId}"),
+        FemLoadTargetKinds.Members when Load.LoadKind == FemElementLoadKinds.Line =>
+            string.Format(Loc.S("FemAreaLoadTargetLine"), Sample(Load.TargetTags), Load.Geometry.Count),
         FemLoadTargetKinds.Members => string.Format(Loc.S("FemAreaLoadTargetMembers"), Sample(Load.TargetTags)),
+        FemLoadTargetKinds.Region => string.Format(Loc.S("FemAreaLoadTargetRegion"), Sample(Load.TargetTags), Load.Geometry.Count),
         _ => string.Format(Loc.S("FemAreaLoadTargetElements"), Sample(Load.TargetTags)),
     };
 

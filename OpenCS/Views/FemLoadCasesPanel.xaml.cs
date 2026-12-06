@@ -57,7 +57,7 @@ public partial class FemLoadCasesPanel : UserControl
         var dialog = new FemAreaLoadDialog(_vm.Editor.MemberGroups, _vm.Editor.SelectedLoadCase?.Tag) { Owner = Window.GetWindow(this) };
         dialog.Validate = d =>
         {
-            _vm.AddAreaLoad(d.TargetMode, d.Group, d.TagsText, d.PressurePa, d.Direction);
+            _vm.AddAreaLoad(d.TargetMode, d.Group, d.TagsText, d.PressurePa, d.Direction, d.GeometryText);
             return _vm.Status;
         };
         dialog.ShowDialog();

@@ -4535,7 +4535,16 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="FemAreaLoadTargetGroup">группа «{0}»</system:String>
     <system:String x:Key="FemAreaLoadTargetMembers">КонЭ {0}</system:String>
     <system:String x:Key="FemAreaLoadTargetElements">КЭ {0}</system:String>
-    <system:String x:Key="FemElementLoadKind_uniform">Равномерная</system:String>
+    <system:String x:Key="FemAreaLoadTargetRegion">зона ({1} верш.) на КонЭ {0}</system:String>
+    <system:String x:Key="FemAreaLoadTargetLine">ломаная ({1} верш.) на КонЭ {0}</system:String>
+    <system:String x:Key="FemAreaLoadTargetZoneItem">Зона пластин по полигону</system:String>
+    <system:String x:Key="FemAreaLoadTargetLineItem">Погонная по ломаной на пластинах</system:String>
+    <system:String x:Key="FemAreaLoadGeometryHint">Вершины в плане: строки «x y», м (глобальные оси). Пластины — выделенные КонЭ, иначе все пластины схемы. Граница зоны и ломаная вшиваются в сетку при её сборке</system:String>
+    <system:String x:Key="FemAreaLoadZoneVertices">Зона: нужно не меньше трёх вершин «x y»</system:String>
+    <system:String x:Key="FemAreaLoadLineVertices">Ломаная: нужно не меньше двух вершин «x y»</system:String>
+    <system:String x:Key="FemAreaLoadNoPlates">В схеме нет пластин</system:String>
+    <system:String x:Key="FemAreaLoadValueLine">Погонная, кН/м</system:String>
+    <system:String x:Key="FemElementLoadKind_line">Погонная</system:String>    <system:String x:Key="FemElementLoadKind_uniform">Равномерная</system:String>
     <system:String x:Key="FemElementLoadKind_nodal">По узлам</system:String>
     <system:String x:Key="FemElementLoadKind_point">Сосредоточенная</system:String>
     <system:String x:Key="FemElementLoadKind_trapezoid">Трапеция</system:String>

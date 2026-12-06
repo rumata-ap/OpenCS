@@ -252,14 +252,15 @@ public sealed class FemSchemaEditorVM : ViewModelBase, IUnsavedChanges
     }
 
     /// <summary>Режимы цели нагрузки на пластины в редакторе.</summary>
-    public const string AreaTargetSelection = "selection", AreaTargetGroup = "group", AreaTargetList = "list";
+    public const string AreaTargetSelection = "selection", AreaTargetGroup = "group", AreaTargetList = "list",
+        AreaTargetZone = "zone", AreaTargetLine = "line";
 
     /// <summary>
     /// Новая равномерная нагрузка на пластины выбранного загружения. Цель: выделенное (КЭ сетки, иначе КонЭ), группа
     /// или список КЭ «1-50, 75». Возвращает текст ошибки или null.
     /// </summary>
     public string? ApplyAreaLoad(string targetMode, FemMemberGroup? group, string? tagsText, double pressurePa,
-        string coordinateSystem, string axis)
+        string coordinateSystem, string axis, string? geometryText = null)
     {
         if (SelectedLoadCase is not { } lc) return Loc.S("FemAreaLoadNoCase");
         if (!double.IsFinite(pressurePa) || pressurePa == 0) return Loc.S("FemAreaLoadZero");
@@ -271,6 +272,24 @@ public sealed class FemSchemaEditorVM : ViewModelBase, IUnsavedChanges
         load.SetValues([pressurePa]);
         switch (targetMode)
         {
+            case AreaTargetZone or AreaTargetLine:
+            {
+                // зона (полигон) или ломаная в плане, глобальные X, Y; цель — выделенные КонЭ-пластины, иначе все
+                bool zone = targetMode == AreaTargetZone;
+                if (OpenCS.ViewModels.Wizards.PlateContourVM.ParseRows(geometryText ?? "", 2) is not { } rows
+                    || rows.Count < (zone ? 3 : 2))
+                    return Loc.S(zone ? "FemAreaLoadZoneVertices" : "FemAreaLoadLineVertices");
+                var selected = Selection.SelectedElemTags.ToHashSet(StringComparer.Ordinal);
+                var plates = Session.Members.Where(m => m.ElemType == "shell").ToList();
+                var target = plates.Where(m => selected.Contains(m.ElemTag)).ToList();
+                if (target.Count == 0) target = plates;
+                if (target.Count == 0) return Loc.S("FemAreaLoadNoPlates");
+                load.TargetKind = zone ? FemLoadTargetKinds.Region : FemLoadTargetKinds.Members;
+                load.LoadKind = zone ? FemElementLoadKinds.Uniform : FemElementLoadKinds.Line;
+                load.SetTargetTags(target.Select(m => m.ElemTag));
+                load.SetGeometry(rows.Select(r => (r[0], r[1])));
+                break;
+            }
             case AreaTargetSelection when Selection.SelectedMeshElemTags.Count > 0:
                 load.TargetKind = FemLoadTargetKinds.Elements;
                 load.SetTargetTags(Selection.SelectedMeshElemTags);
