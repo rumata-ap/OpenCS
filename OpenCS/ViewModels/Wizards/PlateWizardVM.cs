@@ -7,11 +7,13 @@ using OpenCS.Utilites;
 
 namespace OpenCS.ViewModels.Wizards;
 
-/// <summary>Строка нагрузки плиты: равномерная q по всей плите или сила F в точке (x; y).</summary>
+/// <summary>Строка нагрузки плиты: равномерная q по всей плите, сила F в точке (x; y), q по зоне (кПа) или по линии (кН/м).</summary>
 public sealed class PlateLoadRowVM : FemWizardLoadRowVM
 {
     PlateLoadKind _kind;
     double _q, _x, _y, _f;
+    string _zone = "";
+    IReadOnlyList<string> _zoneOptions = [];
 
     public PlateLoadKind Kind
     {
@@ -21,22 +23,59 @@ public sealed class PlateLoadRowVM : FemWizardLoadRowVM
             if (!Set(ref _kind, value)) return;
             OnPropertyChanged(nameof(IsUniform));
             OnPropertyChanged(nameof(IsPoint));
+            OnPropertyChanged(nameof(IsZone));
+            OnPropertyChanged(nameof(IsLine));
+            OnPropertyChanged(nameof(HasQ));
+            OnPropertyChanged(nameof(HasZone));
             OnPropertyChanged(nameof(KindLabel));
+            OnPropertyChanged(nameof(QCaption));
         }
     }
 
     public bool IsUniform => _kind == PlateLoadKind.Uniform;
     public bool IsPoint => _kind == PlateLoadKind.Point;
-    public override string KindLabel => Loc.S(IsUniform ? "WizardAddPlateUniform" : "WizardAddPlatePoint");
+    public bool IsZone => _kind == PlateLoadKind.Zone;
+    public bool IsLine => _kind == PlateLoadKind.Line;
+    /// <summary>Есть поле q (равномерная, по зоне, по линии).</summary>
+    public bool HasQ => _kind != PlateLoadKind.Point;
+    /// <summary>Есть выбор зоны или линии.</summary>
+    public bool HasZone => IsZone || IsLine;
+    public override string KindLabel => Loc.S(_kind switch
+    {
+        PlateLoadKind.Uniform => "WizardAddPlateUniform",
+        PlateLoadKind.Zone => "WizardAddPlateZone",
+        PlateLoadKind.Line => "WizardAddPlateLine",
+        _ => "WizardAddPlatePoint",
+    });
+    /// <summary>Подпись поля q: кПа или кН/м.</summary>
+    public string QCaption => Loc.S(IsLine ? "WizardPlateLoadQLine" : "WizardPlateLoadQ");
 
     public double Q { get => _q; set => Set(ref _q, value); }
     public double X { get => _x; set => Set(ref _x, value); }
     public double Y { get => _y; set => Set(ref _y, value); }
     public double F { get => _f; set => Set(ref _f, value); }
+    /// <summary>Имя зоны или линии; null от списка при его замене игнорируется.</summary>
+    public string? Zone
+    {
+        get => _zone;
+        set { if (value != null) Set(ref _zone, value); }
+    }
 
-    public PlateLoadParams ToParams() => new() { Kind = _kind, Q = _q, X = _x, Y = _y, F = _f };
+    /// <summary>Имена зон (линий) своего вида — список выбора; задаёт хозяин при правке зон.</summary>
+    public IReadOnlyList<string> ZoneOptions
+    {
+        get => _zoneOptions;
+        set
+        {
+            if (_zoneOptions.SequenceEqual(value)) return;
+            _zoneOptions = value;
+            OnPropertyChanged();
+        }
+    }
 
-    public static PlateLoadRowVM Create(PlateLoadParams p) => new() { _kind = p.Kind, _q = p.Q, _x = p.X, _y = p.Y, _f = p.F };
+    public PlateLoadParams ToParams() => new() { Kind = _kind, Q = _q, X = _x, Y = _y, F = _f, Zone = HasZone ? _zone : "" };
+
+    public static PlateLoadRowVM Create(PlateLoadParams p) => new() { _kind = p.Kind, _q = p.Q, _x = p.X, _y = p.Y, _f = p.F, _zone = p.Zone ?? "" };
 }
 
 /// <summary>
@@ -92,9 +131,14 @@ public sealed class PlateWizardVM : ViewModelBase, IFemWizardPageVM
         AddBeamCommand = new RelayCommand(_ => AddBeam());
         RemoveBeamCommand = new RelayCommand(_ => RemoveBeam(), _ => _selectedBeam != null);
         LoadCases = new FemWizardLoadCasesVM(gammaDefaults,
-            [new("uniform", Loc.S("WizardAddPlateUniform")), new("point", Loc.S("WizardAddPlatePoint"))], NewLoadRow)
+            [new("uniform", Loc.S("WizardAddPlateUniform")), new("zone", Loc.S("WizardAddPlateZone")), new("line", Loc.S("WizardAddPlateLine")),
+             new("point", Loc.S("WizardAddPlatePoint"))], NewLoadRow)
         { LoadsHint = Loc.S("WizardPlateLoadsHint") };
-        LoadCases.Edited += _ => Revalidate();
+        LoadCases.Edited += _ => { UpdateZoneOptions(); Revalidate(); };
+        AddZoneCommand = new RelayCommand(_ => AddZone(PlateZoneKind.Area));
+        AddLoadLineCommand = new RelayCommand(_ => AddZone(PlateZoneKind.Line));
+        RemoveZoneCommand = new RelayCommand(_ => RemoveZone(), _ => _selectedZone != null);
+        Zones.CollectionChanged += (_, _) => { UpdateZoneOptions(); Revalidate(); };
         Contour = new PlateContourVM(() => _meshStepM);
         Contour.ColumnsImported += groups =>
         {
@@ -318,6 +362,8 @@ public sealed class PlateWizardVM : ViewModelBase, IFemWizardPageVM
     public string? WallsWarning { get => _wallsWarning; private set => Set(ref _wallsWarning, value); }
     public string? WallsError { get => _wallsError; private set => Set(ref _wallsError, value); }
     public string? BeamsError { get => _beamsError; private set => Set(ref _beamsError, value); }
+    string? _zonesError;
+    public string? ZonesError { get => _zonesError; private set => Set(ref _zonesError, value); }
 
     PlateWallGroupVM NewWallVM(PlateWallGroupParams g)
     {
@@ -397,6 +443,87 @@ public sealed class PlateWizardVM : ViewModelBase, IFemWizardPageVM
         Beams.Remove(g);
         SelectedBeam = Beams.Count == 0 ? null : Beams[Math.Min(i, Beams.Count - 1)];
         RenumberWalls();
+    }
+
+    /// <summary>Зоны и линии нагрузок.</summary>
+    public System.Collections.ObjectModel.ObservableCollection<PlateZoneVM> Zones { get; } = [];
+
+    PlateZoneVM? _selectedZone;
+    string? _zonesWarning;
+
+    /// <summary>Зона (линия) в редакторе.</summary>
+    public PlateZoneVM? SelectedZone
+    {
+        get => _selectedZone;
+        set
+        {
+            if (_selectedZone == value) return;
+            _selectedZone = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(HasSelectedZone));
+            System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+        }
+    }
+    public bool HasSelectedZone => _selectedZone != null;
+
+    public System.Windows.Input.ICommand AddZoneCommand { get; }
+    public System.Windows.Input.ICommand AddLoadLineCommand { get; }
+    public System.Windows.Input.ICommand RemoveZoneCommand { get; }
+
+    /// <summary>Зоны и линии вне плиты или частично вне (замечание, не ошибка).</summary>
+    public string? ZonesWarning { get => _zonesWarning; private set => Set(ref _zonesWarning, value); }
+
+    PlateZoneVM NewZoneVM(PlateZoneParams z)
+    {
+        var vm = PlateZoneVM.Create(z);
+        vm.Edited += name =>
+        {
+            if (name == nameof(PlateZoneVM.Name) || name == nameof(PlateZoneVM.Kind)) UpdateZoneOptions();
+            Revalidate();
+        };
+        return vm;
+    }
+
+    /// <summary>
+    /// Новая зона — прямоугольник в левой нижней четверти габарита плиты, новая линия — отрезок по середине габарита вдоль
+    /// X; имя — «Зона N» / «Линия N» (свободное).
+    /// </summary>
+    public PlateZoneVM AddZone(PlateZoneKind kind)
+    {
+        var (x0, y0, x1, y1) = Bounds();
+        double R(double v) => Math.Round(v, 6);
+        double cx = R((x0 + x1) / 2), cy = R((y0 + y1) / 2);
+        string prefix = Loc.S(kind == PlateZoneKind.Area ? "WizardPlateZoneNew" : "WizardPlateLoadLineNew");
+        int n = 1;
+        string name;
+        do name = string.Format(CultureInfo.CurrentCulture, prefix, n++);
+        while (Zones.Any(z => PlateWizardValidator.SameName(z.Name, name)));
+        var vm = NewZoneVM(new PlateZoneParams
+        {
+            Name = name, Kind = kind,
+            Points = kind == PlateZoneKind.Area ? [[R(x0), R(y0)], [cx, R(y0)], [cx, cy], [R(x0), cy]] : [[R(x0), cy], [R(x1), cy]],
+        });
+        Zones.Add(vm);
+        SelectedZone = vm;
+        return vm;
+    }
+
+    void RemoveZone()
+    {
+        if (_selectedZone is not { } z) return;
+        int i = Zones.IndexOf(z);
+        Zones.Remove(z);
+        SelectedZone = Zones.Count == 0 ? null : Zones[Math.Min(i, Zones.Count - 1)];
+    }
+
+    /// <summary>Списки выбора зон и линий в строках нагрузок (по виду строки).</summary>
+    void UpdateZoneOptions()
+    {
+        var areas = Zones.Where(z => z.Kind == PlateZoneKind.Area && !string.IsNullOrWhiteSpace(z.Name)).Select(z => z.Name.Trim()).ToList();
+        var lines = Zones.Where(z => z.Kind == PlateZoneKind.Line && !string.IsNullOrWhiteSpace(z.Name)).Select(z => z.Name.Trim()).ToList();
+        foreach (var c in LoadCases.Cases)
+            foreach (var r in c.Loads.OfType<PlateLoadRowVM>())
+                r.ZoneOptions = r.IsLine ? lines : r.IsZone ? areas : [];
     }
 
     public double MeshStepM { get => _meshStepM; set => SetAndCheck(ref _meshStepM, value); }
@@ -525,9 +652,25 @@ public sealed class PlateWizardVM : ViewModelBase, IFemWizardPageVM
         Revalidate();
     }
 
-    /// <summary>Новая нагрузка: равномерная 5 кПа; сила 10 кН в центре габарита плиты.</summary>
+    /// <summary>Новая нагрузка: равномерная 5 кПа; по зоне 5 кПа и по линии 3 кН/м — на выбранную (иначе первую) зону
+    /// или линию, нет её — создаётся; сила 10 кН в центре габарита плиты.</summary>
     FemWizardLoadRowVM NewLoadRow(string kind)
     {
+        if (kind is "zone" or "line")
+        {
+            var zk = kind == "zone" ? PlateZoneKind.Area : PlateZoneKind.Line;
+            var zone = _selectedZone is { } s && s.Kind == zk ? s : Zones.FirstOrDefault(z => z.Kind == zk);
+            if (zone == null)
+            {
+                var keep = _selectedZone;
+                zone = AddZone(zk);
+                SelectedZone = keep ?? zone;
+            }
+            var row = new PlateLoadRowVM { Kind = kind == "zone" ? PlateLoadKind.Zone : PlateLoadKind.Line, Q = kind == "zone" ? 5 : 3 };
+            row.ZoneOptions = Zones.Where(z => z.Kind == zk && !string.IsNullOrWhiteSpace(z.Name)).Select(z => z.Name.Trim()).ToList();
+            row.Zone = zone.Name.Trim();
+            return row;
+        }
         if (kind != "point") return new PlateLoadRowVM { Q = 5 };
         double cx = 0, cy = 0;
         if (Contour.Hull.Count > 0)
@@ -545,6 +688,7 @@ public sealed class PlateWizardVM : ViewModelBase, IFemWizardPageVM
         ColumnGroups = [.. ColumnGroups.Select(g => g.ToParams())],
         Walls = [.. Walls.Select(g => g.ToParams())],
         Beams = [.. Beams.Select(g => g.ToParams())],
+        Zones = [.. Zones.Select(z => z.ToParams())],
         Grids = _grids,
         LoadCases = LoadCases.Cases.Select(c =>
         {
@@ -574,7 +718,11 @@ public sealed class PlateWizardVM : ViewModelBase, IFemWizardPageVM
             for (int i = 0; i < Beams.Count; i++) Beams[i].Number = i + 1;
             SelectedWall = Walls.FirstOrDefault();
             if (Walls.Count == 0) SelectedBeam = Beams.FirstOrDefault();
+            Zones.Clear();
+            foreach (var z in p.Zones) Zones.Add(NewZoneVM(z));
+            SelectedZone = Zones.FirstOrDefault();
             LoadCases.Load(p.LoadCases.Select(lc => LoadCases.Row(lc, lc.Loads.Select(PlateLoadRowVM.Create))).ToList());
+            UpdateZoneOptions();
             foreach (var n in new[] { nameof(MeshStepM), nameof(PlateKind), nameof(IsNewPlate),
                          nameof(IsExistingPlate), nameof(PlateTag), nameof(H), nameof(Concrete), nameof(Rebar) })
                 OnPropertyChanged(n);
@@ -608,6 +756,8 @@ public sealed class PlateWizardVM : ViewModelBase, IFemWizardPageVM
         ApplyErrors(errors);
         ColumnState(p, errors);
         WallBeamState(p, errors);
+        ZonesWarning = errors.Any(e => e.Path.StartsWith("contour", StringComparison.Ordinal)) ? null
+            : FemWizardFieldVM.Join(FemWizardAuthoring.Localize(PlateWizard.ZoneNotes(p)).Select(e => e.Message));
         bool fresh = !errors.Any(e => !IsPlatePath(e.Path));
         if (fresh)
             Sketch = PlateWizardSketch.Build(p, LoadCases.SelectedCaseIndex);
@@ -647,6 +797,9 @@ public sealed class PlateWizardVM : ViewModelBase, IFemWizardPageVM
     static readonly System.Text.RegularExpressions.Regex WallPath =
         new(@"^walls\[(\d+)\]", System.Text.RegularExpressions.RegexOptions.Compiled);
 
+    static readonly System.Text.RegularExpressions.Regex ZonePath =
+        new(@"^zones\[(\d+)\]", System.Text.RegularExpressions.RegexOptions.Compiled);
+
     static readonly System.Text.RegularExpressions.Regex BeamPath =
         new(@"^beams\[(\d+)\]", System.Text.RegularExpressions.RegexOptions.Compiled);
 
@@ -672,8 +825,14 @@ public sealed class PlateWizardVM : ViewModelBase, IFemWizardPageVM
         for (int i = 0; i < ColumnGroups.Count; i++) ColumnGroups[i].ApplyErrors(errors, $"columnGroups[{i}]");
         for (int i = 0; i < Walls.Count; i++) Walls[i].ApplyErrors(errors, $"walls[{i}]");
         for (int i = 0; i < Beams.Count; i++) Beams[i].ApplyErrors(errors, $"beams[{i}]");
+        for (int i = 0; i < Zones.Count; i++) Zones[i].ApplyErrors(errors, $"zones[{i}]");
         foreach (var e in errors)
         {
+            if (ZonePath.IsMatch(e.Path))
+            {
+                Add(plain, "zones", $"{PathLabel(e.Path)}: {e.Message}");
+                continue;
+            }
             if (ColumnGroupPath.IsMatch(e.Path))
             {
                 Add(plain, "columns", e.Message);
@@ -708,6 +867,7 @@ public sealed class PlateWizardVM : ViewModelBase, IFemWizardPageVM
         ColumnsError = P("columns");
         WallsError = P("walls");
         BeamsError = P("beams");
+        ZonesError = P("zones");
         LoadCases.Error = P("loadCases");
         for (int i = 0; i < LoadCases.Cases.Count; i++)
         {
@@ -731,6 +891,7 @@ public sealed class PlateWizardVM : ViewModelBase, IFemWizardPageVM
         "x" => Loc.S("WizardPlateLoadX"),
         "y" => Loc.S("WizardPlateLoadY"),
         "f" => Loc.S("WizardPlateLoadF"),
+        "zone" => Loc.S("WizardPlateLoadZone"),
         _ => field,
     };
 
@@ -761,6 +922,8 @@ public sealed class PlateWizardVM : ViewModelBase, IFemWizardPageVM
                 => $"{Loc.S("WizardPlateWalls")} «{(wi < Walls.Count ? Walls[wi].Title : (wi + 1).ToString(CultureInfo.CurrentCulture))}»",
             _ when BeamPath.Match(path) is { Success: true } b && int.Parse(b.Groups[1].Value, CultureInfo.InvariantCulture) is var bi
                 => $"{Loc.S("WizardPlateBeams")} «{(bi < Beams.Count ? Beams[bi].Title : (bi + 1).ToString(CultureInfo.CurrentCulture))}»",
+            _ when ZonePath.Match(path) is { Success: true } z && int.Parse(z.Groups[1].Value, CultureInfo.InvariantCulture) is var zi
+                => $"{Loc.S("WizardPlateZones")} «{(zi < Zones.Count ? Zones[zi].Name : (zi + 1).ToString(CultureInfo.CurrentCulture))}»",
             "loadCases" => Loc.S("WizardLoadCases"),
             "tag" => Loc.S("WizardSchemaTag"),
             _ => path,

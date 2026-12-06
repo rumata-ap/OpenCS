@@ -105,3 +105,11 @@ public sealed record SketchNormalForce(double U, double V, double Value) : Sketc
 
 /// <summary>Ориентировочная сетка КЭ: линии с шагом Step, м, внутри контура плиты.</summary>
 public sealed record SketchMeshGrid(double Step) : SketchItem;
+
+/// <summary>Зона нагрузки в плане: полигон, м, имя; q — сумма нагрузок по зоне выбранного загружения, кПа (плюс вниз; 0 —
+/// зона в загружении не нагружена — только контур).</summary>
+public sealed record SketchZone(IReadOnlyList<(double U, double V)> Points, string Name, double Q) : SketchItem;
+
+/// <summary>Линия погонной нагрузки в плане: ломаная, м, имя; q — сумма нагрузок по линии выбранного загружения, кН/м
+/// (плюс вниз; 0 — не нагружена).</summary>
+public sealed record SketchLoadLine(IReadOnlyList<(double U, double V)> Points, string Name, double Q) : SketchItem;

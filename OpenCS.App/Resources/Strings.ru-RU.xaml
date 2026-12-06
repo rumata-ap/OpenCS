@@ -8658,7 +8658,7 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="WizardPlateColumnsHint">Колонна — узел схемы в сетке: шарнир закрепляет прогиб, защемление — прогиб и повороты. Колонны на кромке и в углу допустимы</system:String>
    <system:String x:Key="WizardAddPlateUniform">Равномерная</system:String>
    <system:String x:Key="WizardAddPlatePoint">Сила в точке</system:String>
-   <system:String x:Key="WizardPlateLoadsHint">Равномерная — на всю плиту, кПа; сила — в точке (x; y), кН; плюс — вниз. Собственный вес — флажком загружения</system:String>
+   <system:String x:Key="WizardPlateLoadsHint">Равномерная — на всю плиту, кПа; по зоне — кПа, по линии — кН/м (зоны и линии — на вкладке «Зоны нагрузок»); сила — в точке (x; y), кН; плюс — вниз. Собственный вес — флажком загружения</system:String>
    <system:String x:Key="WizardPlateLoadQ">q, кПа</system:String>
    <system:String x:Key="WizardPlateLoadX">x, м</system:String>
    <system:String x:Key="WizardPlateLoadY">y, м</system:String>
@@ -8708,7 +8708,25 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="WizardNotePlateZonePartial">Зона «{0}» частично вне плиты или над отверстием — нагружается часть на плите</system:String>
    <system:String x:Key="WizardNotePlateLoadLineOutside">Линия «{0}» вне плиты — нагрузка по ней не создаётся</system:String>
    <system:String x:Key="WizardNotePlateLoadLinePartial">Линия «{0}» частично вне плиты или над отверстием — нагружается часть на плите</system:String>
-   <system:String x:Key="PlateDxf_ColumnShape">Слой колонн: контуров не прямоугольной формы — {0}, пропущены</system:String>
+   <system:String x:Key="WizardPlateTabLoads">Зоны нагрузок</system:String>
+   <system:String x:Key="WizardPlateZones">Зоны и линии нагрузок</system:String>
+   <system:String x:Key="WizardPlateZoneAdd">+ Зона</system:String>
+   <system:String x:Key="WizardPlateLoadLineAdd">+ Линия</system:String>
+   <system:String x:Key="WizardPlateZoneRemove">Удалить</system:String>
+   <system:String x:Key="WizardPlateZoneName">Имя</system:String>
+   <system:String x:Key="WizardPlateZoneKind">Вид</system:String>
+   <system:String x:Key="WizardPlateZoneKindArea">Зона (полигон)</system:String>
+   <system:String x:Key="WizardPlateZoneKindLine">Линия (ломаная)</system:String>
+   <system:String x:Key="WizardPlateZoneTitleArea">{0} — зона, {1} верш.</system:String>
+   <system:String x:Key="WizardPlateZoneTitleLine">{0} — линия, {1} верш.</system:String>
+   <system:String x:Key="WizardPlateZoneNew">Зона {0}</system:String>
+   <system:String x:Key="WizardPlateLoadLineNew">Линия {0}</system:String>
+   <system:String x:Key="WizardPlateZoneVertices">Вершины, м</system:String>
+   <system:String x:Key="WizardPlateZonesHint">Зона — полигон, линия — ломаная в плане плиты, x и y в метрах; вставка — строки «x y». Нагрузки на них задаются в загружениях ниже: «По зоне» (кПа) и «По линии» (кН/м); одна зона служит нескольким загружениям (шахматные схемы). Граница зоны и линия вшиваются в сетку плиты</system:String>
+   <system:String x:Key="WizardAddPlateZone">По зоне</system:String>
+   <system:String x:Key="WizardAddPlateLine">По линии</system:String>
+   <system:String x:Key="WizardPlateLoadQLine">q, кН/м</system:String>
+   <system:String x:Key="WizardPlateLoadZone">Зона/линия</system:String>   <system:String x:Key="PlateDxf_ColumnShape">Слой колонн: контуров не прямоугольной формы — {0}, пропущены</system:String>
    <system:String x:Key="PlateDxf_ColumnOpen">Слой колонн: незамкнутых линий — {0}, пропущены</system:String>
    <system:String x:Key="PlateDxfRoleColumns">Колонны</system:String>
    <system:String x:Key="PlateDxfRoleWalls">Стены</system:String>

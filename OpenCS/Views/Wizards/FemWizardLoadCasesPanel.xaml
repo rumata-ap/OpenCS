@@ -329,9 +329,14 @@
                                     <TextBlock DockPanel.Dock="Left" Width="118" Margin="0,0,6,5" Text="{Binding KindLabel}" FontWeight="SemiBold"
                                                VerticalAlignment="Bottom" TextWrapping="Wrap"/>
                                     <WrapPanel>
-                                        <!-- равномерная -->
-                                        <StackPanel Style="{StaticResource Field}" Visibility="{Binding IsUniform, Converter={StaticResource BoolToVis}}">
-                                            <TextBlock Text="{DynamicResource WizardPlateLoadQ}" Style="{StaticResource FieldCap}"/>
+                                        <!-- по зоне или линии: выбор зоны (линии) -->
+                                        <StackPanel Style="{StaticResource Field}" Visibility="{Binding HasZone, Converter={StaticResource BoolToVis}}">
+                                            <TextBlock Text="{DynamicResource WizardPlateLoadZone}" Style="{StaticResource FieldCap}"/>
+                                            <ComboBox ItemsSource="{Binding ZoneOptions}" SelectedItem="{Binding Zone}" MinWidth="120"/>
+                                        </StackPanel>
+                                        <!-- равномерная, по зоне, по линии -->
+                                        <StackPanel Style="{StaticResource Field}" Visibility="{Binding HasQ, Converter={StaticResource BoolToVis}}">
+                                            <TextBlock Text="{Binding QCaption}" Style="{StaticResource FieldCap}"/>
                                             <TextBox Text="{Binding Q, Converter={StaticResource Num}, UpdateSourceTrigger=PropertyChanged, Delay=300}"/>
                                         </StackPanel>
                                         <!-- сила в точке -->

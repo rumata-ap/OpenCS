@@ -594,6 +594,66 @@
             </StackPanel>
         </TabItem>
 
+        <!-- Зоны и линии нагрузок: на них ссылаются нагрузки «По зоне» и «По линии» загружений -->
+        <TabItem Header="{DynamicResource WizardPlateTabLoads}">
+            <StackPanel Margin="6">
+                <TextBlock Text="{DynamicResource WizardPlateZones}" Style="{StaticResource Head}"/>
+                <WrapPanel>
+                    <Button Content="{DynamicResource WizardPlateZoneAdd}" Style="{StaticResource Btn}" Command="{Binding AddZoneCommand}"/>
+                    <Button Content="{DynamicResource WizardPlateLoadLineAdd}" Style="{StaticResource Btn}" Command="{Binding AddLoadLineCommand}"/>
+                    <Button Content="{DynamicResource WizardPlateZoneRemove}" Style="{StaticResource Btn}" Command="{Binding RemoveZoneCommand}"/>
+                </WrapPanel>
+                <ListBox x:Name="ZonesList" ItemsSource="{Binding Zones}" SelectedItem="{Binding SelectedZone}" MaxHeight="110" Margin="0,6,0,0">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel>
+                                <TextBlock Text="{Binding Title}"/>
+                                <TextBlock Text="{Binding Error}" Style="{StaticResource Err}" FontSize="11"/>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <TextBlock Text="{Binding ZonesWarning}" Foreground="DarkOrange" TextWrapping="Wrap" Margin="0,2,0,0"
+                           Visibility="{Binding Text, RelativeSource={RelativeSource Self}, Converter={x:Static local:WizardVisibility.NotEmpty}}"/>
+                <StackPanel x:Name="ZoneEditor" DataContext="{Binding SelectedZone}" Margin="0,8,0,0"
+                            Visibility="{Binding DataContext.HasSelectedZone, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVis}}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" MinWidth="170"/>
+                            <ColumnDefinition/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <TextBlock Text="{DynamicResource WizardPlateZoneName}" Style="{StaticResource Cap}"/>
+                        <TextBox Grid.Column="1" Margin="0,4,0,0" Width="200" HorizontalAlignment="Left"
+                                 Text="{Binding Name, UpdateSourceTrigger=PropertyChanged, Delay=300}"/>
+                        <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding NameError}" Style="{StaticResource Err}"/>
+                        <TextBlock Grid.Row="2" Text="{DynamicResource WizardPlateZoneKind}" Style="{StaticResource Cap}"/>
+                        <ComboBox Grid.Row="2" Grid.Column="1" Width="200" HorizontalAlignment="Left" Margin="0,4,0,0"
+                                  ItemsSource="{x:Static vm:PlateZoneVM.Kinds}" DisplayMemberPath="Label" SelectedValuePath="Value"
+                                  SelectedValue="{Binding Kind}"/>
+                    </Grid>
+                    <TextBlock Text="{DynamicResource WizardPlateZoneVertices}" Style="{StaticResource Head}"/>
+                    <WrapPanel>
+                        <Button Content="{DynamicResource WizardPlateColumnPaste}" Style="{StaticResource Btn}" Command="{Binding PasteCommand}"/>
+                    </WrapPanel>
+                    <DataGrid x:Name="ZonePointsGrid" Style="{StaticResource Grid}" ItemsSource="{Binding Points}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="{DynamicResource WizardPlateLoadX}" Width="*"
+                                                Binding="{Binding X, Converter={StaticResource Num}, UpdateSourceTrigger=LostFocus}"/>
+                            <DataGridTextColumn Header="{DynamicResource WizardPlateLoadY}" Width="*"
+                                                Binding="{Binding Y, Converter={StaticResource Num}, UpdateSourceTrigger=LostFocus}"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <TextBlock Text="{Binding PointsError}" Style="{StaticResource Err}"/>
+                </StackPanel>
+                <TextBlock Text="{Binding ZonesError}" Style="{StaticResource Err}"/>
+                <TextBlock Text="{DynamicResource WizardPlateZonesHint}" Style="{StaticResource Hint}"/>
+            </StackPanel>
+        </TabItem>
         <!-- Сечение и сетка -->
         <TabItem Header="{DynamicResource WizardPlateTabSection}">
             <StackPanel Margin="6">

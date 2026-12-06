@@ -80,6 +80,16 @@ public sealed partial class WizardSketchCanvas
         return p;
     }
     static readonly Pen SupportedEdgePen = FrozenPen(BeamBrush, 3);
+    static readonly Pen ZoneLoadedPen = CreateDashPen(LoadBrush, 1.4);
+    static readonly Pen ZoneIdlePen = CreateDashPen(Frozen(new SolidColorBrush(Color.FromRgb(0x9E, 0x9E, 0x9E))), 1);
+    static readonly Pen LoadLinePen = FrozenPen(LoadBrush, 2.4);
+
+    static Pen CreateDashPen(Brush brush, double width)
+    {
+        var p = new Pen(brush, width) { DashStyle = DashStyles.Dash };
+        p.Freeze();
+        return p;
+    }
 
     void RenderPlan(DrawingContext dc, WizardSketch s, double w, double h)
     {
@@ -161,6 +171,56 @@ public sealed partial class WizardSketchCanvas
             for (double t = -hb.Height; t < hb.Width; t += 6)
                 dc.DrawLine(GridPen, new Point(hb.Left + t, hb.Bottom), new Point(hb.Left + t + hb.Height, hb.Top));
             dc.Pop();
+        }
+        // зоны нагрузок: нагруженная в загружении — заливка (по плите) и контур, иначе — серый штрих; линии — толстая
+        // линия с засечками-стрелками, ненагруженная — серый штрих
+        var zoneLabels = new List<(string Text, Brush Brush, Point At)>();
+        foreach (var z in s.Items.OfType<SketchZone>())
+        {
+            var g = new StreamGeometry();
+            using (var ctx = g.Open())
+            {
+                ctx.BeginFigure(new Point(X(z.Points[0].U), Y(z.Points[0].V)), true, true);
+                ctx.PolyLineTo(z.Points.Skip(1).Select(p => new Point(X(p.U), Y(p.V))).ToList(), true, false);
+            }
+            g.Freeze();
+            bool loaded = z.Q != 0;
+            if (loaded && shape != null)
+            {
+                dc.PushClip(shape);
+                dc.DrawGeometry(LoadFill, null, g);
+                dc.Pop();
+            }
+            dc.DrawGeometry(null, loaded ? ZoneLoadedPen : ZoneIdlePen, g);
+            var c = new Point(z.Points.Average(p => X(p.U)), z.Points.Average(p => Y(p.V)));
+            zoneLabels.Add((loaded ? $"{z.Name}: {Number(Math.Abs(z.Q))} {Loc.S("WizardUnitKpa")}" + (z.Q < 0 ? " ↑" : "") : z.Name,
+                loaded ? LoadBrush : DimBrush, c));
+        }
+        foreach (var l in s.Items.OfType<SketchLoadLine>())
+        {
+            bool loaded = l.Q != 0;
+            var pts = l.Points.Select(p => new Point(X(p.U), Y(p.V))).ToList();
+            for (int i = 0; i + 1 < pts.Count; i++)
+            {
+                dc.DrawLine(loaded ? LoadLinePen : ZoneIdlePen, pts[i], pts[i + 1]);
+                if (!loaded) continue;
+                var t = pts[i + 1] - pts[i];
+                double len = t.Length;
+                if (len < 1) continue;
+                t /= len;
+                var n = new Vector(-t.Y, t.X);
+                for (double d = 4; d <= len - 2; d += 10)
+                {
+                    // засечка со стрелкой к линии (нагрузка из плоскости — условно)
+                    var p = pts[i] + t * d;
+                    dc.DrawLine(LoadPen, p + n * 7, p);
+                    dc.DrawLine(LoadPen, p, p + n * 3 + t * 2);
+                    dc.DrawLine(LoadPen, p, p + n * 3 - t * 2);
+                }
+            }
+            if (pts.Count >= 2)
+                zoneLabels.Add((loaded ? $"{l.Name}: {Number(Math.Abs(l.Q))} {Loc.S("WizardUnitKnM")}" + (l.Q < 0 ? " ↑" : "") : l.Name,
+                    loaded ? LoadBrush : DimBrush, new Point((pts[0].X + pts[1].X) / 2, (pts[0].Y + pts[1].Y) / 2 - LabelH)));
         }
         if (shape != null) dc.DrawGeometry(null, PlateEdgePen, shape);
 
@@ -271,6 +331,11 @@ public sealed partial class WizardSketchCanvas
             }
             var r = new Rect(X(c.U) - ColumnHalf, Y(c.V) - ColumnHalf, 2 * ColumnHalf, 2 * ColumnHalf);
             dc.DrawRectangle(c.Kind == SketchPlanSupport.Fixed ? BeamBrush : Brushes.White, SupportPen, r);
+        }
+        foreach (var (text, brush, at) in zoneLabels)
+        {
+            var ft = Text(text, brush);
+            Label(text, brush, at.X - ft.Width / 2, at.Y - ft.Height / 2);
         }
         foreach (var l in s.Items.OfType<SketchLabel>().Where(l => l.Kind == SketchLabelKind.Member))
             Label(l.Text, BeamBrush, X(l.U) + ColumnHalf + 3, Y(l.V) + ColumnHalf + 2);

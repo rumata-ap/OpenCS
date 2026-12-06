@@ -8658,7 +8658,7 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="WizardPlateColumnsHint">A column is a schema node in the mesh: pinned fixes deflection, fixed fixes deflection and rotations. Columns on an edge or corner are allowed</system:String>
    <system:String x:Key="WizardAddPlateUniform">Uniform</system:String>
    <system:String x:Key="WizardAddPlatePoint">Point force</system:String>
-   <system:String x:Key="WizardPlateLoadsHint">Uniform acts on the whole slab, kPa; a force acts at point (x; y), kN; positive is downward. Self-weight is a load case checkbox</system:String>
+   <system:String x:Key="WizardPlateLoadsHint">Uniform acts on the whole slab, kPa; on a zone — kPa, on a line — kN/m (zones and lines are on the “Load zones” tab); a force acts at point (x; y), kN; positive is downward. Self-weight is a load case checkbox</system:String>
    <system:String x:Key="WizardPlateLoadQ">q, kPa</system:String>
    <system:String x:Key="WizardPlateLoadX">x, m</system:String>
    <system:String x:Key="WizardPlateLoadY">y, m</system:String>
@@ -8708,7 +8708,25 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="WizardNotePlateZonePartial">Zone “{0}” is partly outside the slab or over an opening — only the part on the slab is loaded</system:String>
    <system:String x:Key="WizardNotePlateLoadLineOutside">Line “{0}” is outside the slab — no load is created</system:String>
    <system:String x:Key="WizardNotePlateLoadLinePartial">Line “{0}” is partly outside the slab or over an opening — only the part on the slab is loaded</system:String>
-   <system:String x:Key="PlateDxf_ColumnShape">Columns layer: {0} non-rectangular outline(s) skipped</system:String>
+   <system:String x:Key="WizardPlateTabLoads">Load zones</system:String>
+   <system:String x:Key="WizardPlateZones">Load zones and lines</system:String>
+   <system:String x:Key="WizardPlateZoneAdd">+ Zone</system:String>
+   <system:String x:Key="WizardPlateLoadLineAdd">+ Line</system:String>
+   <system:String x:Key="WizardPlateZoneRemove">Remove</system:String>
+   <system:String x:Key="WizardPlateZoneName">Name</system:String>
+   <system:String x:Key="WizardPlateZoneKind">Kind</system:String>
+   <system:String x:Key="WizardPlateZoneKindArea">Zone (polygon)</system:String>
+   <system:String x:Key="WizardPlateZoneKindLine">Line (polyline)</system:String>
+   <system:String x:Key="WizardPlateZoneTitleArea">{0} — zone, {1} vert.</system:String>
+   <system:String x:Key="WizardPlateZoneTitleLine">{0} — line, {1} vert.</system:String>
+   <system:String x:Key="WizardPlateZoneNew">Zone {0}</system:String>
+   <system:String x:Key="WizardPlateLoadLineNew">Line {0}</system:String>
+   <system:String x:Key="WizardPlateZoneVertices">Vertices, m</system:String>
+   <system:String x:Key="WizardPlateZonesHint">A zone is a polygon, a line is a polyline in the slab plan, x and y in metres; paste rows “x y”. Loads on them are set in the load cases below: “On zone” (kPa) and “On line” (kN/m); one zone serves several load cases (checkerboard patterns). Zone boundaries and lines are embedded in the slab mesh</system:String>
+   <system:String x:Key="WizardAddPlateZone">On zone</system:String>
+   <system:String x:Key="WizardAddPlateLine">On line</system:String>
+   <system:String x:Key="WizardPlateLoadQLine">q, kN/m</system:String>
+   <system:String x:Key="WizardPlateLoadZone">Zone/line</system:String>   <system:String x:Key="PlateDxf_ColumnShape">Columns layer: {0} non-rectangular outline(s) skipped</system:String>
    <system:String x:Key="PlateDxf_ColumnOpen">Columns layer: {0} open line(s) skipped</system:String>
    <system:String x:Key="PlateDxfRoleColumns">Columns</system:String>
    <system:String x:Key="PlateDxfRoleWalls">Walls</system:String>

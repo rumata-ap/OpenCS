@@ -66,6 +66,20 @@ public static class PlateWizardSketch
                 lu, lv, lnu, lnv));
         }
 
+        // зоны и линии нагрузок: все верные по геометрии; q — нагрузки выбранного загружения по ним
+        for (int zi = 0; zi < p.Zones.Count; zi++)
+        {
+            var z = p.Zones[zi];
+            bool area = z.Kind == PlateZoneKind.Area;
+            if (z.Points.Count < (area ? 3 : 2) || z.Points.Any(v => v is not { Length: 2 } || !double.IsFinite(v[0]) || !double.IsFinite(v[1])))
+                continue;
+            var kind = area ? PlateLoadKind.Zone : PlateLoadKind.Line;
+            double qz = hasLoad ? p.LoadCases[loadCaseIndex].Loads
+                .Where(l => l.Kind == kind && PlateWizardValidator.SameName(l.Zone, z.Name)).Sum(l => l.Q) : 0;
+            var pts = Pts(z.Points);
+            s.Items.Add(area ? new SketchZone(pts, PlateWizard.ZoneName(p, zi), qz) : new SketchLoadLine(pts, PlateWizard.ZoneName(p, zi), qz));
+        }
+
         // оси сеток групп «сетка» (каждая сетка один раз, со сдвигом контура из DXF) — под колоннами; рамка их охватывает
         var (sdx, sdy) = PlateColumnSources.DxfShift(p);
         var drawn = new HashSet<CScore.Grids.CoordinateGrid>();
