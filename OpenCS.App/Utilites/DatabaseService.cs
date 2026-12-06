@@ -1,4 +1,4 @@
-using CScore;
+﻿using CScore;
 using CScore.Fire;
 using CScore.Fire.Entities;
 using CScore.PlateRebar;
@@ -5789,6 +5789,17 @@ namespace OpenCS.Utilites
          using var tx = _connection.BeginTransaction();
          try
          {
+            // Загружения схемы до записи: новые (их нет среди прежних) дописываются в постановки «по всем загружениям»
+            var priorLoadCaseIds = new HashSet<int>();
+            using (var priorCmd = _connection.CreateCommand())
+            {
+               priorCmd.CommandText = "SELECT id FROM fem_load_cases WHERE schema_id=@sid";
+               priorCmd.Parameters.AddWithValue("@sid", schemaId);
+               using var rdr = priorCmd.ExecuteReader();
+               while (rdr.Read()) priorLoadCaseIds.Add(rdr.GetInt32(0));
+            }
+            var loadCaseWasPrior = loadCases.Select(lc => priorLoadCaseIds.Contains(lc.Id)).ToList();
+
             using (var delCmd = _connection.CreateCommand())
             {
                delCmd.CommandText = """
@@ -6088,16 +6099,27 @@ namespace OpenCS.Utilites
 
             using (var analysisCmd = _connection.CreateCommand())
             {
-               analysisCmd.CommandText = "SELECT id, load_expression_json, params_json FROM fem_analyses WHERE schema_id=@sid";
+               analysisCmd.CommandText = "SELECT id, load_expression_json, params_json, kind FROM fem_analyses WHERE schema_id=@sid";
                analysisCmd.Parameters.AddWithValue("@sid", schemaId);
-               var analysesToUpdate = new List<(int Id, string Json, string ParamsJson)>();
+               var analysesToUpdate = new List<(int Id, string Json, string ParamsJson, string Kind)>();
                using (var rdr = analysisCmd.ExecuteReader())
                {
                   while (rdr.Read())
                   {
                      if (!rdr.IsDBNull(1))
-                        analysesToUpdate.Add((rdr.GetInt32(0), rdr.GetString(1), rdr.IsDBNull(2) ? "{}" : rdr.GetString(2)));
+                        analysesToUpdate.Add((rdr.GetInt32(0), rdr.GetString(1), rdr.IsDBNull(2) ? "{}" : rdr.GetString(2),
+                           rdr.IsDBNull(3) ? "" : rdr.GetString(3)));
                   }
+               }
+               // Линейная постановка по всем загружениям получает и новые (кроме несовершенств): добавленное в редакторе
+               // загружение считается без «Редактировать постановку»
+               var priorCases = new List<int>();
+               var addedCases = new List<(int Id, string Tag)>();
+               for (int i = 0; i < loadCases.Count; i++)
+               {
+                  if (CScore.Fem.FemSp20Types.IsImperfection(loadCases[i])) continue;
+                  if (loadCaseWasPrior[i]) priorCases.Add(loadCases[i].Id);
+                  else addedCases.Add((loadCases[i].Id, loadCases[i].Tag));
                }
                foreach (var a in analysesToUpdate)
                {
@@ -6114,6 +6136,7 @@ namespace OpenCS.Utilites
                      paramsChanged = parameters.RemapLoadCases(id => newLoadCaseIdByOld.TryGetValue(id, out var mapped) ? mapped : id);
                      // Узлы пути OpenSees (DisplacementControl/ArcLength) — по Id узлов КонЭ, которые тоже выданы заново.
                      paramsChanged |= parameters.RemapNodes(newNodeIdByOld);
+                     if (a.Kind == "csfea_linear") paramsChanged |= parameters.AppendNewLoadCases(priorCases, addedCases);
                      if (paramsChanged) newParamsJson = parameters.ToJson();
 
                      if (newJson != a.Json || paramsChanged)

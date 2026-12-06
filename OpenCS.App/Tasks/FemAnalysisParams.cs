@@ -193,6 +193,34 @@ public sealed class FemAnalysisParams
     }
 
     /// <summary>
+    /// Постановка «по загружениям» (каждая стадия — одно загружение) уже считает все прежние загружения схемы
+    /// <paramref name="previous"/> — значит, задумана «по всем»: новые загружения <paramref name="added"/> дописываются
+    /// стадиями λ = 1. Выбор, из которого пользователь что-то исключил, не трогается. Возвращает, дописано ли что-нибудь.
+    /// </summary>
+    public bool AppendNewLoadCases(IReadOnlyCollection<int> previous, IReadOnlyList<(int Id, string Tag)> added)
+    {
+        if (previous.Count == 0 || added.Count == 0 || Stages.Count == 0 || Batch != null) return false;
+        var single = new HashSet<int>();
+        foreach (var s in Stages)
+            if (CScore.Fem.FemLoadExpression.Parse(s.LoadExpressionJson) is { Mode: CScore.Fem.FemLoadExpressionMode.Single, LoadCaseIds: [var id] })
+                single.Add(id);
+        if (!previous.All(single.Contains)) return false;
+        bool changed = false;
+        foreach (var (id, tag) in added)
+        {
+            if (!single.Add(id)) continue;
+            Stages.Add(new FemAnalysisStage
+            {
+                Tag = tag,
+                LoadExpressionJson = new CScore.Fem.FemLoadExpression { Mode = CScore.Fem.FemLoadExpressionMode.Single, LoadCaseIds = [id] }.ToJson(),
+                LoadFactorStep = 1.0, MaxLoadFactor = 1.0,
+            });
+            changed = true;
+        }
+        return changed;
+    }
+
+    /// <summary>
     /// Переносит Id узлов КонЭ пути OpenSees (управление и мониторинг стадий и их продолжений) после записи схемы, которая
     /// выдаёт узлам новые Id. Узел без пары (удалён) остаётся со старым Id — проверка постановки назовёт его.
     /// </summary>

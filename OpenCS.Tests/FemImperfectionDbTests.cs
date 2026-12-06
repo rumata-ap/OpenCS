@@ -75,6 +75,52 @@ public sealed class FemImperfectionDbTests : IDisposable
         cmd.ExecuteNonQuery();
     }
 
+    /// <summary>
+    /// Новое загружение, добавленное в редакторе, попадает в линейную постановку «по всем загружениям» при сохранении
+    /// схемы; постановка, из которой пользователь исключил загружение, и несовершенство — не трогаются.
+    /// </summary>
+    [Fact]
+    public void SaveSchemaEdit_NewLoadCase_JoinsLinearAnalysisOverAllCases()
+    {
+        var f = Create();
+        var db = f.Db;
+        var other = new FemLoadCase { SchemaId = f.Schema.Id, Tag = "В", Sp20Type = FemSp20Types.ShortTerm };
+        db.SaveFemLoadCase(other);
+        FemAnalysis Linear(string tag, params FemLoadCase[] cases)
+        {
+            var p = new FemAnalysisParams
+            {
+                Stages = [.. cases.Select(c => new FemAnalysisStage
+                    { Tag = c.Tag, LoadExpressionJson = FemAnalysisAuthoring.SingleCase(c.Id), LoadFactorStep = 1, MaxLoadFactor = 1 })],
+            };
+            var a = new FemAnalysis
+            {
+                SchemaId = f.Schema.Id, Tag = tag, Kind = FemCsfeaRunner.LinearAnalysisKind,
+                LoadExpressionJson = p.Stages[0].LoadExpressionJson, ParamsJson = p.ToJson(),
+            };
+            db.SaveFemAnalysis(a);
+            return a;
+        }
+        var all = Linear("Все", f.Load, other);                 // все загружения, кроме несовершенства
+        var picked = Linear("Выбор", f.Load);                   // «В» исключено пользователем
+
+        var cases = db.GetFemLoadCases(f.Schema.Id);
+        cases.Add(new FemLoadCase { SchemaId = f.Schema.Id, Tag = "Т7", Sp20Type = FemSp20Types.ShortTerm });
+        cases.Add(new FemLoadCase { SchemaId = f.Schema.Id, Tag = "Imp2", Sp20Type = FemSp20Types.Imperfection });
+        db.SaveFemSchemaEdit(f.Schema.Id, [], [], f.Schema.MemberGroups.ToList(), cases, []);
+
+        var saved = db.GetFemLoadCases(f.Schema.Id).ToDictionary(c => c.Tag, c => c.Id);
+        int[] Ids(FemAnalysis a) => [.. FemAnalysisParams.Parse(db.GetFemAnalysis(a.Id)!.ParamsJson).Stages
+            .Select(s => FemLoadExpression.Parse(s.LoadExpressionJson).LoadCaseIds.Single())];
+        Assert.Equal([saved["П"], saved["В"], saved["Т7"]], Ids(all));
+        Assert.Equal([saved["П"]], Ids(picked));
+        Assert.Equal("Т7", FemAnalysisParams.Parse(db.GetFemAnalysis(all.Id)!.ParamsJson).Stages[^1].Tag);
+
+        // повторное сохранение без новых загружений ничего не дописывает
+        db.SaveFemSchemaEdit(f.Schema.Id, [], [], f.Schema.MemberGroups.ToList(), db.GetFemLoadCases(f.Schema.Id), []);
+        Assert.Equal(3, Ids(all).Length);
+    }
+
     [Fact]
     public void NewDatabase_HasTable_AndV98Migrates()
     {
