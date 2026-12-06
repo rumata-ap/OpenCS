@@ -35,6 +35,9 @@ public sealed record FemWizardResult(FemSchema? Schema, IReadOnlyList<FieldError
 /// материалов), сечение роли (проекта, равное существующее или новое), новая родная схема одной командой сессии с
 /// проверкой записи, сетка тем же путём, что «Построить сетку», линейная постановка CSfea по всем загружениям.
 /// </summary>
+/// <summary>Имя нового ЖБ-сечения мастера: общее, «Колонна …» или «Балка …».</summary>
+public enum FemWizardSectionNaming { Default, Column, Beam }
+
 public static class FemWizardAuthoring
 {
     /// <summary>Тексты ошибок ядра.</summary>
@@ -63,7 +66,13 @@ public static class FemWizardAuthoring
         WithGrids(db, p);
         var e = Validate(db, PlateWizardValidator.Validate(p), tag, sortament, catalogDirectory, ColumnSections(p));
         if (!e.Any(x => x.Path.StartsWith("plate.", StringComparison.Ordinal)))
-            e.AddRange(PlateErrors(db, p.Plate, catalogDirectory));
+            e.AddRange(PlateErrors(db, p.Plate, catalogDirectory, "plate"));
+        for (int i = 0; i < p.Walls.Count; i++)
+        {
+            string prefix = $"walls[{i}].plate";
+            if (p.Walls[i].Kind == PlateWallKind.Plate && !e.Any(x => x.Path.StartsWith(prefix + ".", StringComparison.Ordinal)))
+                e.AddRange(PlateErrors(db, p.Walls[i].Plate, catalogDirectory, prefix));
+        }
         return e;
     }
 
@@ -76,24 +85,26 @@ public static class FemWizardAuthoring
     /// <summary>Сечения групп колонн-стержней: префикс пути и выбор.</summary>
     static (string Prefix, FemWizardSectionChoice Choice)[] ColumnSections(PlateWizardParams p) =>
         [.. p.ColumnGroups.Select((g, i) => (g, i)).Where(x => x.g.Kind == PlateColumnKind.Bar)
-            .Select(x => ($"columnGroups[{x.i}].section", x.g.Section))];
+            .Select(x => ($"columnGroups[{x.i}].section", x.g.Section)),
+         .. p.Beams.Select((g, i) => ($"beams[{i}].section", g.Section))];
 
-    /// <summary>Нужен сортамент: есть стальные колонны.</summary>
+    /// <summary>Нужен сортамент: есть стальные колонны или балки.</summary>
     public static bool NeedsSortament(PlateWizardParams p) =>
-        p.ColumnGroups.Any(g => g.Kind == PlateColumnKind.Bar && g.Section.Kind == FemWizardSectionKind.SteelCatalog);
+        p.ColumnGroups.Any(g => g.Kind == PlateColumnKind.Bar && g.Section.Kind == FemWizardSectionKind.SteelCatalog)
+        || p.Beams.Any(g => g.Section.Kind == FemWizardSectionKind.SteelCatalog);
 
-    static IEnumerable<FieldError> PlateErrors(DatabaseService db, FemWizardPlateChoice c, string? dir)
+    static IEnumerable<FieldError> PlateErrors(DatabaseService db, FemWizardPlateChoice c, string? dir, string prefix)
     {
         if (c.Kind == FemWizardPlateKind.Existing)
         {
             if (FindPlate(db, c.Tag!) == null)
-                yield return new("plate.tag", string.Format(Loc.S("WizardErrPlateSectionMissing"), c.Tag!.Trim()));
+                yield return new($"{prefix}.tag", string.Format(Loc.S("WizardErrPlateSectionMissing"), c.Tag!.Trim()));
             yield break;
         }
         if (Concrete(db, c.Concrete, dir) == null)
-            yield return new("plate.concrete", string.Format(Loc.S("WizardErrConcreteClass"), c.Concrete));
+            yield return new($"{prefix}.concrete", string.Format(Loc.S("WizardErrConcreteClass"), c.Concrete));
         if (Rebar(db, c.Rebar, dir) == null)
-            yield return new("plate.rebar", string.Format(Loc.S("WizardErrRebarClass"), c.Rebar));
+            yield return new($"{prefix}.rebar", string.Format(Loc.S("WizardErrRebarClass"), c.Rebar));
     }
 
     static PlateSection? FindPlate(DatabaseService db, string tag) =>
@@ -104,20 +115,25 @@ public static class FemWizardAuthoring
     /// проекта по имени; новое — равное существующее (толщина, бетон, арматура, без слоёв, не «своё» для области) или новое
     /// «Плита 200 B25» (толщина в мм и бетон; дерево само добавляет «h=…») без слоёв армирования (упругая плита; армирование — потом в свойствах плиты).
     /// </summary>
+    /// <param name="tagKey">Ключ строки имени нового сечения: «Плита 200 B25» или для стен — «Стена 200 B25».</param>
     public static int ResolvePlateSection(DatabaseService db, FemWizardPlateChoice c, string? catalogDirectory,
-        FemWizardCreatedItems created)
+        FemWizardCreatedItems created, string tagKey = "WizardPlateSectionTag")
     {
         if (c.Kind == FemWizardPlateKind.Existing) return FindPlate(db, c.Tag!)!.Id;
         var concrete = Ensure(db, Concrete(db, c.Concrete, catalogDirectory)!, created);
         var rebar = Ensure(db, Rebar(db, c.Rebar, catalogDirectory)!, created);
+        // стены и плиты сечений не делят (армирование у них разное): стена берёт только «Стена …», плита — не «Стена …»
+        string wallPrefix = WallPrefix();
+        bool wall = tagKey == "WizardWallSectionTag";
         foreach (var s in db.PlateSections)
             if (Math.Abs(s.H - c.H) < 1e-9 && s.ConcreteMaterialId == concrete.Id && s.RebarMaterialId == rebar.Id
-                && s.RebarLayers.Count == 0 && s.GeneratedForRegionId == null)
+                && s.RebarLayers.Count == 0 && s.GeneratedForRegionId == null
+                && s.Tag.TrimStart().StartsWith(wallPrefix, StringComparison.CurrentCultureIgnoreCase) == wall)
             {
                 if (!created.Sections.Contains(s.Tag)) created.ReusedSections.Add(s.Tag);
                 return s.Id;
             }
-        string tag = string.Format(CultureInfo.CurrentCulture, Loc.S("WizardPlateSectionTag"),
+        string tag = string.Format(CultureInfo.CurrentCulture, Loc.S(tagKey),
             (c.H * 1000).ToString("0.#", CultureInfo.CurrentCulture), concrete.Tag);
         var section = new PlateSection
         {
@@ -127,6 +143,14 @@ public static class FemWizardAuthoring
         db.SavePlateSection(section);
         created.Sections.Add(section.Tag);
         return section.Id;
+    }
+
+    /// <summary>Начало имени сечения стены мастера («Стена »): текст строки до первого аргумента.</summary>
+    static string WallPrefix()
+    {
+        string s = Loc.S("WizardWallSectionTag");
+        int i = s.IndexOf('{');
+        return i > 0 ? s[..i] : s;
     }
 
     static string FreePlateTag(DatabaseService db, string tag)
@@ -206,10 +230,11 @@ public static class FemWizardAuthoring
     }
 
     /// <summary>Id сечения роли (параметры уже проверены <see cref="Validate"/>).</summary>
-    /// <param name="column">Колонна: новое ЖБ-сечение называется «Колонна 400×400 B25» / «Колонна Ø400 B25».</param>
+    /// <param name="naming">Имя нового ЖБ-сечения: колонна — «Колонна 400×400 B25» / «Колонна Ø400 B25», балка — «Балка 300×600 B25».</param>
     public static int ResolveSection(DatabaseService db, FemWizardSectionChoice c, ISteelSortament? sortament,
-        string? catalogDirectory, FemWizardCreatedItems created, bool column = false)
+        string? catalogDirectory, FemWizardCreatedItems created, FemWizardSectionNaming naming = FemWizardSectionNaming.Default)
     {
+        bool column = naming == FemWizardSectionNaming.Column;
         switch (c.Kind)
         {
             case FemWizardSectionKind.Existing:
@@ -259,10 +284,10 @@ public static class FemWizardAuthoring
                     }
                 var (definition, reason) = RcSectionBuilder.Build(profile, concrete.Id, rebar.Id, $"{concrete.Tag} {rebar.Tag}");
                 if (definition == null) throw new InvalidOperationException(string.Format(Loc.S("WizardErrSectionBuild"), reason));
-                if (column)
+                if (naming != FemWizardSectionNaming.Default)
                     definition = definition with
                     {
-                        Tag = string.Format(CultureInfo.CurrentCulture, Loc.S("WizardColumnSectionTag"),
+                        Tag = string.Format(CultureInfo.CurrentCulture, Loc.S(column ? "WizardColumnSectionTag" : "WizardBeamSectionTag"),
                             key.WidthMm.ToString("0.#", CultureInfo.CurrentCulture), key.HeightMm.ToString("0.#", CultureInfo.CurrentCulture), concrete.Tag),
                     };
                 definition = definition with { Tag = FreeSectionTag(db, definition.Tag) };
@@ -389,13 +414,18 @@ public static class FemWizardAuthoring
         bool withAnalysis, ISteelSortament? sortament, CancellationToken ct, string? catalogDirectory = null) =>
         CreateCoreAsync(app, Validate(app.Db, p, tag, sortament, catalogDirectory), () =>
             {
-                foreach (var note in Localize(PlateWizard.ColumnNotes(p))) app.LogService.Warning(note.Message);
+                foreach (var note in Localize(PlateWizard.Notes(p))) app.LogService.Warning(note.Message);
                 return PlateWizard.Generate(p);
             },
             [.. p.ColumnGroups.Select((g, i) => (g, i)).Where(x => x.g.Kind == PlateColumnKind.Bar)
-                .Select(x => (PlateWizard.ColumnRole(x.i), x.g.Section))],
-            tag, withAnalysis, sortament, catalogDirectory, ct, ("plate", FemWizardJson.Write(p)), [(PlateWizard.RolePlate, p.Plate)],
-            columnNames: true);
+                .Select(x => (PlateWizard.ColumnRole(x.i), x.g.Section)),
+             .. p.Beams.Select((g, i) => (PlateWizard.BeamRole(i), g.Section))],
+            tag, withAnalysis, sortament, catalogDirectory, ct, ("plate", FemWizardJson.Write(p)),
+            [(PlateWizard.RolePlate, p.Plate),
+             .. p.Walls.Select((g, i) => (g, i)).Where(x => x.g.Kind == PlateWallKind.Plate).Select(x => (PlateWizard.WallRole(x.i), x.g.Plate))],
+            naming: role => role.StartsWith("column", StringComparison.Ordinal) ? FemWizardSectionNaming.Column
+                : role.StartsWith("beam", StringComparison.Ordinal) ? FemWizardSectionNaming.Beam : FemWizardSectionNaming.Default,
+            plateTagKey: role => role.StartsWith("wall", StringComparison.Ordinal) ? "WizardWallSectionTag" : "WizardPlateSectionTag");
 
     /// <summary>
     /// «Пересоздать схему»: новая схема по параметрам под временным свободным именем; при успехе старая удаляется (с сеткой,
@@ -421,7 +451,8 @@ public static class FemWizardAuthoring
     static async Task<FemWizardResult> CreateCoreAsync(IProjectContext app, List<FieldError> errors, Func<FemWizardModel> generate,
         IReadOnlyList<(string Role, FemWizardSectionChoice Choice)> roles, string? tag, bool withAnalysis, ISteelSortament? sortament,
         string? catalogDirectory, CancellationToken ct, (string Kind, string Json) wizard,
-        IReadOnlyList<(string Role, FemWizardPlateChoice Choice)>? plateRoles = null, bool columnNames = false)
+        IReadOnlyList<(string Role, FemWizardPlateChoice Choice)>? plateRoles = null, Func<string, FemWizardSectionNaming>? naming = null,
+        Func<string, string>? plateTagKey = null)
     {
         var created = new FemWizardCreatedItems();
         if (errors.Count > 0) return new(null, errors, null, null, created);
@@ -429,9 +460,11 @@ public static class FemWizardAuthoring
         var model = generate();
         var sectionIds = new Dictionary<string, int>();
         foreach (var (role, choice) in roles)
-            sectionIds[role] = ResolveSection(app.Db, choice, sortament, catalogDirectory, created, columnNames);
+            sectionIds[role] = ResolveSection(app.Db, choice, sortament, catalogDirectory, created,
+                naming?.Invoke(role) ?? FemWizardSectionNaming.Default);
         var plateIds = new Dictionary<string, int>();
-        foreach (var (role, choice) in plateRoles ?? []) plateIds[role] = ResolvePlateSection(app.Db, choice, catalogDirectory, created);
+        foreach (var (role, choice) in plateRoles ?? [])
+            plateIds[role] = ResolvePlateSection(app.Db, choice, catalogDirectory, created, plateTagKey?.Invoke(role) ?? "WizardPlateSectionTag");
         var schema = CreateSchema(app.Db, model, sectionIds, tag, plateIds);
         schema.WizardKind = wizard.Kind;
         schema.WizardParamsJson = wizard.Json;

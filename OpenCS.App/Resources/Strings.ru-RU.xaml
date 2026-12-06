@@ -8737,6 +8737,8 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="WizardSectionRcCircle">ЖБ круглое</system:String>
    <system:String x:Key="WizardSectionD">Ø, мм</system:String>
    <system:String x:Key="WizardColumnSectionTag">Колонна {0}×{1} {2}</system:String>
+   <system:String x:Key="WizardBeamSectionTag">Балка {0}×{1} {2}</system:String>
+   <system:String x:Key="WizardWallSectionTag">Стена {0} {1}</system:String>
    <system:String x:Key="WizardColumnSectionTagCircle">Колонна Ø{0} {1}</system:String>
    <system:String x:Key="WizardRcCircleSectionTag">Круг Ø{0} {1}</system:String>
    <system:String x:Key="WizardErrStoreyUnknown">Этажа «{0}» нет</system:String>

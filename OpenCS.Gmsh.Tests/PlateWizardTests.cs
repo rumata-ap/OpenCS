@@ -456,3 +456,162 @@ public sealed class PlateWizardColumnsTests(ITestOutputHelper output) : IDisposa
         Assert.Contains("Колонна Ø400 B30", r2.Created.ReusedSections);
     }
 }
+
+/// <summary>Стены и балки мастера плиты против аналитики (TEST-WIZ-06).</summary>
+public sealed class PlateWizardWallsBeamsTests(ITestOutputHelper output) : IDisposable
+{
+    const double Q = 10;   // кПа
+
+    public void Dispose() => Loc.SetLanguage(null);
+
+    static PlateLineParams L(params double[][] pts) => new() { Points = [.. pts] };
+
+    /// <summary>Плита a × b, h = 0,2, стороны x = 0 и x = a — шарнир (если <paramref name="endsPinned"/>), прочие свободны, q без собственного веса.</summary>
+    static PlateWizardParams Slab(double a, double b, bool endsPinned = true, double mesh = 0.25)
+    {
+        var hull = PlateContourPresets.Build(new() { Kind = PlateContourPresetKind.Rect, A = a, B = b }, mesh).Hull;
+        var end = endsPinned ? PlateEdgeSupport.Pinned : PlateEdgeSupport.Free;
+        return new PlateWizardParams
+        {
+            MeshStepM = mesh, Plate = new() { H = 0.2, Concrete = "B25", Rebar = "A500" },
+            Contour = new() { Hull = hull },
+            Sides = PlateContourPresets.RectSides(a, b, PlateEdgeSupport.Free, end, PlateEdgeSupport.Free, end),
+            LoadCases = [new() { Tag = "q", SelfWeight = false, Loads = [new() { Q = Q }] }],
+        };
+    }
+
+    sealed record Solved(DatabaseService Db, int SchemaId, RcSecantStepFields F, Dictionary<string, FemMeshNode> Nodes);
+
+    async Task<Solved> Run(PlateWizardProject project, PlateWizardParams p)
+    {
+        Loc.SetLanguage("ru-RU");
+        var r = await project.CreateAsync(p);
+        Assert.True(r.Ok, string.Join("; ", r.Errors.Select(e => $"{e.Path}: {e.Message}")));
+        Assert.True(r.Mesh!.Result.Diagnostics.All(d => !d.IsError), string.Join("; ", r.Mesh.Result.Diagnostics.Select(d => d.Message)));
+        var db = project.Context.Db;
+        int schemaId = r.Schema!.Id;
+        var lc = db.GetFemLoadCases(schemaId).Single();
+        var stage = new FemAnalysisStage
+        {
+            Tag = "q", LoadFactorStep = 1, MaxLoadFactor = 1, LoadExpressionJson = FemAnalysisAuthoring.SingleCase(lc.Id),
+        };
+        var input = FemCsfeaInputBuilder.Build(db, schemaId, new FemCsfeaSetup { Stages = [stage] });
+        Assert.DoesNotContain(input.Diagnostics, x => x.IsError);
+        var adapted = FemRcModelAdapter.Adapt(input);
+        Assert.False(adapted.HasErrors, string.Join("; ", adapted.Report));
+        var run = RcSecantAnalysis.Run(adapted.Model, new RcSecantOptions
+        {
+            PhysicallyLinear = true, Solver = new SecantPicardOptions { TolDisplacement = 1e-12 },
+        });
+        Assert.True(run.Result.Completed, run.Result.Message ?? "");
+        return new(db, schemaId, run.LastConvergedFields()!, db.GetFemMeshNodes(schemaId).ToDictionary(n => n.NodeTag));
+    }
+
+    /// <summary>Σ реакций по Z узлов, отобранных по координатам.</summary>
+    static double Rz(Solved s, Func<FemMeshNode, bool> where)
+    {
+        double sum = 0;
+        for (int k = 0; k < s.F.ReactionNodeIds.Length; k++)
+            if (s.Nodes.TryGetValue(s.F.ReactionNodeIds[k].ToString(CultureInfo.InvariantCulture), out var n) && where(n))
+                sum += s.F.Reactions[k * RcSecantStepFields.NodeComponents + 2];
+        return sum;
+    }
+
+    [Fact]
+    public async Task Two_span_strip_on_inner_wall_line_matches_continuous_beam()
+    {
+        using var project = new PlateWizardProject();
+        var p = Slab(12, 1);
+        p.Walls = [new() { Lines = [L([6, 0], [6, 1])] }];
+        var s = await Run(project, p);
+
+        double mid = Rz(s, n => Math.Abs(n.X - 6) < 1e-3 && Math.Abs(n.Z) < 1e-6);
+        double all = Rz(s, _ => true);
+        double expected = 1.25 * Q * 1e3 * 6 * 1;
+        output.WriteLine($"TEST-WIZ-06а: R линии = {mid / 1e3:0.##} кН (неразрезная балка {expected / 1e3:0.##}), ΣR = {all / 1e3:0.##} кН");
+        Assert.InRange(all / (Q * 1e3 * 12), 0.995, 1.005);
+        Assert.InRange(mid / expected, 0.97, 1.03);
+        Assert.Contains(s.Db.GetFemLineSupports(s.SchemaId), l => l.Loop == BoundaryLoop.Inner);
+    }
+
+    [Fact]
+    public async Task Two_span_strip_on_wall_plate_matches_line()
+    {
+        using var project = new PlateWizardProject();
+        var p = Slab(12, 1);
+        p.Walls = [new() { Kind = PlateWallKind.Plate, Support = PlateWallSupport.Fixed, Height = 3, Plate = new() { H = 0.2 }, Lines = [L([6, 0], [6, 1])] }];
+        var s = await Run(project, p);
+
+        double bottom = Rz(s, n => n.Z < -2.999);
+        double left = Rz(s, n => n.X < 1e-3 && Math.Abs(n.Z) < 1e-6), right = Rz(s, n => n.X > 12 - 1e-3 && Math.Abs(n.Z) < 1e-6);
+        double expected = 1.25 * Q * 1e3 * 6 * 1;
+        output.WriteLine($"TEST-WIZ-06б: R низа стены = {bottom / 1e3:0.##} кН (неразрезная балка {expected / 1e3:0.##}), края {left / 1e3:0.###} / {right / 1e3:0.###} кН");
+        Assert.InRange(bottom / expected, 0.97, 1.03);
+        Assert.InRange(left / right, 0.99, 1.01);
+        Assert.Contains("Стена 200 B25", project.Context.Db.PlateSections.Select(x => x.Tag));
+    }
+
+    [Fact]
+    public async Task Rib_beam_balances_and_carries_moment()
+    {
+        using var project = new PlateWizardProject();
+        var p = Slab(6, 3);
+        p.Beams = [new() { Lines = [L([0, 1.5], [6, 1.5])] }];
+        var s = await Run(project, p);
+
+        double all = Rz(s, _ => true);
+        Assert.InRange(all / (Q * 1e3 * 18), 0.995, 1.005);
+        Assert.True(s.Db.FemSchemas.Single(x => x.Id == s.SchemaId).AutoRigidJunctions);
+        Assert.Contains("Балка 300×600 B25", project.Context.Db.CrossSections.Select(x => x.Tag));
+
+        // момент балки у середины пролёта: конец КЭ в x = 3
+        var elements = s.Db.GetFemMeshElements(s.SchemaId).Where(e => e.ElemType == "beam")
+            .ToDictionary(e => int.Parse(e.ElemTag, CultureInfo.InvariantCulture));
+        double m = 0;
+        for (int k = 0; k < s.F.BeamIds.Length; k++)
+        {
+            var ids = JsonSerializer.Deserialize<int[]>(elements[s.F.BeamIds[k]].NodeIdsJson)!;
+            for (int end = 0; end < 2; end++)
+            {
+                var n = s.Nodes[ids[end].ToString(CultureInfo.InvariantCulture)];
+                if (Math.Abs(n.X - 3) > 1e-3) continue;
+                int o = k * RcSecantStepFields.BeamForceComponents + 6 * end;
+                m = Math.Max(m, Math.Max(Math.Abs(s.F.BeamForces[o + 4]), Math.Abs(s.F.BeamForces[o + 5])));
+            }
+        }
+        double total = Q * 1e3 * 3 * 36 / 8;
+        output.WriteLine($"TEST-WIZ-06в: ΣR = {all / 1e3:0.##} кН; M балки в середине = {m / 1e3:0.##} кН·м из q·b·L²/8 = {total / 1e3:0.##}");
+        Assert.InRange(m / total, 0.3, 1.0);
+    }
+
+    [Fact]
+    public async Task Wall_line_to_column_and_beam_between_columns_mesh()
+    {
+        using var project = new PlateWizardProject();
+        var p = Slab(12, 6, endsPinned: false, mesh: 0.3);
+        p.Walls = [new() { Lines = [L([0, 0], [0, 6]), L([12, 0], [12, 6])] }];
+        p.ColumnGroups = [new() { Kind = PlateColumnKind.Bar, Source = PlateColumnSource.Table, Points = [new() { X = 3, Y = 3 }, new() { X = 9, Y = 3 }] }];
+        p.Beams = [new() { Lines = [L([3, 3], [9, 3])] }];
+        var s = await Run(project, p);
+        double all = Rz(s, _ => true);
+        output.WriteLine($"TEST-WIZ-06г: ΣR = {all / 1e3:0.##} кН, нагрузка {Q * 72:0.##} кН");
+        Assert.InRange(all / (Q * 1e3 * 72), 0.995, 1.005);
+    }
+
+    [Fact]
+    public async Task Beam_and_wall_sections_named_and_reused()
+    {
+        Loc.SetLanguage("ru-RU");
+        using var project = new PlateWizardProject();
+        var p = Slab(6, 3, mesh: 0.5);
+        p.Beams = [new() { Lines = [L([0, 1.5], [6, 1.5])] }];
+        p.Walls = [new() { Kind = PlateWallKind.Plate, Lines = [L([3, 0], [3, 3])] }];
+        var r1 = await project.CreateAsync(p);
+        Assert.True(r1.Ok, string.Join("; ", r1.Errors.Select(e => e.Message)));
+        Assert.Contains("Балка 300×600 B25", r1.Created.Sections);
+        Assert.Contains("Стена 200 B25", r1.Created.Sections);
+        var r2 = await project.CreateAsync(p);
+        Assert.Contains("Балка 300×600 B25", r2.Created.ReusedSections);
+        Assert.Contains("Стена 200 B25", r2.Created.ReusedSections);
+    }
+}

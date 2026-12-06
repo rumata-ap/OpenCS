@@ -8737,6 +8737,8 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="WizardSectionRcCircle">RC circular</system:String>
    <system:String x:Key="WizardSectionD">Ø, mm</system:String>
    <system:String x:Key="WizardColumnSectionTag">Column {0}×{1} {2}</system:String>
+   <system:String x:Key="WizardBeamSectionTag">Beam {0}×{1} {2}</system:String>
+   <system:String x:Key="WizardWallSectionTag">Wall {0} {1}</system:String>
    <system:String x:Key="WizardColumnSectionTagCircle">Column Ø{0} {1}</system:String>
    <system:String x:Key="WizardRcCircleSectionTag">Circle Ø{0} {1}</system:String>
    <system:String x:Key="WizardErrStoreyUnknown">No storey “{0}”</system:String>
