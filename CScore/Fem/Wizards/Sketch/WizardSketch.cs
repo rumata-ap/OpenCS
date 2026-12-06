@@ -84,6 +84,16 @@ public sealed record SketchEdgeSupport(IReadOnlyList<(double U, double V)> Point
 public sealed record SketchColumn(double U, double V, SketchPlanSupport Kind, IReadOnlyList<(double U, double V)>? Outline = null)
     : SketchItem;
 
+/// <summary>Вид линии плана: стена — линейная опора, стена-пластина, балка.</summary>
+public enum SketchPlanLineKind { WallLine, WallPlate, Beam }
+
+/// <summary>
+/// Стена или балка в плане: отрезок (кусок стены в плите или отрезок балки), м; вид; ширина в масштабе, м (стена-пластина —
+/// толщина, балка — b; 0 — без ширины); условие (у балки — опора свободного конца, если есть, иначе <see cref="SketchPlanSupport.Free"/>).
+/// </summary>
+public sealed record SketchPlanLine(double U1, double V1, double U2, double V2, SketchPlanLineKind Kind, double Width,
+    SketchPlanSupport Support) : SketchItem;
+
 /// <summary>Ось координационной сетки в плане: отрезок, м, и имя (кружок у начала).</summary>
 public sealed record SketchGridAxis(double U1, double V1, double U2, double V2, string Name) : SketchItem;
 

@@ -71,6 +71,14 @@ public sealed partial class WizardSketchCanvas
         return p;
     }
     static readonly Pen PlateEdgePen = FrozenPen(BeamBrush, 1.4);
+    static readonly Pen BeamDashPen = CreateBeamDashPen();
+
+    static Pen CreateBeamDashPen()
+    {
+        var p = new Pen(BeamBrush, 1.2) { DashStyle = DashStyles.Dash };
+        p.Freeze();
+        return p;
+    }
     static readonly Pen SupportedEdgePen = FrozenPen(BeamBrush, 3);
 
     void RenderPlan(DrawingContext dc, WizardSketch s, double w, double h)
@@ -195,6 +203,54 @@ public sealed partial class WizardSketchCanvas
             double r = Math.Max(sideText.Width, sideText.Height) / 2 + 2;
             dc.DrawEllipse(Brushes.White, SupportPen, at, r, r);
             dc.DrawText(sideText, new Point(at.X - sideText.Width / 2, at.Y - sideText.Height / 2));
+        }
+
+        // стены и балки: стена-линия — толстая с короткой штриховкой (защемлённая — с двух сторон), стена-пластина — полоса
+        // толщины с заливкой, балка — две штриховые линии на ширину b; уже 3 пкс — одна линия
+        foreach (var l in s.Items.OfType<SketchPlanLine>())
+        {
+            var a = new Point(X(l.U1), Y(l.V1));
+            var b = new Point(X(l.U2), Y(l.V2));
+            var t = b - a;
+            double len = t.Length;
+            if (len < 1) continue;
+            t /= len;
+            var n = new Vector(-t.Y, t.X);
+            double half = l.Width * k / 2;
+            switch (l.Kind)
+            {
+                case SketchPlanLineKind.WallLine:
+                    dc.DrawLine(SupportedEdgePen, a, b);
+                    for (double d = 3; d <= len; d += 8)
+                    {
+                        var p = a + t * d;
+                        dc.DrawLine(SupportPen, p, p + n * 5 - t * 3);
+                        if (l.Support == SketchPlanSupport.Fixed) dc.DrawLine(SupportPen, p, p - n * 5 - t * 3);
+                    }
+                    break;
+                case SketchPlanLineKind.WallPlate when half >= 1.5:
+                {
+                    var g = new StreamGeometry();
+                    using (var ctx = g.Open())
+                    {
+                        ctx.BeginFigure(a + n * half, true, true);
+                        ctx.PolyLineTo([b + n * half, b - n * half, a - n * half], true, false);
+                    }
+                    g.Freeze();
+                    dc.DrawGeometry(TraceFill, SupportPen, g);
+                    break;
+                }
+                case SketchPlanLineKind.WallPlate:
+                    dc.DrawLine(SupportedEdgePen, a, b);
+                    break;
+                case SketchPlanLineKind.Beam when half >= 1.5:
+                    dc.DrawLine(BeamDashPen, a + n * half, b + n * half);
+                    dc.DrawLine(BeamDashPen, a - n * half, b - n * half);
+                    break;
+                default:
+                    dc.DrawLine(BeamDashPen, a, b);
+                    break;
+            }
         }
 
         foreach (var c in s.Items.OfType<SketchColumn>())

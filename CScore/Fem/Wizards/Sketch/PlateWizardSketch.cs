@@ -92,7 +92,45 @@ public static class PlateWizardSketch
             if (resolved.FirstOrDefault(c => c.Group == gi) is { } first)
                 s.Items.Add(new SketchLabel(first.X, first.Y, PlateWizard.GroupName(p, gi), SketchLabelKind.Member, Below: true));
 
-        // номера узлов — как у генератора: опорные вершины A, B, колонны, точки сил всех загружений по порядку
+        // стены (куски в плите) и балки (отрезки ломаных); подпись группы — у середины первого куска
+        var pieces = PlateWallLayout.Pieces(p.Contour, p.Walls).Pieces;
+        foreach (var w in pieces)
+        {
+            var g = p.Walls[w.Group];
+            bool plate = g.Kind == PlateWallKind.Plate;
+            s.Items.Add(new SketchPlanLine(w.X1, w.Y1, w.X2, w.Y2, plate ? SketchPlanLineKind.WallPlate : SketchPlanLineKind.WallLine,
+                plate && g.Plate.Kind == FemWizardPlateKind.New ? g.Plate.H : 0,
+                g.Support == PlateWallSupport.Fixed ? SketchPlanSupport.Fixed : SketchPlanSupport.Pinned));
+        }
+        for (int gi = 0; gi < p.Walls.Count; gi++)
+            if (pieces.FirstOrDefault(w => w.Group == gi) is { } first)
+                s.Items.Add(new SketchLabel((first.X1 + first.X2) / 2, (first.Y1 + first.Y2) / 2, PlateWizard.WallName(p, gi), SketchLabelKind.Member));
+        var beamEnd = p.Beams.Select(g => g.EndSupport switch
+        {
+            PlateBeamEndSupport.Fixed => SketchPlanSupport.Fixed,
+            PlateBeamEndSupport.Pinned => SketchPlanSupport.Pinned,
+            _ => SketchPlanSupport.Free,
+        }).ToList();
+        for (int gi = 0; gi < p.Beams.Count; gi++)
+        {
+            var g = p.Beams[gi];
+            double width = g.Section.Kind == FemWizardSectionKind.RcRectangle && g.Section.B > 0 ? g.Section.B : 0;
+            bool labelled = false;
+            foreach (var line in g.Lines)
+            {
+                if (line.Points.Count < 2 || line.Points.Any(v => v is not { Length: 2 } || !double.IsFinite(v[0]) || !double.IsFinite(v[1]))) continue;
+                for (int k = 0; k + 1 < line.Points.Count; k++)
+                {
+                    var (a0, a1) = (line.Points[k], line.Points[k + 1]);
+                    s.Items.Add(new SketchPlanLine(a0[0], a0[1], a1[0], a1[1], SketchPlanLineKind.Beam, width, beamEnd[gi]));
+                    if (labelled) continue;
+                    s.Items.Add(new SketchLabel((a0[0] + a1[0]) / 2, (a0[1] + a1[1]) / 2, PlateWizard.BeamName(p, gi), SketchLabelKind.Member));
+                    labelled = true;
+                }
+            }
+        }
+
+        // номера узлов — как у генератора: опорные вершины A, B, колонны, вершины балок, точки сил всех загружений по порядку
         var nodes = new List<(double U, double V)>();
         void Node(double u, double v)
         {
@@ -100,6 +138,10 @@ public static class PlateWizardSketch
         }
         foreach (var (u, v, _) in PlateWizard.AnchorPoints(p)) Node(u, v);
         foreach (var (u, v) in columns) Node(u, v);
+        foreach (var g in p.Beams)
+            foreach (var line in g.Lines)
+                foreach (var v in line.Points)
+                    if (v is { Length: 2 } && double.IsFinite(v[0]) && double.IsFinite(v[1])) Node(v[0], v[1]);
         foreach (var lc in p.LoadCases)
             foreach (var l in lc.Loads)
                 if (l.Kind == PlateLoadKind.Point && l.F != 0) Node(l.X, l.Y);

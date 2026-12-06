@@ -14,6 +14,46 @@ public class PlateWizardSketchTests
         return p;
     }
 
+    static PlateLineParams L(params double[][] pts) => new() { Points = [.. pts] };
+
+    [Fact]
+    public void Sketch_walls_and_beams()
+    {
+        var s = PlateWizardSketch.Build(P(p =>
+        {
+            p.Walls =
+            [
+                new() { Name = "Внутренняя", Lines = [L([3, 0], [3, 6])] },
+                new() { Kind = PlateWallKind.Plate, Support = PlateWallSupport.Fixed, Plate = new() { H = 0.2 }, Lines = [L([-1, 4], [5, 4])] },
+            ];
+            p.Beams = [new() { Lines = [L([1, 1], [5, 1], [5, 2])], EndSupport = PlateBeamEndSupport.Pinned }];
+        }), 0);
+        var lines = s.Items.OfType<SketchPlanLine>().ToList();
+        Assert.Equal([SketchPlanLineKind.WallLine, SketchPlanLineKind.WallPlate, SketchPlanLineKind.Beam, SketchPlanLineKind.Beam],
+            lines.Select(l => l.Kind));
+        Assert.Equal((0.0, 0.2, 0.3), (lines[0].Width, lines[1].Width, lines[2].Width));
+        Assert.Equal((0.0, 4.0, 5.0, 4.0), (lines[1].U1, lines[1].V1, lines[1].U2, lines[1].V2));   // кусок в плите
+        Assert.Equal((SketchPlanSupport.Pinned, SketchPlanSupport.Fixed, SketchPlanSupport.Pinned),
+            (lines[0].Support, lines[1].Support, lines[2].Support));
+        var members = s.Items.OfType<SketchLabel>().Where(l => l.Kind == SketchLabelKind.Member).Select(l => l.Text).ToList();
+        Assert.Equal(["Внутренняя", "Стены 2", "Балки 1"], members);
+    }
+
+    [Fact]
+    public void Sketch_node_numbers_match_generate()
+    {
+        var p = P(p =>
+        {
+            p.ColumnGroups = [new() { Kind = PlateColumnKind.Point, Source = PlateColumnSource.Table, Points = [new() { X = 3, Y = 3 }] }];
+            p.Beams = [new() { Lines = [L([3, 3], [3, 5], [5, 5])] }];
+        });
+        var m = PlateWizard.Generate(p);
+        var labels = PlateWizardSketch.Build(p, 0).Items.OfType<SketchLabel>().Where(l => l.Kind == SketchLabelKind.Node).ToList();
+        foreach (var l in labels)
+            Assert.Equal(l.Text, m.Nodes.Single(n => Math.Abs(n.X - l.U) < 1e-9 && Math.Abs(n.Y - l.V) < 1e-9).NodeTag);
+        Assert.Equal(5, labels.Count);   // A, B, колонна, две вершины балки (первая — на колонне)
+    }
+
     [Fact]
     public void Defaults_PlanContourEdgesGridLoadLabelsDims()
     {
