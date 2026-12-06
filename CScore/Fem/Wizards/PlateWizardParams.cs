@@ -326,14 +326,23 @@ public enum PlateDisplacementMethod { Points, Interpolate }
 /// перемещения Ux, Uy, Uz — мм, повороты φx, φy, φz — мрад (общие оси, знак — по осям).</summary>
 public sealed class PlateDisplacementPoint
 {
+    /// <summary>Абсцисса точки, м.</summary>
     public double X { get; set; }
+    /// <summary>Ордината точки, м.</summary>
     public double Y { get; set; }
+    /// <summary>Отметка точки, м; null — низ колонны-стержня в этой точке плана, иначе отметка плиты.</summary>
     public double? Z { get; set; }
+    /// <summary>Смещение по X, мм.</summary>
     public double Ux { get; set; }
+    /// <summary>Смещение по Y, мм.</summary>
     public double Uy { get; set; }
+    /// <summary>Смещение по Z, мм (минус — осадка).</summary>
     public double Uz { get; set; }
+    /// <summary>Поворот вокруг X, мрад.</summary>
     public double Rx { get; set; }
+    /// <summary>Поворот вокруг Y, мрад.</summary>
     public double Ry { get; set; }
+    /// <summary>Поворот вокруг Z, мрад.</summary>
     public double Rz { get; set; }
 }
 
