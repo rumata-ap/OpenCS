@@ -40,12 +40,14 @@ public static partial class PlateWizard
 
     /// <summary>
     /// Опорные точки мастера для совмещения точек смещений (из результата другой схемы): колонны (стержень — низ, точка —
-    /// отметка плиты), куски стен и опёртые стороны — с шагом сетки по длине (отметка плиты; низ стены-пластины).
+    /// отметка плиты), куски стен и опёртые стороны — точками с шагом в пятую часть шага сетки (не больше 0,1 м): узлы
+    /// сетки по линии лежат между точками не дальше половины этого шага, и невязка совмещения отражает сдвиг, а не
+    /// разбиение (отметка плиты; низ стены-пластины).
     /// </summary>
     public static List<FieldVec3> SupportPoints(PlateWizardParams p)
     {
         var result = new List<FieldVec3>();
-        double z = p.Contour.Z, step = p.MeshStepM > 0 ? p.MeshStepM : 0.5;
+        double z = p.Contour.Z, step = Math.Min(p.MeshStepM > 0 ? p.MeshStepM / 5 : 0.1, 0.1);
         foreach (var c in Columns(p))
         {
             var g = p.ColumnGroups[c.Group];

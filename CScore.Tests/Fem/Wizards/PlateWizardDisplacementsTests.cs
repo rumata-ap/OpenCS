@@ -1,4 +1,4 @@
-using CScore.Fem;
+﻿using CScore.Fem;
 using CScore.Fem.Fields;
 using CScore.Fem.Wizards;
 using Xunit;
@@ -99,5 +99,30 @@ public class PlateWizardDisplacementsTests
         Assert.Equal(FieldMethod.Idw, idw.Definition.Settings.Method);
         Assert.Equal(2, idw.Definition.Settings.MaxDistance);
         Assert.Equal(0, idw.Points[0].P.Z);                                   // колонна-точка — отметка плиты
+    }
+
+    /// <summary>
+    /// Опорные точки совмещения: узлы сетки по опёртой стороне в произвольных местах (не кратных шагу сетки) ближе к
+    /// точкам стороны, чем на 0,05 м, — невязка совмещения без сдвига мала; свободные стороны точек не дают.
+    /// </summary>
+    [Fact]
+    public void SupportPoints_dense_along_supported_sides()
+    {
+        var p = Plate();
+        p.ColumnGroups.Clear();
+        p.MeshStepM = 0.4;
+        double[][] c = [[0, 0], [6, 0], [6, 6], [0, 6]];
+        p.Sides = [.. Enumerable.Range(0, 4).Select(i => new PlateSideParams
+            { X1 = c[i][0], Y1 = c[i][1], X2 = c[(i + 1) % 4][0], Y2 = c[(i + 1) % 4][1], Support = PlateEdgeSupport.Pinned })];
+        var pts = PlateWizard.SupportPoints(p);
+        var probes = new[] { 0.13, 1.77, 2.95, 4.41, 5.83 }
+            .SelectMany(s => new[] { new FieldVec3(s, 0, 0), new FieldVec3(6, s, 0), new FieldVec3(6 - s, 6, 0), new FieldVec3(0, 6 - s, 0) }).ToList();
+        foreach (var q in probes)
+            Assert.True(pts.Min(s => Math.Sqrt((s.X - q.X) * (s.X - q.X) + (s.Y - q.Y) * (s.Y - q.Y))) <= 0.05);
+        var fit = FieldAlignmentFit.ByPoints(new FieldAlignment(), probes, pts, false);
+        Assert.True(fit.Median <= 0.05, $"медиана {fit.Median}");
+        Assert.True(Math.Abs(fit.Alignment.Dx) < 0.05 && Math.Abs(fit.Alignment.Dy) < 0.05);
+        p.Sides = [];
+        Assert.Empty(PlateWizard.SupportPoints(p));
     }
 }
