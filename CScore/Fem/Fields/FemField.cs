@@ -19,6 +19,11 @@ public sealed class FemFieldTargets
     /// <summary>Для пружин: из узлов КЭ целей (или всей схемы) брать только узлы, у которых уже есть пружина
     /// (сваи КЭ 56). Явно заданные <see cref="NodeTags"/> фильтр не трогает.</summary>
     public bool OnlyNodesWithSprings { get; set; } = true;
+    /// <summary>Для заданных смещений: false (по умолчанию) — из узлов КЭ целей (или всей схемы) брать только
+    /// закреплённые узлы сетки (опоры, маски узлов схемы, линейные связи — <see cref="FemFieldMeshContext.Constrained"/>);
+    /// true — все узлы. Явные <see cref="NodeTags"/> фильтр не трогает.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AllNodes { get; set; }
 
     [JsonIgnore]
     public bool IsEmpty => GroupIds.Count == 0 && MemberTags.Count == 0 && ElemTags.Count == 0 && NodeTags.Count == 0;
@@ -36,6 +41,17 @@ public sealed class FemFieldDefinition
     public FieldAlignment Alignment { get; set; } = new();
     public FemFieldTargets Targets { get; set; } = new();
     public FieldSettings Settings { get; set; } = new();
+    /// <summary>Загружение поля величины нагрузочного рода (<see cref="FemFieldQuantity.LoadCaseBound"/>); null — не задано
+    /// (поле не действует).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int? LoadCaseId { get; set; }
+    /// <summary>Заданные смещения: задавать и свободные DOF узла (они становятся закреплёнными во всех загружениях); по
+    /// умолчанию значение действует только на закреплённые DOF — смещение опоры не меняет расчётную схему.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool FixFreeDofs { get; set; }
+    /// <summary>Откуда взяты точки (например, «результат: схема «…», расчёт «…», загружение «…»»); null — таблица.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public string? Origin { get; set; }
 
     public string ToJson() => JsonSerializer.Serialize(this, Json);
     public static FemFieldDefinition FromJson(string json) => JsonSerializer.Deserialize<FemFieldDefinition>(json, Json) ?? new();

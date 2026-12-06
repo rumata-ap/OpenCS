@@ -9,7 +9,12 @@ namespace CScore.Fem.Fields;
 /// <summary>Сетка схемы для вычисления полей.</summary>
 public sealed record FemFieldMeshContext(
     IReadOnlyList<FemMeshNode> Nodes, IReadOnlyList<FemElement> Elements,
-    IReadOnlyList<FemMemberGroup> Groups, IReadOnlyList<FemMember> Members, IReadOnlyList<FemSpring> Springs);
+    IReadOnlyList<FemMemberGroup> Groups, IReadOnlyList<FemMember> Members, IReadOnlyList<FemSpring> Springs)
+{
+    /// <summary>Закреплённые узлы сетки: тег → маска DOF (бит d — DOF d, 0…5), как их видит расчёт (опоры узлов сетки,
+    /// маски узлов схемы, линейные связи). null — не известны (цели заданных смещений — все узлы).</summary>
+    public IReadOnlyDictionary<string, int>? Constrained { get; init; }
+}
 
 /// <summary>Цели поля на текущей сетке и теги целей, которых в ней нет.</summary>
 public sealed record FemFieldTargetSet(IReadOnlyList<FieldShell> Shells, IReadOnlyList<FieldNode> Nodes, IReadOnlyList<string> Missing);
@@ -63,7 +68,12 @@ public static class FemFieldEvaluator
         var derived = new HashSet<string>(StringComparer.Ordinal);
         if (t.IsEmpty) foreach (var n in ctx.Nodes) derived.Add(n.NodeTag);
         else foreach (var e in chosen) foreach (var x in NodeTags(e)) derived.Add(x);
-        if (t.OnlyNodesWithSprings)
+        if (quantity.Code == FemFieldQuantities.Displacement)
+        {
+            if (!t.AllNodes && ctx.Constrained != null)
+                derived.RemoveWhere(x => !ctx.Constrained.TryGetValue(x, out int mask) || mask == 0);
+        }
+        else if (t.OnlyNodesWithSprings)
             derived.IntersectWith(ctx.Springs.Where(s => s.TargetKind == FemSpringTargetKinds.MeshNode).Select(s => s.NodeTag));
         foreach (var tag in t.NodeTags)
             if (nodeByTag.ContainsKey(tag)) derived.Add(tag); else missing.Add(tag);
@@ -87,7 +97,9 @@ public static class FemFieldEvaluator
         var (points, merged, spread) = FieldPoints.MergeDuplicates(aligned);
         var eval = quantity.Target == FemFieldTargetKind.Shell
             ? ShellFieldInterpolator.Evaluate(points, field.HasZ, set.Shells, def.Settings)
-            : NodeFieldMatcher.Match(points, field.HasZ, set.Nodes, def.Settings.MatchTolerance);
+            : quantity.Code == FemFieldQuantities.Displacement && def.Settings.Method is FieldMethod.Nearest or FieldMethod.Idw
+                ? NodeFieldInterpolator.Evaluate(points, field.HasZ, set.Nodes, def.Settings)
+                : NodeFieldMatcher.Match(points, field.HasZ, set.Nodes, def.Settings.MatchTolerance);
 
         var diags = new List<FieldDiagnostic>(eval.Diagnostics);
         if (set.Missing.Count > 0) diags.Add(new("field_target_missing", "Цели поля, которых нет в сетке", set.Missing));
