@@ -8,14 +8,24 @@ namespace CSlimit.Plates;
 /// (наиболее неблагоприятный найденный механизм). Схема излома пользователя, если задана, проверяется дополнительно.</summary>
 public static class PlateLimitSolver
 {
-    /// <summary>Узоры автоматического режима: «конверт» в осях плиты, «конверт» под 22,5° (другие направления линий),
-    /// неструктурированная разбивка.</summary>
+    /// <summary>Узоры автоматического режима: «конверт» в осях плиты и «конверт» под 22,5° (другие направления линий).
+    /// Неструктурированная разбивка на пробах ни разу не дала меньшего λ и считается дольше — только вручную.</summary>
     public static readonly IReadOnlyList<PlateLimitVariant> AutoVariants =
     [
         new(MeshPattern.CrissCross, 0, "«конверт»"),
         new(MeshPattern.CrissCross, 22.5, "«конверт» под 22,5°"),
-        new(MeshPattern.Unstructured, 0, "неструктурированная"),
     ];
+
+    /// <summary>Решатель ЛП для плит по умолчанию: метод внутренней точки без crossover — на «Плита_упругое»
+    /// в 3 раза быстрее симплекса при том же λ (точная вершина не нужна).</summary>
+    public static HighsLinearProgramSolver DefaultLp { get; } = new()
+    {
+        Algorithm = "ipm",
+        Options = new Dictionary<string, string> { ["run_crossover"] = "off" },
+    };
+
+    public static PlateLimitResult Solve(PlateLimitModel model, PlateLimitOptions options, CancellationToken cancel = default) =>
+        Solve(model, options, DefaultLp, cancel);
 
     public static PlateLimitResult Solve(PlateLimitModel model, PlateLimitOptions options, ILinearProgramSolver solver,
         CancellationToken cancel = default)
@@ -24,33 +34,113 @@ public static class PlateLimitSolver
         if (errors.Count > 0) return PlateLimitResult.Fail(PlateLimitStatus.InvalidModel, errors);
 
         if (options.Pattern != MeshPattern.Auto)
-            return SolveVariant(model, options.H, new(options.Pattern, options.LatticeAngleDeg, options.Pattern.ToString()),
-                options.Jitter, includeUserLines: true, solver, cancel);
+            return SolveVariants(model, options,
+                [new Run(new(options.Pattern, options.LatticeAngleDeg, options.Pattern.ToString()), options.Jitter, IncludeUserLines: true)],
+                solver, cancel)[0];
 
-        var sw = Stopwatch.StartNew();
-        var variants = AutoVariants.ToList();
         bool userCheck = model.UserYieldLines.Count > 0;
-        var results = new PlateLimitResult[variants.Count + (userCheck ? 1 : 0)];
-        Parallel.For(0, results.Length, new ParallelOptions { CancellationToken = cancel }, i =>
-        {
-            results[i] = i < variants.Count
-                ? SolveVariant(model, options.H, variants[i], 0, includeUserLines: false, solver, cancel)
-                : SolveVariant(model, options.H, new(MeshPattern.UserLines, 0, "схема пользователя"), 0, includeUserLines: true, solver, cancel);
-        });
+        var runs = AutoVariants.Select(v => new Run(v, 0, IncludeUserLines: false)).ToList();
+        if (userCheck) runs.Add(new Run(new(MeshPattern.UserLines, 0, "схема пользователя"), 0, IncludeUserLines: true));
+        var sw = Stopwatch.StartNew();
+        var results = SolveVariants(model, options, runs, solver, cancel);
         sw.Stop();
 
-        var auto = results.Take(variants.Count).ToList();
-        var best = auto.Where(r => r.Status == PlateLimitStatus.Ok).MinBy(r => r.Lambda)
+        var auto = results.Take(AutoVariants.Count).ToList();
+        var finished = auto.Where((r, i) => !runs[i].Pruned).ToList();
+        var best = finished.Where(r => r.Status == PlateLimitStatus.Ok).MinBy(r => r.Lambda)
+            ?? auto.Where(r => r.Status == PlateLimitStatus.Ok).MinBy(r => r.Lambda)
             ?? auto.FirstOrDefault(r => r.Status == PlateLimitStatus.ZeroCapacity)
             ?? auto[0];
         return best.With(auto, userCheck ? results[^1] : null, sw.Elapsed);
     }
 
-    static PlateLimitResult SolveVariant(PlateLimitModel model, double h, PlateLimitVariant variant, double jitter,
-        bool includeUserLines, ILinearProgramSolver solver, CancellationToken cancel)
+    /// <summary>Расчёт одного узора: состояние сгущения по ступеням.</summary>
+    sealed record Run(PlateLimitVariant Variant, double Jitter, bool IncludeUserLines)
     {
+        public RefinementField? Field { get; set; }
+        public PlateLimitResult? Result { get; set; }
+        public List<string> Steps { get; } = [];
+        public TimeSpan Disc { get; set; }
+        public TimeSpan Lp { get; set; }
+        public TimeSpan Elapsed { get; set; }
+        public bool Active { get; set; } = true;
+        /// <summary>Отстал от лучшего узора на грубой ступени и дальше не сгущался.</summary>
+        public bool Pruned { get; set; }
+    }
+
+    /// <summary>Узоры считаются ступенями вместе (параллельно): шаг h·2^L на всей плите, затем до h в полосах
+    /// у линий излома. После каждой ступени узор, отстающий от лучшего больше чем на PruneMargin, дальше не сгущается.
+    /// Узоры без сгущения (не «конверт», Adaptive = false) считаются один раз на шаге h.</summary>
+    static List<PlateLimitResult> SolveVariants(PlateLimitModel model, PlateLimitOptions options, List<Run> runs,
+        ILinearProgramSolver solver, CancellationToken cancel)
+    {
+        double h = options.H;
+        double scale = new PlateDomain(model).Scale;
+        int maxLevel = Math.Max(0, (int)Math.Floor(Math.Log2(scale / (16 * h))));
+        foreach (var run in runs)
+            if (options.Adaptive && run.Variant.Pattern == MeshPattern.CrissCross && run.Jitter == 0)
+                run.Field = new RefinementField(h, maxLevel, scale);
+        int start = runs.Any(r => r.Field is not null) ? maxLevel : 0;
+        var po = new ParallelOptions { CancellationToken = cancel };
+
+        for (int level = start; level >= 0; level--)
+        {
+            int lv = level;
+            var now = runs.Where(r => r.Active && (r.Field is not null || lv == 0)).ToList();
+            Parallel.ForEach(now, po, run => Step(model, options, run, lv, solver, cancel));
+            if (level == 0) break;
+
+            var ok = runs.Where(r => r.Active && r.Field is not null && r.Result?.Status == PlateLimitStatus.Ok).ToList();
+            if (ok.Count > 1)
+            {
+                double min = ok.Min(r => r.Result!.Lambda);
+                foreach (var r in ok.Where(r => r.Result!.Lambda > min * (1 + options.PruneMargin)))
+                {
+                    r.Active = false; r.Pruned = true;
+                    r.Steps.Add(FormattableString.Invariant($"на {(r.Result!.Lambda / min - 1) * 100:F1} % выше лучшего узора — дальше не сгущается"));
+                }
+            }
+        }
+        return runs.Select(r => r.Result!.WithTimes(r.Disc, r.Lp, r.Elapsed, r.Steps)).ToList();
+    }
+
+    static void Step(PlateLimitModel model, PlateLimitOptions options, Run run, int level, ILinearProgramSolver solver, CancellationToken cancel)
+    {
+        double h = options.H;
+        var v = run.Variant;
         var sw = Stopwatch.StartNew();
-        var mesh = PlateLimitDiscretizer.Build(model, h, variant.Pattern, jitter, variant.LatticeAngleDeg, includeUserLines);
+        PlateLimitMesh mesh;
+        if (run.Field is null)
+            mesh = PlateLimitDiscretizer.Build(model, h, v.Pattern, run.Jitter, v.LatticeAngleDeg, run.IncludeUserLines);
+        else
+        {
+            try { mesh = PlateLimitDiscretizer.Build(model, h, v.Pattern, 0, v.LatticeAngleDeg, run.IncludeUserLines, run.Field); }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // Сбой триангуляции на переходах уровней — откат на равномерную разбивку, а не исключение пользователю.
+                run.Steps.Add($"сгущение прервано ({ex.Message}) — расчёт на равномерной разбивке");
+                run.Field = null;
+                level = 0;
+                mesh = PlateLimitDiscretizer.Build(model, h, v.Pattern, 0, v.LatticeAngleDeg, run.IncludeUserLines);
+            }
+        }
+        var r = SolveOnMesh(model, mesh, v, solver, sw, cancel);
+        run.Result = r;
+        run.Disc += r.DiscretizationTime; run.Lp += r.SolverTime; run.Elapsed += sw.Elapsed;
+        if (run.Field is not null)
+            run.Steps.Add(FormattableString.Invariant($"шаг {h * (1 << level):G3} м: λ = {r.Lambda:G6}, переменных {r.Variables}, ЛП {r.SolverTime.TotalSeconds:F2} с"));
+        if (r.Status != PlateLimitStatus.Ok || run.Field is null || level == 0) { run.Active = false; return; }
+
+        double max = r.EdgeRotation.Select(Math.Abs).DefaultIfEmpty(0).Max();
+        double radius = options.RefineBand * h * (1 << level);
+        for (int e = 0; e < r.EdgeRotation.Length; e++)
+            if (Math.Abs(r.EdgeRotation[e]) > options.RefineThreshold * max)
+                run.Field.Mark(mesh.Vertices[mesh.Edges[e].A], mesh.Vertices[mesh.Edges[e].B], level - 1, radius);
+    }
+
+    static PlateLimitResult SolveOnMesh(PlateLimitModel model, PlateLimitMesh mesh, PlateLimitVariant variant,
+        ILinearProgramSolver solver, Stopwatch sw, CancellationToken cancel)
+    {
         var tDisc = sw.Elapsed;
         var (lp, layout) = PlateLimitLp.Assemble(model, mesh);
         if (lp is null) return PlateLimitResult.Fail(PlateLimitStatus.NoMechanism, [layout.Error!], mesh, variant);
@@ -79,8 +169,13 @@ public static class PlateLimitSolver
         var status = PlateLimitStatus.Ok;
         double mMax = new[] { model.Moments }.Concat(model.Zones.Select(z => z.Moments))
             .Max(m => Math.Max(Math.Max(m.MxPos, m.MyPos), Math.Max(m.MxNeg, m.MyNeg)));
-        double rotMax = rot.Select(Math.Abs).DefaultIfEmpty(0).Max();
-        if (res.Objective <= 1e-9 * mMax * mesh.Scale * rotMax)
+        // Характерный масштаб λ: m·L / (полная эталонная нагрузка). Метод внутренней точки без crossover
+        // вместо точного нуля даёт ~1e-8 от масштаба, поэтому сравнение — с долей 1e-6.
+        double totalLoad = Enumerable.Range(0, mesh.Triangles.Length)
+            .Where(t => !mesh.RigidTriangle[t]).Sum(t => Math.Abs(mesh.TriangleLoad[t]) * mesh.TriangleArea(t))
+            + mesh.VertexForce.Sum(Math.Abs);
+        double lambdaScale = totalLoad > 0 ? mMax * mesh.Scale / totalLoad : 0;
+        if (res.Objective <= 1e-6 * lambdaScale)
         {
             status = PlateLimitStatus.ZeroCapacity;
             messages.Add("λ ≈ 0: часть плиты может сместиться без излома — она не закреплена или отделена линиями с нулевой прочностью.");

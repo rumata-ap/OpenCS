@@ -29,6 +29,12 @@ public static class PlateLimitDiscretizer
     /// <param name="includeUserLines">Линии излома пользователя — обязательными сторонами (в Auto — нет).</param>
     public static PlateLimitMesh Build(PlateLimitModel model, double h,
         MeshPattern pattern = MeshPattern.CrissCross, double jitter = 0, double angleDeg = 0, bool includeUserLines = true)
+        => Build(model, h, pattern, jitter, angleDeg, includeUserLines, null);
+
+    /// <summary>Разбивка с местным шагом: field задаёт уровень l (шаг h·2^l) в каждой точке; «конверт» — иерархический,
+    /// переходы между уровнями строит триангуляция Делоне.</summary>
+    internal static PlateLimitMesh Build(PlateLimitModel model, double h, MeshPattern pattern, double jitter, double angleDeg,
+        bool includeUserLines, RefinementField? field)
     {
         if (pattern == MeshPattern.Auto) throw new ArgumentException("Auto — режим решателя, а не узор разбивки.", nameof(pattern));
         if (pattern == MeshPattern.UserLines) includeUserLines = true;
@@ -40,11 +46,28 @@ public static class PlateLimitDiscretizer
         void AddPiece(Pt a, Pt b)
         {
             pieces.Add((a, b));
-            int n = Math.Max(1, (int)Math.Ceiling((b - a).Length / h - 1e-9));
-            int prev = reg.Get(a);
-            for (int k = 1; k <= n; k++)
+            double len = (b - a).Length;
+            // Местный шаг вдоль отрезка: точки ставятся по шагу уровня в текущей точке, последний участок выравнивается.
+            var ts = new List<double> { 0 };
+            if (field is null)
             {
-                int cur = reg.Get(k == n ? b : a + ((double)k / n) * (b - a));
+                int n = Math.Max(1, (int)Math.Ceiling(len / h - 1e-9));
+                for (int k = 1; k <= n; k++) ts.Add((double)k / n);
+            }
+            else
+            {
+                double t0 = 0;
+                while (true)
+                {
+                    double step = field.Step(a + t0 * (b - a)) / len;
+                    if (t0 + step >= 1 - 1e-9) { ts.Add(1); break; }
+                    t0 += step; ts.Add(t0);
+                }
+            }
+            int prev = reg.Get(a);
+            for (int k = 1; k < ts.Count; k++)
+            {
+                int cur = reg.Get(k == ts.Count - 1 ? b : a + ts[k] * (b - a));
                 segs.Add((prev, cur));
                 prev = cur;
             }
@@ -63,7 +86,8 @@ public static class PlateLimitDiscretizer
         foreach (var p in model.PointSupports) reg.Get(p);
         foreach (var f in model.PointLoads) reg.Get(f.At);
 
-        if (pattern == MeshPattern.CrissCross) AddLattice(model, dom, reg, segs, pieces, h, jitter, angleDeg);
+        if (pattern == MeshPattern.CrissCross && field is not null) AddLevelLattice(model, dom, reg, segs, pieces, h, angleDeg, field);
+        else if (pattern == MeshPattern.CrissCross) AddLattice(model, dom, reg, segs, pieces, h, jitter, angleDeg);
         var mesh = Assemble(model, dom, reg, segs, wallPieces, h, pattern == MeshPattern.Unstructured);
         return pattern == MeshPattern.UserLines ? RestrictToUserLines(mesh, userPieces, dom.Tol) : mesh;
     }
@@ -117,6 +141,88 @@ public static class PlateLimitDiscretizer
             VertexForce = mesh.VertexForce, Edges = mesh.Edges, H = mesh.H, Scale = mesh.Scale,
             UnmatchedBoundaryEdges = mesh.UnmatchedBoundaryEdges, HingeAllowed = allowed,
         };
+    }
+
+    /// <summary>Иерархический «конверт»: углы и центры ячеек уровня l (шаг h·2^l) там, где field требует уровень ≤ l.
+    /// Только точки: стороны строит триангуляция Делоне (на однородном участке она и есть «конверт»).</summary>
+    static void AddLevelLattice(PlateLimitModel model, PlateDomain dom, PointRegistry reg, List<(int A, int B)> segs,
+        List<(Pt A, Pt B)> pieces, double h, double angleDeg, RefinementField field)
+    {
+        Pt origin = new(dom.Outer.Min(p => p.X), dom.Outer.Min(p => p.Y));
+        double cs = Math.Cos(angleDeg * Math.PI / 180), sn = Math.Sin(angleDeg * Math.PI / 180);
+        double U(Pt p) => (p.X - origin.X) * cs + (p.Y - origin.Y) * sn;
+        double V(Pt p) => -(p.X - origin.X) * sn + (p.Y - origin.Y) * cs;
+        double u0 = dom.Outer.Min(U), v0 = dom.Outer.Min(V);
+        Pt Map(double u, double v) => new(origin.X + u * cs - v * sn, origin.Y + u * sn + v * cs);
+        double spanU = dom.Outer.Max(U) - u0, spanV = dom.Outer.Max(V) - v0;
+        var pieceIndex = new SegmentIndex(pieces, Math.Max(h, dom.Scale / 64));
+
+        void Keep(Pt p, double step)
+        {
+            if (reg.Find(p) is not null) return;
+            double clear = 0.3 * step;
+            if (!dom.ContainsStrict(p) || dom.DistanceToLoops(p) < clear) return;
+            if (pieceIndex.AnyCloser(p, clear)) return;
+            foreach (var c in model.Columns) if (Geom2D.InsidePolygon(p, c.Polygon)) return;
+            reg.Get(p);
+        }
+
+        var cells = new List<(Pt C, Pt[] Corners, int Level)>(); // ячейки уровня l, центр которых нужен
+        for (int l = field.MaxLevel; l >= 0; l--)
+        {
+            double s = h * (1 << l);
+            int nx = (int)Math.Ceiling(spanU / s - 1e-9), ny = (int)Math.Ceiling(spanV / s - 1e-9);
+            for (int i = 0; i <= nx; i++)
+                for (int j = 0; j <= ny; j++)
+                {
+                    var p = Map(u0 + i * s, v0 + j * s);
+                    if (field.Level(p) <= l) Keep(p, s);
+                    if (i < nx && j < ny)
+                    {
+                        var c = Map(u0 + (i + 0.5) * s, v0 + (j + 0.5) * s);
+                        if (field.Level(c) <= l)
+                        {
+                            Keep(c, s);
+                            cells.Add((c, [Map(u0 + i * s, v0 + j * s), Map(u0 + (i + 1) * s, v0 + j * s),
+                                Map(u0 + (i + 1) * s, v0 + (j + 1) * s), Map(u0 + i * s, v0 + (j + 1) * s)], l));
+                        }
+                    }
+                }
+        }
+
+        // Стороны «конверта» — явными отрезками: у решётки точки вырожденно лежат на окружностях, и Делоне по одним
+        // точкам переворачивает часть сторон. Уровни вложены, поэтому крупные стороны идут по мелким.
+        var seen = new HashSet<(int, int)>();
+        // Отрезок уровня l делится по точкам мелких уровней на нём (доли k/2^l) — без расчёта на округление в Triangle.NET.
+        void Split(Pt pa, Pt pb, int level)
+        {
+            int n = 1 << level;
+            Pt prev = pa;
+            for (int k = 1; k <= n; k++)
+            {
+                Pt p = k == n ? pb : pa + ((double)k / n) * (pb - pa);
+                if (k < n && reg.Find(p) is null) continue;
+                Edge(prev, p);
+                prev = p;
+            }
+        }
+        void Edge(Pt pa, Pt pb)
+        {
+            if (reg.Find(pa) is not int a || reg.Find(pb) is not int b || a == b) return;
+            if (!seen.Add((Math.Min(a, b), Math.Max(a, b)))) return;
+            Pt mid = 0.5 * (pa + pb);
+            if (!dom.ContainsStrict(mid)) return;
+            foreach (var (c, d) in pieces)
+                if (Geom2D.ProperlyCross(pa, pb, c, d, dom.Tol) || Geom2D.DistanceToSegment(mid, c, d) <= dom.Tol) return;
+            foreach (var col in model.Columns) if (Geom2D.InsidePolygon(mid, col.Polygon)) return;
+            segs.Add((a, b));
+        }
+        foreach (var (c, k, l) in cells)
+            for (int q = 0; q < 4; q++)
+            {
+                Split(c, k[q], l);
+                Split(k[q], k[(q + 1) % 4], l);
+            }
     }
 
     static IEnumerable<IReadOnlyList<Pt>> InnerPolygons(PlateLimitModel m) =>

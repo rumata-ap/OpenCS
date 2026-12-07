@@ -54,7 +54,7 @@ public class PlateLimitSolverBasicTests(ITestOutputHelper output)
             double p = Solve(m, h).Lambda;
             output.WriteLine($"h = 1/{1 / h:F0}: P = {p:F4}·m (2π = {2 * Math.PI:F4}, 8)");
             Assert.InRange(p, 2 * Math.PI * (1 - 1e-6), 8 * 1.001);
-            Assert.True(p <= prev * (1 + 1e-9), $"h = {h}: {p} > {prev}");
+            Assert.True(p <= prev * (1 + 1e-6), $"h = {h}: {p} > {prev}"); // допуск ipm
             prev = p;
         }
     }

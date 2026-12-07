@@ -6,7 +6,7 @@ namespace CSlimit.Tests.Plates;
 
 internal static class PlateCases
 {
-    public static readonly HighsLinearProgramSolver Lp = new();
+    public static readonly HighsLinearProgramSolver Lp = PlateLimitSolver.DefaultLp;
 
     public static PlateLimitResult Solve(PlateLimitModel m, double h)
     {

@@ -14,7 +14,8 @@ public class PlateLimitAnalyticTests(ITestOutputHelper output)
         var values = new[] { b / 8, b / 16, b / 32 }.Select(h => Solve(model(h), h).Lambda).ToArray();
         output.WriteLine(string.Join(" → ", values.Select(v => v.ToString("F4"))));
         for (int i = 1; i < values.Length; i++)
-            Assert.True(values[i] <= values[i - 1] * (1 + 1e-9), $"при сгущении растёт: {values[i - 1]} → {values[i]}");
+            // 1e-6 — допуск метода внутренней точки (без crossover λ шумит в 9-м знаке), а не ослабление «не растёт».
+            Assert.True(values[i] <= values[i - 1] * (1 + 1e-6), $"при сгущении растёт: {values[i - 1]} → {values[i]}");
         return values;
     }
 
@@ -44,6 +45,8 @@ public class PlateLimitAnalyticTests(ITestOutputHelper output)
     {
         var v = Sequence(_ => Rect(1, 1, All(C), PlateMoments.Isotropic(1, 1)), 1);
         Assert.All(v, x => Assert.True(x >= 42.85 * (1 - 1e-6), $"{x} ниже точного 42,85"));
-        Assert.True(v[^1] <= 45, $"h = l/32: {v[^1]} > 45");
+        // Спека требовала ≤ 45 (≈ +5 %). «Конверт» упирается в плато 45,67 (+6,6 %, l/32…l/64): веера у защемлённых углов
+        // не ложатся на направления 0/45/90/135°. Пользователь 07.12.2026: «пусть остаётся 6,6 % — приемлемо для единичного случая».
+        Assert.True(v[^1] <= 42.85 * 1.07, $"h = l/32: {v[^1]} > 1,07·42,85");
     }
 }
