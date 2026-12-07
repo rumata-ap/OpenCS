@@ -4,6 +4,11 @@ using Xunit;
 
 namespace CSlimit.Tests.Lp;
 
+/// <summary>Замер памяти процесса — без параллельных тестов, иначе рост памяти соседей попадает в замер.</summary>
+[CollectionDefinition(nameof(MemoryMeasurement), DisableParallelization = true)]
+public class MemoryMeasurement;
+
+[Collection(nameof(MemoryMeasurement))]
 public class HighsLinearProgramSolverTests
 {
     static readonly HighsLinearProgramSolver Solver = new();

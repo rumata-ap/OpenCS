@@ -2,8 +2,12 @@ using CSlimit.Geometry;
 
 namespace CSlimit.Plates;
 
-/// <summary>H — шаг разбивки, м; Pattern и Jitter — узор разбивки (экспериментально).</summary>
-public sealed record PlateLimitOptions(double H, MeshPattern Pattern = MeshPattern.CrissCross, double Jitter = 0);
+/// <summary>H — шаг разбивки, м. Pattern = Auto (основной режим) — несколько узоров, берётся наименьшее λ;
+/// прочие значения, LatticeAngleDeg и Jitter — ручной выбор одного узора.</summary>
+public sealed record PlateLimitOptions(double H, MeshPattern Pattern = MeshPattern.Auto, double Jitter = 0, double LatticeAngleDeg = 0);
+
+/// <summary>Узор разбивки, на котором получен результат.</summary>
+public sealed record PlateLimitVariant(MeshPattern Pattern, double LatticeAngleDeg, string Name);
 
 public enum PlateLimitStatus { Ok, InvalidModel, NoMechanism, ZeroCapacity, SolverFailure }
 
@@ -12,13 +16,16 @@ public enum PlateLimitStatus { Ok, InvalidModel, NoMechanism, ZeroCapacity, Solv
 public sealed record YieldLine(int Sign, IReadOnlyList<Pt> Points, double Length,
     double MeanRotation, double MaxRotation, double Work, double WorkShare);
 
-/// <summary>Результат: Lambda — множитель эталонной нагрузки (оценка сверху для данной разбивки).</summary>
+/// <summary>Результат: Lambda — множитель эталонной нагрузки (оценка сверху). В режиме Auto — лучший
+/// (наименьший) из узоров, все узоры — в Variants; проверка по схеме пользователя — в UserPatternCheck.</summary>
 public sealed class PlateLimitResult
 {
     public PlateLimitStatus Status { get; init; }
     public IReadOnlyList<string> Messages { get; init; } = [];
     public double Lambda { get; init; } = double.NaN;
     public PlateLimitMesh? Mesh { get; init; }
+    /// <summary>Узор, давший этот результат.</summary>
+    public PlateLimitVariant? Variant { get; init; }
     public double[] Deflection { get; init; } = [];
     public double[] EdgeRotation { get; init; } = [];
     public double[] EdgeWork { get; init; } = [];
@@ -30,7 +37,23 @@ public sealed class PlateLimitResult
     public int Iterations { get; init; }
     public TimeSpan DiscretizationTime { get; init; }
     public TimeSpan SolverTime { get; init; }
+    /// <summary>Полное время: одного узора, а в режиме Auto — всех узоров (параллельно).</summary>
+    public TimeSpan TotalTime { get; init; }
+    /// <summary>Режим Auto: результаты всех узоров.</summary>
+    public IReadOnlyList<PlateLimitResult> Variants { get; init; } = [];
+    /// <summary>Режим Auto при заданных линиях пользователя: λ по его схеме излома (дополнительная проверка).</summary>
+    public PlateLimitResult? UserPatternCheck { get; init; }
 
-    internal static PlateLimitResult Fail(PlateLimitStatus status, IReadOnlyList<string> messages, PlateLimitMesh? mesh = null) =>
-        new() { Status = status, Messages = messages, Mesh = mesh };
+    internal static PlateLimitResult Fail(PlateLimitStatus status, IReadOnlyList<string> messages,
+        PlateLimitMesh? mesh = null, PlateLimitVariant? variant = null) =>
+        new() { Status = status, Messages = messages, Mesh = mesh, Variant = variant };
+
+    internal PlateLimitResult With(IReadOnlyList<PlateLimitResult> variants, PlateLimitResult? userCheck, TimeSpan total) => new()
+    {
+        Status = Status, Messages = Messages, Lambda = Lambda, Mesh = Mesh, Variant = Variant,
+        Deflection = Deflection, EdgeRotation = EdgeRotation, EdgeWork = EdgeWork, EdgeDual = EdgeDual,
+        YieldLines = YieldLines, Variables = Variables, Constraints = Constraints, Iterations = Iterations,
+        DiscretizationTime = DiscretizationTime, SolverTime = SolverTime, TotalTime = total,
+        Variants = variants, UserPatternCheck = userCheck,
+    };
 }

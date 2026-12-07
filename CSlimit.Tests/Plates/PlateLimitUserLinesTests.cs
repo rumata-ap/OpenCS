@@ -74,12 +74,36 @@ public class PlateLimitUserLinesTests(ITestOutputHelper output)
     {
         double a = 2, b = 1;
         double xOpt = Enumerable.Range(1, 9999).Select(i => i * (a / 2) / 10000).MinBy(x => HipRoof(a, b, x, 1));
-        var r = PlateLimitSolver.Solve(HipRoofModel(a, b, xOpt), new PlateLimitOptions(1.0 / 8), PlateCases.Lp);
-        double plain = Solve(Rect(a, b, All(S), PlateMoments.Isotropic(1, 1)), 1.0 / 8).Lambda;
+        var r = PlateLimitSolver.Solve(HipRoofModel(a, b, xOpt), new PlateLimitOptions(1.0 / 8, MeshPattern.CrissCross), PlateCases.Lp);
+        double plain = PlateLimitSolver.Solve(Rect(a, b, All(S), PlateMoments.Isotropic(1, 1)), new PlateLimitOptions(1.0 / 8, MeshPattern.CrissCross), PlateCases.Lp).Lambda;
         output.WriteLine($"«конверт» {plain:F4}, «конверт» + линии пользователя {r.Lambda:F4}, Йохансен {JohansenRect(a, b, 1):F4}");
         Assert.Equal(PlateLimitStatus.Ok, r.Status);
         Assert.True(r.Lambda <= JohansenRect(a, b, 1) * 1.001, $"{r.Lambda}");
         Assert.Equal(0, r.Mesh!.UnmatchedBoundaryEdges);
+    }
+
+    [Fact]
+    public void Auto_IsDefault_TakesMinimum_AndChecksUserPatternSeparately()
+    {
+        double a = 2, b = 1;
+        var r = PlateLimitSolver.Solve(HipRoofModel(a, b, 0.6), new PlateLimitOptions(1.0 / 8), PlateCases.Lp);
+        Assert.Equal(PlateLimitStatus.Ok, r.Status);
+        Assert.Equal(PlateLimitSolver.AutoVariants.Count, r.Variants.Count);
+        Assert.Equal(r.Variants.Where(v => v.Status == PlateLimitStatus.Ok).Min(v => v.Lambda), r.Lambda);
+        foreach (var v in r.Variants) output.WriteLine($"{v.Variant!.Name}: {v.Lambda:F4}, {v.TotalTime.TotalSeconds:F2} с");
+        Assert.NotNull(r.UserPatternCheck);
+        Assert.Equal(HipRoof(a, b, 0.6, 1), r.UserPatternCheck!.Lambda, 1e-6 * HipRoof(a, b, 0.6, 1));
+        output.WriteLine($"Auto: {r.Lambda:F4} ({r.Variant!.Name}), схема пользователя {r.UserPatternCheck.Lambda:F4}, всего {r.TotalTime.TotalSeconds:F2} с");
+        // автоматические узоры линии пользователя не используют
+        Assert.True(r.Lambda > JohansenRect(a, b, 1) * 1.001);
+    }
+
+    [Fact]
+    public void Auto_WithoutUserLines_HasNoUserCheck()
+    {
+        var r = PlateLimitSolver.Solve(Rect(1, 1, All(S), PlateMoments.Isotropic(1, 1)), new PlateLimitOptions(0.125), PlateCases.Lp);
+        Assert.Null(r.UserPatternCheck);
+        Assert.Equal(24, r.Lambda, 24 * 1e-3);
     }
 
     [Fact]

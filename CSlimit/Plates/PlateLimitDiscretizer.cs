@@ -8,6 +8,8 @@ namespace CSlimit.Plates;
 /// <summary>Узор скрытой разбивки: «конверт» (по умолчанию) или неструктурированная разбивка Делоне с ограничением качества.</summary>
 public enum MeshPattern
 {
+    /// <summary>Автоматически: несколько узоров параллельно, берётся наименьшее λ (наиболее неблагоприятный механизм).</summary>
+    Auto,
     /// <summary>«Конверт» с шагом h (обе диагонали каждой ячейки); Jitter сдвигает его точки.</summary>
     CrissCross,
     /// <summary>Неструктурированная разбивка Делоне с ограничением качества.</summary>
@@ -23,9 +25,13 @@ public static class PlateLimitDiscretizer
 {
     /// <param name="pattern">Узор разбивки в глубине области (экспериментально).</param>
     /// <param name="jitter">Сдвиг точек «конверта» в долях h (0 — правильный узор).</param>
+    /// <param name="angleDeg">Поворот узора «конверт», градусы.</param>
+    /// <param name="includeUserLines">Линии излома пользователя — обязательными сторонами (в Auto — нет).</param>
     public static PlateLimitMesh Build(PlateLimitModel model, double h,
-        MeshPattern pattern = MeshPattern.CrissCross, double jitter = 0)
+        MeshPattern pattern = MeshPattern.CrissCross, double jitter = 0, double angleDeg = 0, bool includeUserLines = true)
     {
+        if (pattern == MeshPattern.Auto) throw new ArgumentException("Auto — режим решателя, а не узор разбивки.", nameof(pattern));
+        if (pattern == MeshPattern.UserLines) includeUserLines = true;
         var dom = new PlateDomain(model);
         var reg = new PointRegistry(dom.Tol);
         var segs = new List<(int A, int B)>();
@@ -50,12 +56,14 @@ public static class PlateLimitDiscretizer
                 foreach (var (a, b) in dom.Clip(poly[i], poly[(i + 1) % poly.Count])) AddPiece(a, b);
         var wallPieces = model.Walls.SelectMany(w => dom.Clip(w.A, w.B)).ToList();
         foreach (var (a, b) in wallPieces) AddPiece(a, b);
-        var userPieces = SplitAtCrossings(model.UserYieldLines).SelectMany(s => dom.Clip(s.A, s.B)).ToList();
+        var userPieces = includeUserLines
+            ? SplitAtCrossings(model.UserYieldLines).SelectMany(s => dom.Clip(s.A, s.B)).ToList()
+            : [];
         foreach (var (a, b) in userPieces) AddPiece(a, b);
         foreach (var p in model.PointSupports) reg.Get(p);
         foreach (var f in model.PointLoads) reg.Get(f.At);
 
-        if (pattern == MeshPattern.CrissCross) AddLattice(model, dom, reg, segs, pieces, h, jitter);
+        if (pattern == MeshPattern.CrissCross) AddLattice(model, dom, reg, segs, pieces, h, jitter, angleDeg);
         var mesh = Assemble(model, dom, reg, segs, wallPieces, h, pattern == MeshPattern.Unstructured);
         return pattern == MeshPattern.UserLines ? RestrictToUserLines(mesh, userPieces, dom.Tol) : mesh;
     }
@@ -117,7 +125,7 @@ public static class PlateLimitDiscretizer
             .Concat(m.AreaLoads.Where(l => l.Polygon is not null).Select(l => l.Polygon!));
 
     static void AddLattice(PlateLimitModel model, PlateDomain dom, PointRegistry reg,
-        List<(int A, int B)> segs, List<(Pt A, Pt B)> pieces, double h, double jitter)
+        List<(int A, int B)> segs, List<(Pt A, Pt B)> pieces, double h, double jitter, double angleDeg)
     {
         // Детерминированный сдвиг точки решётки (i, j, k): k = 0 — угол ячейки, 1 — центр.
         Pt Shift(int i, int j, int k)
@@ -130,9 +138,15 @@ public static class PlateLimitDiscretizer
             double b = (s & 0xFFFF) / 65535.0 * 2 - 1;
             return new Pt(a * jitter * h, b * jitter * h);
         }
-        double minX = dom.Outer.Min(p => p.X), minY = dom.Outer.Min(p => p.Y);
-        int nx = (int)Math.Ceiling((dom.Outer.Max(p => p.X) - minX) / h - 1e-9);
-        int ny = (int)Math.Ceiling((dom.Outer.Max(p => p.Y) - minY) / h - 1e-9);
+        // Решётка в повёрнутых осях (u, v) от угла габарита; при angleDeg = 0 — оси x, y.
+        Pt origin = new(dom.Outer.Min(p => p.X), dom.Outer.Min(p => p.Y));
+        double cs = Math.Cos(angleDeg * Math.PI / 180), sn = Math.Sin(angleDeg * Math.PI / 180);
+        double U(Pt p) => (p.X - origin.X) * cs + (p.Y - origin.Y) * sn;
+        double V(Pt p) => -(p.X - origin.X) * sn + (p.Y - origin.Y) * cs;
+        double u0 = dom.Outer.Min(U), v0 = dom.Outer.Min(V);
+        Pt Map(double u, double v) => new(origin.X + u * cs - v * sn, origin.Y + u * sn + v * cs);
+        int nx = (int)Math.Ceiling((dom.Outer.Max(U) - u0) / h - 1e-9);
+        int ny = (int)Math.Ceiling((dom.Outer.Max(V) - v0) / h - 1e-9);
         double clear = 0.3 * h;
 
         int Keep(Pt p)
@@ -147,9 +161,9 @@ public static class PlateLimitDiscretizer
         var corner = new int[nx + 1, ny + 1];
         var center = new int[nx, ny];
         for (int i = 0; i <= nx; i++)
-            for (int j = 0; j <= ny; j++) corner[i, j] = Keep(new Pt(minX + i * h, minY + j * h) + Shift(i, j, 0));
+            for (int j = 0; j <= ny; j++) corner[i, j] = Keep(Map(u0 + i * h, v0 + j * h) + Shift(i, j, 0));
         for (int i = 0; i < nx; i++)
-            for (int j = 0; j < ny; j++) center[i, j] = Keep(new Pt(minX + (i + 0.5) * h, minY + (j + 0.5) * h) + Shift(i, j, 1));
+            for (int j = 0; j < ny; j++) center[i, j] = Keep(Map(u0 + (i + 0.5) * h, v0 + (j + 0.5) * h) + Shift(i, j, 1));
 
         void Edge(int a, int b)
         {
