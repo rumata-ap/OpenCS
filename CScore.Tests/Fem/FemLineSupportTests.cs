@@ -292,4 +292,49 @@ public sealed class FemLineSupportTests
         Assert.Equal(["5", "6", "7", "8"], r.Supports.Select(s => s.NodeTag));
         Assert.Equal(4, r.Chains.Single().Nodes.Sum(n => n.Tributary), 12);
     }
+
+    /// <summary>
+    /// Профиль реакции грани: погонная q узла = реакция × доля угла / приходящаяся длина; Σ q·трибутарная = ΣR грани;
+    /// угловой узел делится поровну; <see cref="FemLineSupportReactions.Compute"/> — проекция профилей.
+    /// </summary>
+    [Fact]
+    public void Reaction_profiles_split_corner_and_sum_to_edge_totals()
+    {
+        var edgeA = new FemPlateEdge(new FemPlateEdgeKey("P", BoundaryLoop.Outer, 0, 0),
+            new PlanarVector3(0, 0, 0), new PlanarVector3(2, 0, 0), new PlanarVector3(0, -1, 0));
+        var edgeB = new FemPlateEdge(new FemPlateEdgeKey("P", BoundaryLoop.Outer, 0, 1),
+            new PlanarVector3(2, 0, 0), new PlanarVector3(2, 1, 0), new PlanarVector3(1, 0, 0));
+        // Грань A: узлы 1 (0), 2 (1), 3 (2 — угол); грань B: 3 (0), 4 (1).
+        var chains = new List<FemLineSupportChain>
+        {
+            new(new FemLineSupport(), edgeA, [new("1", 0, 0.5), new("2", 1, 1), new("3", 2, 0.5)]),
+            new(new FemLineSupport(), edgeB, [new("3", 0, 0.5), new("4", 1, 0.5)]),
+        };
+        var reactions = new Dictionary<string, double[]>
+        {
+            ["1"] = [0, 0, 10, 0, 0, 0], ["2"] = [1, 0, 30, 0, 0, 0], ["3"] = [0, 2, 20, 0, 0, 0], ["4"] = [0, 0, 8, 0, 0, 0],
+        };
+
+        var profiles = FemLineSupportReactions.Profiles(chains, t => reactions.GetValueOrDefault(t));
+
+        Assert.Equal(2, profiles.Count);
+        var a = profiles[0];
+        Assert.Equal(edgeA.Key, a.Key);
+        Assert.Equal(2, a.Length, 12);
+        Assert.Equal(10 + 30 + 10, a.Rz, 12);                 // угол 3 — половина
+        Assert.Equal(1, a.Rx, 12);
+        Assert.Equal(1, a.Ry, 12);
+        Assert.Equal([20.0, 30.0, 20.0], a.Nodes.Select(n => n.Qz));   // 10/0,5; 30/1; 10/0,5
+        Assert.Equal(a.Rz, a.Nodes.Sum(n => n.Qz * n.Tributary), 12);
+        Assert.Equal(1.0, a.Nodes[1].Qx, 12);
+        Assert.Equal(25, a.QzMean, 12);
+        Assert.Equal((20.0, 30.0), (a.QzMin, a.QzMax));
+        var b = profiles[1];
+        Assert.Equal(10 + 8, b.Rz, 12);
+        Assert.Equal(b.Rz, b.Nodes.Sum(n => n.Qz * n.Tributary), 12);
+
+        var rows = FemLineSupportReactions.Compute(chains, t => reactions.GetValueOrDefault(t));
+        Assert.Equal(profiles.Select(p => (p.Key, p.Length, p.Rx, p.Ry, p.Rz, p.QzMean, p.QzMin, p.QzMax)),
+            rows.Select(r => (r.Key, r.Length, r.Rx, r.Ry, r.Rz, r.QzMean, r.QzMin, r.QzMax)));
+    }
 }

@@ -420,6 +420,19 @@ public static class FemLineSupportResolver
 public sealed record FemLineSupportReaction(FemPlateEdgeKey Key, double Length, double Rx, double Ry, double Rz,
     double QzMean, double QzMin, double QzMax);
 
+/// <summary>
+/// Узел профиля реакции грани: тег, расстояние от начала грани и приходящаяся длина (м), погонная реакция узла (Н/м) —
+/// доля реакции узла, приходящаяся на грань, делённая на приходящуюся длину (0 при нулевой длине).
+/// </summary>
+public readonly record struct FemLineSupportProfileNode(string NodeTag, double S, double Tributary, double Qx, double Qy, double Qz);
+
+/// <summary>
+/// Профиль реакции линейной связи по грани: итоги, как у <see cref="FemLineSupportReaction"/>, и погонная реакция по
+/// узлам — для эпюры на схеме.
+/// </summary>
+public sealed record FemLineSupportProfile(FemPlateEdgeKey Key, double Length, double Rx, double Ry, double Rz,
+    double QzMean, double QzMin, double QzMax, IReadOnlyList<FemLineSupportProfileNode> Nodes);
+
 /// <summary>Реакции линейных связей по граням из реакций узлов сетки.</summary>
 public static class FemLineSupportReactions
 {
@@ -429,16 +442,24 @@ public static class FemLineSupportReactions
     /// отделяются — в таких узлах реакция грани приближённая.
     /// </summary>
     public static List<FemLineSupportReaction> Compute(IReadOnlyList<FemLineSupportChain> chains,
+        Func<string, IReadOnlyList<double>?> nodeReaction) =>
+        Profiles(chains, nodeReaction)
+            .Select(p => new FemLineSupportReaction(p.Key, p.Length, p.Rx, p.Ry, p.Rz, p.QzMean, p.QzMin, p.QzMax))
+            .ToList();
+
+    /// <summary>Профили реакций граней (см. <see cref="Compute"/>): итоги и погонная реакция по узлам.</summary>
+    public static List<FemLineSupportProfile> Profiles(IReadOnlyList<FemLineSupportChain> chains,
         Func<string, IReadOnlyList<double>?> nodeReaction)
     {
         var shares = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var chain in chains)
             foreach (var node in chain.Nodes)
                 shares[node.NodeTag] = shares.GetValueOrDefault(node.NodeTag) + 1;
-        var result = new List<FemLineSupportReaction>(chains.Count);
+        var result = new List<FemLineSupportProfile>(chains.Count);
         foreach (var chain in chains)
         {
             double rx = 0, ry = 0, rz = 0, qMin = double.PositiveInfinity, qMax = double.NegativeInfinity;
+            var nodes = new List<FemLineSupportProfileNode>(chain.Nodes.Count);
             foreach (var node in chain.Nodes)
             {
                 var r = nodeReaction(node.NodeTag);
@@ -446,16 +467,19 @@ public static class FemLineSupportReactions
                 double x = r is { Count: >= 3 } ? r[0] * share : 0, y = r is { Count: >= 3 } ? r[1] * share : 0,
                     z = r is { Count: >= 3 } ? r[2] * share : 0;
                 rx += x; ry += y; rz += z;
-                if (node.Tributary > 0)
+                double t = node.Tributary;
+                nodes.Add(new FemLineSupportProfileNode(node.NodeTag, node.S, t,
+                    t > 0 ? x / t : 0, t > 0 ? y / t : 0, t > 0 ? z / t : 0));
+                if (t > 0)
                 {
-                    double q = z / node.Tributary;
+                    double q = z / t;
                     qMin = Math.Min(qMin, q);
                     qMax = Math.Max(qMax, q);
                 }
             }
             double length = chain.Edge.Length;
             if (double.IsInfinity(qMin)) qMin = qMax = 0;
-            result.Add(new FemLineSupportReaction(chain.Edge.Key, length, rx, ry, rz, length > 0 ? rz / length : 0, qMin, qMax));
+            result.Add(new FemLineSupportProfile(chain.Edge.Key, length, rx, ry, rz, length > 0 ? rz / length : 0, qMin, qMax, nodes));
         }
         return result;
     }
