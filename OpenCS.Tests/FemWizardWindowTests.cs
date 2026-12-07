@@ -298,6 +298,34 @@ public sealed class FemWizardWindowTests : IDisposable
         });
     }
 
+    /// <summary>
+    /// Enter в любом поле мастера (не только в TextBox: список, флажок) — к следующему полю, «Создать» не нажимается;
+    /// кнопки, таблицы и открытый список Enter обрабатывают сами; Ctrl+Enter — «Создать» из любого места.
+    /// </summary>
+    [Fact]
+    public void EnterInFields_DoesNotCreate_CtrlEnterCreates()
+    {
+        StaThread.Run(() =>
+        {
+            var text = new System.Windows.Controls.TextBox();
+            var multi = new System.Windows.Controls.TextBox { AcceptsReturn = true };
+            var combo = new System.Windows.Controls.ComboBox();
+            var check = new System.Windows.Controls.CheckBox();
+            var button = new System.Windows.Controls.Button();
+            var grid = new System.Windows.Controls.DataGrid();
+            var none = System.Windows.Input.ModifierKeys.None;
+            var ctrl = System.Windows.Input.ModifierKeys.Control;
+            Assert.Equal(FemWizardWindow.EnterAction.NextField, FemWizardWindow.ClassifyEnter(text, none));
+            Assert.Equal(FemWizardWindow.EnterAction.NextField, FemWizardWindow.ClassifyEnter(combo, none));
+            Assert.Equal(FemWizardWindow.EnterAction.NextField, FemWizardWindow.ClassifyEnter(check, none));
+            Assert.Equal(FemWizardWindow.EnterAction.Pass, FemWizardWindow.ClassifyEnter(multi, none));
+            Assert.Equal(FemWizardWindow.EnterAction.Pass, FemWizardWindow.ClassifyEnter(button, none));
+            Assert.Equal(FemWizardWindow.EnterAction.Pass, FemWizardWindow.ClassifyEnter(grid, none));
+            Assert.Equal(FemWizardWindow.EnterAction.Create, FemWizardWindow.ClassifyEnter(text, ctrl));
+            Assert.Equal(FemWizardWindow.EnterAction.Create, FemWizardWindow.ClassifyEnter(grid, ctrl));
+        });
+    }
+
     /// <summary>Подсрез 3: вкладка «Стены и балки» — разметка разбирается, редакторы стены и балки, линии на эскизе.</summary>
     [Fact]
     public void PlatePage_WallsBeamsTab_ShowsEditors_LinesOnSketch()

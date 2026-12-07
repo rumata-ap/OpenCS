@@ -9067,6 +9067,7 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="WizardViewXY">XY (plan)</system:String>
    <system:String x:Key="WizardCreateAnalysis">Create a linear analysis and run it</system:String>
    <system:String x:Key="WizardCreate">Create</system:String>
+    <system:String x:Key="WizardCreateTip">Create the schema (Ctrl+Enter from any field). Enter in a field moves to the next field</system:String>
    <system:String x:Key="WizardFixHint">Fix: {0}</system:String>
    <system:String x:Key="WizardVerticalHint">Vertical loads are positive downward; the sketch shows loads of the selected load case</system:String>
    <system:String x:Key="WizardMenuCreate">Create with wizard</system:String>

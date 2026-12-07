@@ -9067,6 +9067,7 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="WizardViewXY">XY (план)</system:String>
    <system:String x:Key="WizardCreateAnalysis">Создать линейный расчёт и посчитать</system:String>
    <system:String x:Key="WizardCreate">Создать</system:String>
+    <system:String x:Key="WizardCreateTip">Создать схему (Ctrl+Enter из любого поля). Enter в поле переходит к следующему полю</system:String>
    <system:String x:Key="WizardFixHint">Исправьте: {0}</system:String>
    <system:String x:Key="WizardVerticalHint">Вертикальные нагрузки — плюс вниз; эскиз — нагрузки выбранного загружения</system:String>
    <system:String x:Key="WizardMenuCreate">Создать мастером</system:String>

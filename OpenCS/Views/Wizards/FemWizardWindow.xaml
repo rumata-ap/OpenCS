@@ -159,7 +159,7 @@
                         Margin="0,0,6,0" ToolTip="{DynamicResource WizardRecreateTip}"
                         Visibility="{Binding IsEditing, Converter={StaticResource BoolToVis}}"/>
                 <Button Content="{DynamicResource WizardCreate}" Command="{Binding CreateCommand}" MinWidth="90" Padding="10,2" IsDefault="True"
-                        Margin="0,0,6,0"/>
+                        Margin="0,0,6,0" ToolTip="{DynamicResource WizardCreateTip}"/>
                 <Button Content="{DynamicResource Cancel}" MinWidth="80" Padding="10,2" IsCancel="True" Click="Cancel_Click"/>
             </StackPanel>
             <TextBlock Text="{Binding CreateHint}" Foreground="Firebrick" TextWrapping="Wrap" VerticalAlignment="Center"
