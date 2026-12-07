@@ -1,3 +1,4 @@
+﻿using System.Globalization;
 using System.Text.Json;
 using System.Windows.Media.Media3D;
 using CScore;
@@ -1242,7 +1243,7 @@ public class FemResultLayerTests
         var (arrows, labels) = layer.ReactionGlyphs(layer.NodeMap);
         Assert.NotNull(arrows);
         // По убыванию силы: узел 1 (30 кН), узел 3 (2 кН); подпись — у хвоста стрелки.
-        Assert.Equal([30.0, 2.0], labels.Select(l => Math.Round(l.ValueKn, 9)));
+        Assert.Equal([PlateRebarMosaicVM.FormatDiagramValue(30), PlateRebarMosaicVM.FormatDiagramValue(2)], labels.Select(l => l.Text));
         Assert.Equal(arrows![0], labels[0].Position);
         int changed = 0;
         layer.Changed += () => changed++;
@@ -1250,6 +1251,60 @@ public class FemResultLayerTests
         Assert.Equal(1, changed);
         Assert.Empty(layer.ReactionGlyphs(layer.NodeMap).Labels);
         Assert.NotNull(layer.ReactionGlyphs(layer.NodeMap).Arrows);
+    }
+
+    /// <summary>Профиль грани вдоль X: узлы S = 0; 1; 2 (приходящиеся 0,5; 1; 0,5), qz = 10; 20; 40 кН/м, у первого — qx вдоль грани.</summary>
+    static FemLineSupportProfile LineProfile(params string[] tags) => new(
+        new FemPlateEdgeKey("P1", CScore.Planar.BoundaryLoop.Outer, 0, 0), 2, 0, 0, 45e3, 22.5e3, 10e3, 40e3,
+        [new(tags[0], 0, 0.5, 5e3, 0, 10e3), new(tags[1], 1, 1, 0, 0, 20e3), new(tags[2], 2, 0.5, 0, 0, 40e3)]);
+
+    [Fact]
+    public void LineReactionDiagrams_OrdinatesAgainstForce_ScaledByMaxQ_LabelsMeanAndPeak()
+    {
+        var at = new Dictionary<string, Point3D> { ["a"] = new(0, 0, 0), ["b"] = new(1, 0, 0), ["c"] = new(2, 0, 0) };
+        var d = FemResultLayer.BuildLineReactionDiagrams([LineProfile("a", "b", "c")],
+            t => at.TryGetValue(t, out var p) ? p : null, size: 1, withLabels: true);
+
+        // 3 штриха + 2 отрезка ломаной; ордината против силы (qz > 0 — вниз), qx вдоль грани отброшен.
+        Assert.Equal(10, d.Segments.Count);
+        Assert.Equal(new Point3D(0, 0, 0), d.Segments[0]);
+        Assert.Equal(new Point3D(0, 0, -0.25), d.Segments[1]);
+        Assert.Contains(new Point3D(2, 0, -1), d.Segments);
+        string F(double v) => PlateRebarMosaicVM.FormatDiagramValue(v);
+        Assert.Equal(
+            [string.Format(Loc.S("FemResultLineReactionLabel"), F(45), F(22.5)), string.Format(Loc.S("FemResultLineReactionMaxLabel"), F(40))],
+            d.Labels.Select(l => l.Text));
+        Assert.Equal(new Point3D(1, 0, -0.5), d.Labels[0].Position);   // середина
+        Assert.Equal(new Point3D(2, 0, -1), d.Labels[1].Position);
+
+        Assert.Empty(FemResultLayer.BuildLineReactionDiagrams([LineProfile("a", "b", "c")],
+            t => at.TryGetValue(t, out var p) ? p : null, 1, withLabels: false).Labels);
+        // Меньше двух узлов с положением — эпюры нет.
+        Assert.Empty(FemResultLayer.BuildLineReactionDiagrams([LineProfile("a", "x", "y")],
+            t => at.TryGetValue(t, out var p) ? p : null, 1, true).Segments);
+    }
+
+    [Fact]
+    public void Csfea_LineSupportNodes_DiagramNotArrows_CardShowsEdge()
+    {
+        using var t = new TempDb();
+        var layer = ReactionLayer(t, FieldsWithReactions());
+        layer.LineProfiles = () => [LineProfile("1", "2", "3") with { Nodes = [new("1", 0, 1, 0, 0, 30e3), new("2", 1, 1, 0, 0, 0)] }];
+        layer.ShowReactions = true;
+        var (arrows, labels) = layer.ReactionGlyphs(layer.NodeMap);
+        Assert.NotNull(arrows);
+        // Первая подпись — линии; узел 1 стрелкой не подписан, узел 3 (пружина, 2 кН) — да.
+        Assert.Equal(string.Format(Loc.S("FemResultLineReactionLabel"), PlateRebarMosaicVM.FormatDiagramValue(45),
+            PlateRebarMosaicVM.FormatDiagramValue(22.5)), labels[0].Text);
+        Assert.DoesNotContain(labels, l => l.Text == PlateRebarMosaicVM.FormatDiagramValue(30));
+        Assert.Contains(labels, l => l.Text == PlateRebarMosaicVM.FormatDiagramValue(2));
+
+        layer.Selection.PickNode(1);
+        var card = layer.BuildCard()!;
+        Assert.Contains(card.Rows, r => r.Label == Loc.S("FemResultCardLineSupport") && r.Value == "P1, сторона 1");
+        Assert.Contains(card.Rows, r => r.Label == $"ΣRz, {Loc.S("UnitKN")}" && r.Value == 45.ToString(CultureInfo.CurrentCulture));
+        layer.Selection.PickNode(3);
+        Assert.DoesNotContain(layer.BuildCard()!.Rows, r => r.Label == Loc.S("FemResultCardLineSupport"));
     }
 
     static FemResultLayer ReactionLayer(TempDb t, RcSecantStepFields fields)

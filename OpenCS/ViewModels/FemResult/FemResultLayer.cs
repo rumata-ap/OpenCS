@@ -191,39 +191,121 @@ public sealed class FemResultLayer : ViewModelBase
         => ReactionGlyphs(positions, shown).Arrows;
 
     /// <summary>
-    /// Стрелки реакций (<see cref="ReactionArrows"/>) и подписи |R| (кН) у их хвостов — по убыванию силы (порядок
-    /// отбора подписей без наложения); подписей нет, если выключены <see cref="ShowReactionValues"/>.
+    /// Реакции на виде: у линейных связей — эпюры погонной реакции (<see cref="BuildLineReactionDiagrams"/>), у прочих
+    /// опор — стрелки (<see cref="ReactionArrows"/>) с подписью |R| (кН) у хвоста. Подписи эпюр — первыми (приоритет при
+    /// отборе без наложения), затем стрелок по убыванию силы; подписей нет, если выключены <see cref="ShowReactionValues"/>.
     /// </summary>
-    public (Point3DCollection? Arrows, IReadOnlyList<(Point3D Position, double ValueKn)> Labels) ReactionGlyphs(
+    public (Point3DCollection? Arrows, IReadOnlyList<(Point3D Position, string Text)> Labels) ReactionGlyphs(
         IReadOnlyDictionary<string, Point3D> positions, Func<int, bool>? shown = null)
     {
         if (!_showReactions || !HasReactions || Csfea is not { } vm) return (null, []);
-        var forces = vm.ReactionForces().Where(r => shown?.Invoke(r.Node) != false).ToList();
-        double max = forces.Count > 0 ? forces.Max(r => r.Force.Length) : 0;
-        if (!(max > 0)) return (null, []);
         double size = Mesh.Diagonal * ReactionArrowRatio * _reactionScale;
-        var pts = new Point3DCollection();
+        // Узлы линейных связей — в эпюрах, не стрелками (у фрагмента — только показанные узлы).
+        var profiles = (LineProfiles?.Invoke() ?? vm.LineReactionProfiles)
+            .Select(p => shown == null ? p : p with
+            {
+                Nodes = p.Nodes.Where(n => !int.TryParse(n.NodeTag, NumberStyles.Integer, CultureInfo.InvariantCulture, out int id)
+                    || shown(id)).ToList(),
+            })
+            .ToList();
+        var lineNodes = profiles.SelectMany(p => p.Nodes).Select(n => n.NodeTag).ToHashSet(StringComparer.Ordinal);
+        var diagrams = BuildLineReactionDiagrams(profiles,
+            tag => positions.TryGetValue(tag, out var p) ? p : null, size, _showReactionValues);
+
+        var forces = vm.ReactionForces()
+            .Where(r => shown?.Invoke(r.Node) != false && !lineNodes.Contains(r.Node.ToString(CultureInfo.InvariantCulture)))
+            .ToList();
+        double max = forces.Count > 0 ? forces.Max(r => r.Force.Length) : 0;
+        var pts = new Point3DCollection(diagrams.Segments);
         var labels = new List<(Point3D, double)>();
-        foreach (var (node, f) in forces)
-        {
-            double len = f.Length;
-            if (len < 1e-6 * max
-                || !positions.TryGetValue(node.ToString(CultureInfo.InvariantCulture), out var tip)) continue;
-            var d = f / len;
-            double l = size * len / max;
-            var tail = tip - d * l;
-            if (_showReactionValues) labels.Add((tail, len / 1e3));
-            pts.Add(tail);
-            pts.Add(tip);
-            // Остриё — два штриха под ~25° к оси стрелки.
-            var w = Vector3D.CrossProduct(d, Math.Abs(d.Z) < 0.9 ? new Vector3D(0, 0, 1) : new Vector3D(1, 0, 0));
-            w.Normalize();
-            double h = Math.Min(0.25 * l, 0.3 * size);
-            pts.Add(tip); pts.Add(tip - d * h + w * (0.45 * h));
-            pts.Add(tip); pts.Add(tip - d * h - w * (0.45 * h));
-        }
+        if (max > 0)
+            foreach (var (node, f) in forces)
+            {
+                double len = f.Length;
+                if (len < 1e-6 * max
+                    || !positions.TryGetValue(node.ToString(CultureInfo.InvariantCulture), out var tip)) continue;
+                var d = f / len;
+                double l = size * len / max;
+                var tail = tip - d * l;
+                if (_showReactionValues) labels.Add((tail, len / 1e3));
+                pts.Add(tail);
+                pts.Add(tip);
+                // Остриё — два штриха под ~25° к оси стрелки.
+                var w = Vector3D.CrossProduct(d, Math.Abs(d.Z) < 0.9 ? new Vector3D(0, 0, 1) : new Vector3D(1, 0, 0));
+                w.Normalize();
+                double h = Math.Min(0.25 * l, 0.3 * size);
+                pts.Add(tip); pts.Add(tip - d * h + w * (0.45 * h));
+                pts.Add(tip); pts.Add(tip - d * h - w * (0.45 * h));
+            }
         pts.Freeze();
-        return pts.Count > 0 ? (pts, labels.OrderByDescending(x => x.Item2).ToList()) : (null, []);
+        if (pts.Count == 0) return (null, []);
+        var texts = diagrams.Labels
+            .Concat(labels.OrderByDescending(x => x.Item2).Select(x => (x.Item1, PlateRebarMosaicVM.FormatDiagramValue(x.Item2))))
+            .ToList();
+        return (pts, texts);
+    }
+
+    /// <summary>Подстановка профилей линейных связей (тесты); null — из результата CSfea.</summary>
+    internal Func<IReadOnlyList<FemLineSupportProfile>>? LineProfiles { get; set; }
+
+    /// <summary>Эпюры реакций линейных связей: отрезки (пары точек) и подписи.</summary>
+    public sealed record LineReactionDiagrams(IReadOnlyList<Point3D> Segments, IReadOnlyList<(Point3D Position, string Text)> Labels);
+
+    /// <summary>
+    /// Эпюры погонной реакции линейных связей. Узел профиля с положением <paramref name="position"/> даёт штрих от узла к
+    /// ординате o = p − q⊥·k (против силы, как хвост стрелки; q⊥ — погонная реакция без составляющей вдоль грани), ординаты
+    /// соседних узлов соединены. k — наибольшая |q⊥| всех эпюр в <paramref name="size"/>. Подписи (если
+    /// <paramref name="withLabels"/>): у ординаты узла середины — «ΣR … кН · q … кН/м» (модуль равнодействующей и ΣR/L), у
+    /// узла наибольшей |q⊥| — «q max … кН/м», если она отличается от средней больше чем на 10 %. Профили, где положений
+    /// меньше двух, пропускаются.
+    /// </summary>
+    public static LineReactionDiagrams BuildLineReactionDiagrams(IReadOnlyList<FemLineSupportProfile> profiles,
+        Func<string, Point3D?> position, double size, bool withLabels)
+    {
+        var lines = new List<(FemLineSupportProfile Profile, List<(Point3D P, Vector3D Q, double S)> Nodes)>();
+        double qMax = 0;
+        foreach (var profile in profiles)
+        {
+            var nodes = new List<(Point3D P, Vector3D Q, double S)>();
+            foreach (var n in profile.Nodes)
+                if (position(n.NodeTag) is { } p) nodes.Add((p, new Vector3D(n.Qx, n.Qy, n.Qz), n.S));
+            if (nodes.Count < 2) continue;
+            var t = nodes[^1].P - nodes[0].P;
+            if (t.Length <= 0) continue;
+            t.Normalize();
+            for (int i = 0; i < nodes.Count; i++)
+            {
+                var q = nodes[i].Q - t * Vector3D.DotProduct(nodes[i].Q, t);
+                nodes[i] = nodes[i] with { Q = q };
+                qMax = Math.Max(qMax, q.Length);
+            }
+            lines.Add((profile, nodes));
+        }
+        var segments = new List<Point3D>();
+        var labels = new List<(Point3D, string)>();
+        if (!(qMax > 0)) return new LineReactionDiagrams(segments, labels);
+        double k = size / qMax;
+        foreach (var (profile, nodes) in lines)
+        {
+            var ordinates = nodes.Select(n => n.P - n.Q * k).ToList();
+            for (int i = 0; i < nodes.Count; i++)
+            {
+                if (nodes[i].Q.Length > 1e-6 * qMax) { segments.Add(nodes[i].P); segments.Add(ordinates[i]); }
+                if (i > 0) { segments.Add(ordinates[i - 1]); segments.Add(ordinates[i]); }
+            }
+            if (!withLabels) continue;
+            double total = new Vector3D(profile.Rx, profile.Ry, profile.Rz).Length;
+            double mean = profile.Length > 0 ? total / profile.Length : 0;
+            int mid = Enumerable.Range(0, nodes.Count).MinBy(i => Math.Abs(nodes[i].S - profile.Length / 2));
+            labels.Add((ordinates[mid], string.Format(CultureInfo.CurrentCulture, Loc.S("FemResultLineReactionLabel"),
+                PlateRebarMosaicVM.FormatDiagramValue(total / 1e3), PlateRebarMosaicVM.FormatDiagramValue(mean / 1e3))));
+            int top = Enumerable.Range(0, nodes.Count).MaxBy(i => nodes[i].Q.Length);
+            double peak = nodes[top].Q.Length;
+            if (top != mid && Math.Abs(peak - mean) > 0.1 * mean)
+                labels.Add((ordinates[top], string.Format(CultureInfo.CurrentCulture, Loc.S("FemResultLineReactionMaxLabel"),
+                    PlateRebarMosaicVM.FormatDiagramValue(peak / 1e3))));
+        }
+        return new LineReactionDiagrams(segments, labels);
     }
 
     // ------------------------------------------------------------ деформированная схема
@@ -832,8 +914,24 @@ public sealed class FemResultLayer : ViewModelBase
                 }
                 else if (r.Values[c] != 0) rows.Add(new(label, Num(r.Values[c] / 1e3)));
             }
+            if (!IsEnvelope) AddLineSupportRows(rows, node.ToString(CultureInfo.InvariantCulture));
         }
         return new FemResultCard(string.Format(Loc.S("FemResultCardNode"), node), rows);
+    }
+
+    /// <summary>Итоги граней линейных связей, которым принадлежит узел: длина, ΣR (ненулевые), q средняя и размах.</summary>
+    void AddLineSupportRows(List<FemResultCardRow> rows, string node)
+    {
+        var profiles = LineProfiles?.Invoke() ?? Csfea?.LineReactionProfiles ?? [];
+        foreach (var p in profiles.Where(p => p.Nodes.Any(n => n.NodeTag == node)))
+        {
+            rows.Add(new(Loc.S("FemResultCardLineSupport"), p.Key.ToString()));
+            rows.Add(new(Loc.S("FemResultCardLineLength"), Num(p.Length)));
+            foreach (var (name, value) in new[] { ("ΣRx", p.Rx), ("ΣRy", p.Ry), ("ΣRz", p.Rz) })
+                if (Math.Abs(value) > 1e-9) rows.Add(new($"{name}, {Loc.S("UnitKN")}", Num(value / 1e3)));
+            rows.Add(new(Loc.S("FemResultCardLineQMean"), Num(p.QzMean / 1e3)));
+            rows.Add(new(Loc.S("FemResultCardLineQRange"), $"{Num(p.QzMin / 1e3)} … {Num(p.QzMax / 1e3)}"));
+        }
     }
 
     /// <summary>

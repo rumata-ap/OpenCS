@@ -3960,7 +3960,15 @@
     <system:String x:Key="FemCsfeaNoReactions">The step record has no reactions — the result predates them; rerun the analysis.</system:String>
     <system:String x:Key="FemResultCardSupports">Supports</system:String>
     <system:String x:Key="FemResultShowReactions">Reactions</system:String>
-    <system:String x:Key="FemResultShowReactionsTip">Arrows of support reaction forces of the shown step (applied to the schema); length by the largest reaction, multiplier in the box on the right</system:String>
+    <system:String x:Key="FemResultShowReactionsTip">Support reactions of the shown step (applied to the schema): line supports as a diagram of the reaction per length labelled with ΣR and mean q, other supports as force arrows; length by the largest reaction, multiplier in the box on the right</system:String>
+    <system:String x:Key="FemResultLineReactionLabel">ΣR {0} kN · q {1} kN/m</system:String>
+    <system:String x:Key="FemResultLineReactionMaxLabel">q max {0} kN/m</system:String>
+    <system:String x:Key="FemResultCardLineSupport">Line support</system:String>
+    <system:String x:Key="FemResultCardLineLength">L, m</system:String>
+    <system:String x:Key="FemResultCardLineQMean">q mean, kN/m</system:String>
+    <system:String x:Key="FemResultCardLineQRange">q min … max, kN/m</system:String>
+    <system:String x:Key="FemResultReactionTable">Reaction table</system:String>
+    <system:String x:Key="FemResultReactionTableTip">Result tables window on the Reactions tab: reactions per line support edge and per node of the same step, load case or combination</system:String>
     <system:String x:Key="FemResultReactionScaleTip">Reaction arrow length multiplier</system:String>
     <system:String x:Key="FemResultReactionValues">values</system:String>
     <system:String x:Key="FemResultReactionValuesTip">|R|, kN labels at reaction arrows (no overlap, largest first)</system:String>

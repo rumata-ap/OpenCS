@@ -3960,7 +3960,15 @@
     <system:String x:Key="FemCsfeaNoReactions">Реакций в записи шага нет — результат посчитан до их появления; пересчитайте постановку.</system:String>
     <system:String x:Key="FemResultCardSupports">Опоры</system:String>
     <system:String x:Key="FemResultShowReactions">Реакции</system:String>
-    <system:String x:Key="FemResultShowReactionsTip">Стрелки сил реакций опор показанного шага (действуют на схему); длина — по наибольшей реакции, множитель — в поле справа</system:String>
+    <system:String x:Key="FemResultShowReactionsTip">Реакции опор показанного шага (действуют на схему): у линейных связей — эпюра погонной реакции с подписью ΣR и средней q, у прочих опор — стрелки сил; длина — по наибольшей реакции, множитель — в поле справа</system:String>
+    <system:String x:Key="FemResultLineReactionLabel">ΣR {0} кН · q {1} кН/м</system:String>
+    <system:String x:Key="FemResultLineReactionMaxLabel">q max {0} кН/м</system:String>
+    <system:String x:Key="FemResultCardLineSupport">Линейная связь</system:String>
+    <system:String x:Key="FemResultCardLineLength">L, м</system:String>
+    <system:String x:Key="FemResultCardLineQMean">q ср., кН/м</system:String>
+    <system:String x:Key="FemResultCardLineQRange">q min … max, кН/м</system:String>
+    <system:String x:Key="FemResultReactionTable">Таблица реакций</system:String>
+    <system:String x:Key="FemResultReactionTableTip">Окно таблиц результата на вкладке «Реакции»: реакции по граням линейных связей и по узлам того же шага, загружения или комбинации</system:String>
     <system:String x:Key="FemResultReactionScaleTip">Множитель длины стрелок реакций</system:String>
     <system:String x:Key="FemResultReactionValues">значения</system:String>
     <system:String x:Key="FemResultReactionValuesTip">Подписи |R|, кН у стрелок реакций (без наложения, крупные — первыми)</system:String>

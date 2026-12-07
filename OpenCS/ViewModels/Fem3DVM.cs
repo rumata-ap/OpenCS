@@ -1565,8 +1565,7 @@ public class Fem3DVM : ViewModelBase
         HashSet<int>? shownNodes = Fragment.IsActive ? [.. shells.Concat(bars).SelectMany(e => NodeIds(e.NodeIdsJson))] : null;
         var (arrows, labels) = result.ReactionGlyphs(nodeMap, shownNodes == null ? null : shownNodes.Contains);
         ResultReactionLines = arrows;
-        ResultReactionLabels = labels.Select(l => new ResultValueLabel(l.Position, PlateRebarMosaicVM.FormatDiagramValue(l.ValueKn),
-            ReactionColor)).ToList();
+        ResultReactionLabels = labels.Select(l => new ResultValueLabel(l.Position, l.Text, ReactionColor)).ToList();
         _resultNodeMap = nodeMap;
         _resultVisible = [.. shells, .. bars];
         _resultPickNodes = null;

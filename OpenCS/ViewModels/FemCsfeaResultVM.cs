@@ -1652,7 +1652,7 @@ public sealed class FemCsfeaResultVM : ViewModelBase
     {
         if (ReferenceEquals(_rowsFields, Fields) && (Fields != null || _nodeRows.Count == 0)) return;
         _rowsFields = Fields;
-        if (Fields is not { } f) { _nodeRows = []; _shellRows = []; _beamRows = []; _reactionRows = []; _lineReactionRows = []; return; }
+        if (Fields is not { } f) { _nodeRows = []; _shellRows = []; _beamRows = []; _reactionRows = []; _lineReactionRows = []; _lineProfiles = []; return; }
         if (_envelope != null) { BuildEnvelopeRows(f); return; }
 
         var nodes = new FemCsfeaNodeRow[f.NodeIds.Length];
@@ -1701,20 +1701,35 @@ public sealed class FemCsfeaResultVM : ViewModelBase
         }
         _reactionRows = reactions;
 
-        _lineReactionRows = [];
+        _lineProfiles = [];
         if (f.ReactionNodeIds.Length > 0 && LineChains() is { Count: > 0 } chains)
         {
             var index = new Dictionary<string, int>(StringComparer.Ordinal);
             for (int i = 0; i < f.ReactionNodeIds.Length; i++)
                 index.TryAdd(f.ReactionNodeIds[i].ToString(CultureInfo.InvariantCulture), i);
-            _lineReactionRows = FemLineSupportReactions.Compute(chains, tag =>
+            // Теги узлов профилей — канонические (номер узла сетки), как у положений слоя результата.
+            _lineProfiles = FemLineSupportReactions.Profiles(chains, tag =>
                     FemMeshTopology.CanonicalNodeTag(tag) is { } t && index.TryGetValue(t, out int i)
                         ? f.Reactions.AsSpan(6 * i, 6).ToArray() : null)
-                .Select(r => new FemCsfeaLineReactionRow(r.Key.ToString(), r.Length, r.Rx / 1e3, r.Ry / 1e3, r.Rz / 1e3,
-                    r.QzMean / 1e3, r.QzMin / 1e3, r.QzMax / 1e3))
+                .Select(p => p with
+                {
+                    Nodes = p.Nodes.Select(n => n with { NodeTag = FemMeshTopology.CanonicalNodeTag(n.NodeTag) ?? n.NodeTag }).ToList(),
+                })
                 .ToList();
         }
+        _lineReactionRows = _lineProfiles
+            .Select(r => new FemCsfeaLineReactionRow(r.Key.ToString(), r.Length, r.Rx / 1e3, r.Ry / 1e3, r.Rz / 1e3,
+                r.QzMean / 1e3, r.QzMin / 1e3, r.QzMax / 1e3))
+            .ToList();
     }
+
+    IReadOnlyList<FemLineSupportProfile> _lineProfiles = [];
+
+    /// <summary>
+    /// Профили реакций линейных связей показанного шага (Н, Н/м; теги узлов — номера узлов сетки); у огибающей и без
+    /// реакций — пусто.
+    /// </summary>
+    public IReadOnlyList<FemLineSupportProfile> LineReactionProfiles { get { BuildRows(); return _lineProfiles; } }
 
     static readonly string[] NodeColumns = ["Ux", "Uy", "Uz", "Rx", "Ry", "Rz"];
     static readonly string[] ShellColumns = ["Nx", "Ny", "Nxy", "Mx", "My", "Mxy", "Qx", "Qy"];
@@ -1783,6 +1798,7 @@ public sealed class FemCsfeaResultVM : ViewModelBase
         }
         _reactionRows = reactions;
         _lineReactionRows = [];
+        _lineProfiles = [];
     }
 
     static readonly (byte Flag, string Key)[] ReactionKindKeys =
