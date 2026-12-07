@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Решатель по методу предельного равновесия (МПР): ЛП на HiGHS, кинематика плит. Без WPF и БД. -->
+  <PropertyGroup>
+    <TargetFramework>$(OpenCSTargetFramework)</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>CSlimit</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- HiGHS (MIT): управляемая обёртка + нативные highs.dll/.so в runtimes\<rid>\native. -->
+    <PackageReference Include="Highs.Native" Version="1.16.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Triangle.NET — raw-ссылка, как в CSTriangulation (сборка лежит в репозитории). -->
+    <Reference Include="Triangle">
+      <HintPath>..\CSTriangulation\libs\Triangle\Triangle.dll</HintPath>
+      <Private>True</Private>
+    </Reference>
+  </ItemGroup>
+
+</Project>
