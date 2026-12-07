@@ -453,6 +453,8 @@
                             <TextBlock Text="{DynamicResource Unit_kN}" FontSize="10" FontWeight="SemiBold" VerticalAlignment="Center" HorizontalAlignment="Center"/>
                         </ToggleButton>
                     </StackPanel>
+                    <Button Content="{DynamicResource FemResultReactionTable}" ToolTip="{DynamicResource FemResultReactionTableTip}"
+                            Click="ReactionTable_Click" Padding="6,0" Margin="4,0,0,0" VerticalAlignment="Center"/>
                 </StackPanel>
                 <Button Content="⋯" ToolTip="{DynamicResource FemResultActionsTip}" Click="ResultActions_Click"
                         Padding="8,0" Margin="8,0,2,0" VerticalAlignment="Center"/>

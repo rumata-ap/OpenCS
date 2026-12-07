@@ -2474,6 +2474,14 @@ public partial class FemSchemaView3D : UserControl
 
     /// <summary>«⋯» строки шага: действия показанного результата (таблицы и графики — на показанном шаге, наборы усилий
     /// шага CSfea).</summary>
+    /// <summary>«Таблица реакций»: окно таблиц результата на вкладке «Реакции» для показанного шага (загружения, комбинации).</summary>
+    void ReactionTable_Click(object sender, RoutedEventArgs e)
+    {
+        if (VM?.Mosaic.ActiveResult is not { } result) return;
+        (Application.Current?.MainWindow?.DataContext as AppViewModel)?.OpenFemAnalysisResultTables(result.Analysis,
+            result.SelectedStepIndex, result.ShownKey, showReactions: true);
+    }
+
     void ResultActions_Click(object sender, RoutedEventArgs e)
     {
         if (VM?.Mosaic.ActiveResult is not { } result || sender is not Button button) return;

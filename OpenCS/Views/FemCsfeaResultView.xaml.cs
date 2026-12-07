@@ -17,6 +17,9 @@ public partial class FemCsfeaResultView : UserControl
     /// <summary>«Показать в 3D-виде схемы» — на шаге этого окна.</summary>
     public Action? ShowInSchema { get; init; }
 
+    /// <summary>Открыть вкладку «Реакции» («Таблица реакций» из 3D-вида схемы).</summary>
+    public void SelectReactionsTab() => tabs.SelectedItem = reactionsTab;
+
     public FemCsfeaResultView(FemCsfeaResultVM vm)
     {
         InitializeComponent();

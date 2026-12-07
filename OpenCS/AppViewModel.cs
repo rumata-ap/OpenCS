@@ -6630,7 +6630,7 @@ namespace OpenCS
       /// </summary>
       /// <param name="showBatchProblems">Пакет CSfea: открыть сводку пакета с фильтром недошедших (плашка под 3D-видом).</param>
       public void OpenFemAnalysisResultTables(CScore.Fem.FemAnalysis? analysis, int? stepIndex = null, ViewModels.FemCsfeaCaseKey? caseKey = null,
-         bool showBatchProblems = false)
+         bool showBatchProblems = false, bool showReactions = false)
       {
          if (analysis?.ResultId is not int resultId || resultId <= 0) return;
          var schema = FemSchemas.FirstOrDefault(s => s.Id == analysis.SchemaId);
@@ -6639,7 +6639,7 @@ namespace OpenCS
          if (result == null) return;
          if (result.TaskKind == Services.FemCsfeaRunner.TaskKind)
          {
-            ShowCsfeaResult(result, schema, analysis, stepIndex, caseKey, showBatchProblems);
+            ShowCsfeaResult(result, schema, analysis, stepIndex, caseKey, showBatchProblems, showReactions);
             return;
          }
          // У расчётных длин окна таблиц нет — результат (формы, μ, КЗУ) смотрится в 3D-виде схемы.
@@ -6682,7 +6682,7 @@ namespace OpenCS
 
       /// <summary>Графики и журнал результата CSfea; «шаг → набор усилий» сохраняет наборы схемы.</summary>
       void ShowCsfeaResult(CalcResult result, CScore.Fem.FemSchema schema, CScore.Fem.FemAnalysis analysis, int? stepIndex,
-         ViewModels.FemCsfeaCaseKey? caseKey = null, bool showBatchProblems = false)
+         ViewModels.FemCsfeaCaseKey? caseKey = null, bool showBatchProblems = false, bool showReactions = false)
       {
          var vm = new ViewModels.FemCsfeaResultVM(result, db, schema, analysis);
          vm.CreateForceSetsRequested += r => SaveCsfeaStepForceSets(r);
@@ -6696,6 +6696,7 @@ namespace OpenCS
             ShowInSchema = () => ShowFemAnalysisResultInSchema(analysis, vm.SelectedStepIndex, vm.ShownKey)
          };
          if (showBatchProblems) vm.ShowBatchProblems();
+         else if (showReactions && CurrentPage is Views.FemCsfeaResultView view) view.SelectReactionsTab();
       }
 
       /// <summary>

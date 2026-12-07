@@ -157,7 +157,7 @@
             </TabItem>
 
             <!-- Реакции опор показанного шага -->
-            <TabItem Header="{DynamicResource FemCsfeaTabReactions}">
+            <TabItem x:Name="reactionsTab" Header="{DynamicResource FemCsfeaTabReactions}">
                 <DockPanel>
                     <TextBlock DockPanel.Dock="Top" Text="{Binding ReactionSummaryText}" TextWrapping="Wrap" Margin="6,4"/>
                     <TextBlock DockPanel.Dock="Top" Text="{DynamicResource FemCsfeaNoReactions}" TextWrapping="Wrap" Margin="6,0,6,4"
