@@ -42,6 +42,26 @@ public class FieldAlignmentTests
         Assert.Equal(60, fit.Count);
     }
 
+    /// <summary>
+    /// Одна-две точки у опор (стороны x = 0 и x = 12 плиты 12 × 6): совмещение — сдвиг к ближайшим опорам, а не
+    /// подбор по габаритам (центр габаритов опор — середина плиты, там опор нет).
+    /// </summary>
+    [Fact]
+    public void ByPoints_OneOrTwoPoints_ShiftToNearest_NotToExtentsCenter()
+    {
+        var targets = Enumerable.Range(0, 31).SelectMany(i => new[] { new FieldVec3(0, i * 0.2, 0), new FieldVec3(12, i * 0.2, 0) }).ToList();
+        var one = FieldAlignmentFit.ByPoints(new FieldAlignment(), [new FieldVec3(11.95, 3.0, 0)], targets, hasZ: false);
+        Assert.Equal(0.05, one.Alignment.Dx, 9);
+        Assert.Equal(0, one.Alignment.Dy, 9);
+        Assert.True(one.Max < 1e-9);
+
+        var two = FieldAlignmentFit.ByPoints(new FieldAlignment(),
+            [new FieldVec3(11.96, 1.0, 0), new FieldVec3(11.96, 5.0, 0)], targets, hasZ: false);
+        Assert.Equal(0.04, two.Alignment.Dx, 9);
+        Assert.Equal(0, two.Alignment.Dy, 9);
+        Assert.True(two.Max < 1e-9);
+    }
+
     static List<FieldVec3> Grid(double x0, double x1, double y0, double y1, double z)
     {
         var list = new List<FieldVec3>();

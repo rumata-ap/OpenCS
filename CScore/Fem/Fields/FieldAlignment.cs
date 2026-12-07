@@ -39,13 +39,18 @@ public static class FieldAlignmentFit
         return Residual(a, source, targets, hasZ);
     }
 
+    /// <summary>Меньше точек — без подбора по габаритам: у одной-двух точек габариты с облаком целей не сопоставимы.</summary>
+    public const int MinPointsForExtents = 3;
+
     /// <summary>
-    /// По точечным целям (сваи ↔ узлы): от подбора по габаритам — итерации «ближайшая цель → средний сдвиг».
+    /// По точечным целям (сваи ↔ узлы): итерации «ближайшая цель → средний сдвиг» — от подбора по габаритам, а при
+    /// числе точек меньше <see cref="MinPointsForExtents"/> — от начального совмещения (одна-две точки у опор иначе
+    /// уводятся к центру габаритов целей).
     /// </summary>
     public static FieldFitResult ByPoints(FieldAlignment start, IReadOnlyList<FieldVec3> source,
         IReadOnlyList<FieldVec3> targets, bool hasZ, int iterations = 20)
     {
-        var a = ByExtents(start, source, targets, hasZ).Alignment;
+        var a = source.Count < MinPointsForExtents ? start : ByExtents(start, source, targets, hasZ).Alignment;
         if (source.Count == 0 || targets.Count == 0) return new FieldFitResult(a, 0, 0, 0, 0);
         var tree = new KdTree3(targets.Select(t => Flat(t, hasZ)).ToList());
         for (int it = 0; it < iterations; it++)
