@@ -111,6 +111,18 @@ public sealed class PlateWizardDisplacementsTests(ITestOutputHelper output) : ID
         var s = Solve(db, schema, "Осадка");
         double mid = Rz(s, OnLine), all = Rz(s, _ => true), wMid = MeanUz(s, OnLine);
 
+        // Профиль реакции стены-линии (эпюра на схеме): ΣRz грани = реакция узлов линии, Σ q·трибутарная = ΣRz.
+        var chains = db.ResolveFemLineSupports(schema, db.GetFemMembers(schema), db.GetFemMeshNodes(schema),
+            db.GetFemMeshElements(schema)).Chains;
+        var index = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (int i = 0; i < s.F.ReactionNodeIds.Length; i++) index[s.F.ReactionNodeIds[i].ToString(CultureInfo.InvariantCulture)] = i;
+        var wall = FemLineSupportReactions.Profiles(chains, tag => index.TryGetValue(tag, out int i)
+                ? s.F.Reactions.AsSpan(RcSecantStepFields.NodeComponents * i, 6).ToArray() : null)
+            .Single(pr => pr.Nodes.All(n => OnLine(s.Nodes[n.NodeTag])));
+        Assert.Equal(mid, wall.Rz, 1e-9 * Math.Abs(mid));
+        Assert.Equal(wall.Rz, wall.Nodes.Sum(n => n.Qz * n.Tributary), 1e-9 * Math.Abs(mid));
+        Assert.Equal(mid, wall.QzMean * wall.Length, 1e-9 * Math.Abs(mid));
+
         // б) та же полоса без опоры посередине: погонная по линии x = 6, P = 10 кН — жёсткость k = P / w
         var free = Strip(12, 1);
         free.Zones = [new() { Name = "Л", Kind = PlateZoneKind.Line, Points = [[6, 0], [6, 1]] }];
