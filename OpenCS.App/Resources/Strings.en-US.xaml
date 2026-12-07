@@ -3960,7 +3960,7 @@
     <system:String x:Key="FemCsfeaNoReactions">The step record has no reactions — the result predates them; rerun the analysis.</system:String>
     <system:String x:Key="FemResultCardSupports">Supports</system:String>
     <system:String x:Key="FemResultShowReactions">Reactions</system:String>
-    <system:String x:Key="FemResultShowReactionsTip">Support reactions of the shown step (applied to the schema): line supports as a diagram of the reaction per length labelled with ΣR and mean q, other supports as force arrows; length by the largest reaction, multiplier in the box on the right</system:String>
+    <system:String x:Key="FemResultShowReactionsTip">Support reactions of the shown step (applied to the schema): line supports as a diagram of the reaction per length labelled with ΣR and mean q, other supports as force arrows; length by the largest reaction, multiplier in the box on the right. Click a support node to see its reactions and its line totals in the card</system:String>
     <system:String x:Key="FemResultLineReactionLabel">ΣR {0} kN · q {1} kN/m</system:String>
     <system:String x:Key="FemResultLineReactionMaxLabel">q max {0} kN/m</system:String>
     <system:String x:Key="FemResultCardLineSupport">Line support</system:String>
@@ -8757,7 +8757,7 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="WizardPlateDispNew">Displacements {0}</system:String>
    <system:String x:Key="WizardPlateDispNoSources">The project has no CSfea results and no LIRA-SAPR/SCAD result snapshots.</system:String>
    <system:String x:Key="WizardPlateDispFitNoSupports">The slab has no supports to align with.</system:String>
-   <system:String x:Key="WizardPlateDispFitSummary">Aligned: median {0:0.###} m, largest distance {1:0.###} m</system:String>
+   <system:String x:Key="WizardPlateDispFitSummary">Aligned: field points shifted by ({2:0.###}; {3:0.###}) m — in the Shift boxes, table coordinates are kept; median {0:0.###} m, largest distance {1:0.###} m</system:String>
    <system:String x:Key="WizardPlateDispResultTitle">Displacements from result</system:String>
    <system:String x:Key="WizardPlateDispResultHint">Source node displacements are copied into the field point table (with Z). There is no link to the result — take again to update. If source and wizard coordinates differ, then use “Align with supports”.</system:String>
    <system:String x:Key="WizardPlateDispResultSource">Source</system:String>

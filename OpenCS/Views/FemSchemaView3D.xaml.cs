@@ -600,10 +600,14 @@ public partial class FemSchemaView3D : UserControl
         foreach (var v in _resultSelectionVisuals) viewport.Children.Add(v);
     }
 
-    /// <summary>Что под курсором в результате: узел (в режиме КЭ, рядом с курсором), стержень рядом, пластина под лучом.</summary>
+    /// <summary>
+    /// Что под курсором в результате: узел рядом с курсором (в режиме КЭ — любой, при показанных реакциях — опорный в любом
+    /// режиме), стержень рядом, пластина под лучом.
+    /// </summary>
     (string? Element, int? Node) ResultTargetAt(Fem3DVM vm, Point position)
     {
-        if (s_resultPickMode == FemResultPickMode.Elements && NodeNear(vm.ResultPickNodes, position) is int node)
+        var nodes = s_resultPickMode == FemResultPickMode.Elements ? vm.ResultPickNodes : vm.ResultReactionPickNodes;
+        if (nodes.Count > 0 && NodeNear(nodes, position) is int node)
             return (null, node);
         if (SegmentTagNear(vm.MosaicBarSegments, position) is { } bar) return (bar, null);
         string? shell = null;

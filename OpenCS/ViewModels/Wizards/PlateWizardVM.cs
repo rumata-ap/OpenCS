@@ -674,7 +674,8 @@ public sealed class PlateWizardVM : ViewModelBase, IFemWizardPageVM
         d.ShiftX = R(fit.Alignment.Dx);
         d.ShiftY = R(fit.Alignment.Dy);
         if (hasZ) d.ShiftZ = R(fit.Alignment.Dz);
-        d.FitSummary = string.Format(CultureInfo.CurrentCulture, Loc.S("WizardPlateDispFitSummary"), fit.Median, fit.Max);
+        d.FitSummary = string.Format(CultureInfo.CurrentCulture, Loc.S("WizardPlateDispFitSummary"), fit.Median, fit.Max,
+            d.ShiftX, d.ShiftY);
     }
 
     public double MeshStepM { get => _meshStepM; set => SetAndCheck(ref _meshStepM, value); }

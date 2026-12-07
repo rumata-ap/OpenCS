@@ -1594,6 +1594,15 @@ public class Fem3DVM : ViewModelBase
         .Select(id => (Node: id, Found: _resultNodeMap.TryGetValue(id.ToString(System.Globalization.CultureInfo.InvariantCulture), out var p), Position: p))
         .Where(x => x.Found).Select(x => (x.Node, x.Position)).ToList();
 
+    /// <summary>
+    /// Опорные узлы (с реакциями) видимых КЭ при показанных реакциях — выбираются щелчком в любом режиме выбора (карточка
+    /// узла с итогом линейной связи); реакции скрыты — пусто.
+    /// </summary>
+    public IReadOnlyList<(int Node, Point3D Position)> ResultReactionPickNodes =>
+        IsResultShown && Mosaic.ActiveResult is { ShowReactions: true, HasReactions: true, Csfea: { } csfea }
+            ? ResultPickNodes.Where(n => csfea.Reaction(n.Node) != null).ToList()
+            : [];
+
     /// <summary>Положение узла результата на виде; null — узла нет среди видимых.</summary>
     public Point3D? ResultNodePosition(int node) =>
         _resultNodeMap.TryGetValue(node.ToString(System.Globalization.CultureInfo.InvariantCulture), out var p) ? p : null;

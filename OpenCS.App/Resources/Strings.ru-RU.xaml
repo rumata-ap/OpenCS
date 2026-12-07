@@ -3960,7 +3960,7 @@
     <system:String x:Key="FemCsfeaNoReactions">Реакций в записи шага нет — результат посчитан до их появления; пересчитайте постановку.</system:String>
     <system:String x:Key="FemResultCardSupports">Опоры</system:String>
     <system:String x:Key="FemResultShowReactions">Реакции</system:String>
-    <system:String x:Key="FemResultShowReactionsTip">Реакции опор показанного шага (действуют на схему): у линейных связей — эпюра погонной реакции с подписью ΣR и средней q, у прочих опор — стрелки сил; длина — по наибольшей реакции, множитель — в поле справа</system:String>
+    <system:String x:Key="FemResultShowReactionsTip">Реакции опор показанного шага (действуют на схему): у линейных связей — эпюра погонной реакции с подписью ΣR и средней q, у прочих опор — стрелки сил; длина — по наибольшей реакции, множитель — в поле справа. Щелчок по опорному узлу — его реакции и итог линии в карточке</system:String>
     <system:String x:Key="FemResultLineReactionLabel">ΣR {0} кН · q {1} кН/м</system:String>
     <system:String x:Key="FemResultLineReactionMaxLabel">q max {0} кН/м</system:String>
     <system:String x:Key="FemResultCardLineSupport">Линейная связь</system:String>
@@ -8757,7 +8757,7 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="WizardPlateDispNew">Смещения {0}</system:String>
    <system:String x:Key="WizardPlateDispNoSources">В проекте нет результатов расчёта CSfea и снимков результатов ЛИРА-САПР/SCAD.</system:String>
    <system:String x:Key="WizardPlateDispFitNoSupports">У плиты нет опор для совмещения.</system:String>
-   <system:String x:Key="WizardPlateDispFitSummary">Совмещено: медиана {0:0.###} м, наибольшее расстояние {1:0.###} м</system:String>
+   <system:String x:Key="WizardPlateDispFitSummary">Совмещено: сдвиг точек поля ({2:0.###}; {3:0.###}) м — в полях «Сдвиг», координаты в таблице не меняются; медиана {0:0.###} м, наибольшее расстояние {1:0.###} м</system:String>
    <system:String x:Key="WizardPlateDispResultTitle">Смещения из результата</system:String>
    <system:String x:Key="WizardPlateDispResultHint">Перемещения узлов источника копируются в таблицу точек поля (с Z). Связи с результатом нет — для обновления возьмите ещё раз. Если координаты источника и мастера различаются — затем «Совместить с опорами».</system:String>
    <system:String x:Key="WizardPlateDispResultSource">Источник</system:String>
