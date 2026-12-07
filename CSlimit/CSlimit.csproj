@@ -14,6 +14,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="CSlimit.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- Triangle.NET — raw-ссылка, как в CSTriangulation (сборка лежит в репозитории). -->
     <Reference Include="Triangle">
       <HintPath>..\CSTriangulation\libs\Triangle\Triangle.dll</HintPath>
