@@ -2,7 +2,8 @@ using CSlimit.Geometry;
 
 namespace CSlimit.Plates;
 
-public sealed record PlateLimitOptions(double H);
+/// <summary>H — шаг разбивки, м; Pattern и Jitter — узор разбивки (экспериментально).</summary>
+public sealed record PlateLimitOptions(double H, MeshPattern Pattern = MeshPattern.CrissCross, double Jitter = 0);
 
 public enum PlateLimitStatus { Ok, InvalidModel, NoMechanism, ZeroCapacity, SolverFailure }
 

@@ -13,12 +13,15 @@ public static class PlateLimitSolver
         if (errors.Count > 0) return PlateLimitResult.Fail(PlateLimitStatus.InvalidModel, errors);
 
         var sw = Stopwatch.StartNew();
-        var mesh = PlateLimitDiscretizer.Build(model, options.H);
+        var mesh = PlateLimitDiscretizer.Build(model, options.H, options.Pattern, options.Jitter);
         var tDisc = sw.Elapsed;
         var (lp, layout) = PlateLimitLp.Assemble(model, mesh);
         if (lp is null) return PlateLimitResult.Fail(PlateLimitStatus.NoMechanism, [layout.Error!], mesh);
 
         var res = solver.Solve(lp, cancel);
+        if (res.Status == LpStatus.Infeasible && options.Pattern == MeshPattern.UserLines)
+            return PlateLimitResult.Fail(PlateLimitStatus.NoMechanism,
+                ["Заданная схема излома не образует механизма: линии не делят плиту на диски, способные сместиться при закреплениях. Добавьте линии до опор или краёв."], mesh);
         if (res.Status != LpStatus.Optimal)
             return PlateLimitResult.Fail(PlateLimitStatus.SolverFailure, [$"Решатель ЛП не нашёл механизм: {res.Message}."], mesh);
 

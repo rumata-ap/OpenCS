@@ -9,6 +9,8 @@ public sealed class HighsLinearProgramSolver : ILinearProgramSolver
     /// <summary>Опция HiGHS "solver": "choose" (по умолчанию), "simplex", "ipm".</summary>
     public string Algorithm { get; init; } = "choose";
     public double TimeLimitSeconds { get; init; } = double.PositiveInfinity;
+    /// <summary>Прочие опции HiGHS по имени (например, "run_crossover" = "off", "parallel" = "on").</summary>
+    public IReadOnlyDictionary<string, string> Options { get; init; } = new Dictionary<string, string>();
 
     public LpResult Solve(LinearProgram lp, CancellationToken cancel = default)
     {
@@ -23,11 +25,11 @@ public sealed class HighsLinearProgramSolver : ILinearProgramSolver
             HighsModelStatus.kOptimal => new(LpStatus.Optimal, run.Objective, run.X, run.RowDual, sw.Elapsed, run.Iterations, ""),
             HighsModelStatus.kInfeasible => new(LpStatus.Infeasible, double.NaN, run.X, run.RowDual, sw.Elapsed, run.Iterations, "задача несовместна"),
             HighsModelStatus.kUnbounded => new(LpStatus.Unbounded, double.NegativeInfinity, run.X, run.RowDual, sw.Elapsed, run.Iterations, "целевая функция не ограничена"),
-            _ => new(LpStatus.Failed, double.NaN, run.X, run.RowDual, sw.Elapsed, run.Iterations, $"HiGHS: {run.Status}"),
+            _ => new(LpStatus.Failed, double.NaN, run.X, run.RowDual, sw.Elapsed, run.Iterations, run.Note != "" ? run.Note : $"HiGHS: {run.Status}"),
         };
     }
 
-    sealed record RunResult(HighsModelStatus Status, double Objective, double[] X, double[] RowDual, int Iterations);
+    sealed record RunResult(HighsModelStatus Status, double Objective, double[] X, double[] RowDual, int Iterations, string Note = "");
 
     RunResult Run(LinearProgram lp, bool presolve, CancellationToken cancel)
     {
@@ -38,6 +40,9 @@ public sealed class HighsLinearProgramSolver : ILinearProgramSolver
             solver.setStringOptionValue("presolve", presolve ? "on" : "off");
             solver.setStringOptionValue("solver", Algorithm);
             if (double.IsFinite(TimeLimitSeconds)) solver.setDoubleOptionValue("time_limit", TimeLimitSeconds);
+            foreach (var (name, value) in Options)
+                if (solver.setOptionValue(name, value) == HighsStatus.kError)
+                    return new(HighsModelStatus.kModelError, double.NaN, [], [], 0, $"опция HiGHS {name} = {value} не принята");
             double inf = solver.getInfinity();
             double Bound(double v) => double.IsPositiveInfinity(v) ? inf : double.IsNegativeInfinity(v) ? -inf : v;
 

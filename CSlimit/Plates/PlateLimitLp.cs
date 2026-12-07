@@ -59,6 +59,11 @@ internal static class PlateLimitLp
             AddSide(edge.Left, +1);
             if (edge.Right >= 0) AddSide(edge.Right, -1);
             if (terms.Count == 0) continue; // обе стороны неподвижны (внутри колонны)
+            if (mesh.HingeAllowed is { } allowed && !allowed[e])
+            {
+                b.AddRow(0, 0, terms); // схема пользователя: излом здесь запрещён, θ = 0
+                continue;
+            }
 
             var (mPos, mNeg) = HingeMoments(model, mesh, edge, nx, ny);
             int pos = b.AddColumn(len * mPos, 0, double.PositiveInfinity);

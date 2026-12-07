@@ -5,12 +5,26 @@ using TriangleNet.Meshing;
 
 namespace CSlimit.Plates;
 
+/// <summary>Узор скрытой разбивки: «конверт» (по умолчанию) или неструктурированная разбивка Делоне с ограничением качества.</summary>
+public enum MeshPattern
+{
+    /// <summary>«Конверт» с шагом h (обе диагонали каждой ячейки); Jitter сдвигает его точки.</summary>
+    CrissCross,
+    /// <summary>Неструктурированная разбивка Делоне с ограничением качества.</summary>
+    Unstructured,
+    /// <summary>Только схема излома пользователя: изгиб — по его линиям и опорным контурам, между ними — жёсткие диски.</summary>
+    UserLines,
+}
+
 /// <summary>Скрытая разбивка плиты: узор «конверт» с шагом h в глубине области, контуры, отверстия,
 /// следы колонн и стен, границы зон и нагрузок — обязательными сторонами; триангуляция Triangle.NET
 /// с ограничениями (без точек Штейнера).</summary>
 public static class PlateLimitDiscretizer
 {
-    public static PlateLimitMesh Build(PlateLimitModel model, double h)
+    /// <param name="pattern">Узор разбивки в глубине области (экспериментально).</param>
+    /// <param name="jitter">Сдвиг точек «конверта» в долях h (0 — правильный узор).</param>
+    public static PlateLimitMesh Build(PlateLimitModel model, double h,
+        MeshPattern pattern = MeshPattern.CrissCross, double jitter = 0)
     {
         var dom = new PlateDomain(model);
         var reg = new PointRegistry(dom.Tol);
@@ -36,11 +50,65 @@ public static class PlateLimitDiscretizer
                 foreach (var (a, b) in dom.Clip(poly[i], poly[(i + 1) % poly.Count])) AddPiece(a, b);
         var wallPieces = model.Walls.SelectMany(w => dom.Clip(w.A, w.B)).ToList();
         foreach (var (a, b) in wallPieces) AddPiece(a, b);
+        var userPieces = SplitAtCrossings(model.UserYieldLines).SelectMany(s => dom.Clip(s.A, s.B)).ToList();
+        foreach (var (a, b) in userPieces) AddPiece(a, b);
         foreach (var p in model.PointSupports) reg.Get(p);
         foreach (var f in model.PointLoads) reg.Get(f.At);
 
-        AddLattice(model, dom, reg, segs, pieces, h);
-        return Assemble(model, dom, reg, segs, wallPieces, h);
+        if (pattern == MeshPattern.CrissCross) AddLattice(model, dom, reg, segs, pieces, h, jitter);
+        var mesh = Assemble(model, dom, reg, segs, wallPieces, h, pattern == MeshPattern.Unstructured);
+        return pattern == MeshPattern.UserLines ? RestrictToUserLines(mesh, userPieces, dom.Tol) : mesh;
+    }
+
+    /// <summary>Отрезки ломаных пользователя, разбитые в точках взаимного пересечения и примыкания.</summary>
+    internal static List<(Pt A, Pt B)> SplitAtCrossings(IEnumerable<UserYieldLine> lines)
+    {
+        var raw = new List<(Pt A, Pt B)>();
+        foreach (var l in lines)
+            for (int i = 0; i + 1 < l.Points.Count; i++)
+                if ((l.Points[i + 1] - l.Points[i]).Length > 0) raw.Add((l.Points[i], l.Points[i + 1]));
+        var result = new List<(Pt A, Pt B)>();
+        for (int i = 0; i < raw.Count; i++)
+        {
+            var (a, b) = raw[i];
+            double len = (b - a).Length;
+            var ts = new List<double> { 0, 1 };
+            for (int j = 0; j < raw.Count; j++)
+            {
+                if (j == i) continue;
+                var (c, d) = raw[j];
+                if (Geom2D.LineIntersection(a, b, c, d, out double t, out double u)
+                    && t > 1e-12 && t < 1 - 1e-12 && u >= -1e-12 && u <= 1 + 1e-12) ts.Add(t);
+                foreach (var v in new[] { c, d })
+                    if (Geom2D.DistanceToSegment(v, a, b) <= 1e-12 * len) ts.Add(Math.Clamp(Geom2D.Dot(v - a, b - a) / (len * len), 0, 1));
+            }
+            ts.Sort();
+            for (int k = 0; k + 1 < ts.Count; k++)
+                if ((ts[k + 1] - ts[k]) * len > 1e-12 * len) result.Add((a + ts[k] * (b - a), a + ts[k + 1] * (b - a)));
+        }
+        return result;
+    }
+
+    /// <summary>Изгиб разрешён только на сторонах по линиям пользователя, защемлённых краях и контурах колонн.</summary>
+    static PlateLimitMesh RestrictToUserLines(PlateLimitMesh mesh, List<(Pt A, Pt B)> userPieces, double tol)
+    {
+        var allowed = new bool[mesh.Edges.Length];
+        for (int e = 0; e < allowed.Length; e++)
+        {
+            var edge = mesh.Edges[e];
+            if (edge.Kind == MeshEdgeKind.ClampedBoundary
+                || mesh.RigidTriangle[edge.Left] || (edge.Right >= 0 && mesh.RigidTriangle[edge.Right]))
+            { allowed[e] = true; continue; }
+            Pt pa = mesh.Vertices[edge.A], pb = mesh.Vertices[edge.B];
+            allowed[e] = userPieces.Any(s => Geom2D.DistanceToSegment(pa, s.A, s.B) <= tol && Geom2D.DistanceToSegment(pb, s.A, s.B) <= tol);
+        }
+        return new PlateLimitMesh
+        {
+            Vertices = mesh.Vertices, Triangles = mesh.Triangles, FixedVertex = mesh.FixedVertex,
+            RigidTriangle = mesh.RigidTriangle, TriangleZone = mesh.TriangleZone, TriangleLoad = mesh.TriangleLoad,
+            VertexForce = mesh.VertexForce, Edges = mesh.Edges, H = mesh.H, Scale = mesh.Scale,
+            UnmatchedBoundaryEdges = mesh.UnmatchedBoundaryEdges, HingeAllowed = allowed,
+        };
     }
 
     static IEnumerable<IReadOnlyList<Pt>> InnerPolygons(PlateLimitModel m) =>
@@ -49,8 +117,19 @@ public static class PlateLimitDiscretizer
             .Concat(m.AreaLoads.Where(l => l.Polygon is not null).Select(l => l.Polygon!));
 
     static void AddLattice(PlateLimitModel model, PlateDomain dom, PointRegistry reg,
-        List<(int A, int B)> segs, List<(Pt A, Pt B)> pieces, double h)
+        List<(int A, int B)> segs, List<(Pt A, Pt B)> pieces, double h, double jitter)
     {
+        // Детерминированный сдвиг точки решётки (i, j, k): k = 0 — угол ячейки, 1 — центр.
+        Pt Shift(int i, int j, int k)
+        {
+            if (jitter <= 0) return new Pt(0, 0);
+            uint s = (uint)(i * 73856093) ^ (uint)(j * 19349663) ^ (uint)(k * 83492791);
+            s ^= s << 13; s ^= s >> 17; s ^= s << 5;
+            double a = (s & 0xFFFF) / 65535.0 * 2 - 1;
+            s ^= s << 13; s ^= s >> 17; s ^= s << 5;
+            double b = (s & 0xFFFF) / 65535.0 * 2 - 1;
+            return new Pt(a * jitter * h, b * jitter * h);
+        }
         double minX = dom.Outer.Min(p => p.X), minY = dom.Outer.Min(p => p.Y);
         int nx = (int)Math.Ceiling((dom.Outer.Max(p => p.X) - minX) / h - 1e-9);
         int ny = (int)Math.Ceiling((dom.Outer.Max(p => p.Y) - minY) / h - 1e-9);
@@ -68,9 +147,9 @@ public static class PlateLimitDiscretizer
         var corner = new int[nx + 1, ny + 1];
         var center = new int[nx, ny];
         for (int i = 0; i <= nx; i++)
-            for (int j = 0; j <= ny; j++) corner[i, j] = Keep(new Pt(minX + i * h, minY + j * h));
+            for (int j = 0; j <= ny; j++) corner[i, j] = Keep(new Pt(minX + i * h, minY + j * h) + Shift(i, j, 0));
         for (int i = 0; i < nx; i++)
-            for (int j = 0; j < ny; j++) center[i, j] = Keep(new Pt(minX + (i + 0.5) * h, minY + (j + 0.5) * h));
+            for (int j = 0; j < ny; j++) center[i, j] = Keep(new Pt(minX + (i + 0.5) * h, minY + (j + 0.5) * h) + Shift(i, j, 1));
 
         void Edge(int a, int b)
         {
@@ -99,7 +178,7 @@ public static class PlateLimitDiscretizer
     }
 
     static PlateLimitMesh Assemble(PlateLimitModel model, PlateDomain dom, PointRegistry reg,
-        List<(int A, int B)> segs, List<(Pt A, Pt B)> wallPieces, double h)
+        List<(int A, int B)> segs, List<(Pt A, Pt B)> wallPieces, double h, bool quality)
     {
         var poly = new Polygon();
         var verts = reg.Points.Select(p => new Vertex(p.X, p.Y)).ToArray();
@@ -113,7 +192,10 @@ public static class PlateLimitDiscretizer
 
         // Свои предикаты на вызов — как в CSTriangulation.Ruppert.Triangulator (общий экземпляр не потокобезопасен).
         var config = new Configuration(() => new RobustPredicates(), () => new TrianglePool());
-        var mesh = (Mesh)new GenericMesher(config).Triangulate(poly, new ConstraintOptions { ConformingDelaunay = false });
+        var mesh = quality
+            ? (Mesh)new GenericMesher(config).Triangulate(poly, new ConstraintOptions { ConformingDelaunay = false },
+                new QualityOptions { MaximumArea = h * h / 4, MinimumAngle = 28 })
+            : (Mesh)new GenericMesher(config).Triangulate(poly, new ConstraintOptions { ConformingDelaunay = false });
         mesh.Renumber();
 
         var vertices = new Pt[mesh.Vertices.Count];

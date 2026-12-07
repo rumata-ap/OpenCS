@@ -47,6 +47,10 @@ public sealed record ColumnTrace(IReadOnlyList<Pt> Polygon)
 /// <summary>След стены: w = 0 по отрезку (поворот свободен).</summary>
 public sealed record WallTrace(Pt A, Pt B);
 
+/// <summary>Линия излома, заданная пользователем (ломаная): в режиме MeshPattern.UserLines изгиб — только по таким линиям,
+/// в остальных режимах — обязательные стороны разбивки, которыми решатель может воспользоваться.</summary>
+public sealed record UserYieldLine(IReadOnlyList<Pt> Points);
+
 /// <summary>Контурная модель плиты для МПР. Единицы — кН, м.</summary>
 public sealed class PlateLimitModel
 {
@@ -60,4 +64,6 @@ public sealed class PlateLimitModel
     public List<RebarZoneMoments> Zones { get; init; } = [];
     public List<AreaLoad> AreaLoads { get; init; } = [];
     public List<PointLoad> PointLoads { get; init; } = [];
+    /// <summary>Собственная схема излома пользователя (см. MeshPattern.UserLines).</summary>
+    public List<UserYieldLine> UserYieldLines { get; init; } = [];
 }

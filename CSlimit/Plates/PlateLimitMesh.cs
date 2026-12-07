@@ -27,6 +27,8 @@ public sealed class PlateLimitMesh
     public required double Scale { get; init; }
     /// <summary>Края разбивки, не совпавшие с контуром (считаются свободными); в норме 0.</summary>
     public int UnmatchedBoundaryEdges { get; init; }
+    /// <summary>Стороны, на которых разрешён излом; null — на всех (иначе — схема излома пользователя).</summary>
+    public bool[]? HingeAllowed { get; init; }
 
     public double TriangleArea(int t)
     {

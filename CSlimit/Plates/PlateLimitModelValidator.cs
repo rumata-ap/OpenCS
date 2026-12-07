@@ -77,6 +77,15 @@ public static class PlateLimitModelValidator
             else if (!dom.ContainsClosed(f.At)) err.Add($"Сила {k + 1}: вне плиты.");
         }
 
+        for (int k = 0; k < m.UserYieldLines.Count; k++)
+        {
+            var l = m.UserYieldLines[k];
+            if (l.Points.Count < 2 || l.Points.Any(p => !double.IsFinite(p.X) || !double.IsFinite(p.Y)))
+            { err.Add($"Линия излома {k + 1}: нужны хотя бы две точки с заданными координатами."); continue; }
+            bool inside = Enumerable.Range(0, l.Points.Count - 1).Any(i => dom.Clip(l.Points[i], l.Points[i + 1]).Count > 0);
+            if (!inside) err.Add($"Линия излома {k + 1}: вне плиты или целиком на её контуре.");
+        }
+
         bool supported = dom.LoopEdges.Any(e => e.Support != EdgeSupport.Free)
             || m.Columns.Count > 0 || m.Walls.Count > 0 || m.PointSupports.Count > 0;
         if (!supported)
