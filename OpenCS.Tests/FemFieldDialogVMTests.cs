@@ -86,6 +86,37 @@ public class FemFieldDialogVMTests
         Assert.Equal(980665, vm.BuildField(1).Definition.Columns[0].UnitFactor, 6);   // 1 тс/см = 9,80665 кН / 0,01 м
     }
 
+    /// <summary>
+    /// Величина новой таблицы — по заголовкам: «Осадка, мм», «uz», «смещение», «φy» — заданные смещения опор (при
+    /// загружениях схемы; загружение — одноимённое заголовку, иначе последнее); Rz — пружины; прочее — C1.
+    /// </summary>
+    [Theory]
+    [InlineData("X;Y;Осадка, мм", "displacement", 6)]
+    [InlineData("X;Y;uz", "displacement", 7)]
+    [InlineData("X;Y;Смещение, мм", "displacement", 7)]
+    [InlineData("X;Y;Перемещение Z", "displacement", 7)]
+    [InlineData("X;Y;φy, мрад", "displacement", 7)]
+    [InlineData("X;Y;Rz, кН/м", "spring", null)]
+    [InlineData("X;Y;C1", "c1", null)]
+    [InlineData("X;Y;V", "c1", null)]
+    public void NewTable_QuantityGuessedFromHeader(string header, string quantity, int? loadCase)
+    {
+        var vm = new FemFieldDialogVM(Plate(), new FemFieldTargets(), tonToKn: 9.80665,
+            loadCases: [(5, "Пост."), (6, "Осадка"), (7, "Полезная")]);
+        vm.LoadText(header + "\n2;2;-10\n7;2;-4", "t.csv");
+        string expected = quantity switch
+        {
+            "displacement" => FemFieldQuantities.Displacement, "spring" => FemFieldQuantities.Spring, _ => FemFieldQuantities.FoundationC1,
+        };
+        Assert.Equal(expected, vm.Quantity);
+        if (loadCase != null) Assert.Equal(loadCase, vm.LoadCaseId);
+
+        // Без загружений смещения не задать — C1, как раньше.
+        var none = new FemFieldDialogVM(Plate(), new FemFieldTargets(), tonToKn: 9.80665);
+        none.LoadText(header + "\n2;2;-10\n7;2;-4", "t.csv");
+        Assert.NotEqual(FemFieldQuantities.Displacement, none.Quantity);
+    }
+
     [Fact]
     public void DisplacementField_LoadCaseChoice_ComponentsByHeader_ConstrainedTargets_RoundTrip()
     {

@@ -193,14 +193,43 @@ public sealed class FemFieldDialogVM : ViewModelBase
         if (string.IsNullOrWhiteSpace(Name) && fileName != null) Name = Path.GetFileNameWithoutExtension(fileName);
 
         // У поля, открытого на правку («Повторить с новой таблицей»), величина остаётся прежней: цели заданы под неё.
+        bool guessedDisplacement = false;
         if (_existingDefinition == null)
         {
             bool spring = ValueColumns().Any(i => SpringComponent(Headers[i]) != null);
-            Quantity = spring ? FemFieldQuantities.Spring : FemFieldQuantities.FoundationC1;
+            // Смещения опор — только при загружениях схемы (поле привязано к загружению).
+            guessedDisplacement = !spring && LoadCaseOptions.Count > 0 && ValueColumns().Any(i => IsDisplacementHeader(Headers[i]));
+            Quantity = spring ? FemFieldQuantities.Spring
+                : guessedDisplacement ? FemFieldQuantities.Displacement
+                : FemFieldQuantities.FoundationC1;
         }
         RebuildValueColumns();
+        if (guessedDisplacement && LoadCaseId == null && LoadCaseByHeader() is int byHeader) LoadCaseId = byHeader;
         SetQuantity(Quantity);
         ApplyTableDefaults();
+    }
+
+    /// <summary>
+    /// Заголовок столбца смещений: «Осадка…», «Смещение…», «Перемещение…» или компонента ux…uz, dx…dz, φx…φz (Rx…Rz —
+    /// пружины, проверяются раньше).
+    /// </summary>
+    static bool IsDisplacementHeader(string header)
+    {
+        string h = header.TrimStart().ToLowerInvariant();
+        return h.StartsWith("смещ", StringComparison.Ordinal) || h.StartsWith("перемещ", StringComparison.Ordinal)
+            || DisplacementComponent(header) != null;
+    }
+
+    /// <summary>Загружение, одноимённое заголовку столбца значений до запятой («Осадка, мм» → «Осадка»); null — нет.</summary>
+    int? LoadCaseByHeader()
+    {
+        foreach (int i in ValueColumns())
+        {
+            string name = Headers[i].Split(',')[0].Trim();
+            if (LoadCaseOptions.FirstOrDefault(o => string.Equals(o.Label, name, StringComparison.CurrentCultureIgnoreCase)) is { } o)
+                return o.Value;
+        }
+        return null;
     }
 
     /// <summary>Столбцы значений — все числовые, кроме выбранных X, Y, Z (после ручной правки выбора координат).</summary>
