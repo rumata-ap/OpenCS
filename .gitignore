@@ -521,3 +521,6 @@ AppData/
 
 .worktrees/
 
+
+# Сборка обёртки Clarabel (Rust)
+CSlimit/native/clarabel_ffi/target/
