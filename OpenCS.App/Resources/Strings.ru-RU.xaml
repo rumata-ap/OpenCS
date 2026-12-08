@@ -3412,7 +3412,7 @@
     <system:String x:Key="FemAnalysisKindCsfeaLinear">Линейный — CSfea</system:String>
     <system:String x:Key="FemAnalysisKindCsfeaBuckling">Расчётные длины — CSfea</system:String>
     <system:String x:Key="FemAnalysisKindLimitPlate">Предельное равновесие плит (МПР)</system:String>
-    <system:String x:Key="FemLimitHInvalid">Шаг разбивки — от 0,01 до 5 м или «сам».</system:String>
+    <system:String x:Key="FemLimitHInvalid">Шаг разбивки — от 0,01 до 5 м или подбор сам (в документе консоли — «auto»).</system:String>
     <system:String x:Key="FemLimitYieldLineInvalid">Линия излома — ломаная хотя бы из двух вершин [x, y] с заданными координатами.</system:String>
     <system:String x:Key="FemBucklingCombinationsLabel">Сочетания</system:String>
     <system:String x:Key="FemBucklingCombinationsHint">Каждое сочетание — задача устойчивости по недеформированной схеме (п. 10.3.11 СП 16): упругие сечения, K_σ от усилий линейного расчёта. Элемент (КонЭ или цепочка КЭ) берёт μ по сочетанию с наибольшим сжатием (п. 10.3.2); формы, μ и КЗУ смотрятся в 3D-виде схемы, проверка стали в режиме «Авто (МКЭ)» берёт μ из этой постановки.</system:String>

@@ -28,7 +28,8 @@ sealed class FemAnalysesKind : IModelKind
     static readonly (string Doc, string Db)[] KindMap =
     [
         ("csfea", FemCsfeaRunner.AnalysisKind), ("csfeaLinear", FemCsfeaRunner.LinearAnalysisKind),
-        ("csfeaBuckling", FemBucklingRunner.AnalysisKind), ("openseesLinear", FemAnalysisAuthoring.OpenSeesLinear),
+        ("csfeaBuckling", FemBucklingRunner.AnalysisKind), ("limitPlate", OpenCS.Services.Limit.FemPlateLimitRunner.AnalysisKind),
+        ("openseesLinear", FemAnalysisAuthoring.OpenSeesLinear),
         ("openseesNonlinear", FemAnalysisAuthoring.OpenSeesNonlinear),
     ];
 
@@ -40,6 +41,7 @@ sealed class FemAnalysesKind : IModelKind
         ["csfea"] = ["schema", "tag", "kind", "calcType", "stages", "batch", "csfea"],
         ["csfeaLinear"] = ["schema", "tag", "kind", "calcType", "loadCases", "csfea", "stiffness"],
         ["csfeaBuckling"] = ["schema", "tag", "kind", "combinations", "buckling"],
+        ["limitPlate"] = ["schema", "tag", "kind", "load", "limit"],
         ["openseesLinear"] = ["schema", "tag", "kind", "load"],
         ["openseesNonlinear"] = ["schema", "tag", "kind", "calcType", "stages", "opensees"],
     };
@@ -58,6 +60,7 @@ sealed class FemAnalysesKind : IModelKind
     static readonly string[] BatchKeys = ["items", "step", "max", "stopAtLimit", "recording", "longTerm", "longTermDeflection", "imperfections"];
     static readonly string[] ImpKeys = ["loadCase", "bothSigns"];
     static readonly string[] StiffKeys = ["analysis", "batchIndex", "longTerm"];
+    static readonly string[] LimitKeys = ["h", "plates", "moments", "calcType", "yieldLines"];
     static readonly string[] BucklingKeys = ["modes", "forces", "method", "sway", "swayX", "swayY", "swayStiffness", "gFixed", "gPinned"];
     static readonly string[] OpenSeesKeys = ["physical", "concreteTension", "materials", "mainModel", "steelModel", "hardeningMpa", "element"];
     static readonly string[] PlateRebar = [FemCheckRebarSource.Section, FemCheckRebarSource.Assigned, FemCheckRebarSource.Selected, FemCheckRebarSource.Layout];
@@ -176,6 +179,19 @@ sealed class FemAnalysesKind : IModelKind
                 break;
             case "openseesLinear":
                 o["load"] = LoadJson(a.LoadExpressionJson, refs);
+                break;
+            case "limitPlate":
+                o["load"] = LoadJson(a.LoadExpressionJson, refs);
+                var lp = p.Limit ?? new OpenCS.Services.Limit.FemPlateLimitParams();
+                o["limit"] = new JsonObject
+                {
+                    ["h"] = lp.H is double step ? JsonValue.Create(R(step)) : JsonValue.Create("auto"),
+                    ["plates"] = new JsonArray(lp.Plates.Select(t => (JsonNode)JsonValue.Create(t)!).ToArray()),
+                    ["moments"] = lp.Moments == OpenCS.Services.Limit.PlateLimitMomentModel.Ndm ? "ndm" : "formulas",
+                    ["calcType"] = lp.CalcType.ToString(),
+                    ["yieldLines"] = new JsonArray(lp.YieldLines.Select(l => (JsonNode)new JsonArray(
+                        l.Select(q => (JsonNode)new JsonArray(R(q[0]), R(q[1]))).ToArray())).ToArray()),
+                };
                 break;
             case "openseesNonlinear":
                 o["calcType"] = (p.CalcType ?? CalcType.C).ToString();
@@ -571,6 +587,13 @@ sealed class FemAnalysesKind : IModelKind
                 if (item["load"] is JsonNode ln) { if (ReadLoad(ln, refs, $"{path}.load", errors) is { } l) loadJson = l.Json; }
                 else if (!sameKind) errors.Add($"{path}.load", Loc.S("CliModelErrRequired"));
                 break;
+            case "limitPlate":
+                if (item["load"] is JsonNode lpn) { if (ReadLoad(lpn, refs, $"{path}.load", errors) is { } l) loadJson = l.Json; }
+                else if (!sameKind) errors.Add($"{path}.load", Loc.S("CliModelErrRequired"));
+                p.Limit ??= new OpenCS.Services.Limit.FemPlateLimitParams();
+                if (item["limit"] is JsonObject lo) ReadLimit(lo, p.Limit, $"{path}.limit", errors);
+                else if (item["limit"] is not null) errors.Add($"{path}.limit", Loc.S("CliModelErrNotObject"));
+                break;
             case "openseesNonlinear":
                 if (item["stages"] is JsonNode sn) p.Stages = ReadStages(sn, oldStages, refs, csfea: false, $"{path}.stages", errors);
                 else if (!sameKind) errors.Add($"{path}.stages", Loc.S("CliModelErrRequired"));
@@ -578,7 +601,7 @@ sealed class FemAnalysesKind : IModelKind
                 break;
         }
         if (errors.Count > before) return null;
-        if (kind != "openseesLinear" && p.Batch == null)
+        if (kind is not ("openseesLinear" or "limitPlate") && p.Batch == null)
             loadJson = p.Stages.Count > 0 ? p.Stages[0].LoadExpressionJson : loadJson;
         string paramsJson = p.ToJson();
         loadJson = FemLoadExpression.Parse(loadJson).ToJson();
@@ -928,6 +951,46 @@ sealed class FemAnalysesKind : IModelKind
         if (SectionJson.Num(o, "swayStiffness", path, errors) is double ss) b.SwayStiffness = ss;
         if (SectionJson.Num(o, "gFixed", path, errors) is double gf) b.GFixed = gf;
         if (SectionJson.Num(o, "gPinned", path, errors) is double gp) b.GPinned = gp;
+    }
+
+    static void ReadLimit(JsonObject o, OpenCS.Services.Limit.FemPlateLimitParams l, string path, ModelErrors errors)
+    {
+        Unknown(o, LimitKeys, path, errors);
+        if (o["h"] is JsonValue hv)
+        {
+            if (hv.TryGetValue(out string? hs) && hs == "auto") l.H = null;
+            else if (hv.TryGetValue(out double h) && h >= 0.01 && h <= 5) l.H = h;
+            else errors.Add($"{path}.h", Loc.S("FemLimitHInvalid"));
+        }
+        else if (o["h"] is not null) errors.Add($"{path}.h", Loc.S("FemLimitHInvalid"));
+        if (o["plates"] is JsonArray pa)
+            l.Plates = pa.Select(x => x is JsonValue v && v.TryGetValue(out string? s) ? s.Trim() : null).OfType<string>().Where(s => s.Length > 0).ToList();
+        else if (o["plates"] is not null) errors.Add($"{path}.plates", Loc.S("CliModelErrNotArray"));
+        if (SectionJson.Str(o, "moments", path, errors) is { } mm)
+        {
+            if (mm is "formulas" or "ndm") l.Moments = mm == "ndm" ? OpenCS.Services.Limit.PlateLimitMomentModel.Ndm : OpenCS.Services.Limit.PlateLimitMomentModel.Formulas;
+            else errors.Add($"{path}.moments", string.Format(Loc.S("CliModelErrOneOf"), "formulas, ndm"));
+        }
+        if (SectionJson.Str(o, "calcType", path, errors) is { } ct)
+        {
+            if (CalcTypes.Contains(ct)) l.CalcType = Enum.Parse<CalcType>(ct);
+            else errors.Add($"{path}.calcType", string.Format(Loc.S("CliModelErrOneOf"), string.Join(", ", CalcTypes)));
+        }
+        if (o["yieldLines"] is JsonArray ya)
+        {
+            var lines = new List<List<double[]>>();
+            for (int i = 0; i < ya.Count; i++)
+            {
+                var pts = ya[i] is JsonArray la
+                    ? la.Select(q => q is JsonArray { Count: 2 } xy && xy[0] is JsonValue a && a.TryGetValue(out double x)
+                        && xy[1] is JsonValue b && b.TryGetValue(out double y) && double.IsFinite(x) && double.IsFinite(y) ? new[] { x, y } : null).ToList()
+                    : null;
+                if (pts == null || pts.Count < 2 || pts.Any(q => q == null)) errors.Add($"{path}.yieldLines[{i}]", Loc.S("FemLimitYieldLineInvalid"));
+                else lines.Add(pts!);
+            }
+            l.YieldLines = lines;
+        }
+        else if (o["yieldLines"] is not null) errors.Add($"{path}.yieldLines", Loc.S("CliModelErrNotArray"));
     }
 
     static void ReadOpenSees(JsonObject o, FemAnalysisParams p, string path, ModelErrors errors)

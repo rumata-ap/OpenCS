@@ -79,6 +79,10 @@ sealed partial class CliApp
             else
                 call.Out.WriteLine(string.Format(Loc.S("CliRunDone"), Loc.S(item.KindKey), item.Id, item.Tag,
                     status, result.Id));
+            // МПР плит: итог и строки по плитам — сразу под строкой запуска (полный результат — --json с данными).
+            if (!call.Json && result?.TaskKind == OpenCS.Services.Limit.FemPlateLimitRunner.TaskKind
+                && OpenCS.Services.Limit.FemPlateLimitSummary.Parse(result.DataJson) is { } limit)
+                foreach (var line in limit.Describe()) call.Out.WriteLine("  " + line);
         }
 
         bool keeps = session.KeepsResults;
