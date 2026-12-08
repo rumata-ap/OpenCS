@@ -2467,9 +2467,10 @@
                                        <Setter Property="Background" Value="{StaticResource FemIconIndigo}"/>
                                        <Setter Property="BorderBrush" Value="{StaticResource FemIconIndigo}"/>
                                     </DataTrigger>
+                                    <!-- CSlimit — свой цвет: красно-оранжевый, как линии излома -->
                                     <DataTrigger Binding="{Binding Kind}" Value="csfea_limit_plate">
-                                       <Setter Property="Background" Value="{StaticResource FemIconIndigo}"/>
-                                       <Setter Property="BorderBrush" Value="{StaticResource FemIconIndigo}"/>
+                                       <Setter Property="Background" Value="{StaticResource FemIconRed}"/>
+                                       <Setter Property="BorderBrush" Value="{StaticResource FemIconRed}"/>
                                     </DataTrigger>
                                  </Style.Triggers>
                               </Style>
