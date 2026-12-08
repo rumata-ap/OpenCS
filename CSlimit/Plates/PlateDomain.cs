@@ -60,7 +60,12 @@ internal sealed class PlateDomain
         && !Holes.Any(h => Geom2D.InsidePolygon(p, h) && Geom2D.DistanceToBoundary(p, h) > Tol);
 
     /// <summary>Части отрезка ab строго внутри плиты (части на контуре отбрасываются).</summary>
-    public List<(Pt A, Pt B)> Clip(Pt a, Pt b)
+    public List<(Pt A, Pt B)> Clip(Pt a, Pt b) => Clip(a, b, closed: false);
+
+    /// <summary>Части отрезка ab внутри плиты или на её контуре.</summary>
+    public List<(Pt A, Pt B)> ClipClosed(Pt a, Pt b) => Clip(a, b, closed: true);
+
+    List<(Pt A, Pt B)> Clip(Pt a, Pt b, bool closed)
     {
         double len = (b - a).Length;
         var pieces = new List<(Pt, Pt)>();
@@ -82,7 +87,7 @@ internal sealed class PlateDomain
         for (int i = 0; i + 1 < uniq.Count; i++)
         {
             Pt p = a + uniq[i] * (b - a), q = a + uniq[i + 1] * (b - a);
-            if (ContainsStrict(0.5 * (p + q))) pieces.Add((p, q));
+            if (closed ? ContainsClosed(0.5 * (p + q)) : ContainsStrict(0.5 * (p + q))) pieces.Add((p, q));
         }
         return pieces;
     }

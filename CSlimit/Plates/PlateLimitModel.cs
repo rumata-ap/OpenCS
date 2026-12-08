@@ -63,6 +63,9 @@ public sealed record AreaLoad(double Q, IReadOnlyList<Pt>? Polygon = null);
 /// <summary>Сосредоточенная сила, кН.</summary>
 public sealed record PointLoad(Pt At, double P);
 
+/// <summary>Погонная нагрузка по ломаной, кН/м; отрезки — обязательные стороны разбивки.</summary>
+public sealed record LineLoad(IReadOnlyList<Pt> Points, double Q);
+
 /// <summary>След колонны: жёсткий и неподвижный; часть вне плиты отсекается.</summary>
 public sealed record ColumnTrace(IReadOnlyList<Pt> Polygon)
 {
@@ -93,6 +96,7 @@ public sealed class PlateLimitModel
     public IPlateMomentField? MomentField { get; set; }
     public List<AreaLoad> AreaLoads { get; init; } = [];
     public List<PointLoad> PointLoads { get; init; } = [];
+    public List<LineLoad> LineLoads { get; init; } = [];
     /// <summary>Собственная схема излома пользователя (см. MeshPattern.UserLines).</summary>
     public List<UserYieldLine> UserYieldLines { get; init; } = [];
 }

@@ -83,6 +83,9 @@ public static class PlateLimitDiscretizer
             ? SplitAtCrossings(model.UserYieldLines).SelectMany(s => dom.Clip(s.A, s.B)).ToList()
             : [];
         foreach (var (a, b) in userPieces) AddPiece(a, b);
+        // Погонные нагрузки: внутренние части — обязательные стороны (шарнир может пройти точно под нагрузкой);
+        // части на контуре уже совпадают с его сторонами, силы по ним разносятся в Assemble.
+        foreach (var (a, b) in LinePolylines(model).SelectMany(s => dom.Clip(s.A, s.B))) AddPiece(a, b);
         foreach (var p in model.PointSupports) reg.Get(p);
         foreach (var f in model.PointLoads) reg.Get(f.At);
 
@@ -227,6 +230,43 @@ public static class PlateLimitDiscretizer
 
     static PolygonIndex ColumnIndex(PlateLimitModel model, PlateDomain dom, double h) =>
         new([.. model.Columns.Select(c => c.Polygon)], Math.Max(h, dom.Scale / 64));
+
+    /// <summary>Отрезки ломаных погонных нагрузок с интенсивностью.</summary>
+    static IEnumerable<(Pt A, Pt B, double Q)> LinePolylines(PlateLimitModel m) =>
+        m.LineLoads.SelectMany(l => Enumerable.Range(0, Math.Max(0, l.Points.Count - 1))
+            .Select(i => (l.Points[i], l.Points[i + 1], l.Q)));
+
+    /// <summary>Погонные нагрузки → силы в вершинах: по каждой стороне разбивки, лежащей на отрезке нагрузки, —
+    /// точные доли ∫q·N ds линейных функций формы по общей части стороны и отрезка.</summary>
+    static void AddLineLoadForces(PlateLimitModel model, PlateDomain dom, Pt[] vertices,
+        IEnumerable<(int A, int B)> sides, double[] force, double cell)
+    {
+        var pieces = LinePolylines(model)
+            .SelectMany(s => dom.ClipClosed(s.A, s.B).Select(c => (c.A, c.B, s.Q))).Where(p => p.Q != 0).ToList();
+        if (pieces.Count == 0) return;
+        var index = new SegmentIndex([.. pieces.Select(p => (p.A, p.B))], cell);
+        double tol = dom.Tol;
+        foreach (var (a, b) in sides)
+        {
+            Pt pa = vertices[a], pb = vertices[b];
+            var d = pb - pa;
+            double len = d.Length;
+            if (len <= tol) continue;
+            foreach (int k in index.Near(pa, pb, tol))
+            {
+                var (sa, sb, q) = pieces[k];
+                // сторона на прямой отрезка нагрузки
+                if (Geom2D.DistanceToLine(pa, sa, sb) > tol || Geom2D.DistanceToLine(pb, sa, sb) > tol) continue;
+                double t0 = Geom2D.Dot(sa - pa, d) / (len * len), t1 = Geom2D.Dot(sb - pa, d) / (len * len);
+                if (t0 > t1) (t0, t1) = (t1, t0);
+                t0 = Math.Max(t0, 0); t1 = Math.Min(t1, 1);
+                if ((t1 - t0) * len <= tol) continue;
+                // ∫(1 − t)dt и ∫t dt на [t0; t1], умноженные на q·len
+                force[a] += q * len * ((t1 - t0) - (t1 * t1 - t0 * t0) / 2);
+                force[b] += q * len * (t1 * t1 - t0 * t0) / 2;
+            }
+        }
+    }
 
     static IEnumerable<IReadOnlyList<Pt>> InnerPolygons(PlateLimitModel m) =>
         m.Columns.Select(c => c.Polygon)
@@ -392,6 +432,8 @@ public static class PlateLimitDiscretizer
                 else open[key] = (u, v, t);
             }
         }
+        AddLineLoadForces(model, dom, vertices, edges.Select(e => (e.A, e.B)).Concat(open.Values.Select(o => (o.From, o.To))), force, cell);
+
         int unmatched = 0;
         foreach (var (u, v, t) in open.Values)
         {

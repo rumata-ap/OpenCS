@@ -14,6 +14,9 @@ public static class Geom2D
         return s / 2;
     }
 
+    /// <summary>Расстояние от p до прямой ab (a ≠ b).</summary>
+    public static double DistanceToLine(Pt p, Pt a, Pt b) => Math.Abs(Cross(b - a, p - a)) / (b - a).Length;
+
     public static double DistanceToSegment(Pt p, Pt a, Pt b)
     {
         var ab = b - a;

@@ -81,6 +81,16 @@ public static class PlateLimitModelValidator
             else if (!dom.ContainsClosed(f.At)) err.Add($"Сила {k + 1}: вне плиты.");
         }
 
+        for (int k = 0; k < m.LineLoads.Count; k++)
+        {
+            var l = m.LineLoads[k];
+            if (!double.IsFinite(l.Q)) { err.Add($"Погонная нагрузка {k + 1}: значение не задано."); continue; }
+            if (l.Points.Count < 2 || l.Points.Any(p => !double.IsFinite(p.X) || !double.IsFinite(p.Y)))
+            { err.Add($"Погонная нагрузка {k + 1}: нужны хотя бы две точки с заданными координатами."); continue; }
+            bool inside = Enumerable.Range(0, l.Points.Count - 1).Any(i => dom.ClipClosed(l.Points[i], l.Points[i + 1]).Count > 0);
+            if (!inside) err.Add($"Погонная нагрузка {k + 1}: вне плиты.");
+        }
+
         for (int k = 0; k < m.UserYieldLines.Count; k++)
         {
             var l = m.UserYieldLines[k];
@@ -94,8 +104,8 @@ public static class PlateLimitModelValidator
             || m.Columns.Count > 0 || m.Walls.Count > 0 || m.PointSupports.Count > 0;
         if (!supported)
             err.Add("Плита не закреплена: нет ни опёртых краёв, ни колонн, ни стен, ни точечных опор.");
-        if (!m.AreaLoads.Any(l => l.Q != 0) && !m.PointLoads.Any(f => f.P != 0))
-            err.Add("Нет нагрузки: задайте нагрузку по площади или сосредоточенную силу.");
+        if (!m.AreaLoads.Any(l => l.Q != 0) && !m.PointLoads.Any(f => f.P != 0) && !m.LineLoads.Any(l => l.Q != 0))
+            err.Add("Нет нагрузки: задайте нагрузку по площади, погонную или сосредоточенную силу.");
         return err;
     }
 
