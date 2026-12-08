@@ -18,7 +18,7 @@ public static class FemAnalysisAuthoring
     /// <summary>Виды постановок в порядке окна: свой решатель первым.</summary>
     public static readonly string[] Kinds =
     [
-        FemCsfeaRunner.AnalysisKind, FemCsfeaRunner.LinearAnalysisKind, FemBucklingRunner.AnalysisKind,
+        FemCsfeaRunner.AnalysisKind, FemCsfeaRunner.LinearAnalysisKind, FemBucklingRunner.AnalysisKind, Limit.FemPlateLimitRunner.AnalysisKind,
         OpenSeesLinear, OpenSeesNonlinear,
     ];
 
@@ -100,6 +100,14 @@ public static class FemAnalysisAuthoring
                 if (b.Modes is < 1 or > 200) e.Add(new("buckling.modes", Loc.S("FemBucklingModesInvalid")));
                 if (!(b.GFixed >= 0) || !(b.GPinned > 0) || !(b.SwayStiffness > 0))
                     e.Add(new("buckling", Loc.S("FemBucklingNomogramInvalid")));
+                break;
+            case Limit.FemPlateLimitRunner.AnalysisKind:
+                Load("load", a.LoadExpressionJson);
+                var lim = p.Limit ?? new Limit.FemPlateLimitParams();
+                if (lim.H is { } step && !(step >= 0.01 && step <= 5)) e.Add(new("limit.h", Loc.S("FemLimitHInvalid")));
+                for (int i = 0; i < lim.YieldLines.Count; i++)
+                    if (lim.YieldLines[i].Count < 2 || lim.YieldLines[i].Any(q => q.Length != 2 || !double.IsFinite(q[0]) || !double.IsFinite(q[1])))
+                        e.Add(new($"limit.yieldLines[{i}]", Loc.S("FemLimitYieldLineInvalid")));
                 break;
         }
         return e;

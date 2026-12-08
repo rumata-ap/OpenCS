@@ -153,6 +153,9 @@ public sealed class FemAnalysisParams
     /// <summary>Параметры постановки «Расчётные длины — CSfea» (Kind = "csfea_buckling"); null — по умолчанию.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public FemBucklingParams? Buckling { get; set; }
+    /// <summary>Параметры постановки «Предельное равновесие плит» (Kind = "csfea_limit_plate"); null — по умолчанию.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Services.Limit.FemPlateLimitParams? Limit { get; set; }
 
     /// <summary>Возвращает стадии постановки; если Stages пуст (легаси-постановка), синтезирует
     /// одну стадию из единственного LoadExpressionJson постановки (историческое поведение до

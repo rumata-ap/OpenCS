@@ -47,7 +47,7 @@ public static class FemAnalysisExecutor
             analysis.StatusNote = Services.FemCsfeaResultSummary.StatusNote(result);
             db.SaveFemAnalysis(analysis);
 
-            if (!LogCsfeaResult(log, result) && !LogBucklingResult(log, result))
+            if (!LogCsfeaResult(log, result) && !LogBucklingResult(log, result) && !LogLimitResult(log, result))
                 LogOpenSeesResult(log, analysis, result);
             busy.EndBusy(string.Format(Utilites.Loc.S("FemAnalysisDone"), analysis.Tag));
             return result;
@@ -148,6 +148,20 @@ public static class FemAnalysisExecutor
         return true;
     }
 
+    /// <summary>Результат МПР плит: итог и строки по плитам — в журнал; true — это он.</summary>
+    static bool LogLimitResult(Services.ILogService log, CalcResult result)
+    {
+        if (result.TaskKind != Services.Limit.FemPlateLimitRunner.TaskKind) return false;
+        string tag = result.TaskTag;
+        string done = string.Format(Utilites.Loc.S(result.Status == "ok" ? "CalcResultOk" : "CalcResultError"), tag);
+        if (result.Status == "ok") log.Info(done); else log.Error(done);
+        if (Services.Limit.FemPlateLimitSummary.Parse(result.DataJson) is { } summary)
+            foreach (var line in summary.Describe())
+                if (line.StartsWith("Ошибка: ", StringComparison.Ordinal)) log.Error($"[{tag}] {line}");
+                else log.Info($"[{tag}] {line}");
+        return true;
+    }
+
     static Services.FemCsfeaRunContext CsfeaContext(Services.IProjectContext app) =>
         new(app.Db, app.GmshSettings, app.LogService,
             app.CalcSettings.ResolveCsfeaMaxDegreeOfParallelism(), app.CalcSettings.ResolveCsfeaStiffnessFloor());
@@ -160,6 +174,8 @@ public static class FemAnalysisExecutor
             return await RunCsfeaAsync(app, schema, analysis, ct);
         if (analysis.Kind == Services.FemBucklingRunner.AnalysisKind)
             return await Services.FemBucklingRunner.RunAsync(CsfeaContext(app), schema, analysis, ct);
+        if (analysis.Kind == Services.Limit.FemPlateLimitRunner.AnalysisKind)
+            return await Services.Limit.FemPlateLimitRunner.RunAsync(CsfeaContext(app), schema, analysis, ct);
 
         string created = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
         var db = app.Db;

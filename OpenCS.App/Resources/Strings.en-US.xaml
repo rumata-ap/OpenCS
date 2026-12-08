@@ -3411,6 +3411,9 @@
     <system:String x:Key="FemAnalysisKindCsfea">Nonlinear secant — CSfea</system:String>
     <system:String x:Key="FemAnalysisKindCsfeaLinear">Linear — CSfea</system:String>
     <system:String x:Key="FemAnalysisKindCsfeaBuckling">Effective lengths — CSfea</system:String>
+    <system:String x:Key="FemAnalysisKindLimitPlate">Plate limit analysis (yield lines)</system:String>
+    <system:String x:Key="FemLimitHInvalid">The subdivision step is from 0.01 to 5 m or "auto".</system:String>
+    <system:String x:Key="FemLimitYieldLineInvalid">A yield line is a polyline of at least two vertices [x, y] with given coordinates.</system:String>
     <system:String x:Key="FemBucklingCombinationsLabel">Combinations</system:String>
     <system:String x:Key="FemBucklingCombinationsHint">Each combination is a buckling problem of the undeformed model (SP 16 cl. 10.3.11): elastic sections, K_σ from the linear analysis forces. An element (structural member or chain of FEs) takes μ from the combination with the largest compression (cl. 10.3.2); modes, μ and buckling load factors are shown in the 3D view of the model, the steel check in “Auto (FEM)” mode takes μ from this analysis.</system:String>
     <system:String x:Key="FemBucklingModesLabel">Number of modes</system:String>
