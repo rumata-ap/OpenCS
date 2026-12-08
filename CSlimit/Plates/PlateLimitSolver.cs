@@ -16,13 +16,19 @@ public static class PlateLimitSolver
         new(MeshPattern.CrissCross, 22.5, "«конверт» под 22,5°"),
     ];
 
-    /// <summary>Решатель ЛП для плит по умолчанию: метод внутренней точки без crossover — на «Плита_упругое»
-    /// в 3 раза быстрее симплекса при том же λ (точная вершина не нужна).</summary>
-    public static HighsLinearProgramSolver DefaultLp { get; } = new()
+    /// <summary>HiGHS для плит: метод внутренней точки без crossover — на «Плита_упругое» в 3 раза быстрее
+    /// симплекса при том же λ (точная вершина не нужна). Запасной решатель и перекрёстная проверка.</summary>
+    public static HighsLinearProgramSolver HighsLp { get; } = new()
     {
         Algorithm = "ipm",
         Options = new Dictionary<string, string> { ["run_crossover"] = "off" },
     };
+
+    /// <summary>Clarabel (QDLDL) — на «Плита_упругое» в 20–75 раз быстрее HiGHS ipm при том же λ.</summary>
+    public static ClarabelLinearProgramSolver ClarabelLp { get; } = new();
+
+    /// <summary>Решатель ЛП по умолчанию: Clarabel, при его сбое — HiGHS.</summary>
+    public static ILinearProgramSolver DefaultLp { get; } = new FallbackLinearProgramSolver(ClarabelLp, HighsLp, "HiGHS");
 
     public static PlateLimitResult Solve(PlateLimitModel model, PlateLimitOptions options, CancellationToken cancel = default) =>
         Solve(model, options, DefaultLp, cancel);
@@ -166,6 +172,7 @@ public static class PlateLimitSolver
         }
 
         var messages = new List<string>();
+        if (res.Message != "") messages.Add(res.Message);
         var status = PlateLimitStatus.Ok;
         double mMax = new[] { model.Moments }.Concat(model.Zones.Select(z => z.Moments))
             .Max(m => Math.Max(Math.Max(m.MxPos, m.MyPos), Math.Max(m.MxNeg, m.MyNeg)));

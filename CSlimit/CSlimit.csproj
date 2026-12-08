@@ -6,11 +6,19 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <RootNamespace>CSlimit</RootNamespace>
+    <!-- LibraryImport генерирует unsafe-код маршалинга (обёртка Clarabel). -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- HiGHS (MIT): управляемая обёртка + нативные highs.dll/.so в runtimes\<rid>\native. -->
+    <!-- HiGHS (MIT): управляемая обёртка + нативные highs.dll/.so в runtimes\<rid>\native. Запасной решатель ЛП. -->
     <PackageReference Include="Highs.Native" Version="1.16.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Clarabel (Apache 2.0) — решатель ЛП по умолчанию; обёртка собрана из native\clarabel_ffi (см. README там).
+         Копируется в выход всех потребителей (OpenCS.exe, cli\, тесты) рядом с highs.dll. -->
+    <None Include="native\win-x64\clarabel_ffi.dll" Link="runtimes\win-x64\native\clarabel_ffi.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" />
   </ItemGroup>
 
   <ItemGroup>
