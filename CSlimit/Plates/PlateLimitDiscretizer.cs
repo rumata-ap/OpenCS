@@ -80,7 +80,7 @@ public static class PlateLimitDiscretizer
         var wallPieces = model.Walls.SelectMany(w => dom.Clip(w.A, w.B)).ToList();
         foreach (var (a, b) in wallPieces) AddPiece(a, b);
         var userPieces = includeUserLines
-            ? SplitAtCrossings(model.UserYieldLines).SelectMany(s => dom.Clip(s.A, s.B)).ToList()
+            ? SplitAtCrossings(SnapUserLines(model, dom, UserSnapShare * h)).SelectMany(s => dom.Clip(s.A, s.B)).ToList()
             : [];
         foreach (var (a, b) in userPieces) AddPiece(a, b);
         // Погонные нагрузки: внутренние части — обязательные стороны (шарнир может пройти точно под нагрузкой);
@@ -93,6 +93,47 @@ public static class PlateLimitDiscretizer
         else if (pattern == MeshPattern.CrissCross) AddLattice(model, dom, reg, segs, pieces, h, jitter, angleDeg);
         var mesh = Assemble(model, dom, reg, segs, wallPieces, h, pattern == MeshPattern.Unstructured);
         return pattern == MeshPattern.UserLines ? RestrictToUserLines(mesh, userPieces, dom.Tol) : mesh;
+    }
+
+    /// <summary>Доля шага h, в пределах которой вершина линии пользователя притягивается к контуру.</summary>
+    internal const double UserSnapShare = 0.01;
+
+    /// <summary>
+    /// Вершины линий пользователя, притянутые к вершинам и сторонам контура, отверстий, колонн, зон и стен ближе snap:
+    /// координаты, округлённые при вводе («Взять из результата» — до 1 мм), иначе промахиваются мимо контура на доли
+    /// миллиметра, и разбивка получает треугольники-иглы площадью ~1e-18 м², на которых ЛП не решается.
+    /// </summary>
+    internal static List<UserYieldLine> SnapUserLines(PlateLimitModel model, PlateDomain dom, double snap)
+    {
+        if (model.UserYieldLines.Count == 0 || !(snap > dom.Tol)) return model.UserYieldLines;
+        var segs = dom.LoopEdges.Select(e => (e.A, e.B))
+            .Concat(InnerPolygons(model).SelectMany(p => Enumerable.Range(0, p.Count).Select(i => (p[i], p[(i + 1) % p.Count]))))
+            .Concat(model.Walls.Select(w => (w.A, w.B)))
+            .ToList();
+        Pt Snap(Pt p)
+        {
+            // Сначала вершины (угол контура важнее проекции на сторону), затем ближайшая сторона.
+            Pt? best = null; double bestD = snap;
+            foreach (var (a, b) in segs)
+                foreach (var v in new[] { a, b })
+                {
+                    double d = (v - p).Length;
+                    if (d <= bestD) { bestD = d; best = v; }
+                }
+            if (best is { } corner) return corner;
+            foreach (var (a, b) in segs)
+            {
+                var ab = b - a;
+                double l2 = Geom2D.Dot(ab, ab);
+                if (l2 <= 0) continue;
+                double t = Math.Clamp(Geom2D.Dot(p - a, ab) / l2, 0, 1);
+                var q = a + t * ab;
+                double d = (q - p).Length;
+                if (d <= bestD) { bestD = d; best = q; }
+            }
+            return best ?? p;
+        }
+        return model.UserYieldLines.Select(l => new UserYieldLine(l.Points.Select(Snap).ToArray())).ToList();
     }
 
     /// <summary>Отрезки ломаных пользователя, разбитые в точках взаимного пересечения и примыкания.</summary>

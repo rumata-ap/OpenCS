@@ -116,6 +116,39 @@ public class PlateLimitUserLinesTests(ITestOutputHelper output)
         Assert.Contains(r.Messages, s => s.Contains("не образует механизма"));
     }
 
+    /// <summary>Концы диагоналей округлены мимо углов на доли миллиметра (как «Взять из результата» до 1 мм):
+    /// притягиваются к углам, λ — точно как у диагоналей из углов.</summary>
+    [Fact]
+    public void EndpointsOffCornersByRounding_SnapToCorners()
+    {
+        var m = Rect(6, 6, All(S), PlateMoments.Isotropic(1, 1));
+        m.UserYieldLines.Add(Line((0.0003, 0.0002), (5.9998, 6.0003)));
+        m.UserYieldLines.Add(Line((6.0002, -0.0003), (-0.0002, 5.9997)));
+        Assert.Equal(24.0 / 36, SolveUser(m, 0.3).Lambda, 24.0 / 36 * 1e-6);
+    }
+
+    /// <summary>
+    /// Линии к круглому отверстию, концы которых на 0,2–0,6 мм не попадают в вершины его многоугольника (схема из
+    /// результата после округления): без притяжения разбивка давала треугольники площадью ~1e-18 м², Clarabel
+    /// не сходился, HiGHS отвечал kLoadError. Теперь — ответ по существу, без отказа решателя.
+    /// </summary>
+    [Fact]
+    public void LinesToCircularHole_RoundedEndpoints_NoSolverFailure()
+    {
+        var m = Rect(6, 6, All(S), PlateMoments.Isotropic(1, 1));
+        var circle = Enumerable.Range(0, 24).Select(i => new Pt(3 + 0.5 * Math.Cos(-i * Math.PI / 12), 3 + 0.5 * Math.Sin(-i * Math.PI / 12))).ToArray();
+        m.Holes.Add(PlateLoop.Uniform(circle, EdgeSupport.Free));
+        double R(double v) => Math.Round(v, 3);
+        foreach (int i in new[] { 3, 9, 15, 21 }) // вершины на диагоналях: 45°, 135°, 225°, 315°
+        {
+            var v = circle[i];
+            m.UserYieldLines.Add(Line((v.X < 3 ? 0 : 6, v.Y < 3 ? 0 : 6), (R(v.X) + 0.0002, R(v.Y) - 0.0002)));
+        }
+        var r = PlateLimitSolver.Solve(m, new PlateLimitOptions(0.3, MeshPattern.UserLines), PlateCases.Lp);
+        output.WriteLine($"{r.Status}: λ = {r.Lambda}; {string.Join("; ", r.Messages)}");
+        Assert.True(r.Status is PlateLimitStatus.Ok, $"{r.Status}: {string.Join("; ", r.Messages)}");
+    }
+
     [Fact]
     public void LineOutsidePlate_IsValidationError()
     {

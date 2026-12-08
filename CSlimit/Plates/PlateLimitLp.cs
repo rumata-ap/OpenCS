@@ -1,3 +1,4 @@
+using CSlimit.Geometry;
 using CSlimit.Lp;
 
 namespace CSlimit.Plates;
@@ -15,6 +16,8 @@ internal sealed class PlateLimitLpLayout
     public required double[] Length { get; init; }
     public int NormRow { get; set; } = -1;
     public string? Error { get; set; }
+    /// <summary>Error — вырожденная разбивка (ошибка исходных данных), а не отсутствие механизма.</summary>
+    public bool Degenerate { get; set; }
 }
 
 /// <summary>Кинематическая задача ЛП: min Σ ℓ(m⁺θ⁺ + m⁻θ⁻) при θ⁺ − θ⁻ = g_L·n − g_R·n и работе эталонной нагрузки = 1.</summary>
@@ -38,6 +41,20 @@ internal static class PlateLimitLp
             return (null, layout);
         }
 
+        // Треугольник-игла (высота ~1e-9 габарита) даёт градиенты ~1e9 и выше: HiGHS не принимает такую матрицу
+        // (kLoadError), Clarabel не сходится. Понятная причина вместо отказа решателя.
+        double minTwoA = 1e-14 * mesh.Scale * mesh.Scale;
+        for (int t = 0; t < mesh.Triangles.Length; t++)
+        {
+            var (a, bb, c) = mesh.Triangles[t];
+            Pt p1 = mesh.Vertices[a], p2 = mesh.Vertices[bb], p3 = mesh.Vertices[c];
+            if (Math.Abs(Geom2D.Cross(p2 - p1, p3 - p1)) > minTwoA) continue;
+            var at = (1.0 / 3) * (p1 + p2 + p3);
+            layout.Error = FormattableString.Invariant(
+                $"Вырожденный треугольник разбивки у точки ({at.X:0.###}; {at.Y:0.###}) м: линия излома пользователя почти совпадает с контуром или другой линией. Поставьте её концы точно на контур или отодвиньте линию.");
+            layout.Degenerate = true;
+            return (null, layout);
+        }
         var grad = Enumerable.Range(0, mesh.Triangles.Length).Select(t => Gradient(mesh, t)).ToArray();
         for (int e = 0; e < ne; e++)
         {

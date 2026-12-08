@@ -132,7 +132,9 @@ public static partial class FemPlateLimitRunner
                 ps.UserLambda = u.Lambda;
                 ps.UserLines = Lines(plate, u.YieldLines);
             }
-            else ps.UserMessage = "По заданным линиям излома плита не может стать механизмом" +
+            else ps.UserMessage = (u.Status == PlateLimitStatus.NoMechanism
+                    ? "По заданным линиям излома плита не может стать механизмом"
+                    : "Проверка по заданным линиям излома не выполнена") +
                 (u.Messages.Count > 0 ? ": " + string.Join("; ", u.Messages) : ".");
         }
     }

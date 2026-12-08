@@ -177,7 +177,9 @@ public static class PlateLimitSolver
     {
         var tDisc = sw.Elapsed;
         var (lp, layout) = PlateLimitLp.Assemble(model, mesh);
-        if (lp is null) return PlateLimitResult.Fail(PlateLimitStatus.NoMechanism, [layout.Error!], mesh, variant);
+        if (lp is null)
+            return PlateLimitResult.Fail(layout.Degenerate ? PlateLimitStatus.InvalidModel : PlateLimitStatus.NoMechanism,
+                [layout.Error!], mesh, variant);
 
         var res = solver.Solve(lp, cancel);
         if (res.Status == LpStatus.Infeasible && variant.Pattern == MeshPattern.UserLines)
