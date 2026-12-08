@@ -2,6 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:util="clr-namespace:OpenCS.Utilites"
+        xmlns:limit="clr-namespace:OpenCS.Services.Limit;assembly=OpenCS.App"
         Title="{DynamicResource FemAnalysisCreate}" Width="760" SizeToContent="Height" MinWidth="640" MinHeight="300"
         WindowStartupLocation="CenterOwner">
     <Window.Resources>
@@ -124,6 +125,69 @@
                 <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource LoadSourceCell}"/>
             </Border>
         </Grid>
+
+        <!-- МПР плит: шаг, моменты, вид расчёта, плиты, линии излома пользователя (LimitPlateParamsVM) -->
+        <GroupBox x:Name="LimitPanel" Header="{DynamicResource FemAnalysisKindLimitPlate}" Visibility="Collapsed" Margin="0,4">
+            <StackPanel Margin="4">
+                <TextBlock Text="{DynamicResource LimitPanelHint}" TextWrapping="Wrap" Margin="0,0,0,6" FontSize="11" Opacity="0.8"/>
+                <Grid Margin="0,2">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="190"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="80"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="{DynamicResource LimitHLabel}" VerticalAlignment="Center"/>
+                    <CheckBox Grid.Column="1" x:Name="LimitAutoHCb" Content="{DynamicResource LimitHAuto}" IsChecked="{Binding AutoH}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <TextBox Grid.Column="2" x:Name="LimitHBox" Text="{Binding HText, UpdateSourceTrigger=PropertyChanged}"
+                             IsEnabled="{Binding IsChecked, ElementName=LimitAutoHCb, Converter={StaticResource InverseBool}}"/>
+                </Grid>
+                <Grid Margin="0,2">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="190"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="{DynamicResource LimitMomentsLabel}" VerticalAlignment="Center"/>
+                    <ComboBox Grid.Column="1" x:Name="LimitMomentsCombo" SelectedValue="{Binding Moments}" SelectedValuePath="Tag">
+                        <ComboBoxItem Content="{DynamicResource LimitMomentsFormulas}" Tag="{x:Static limit:PlateLimitMomentModel.Formulas}"/>
+                        <ComboBoxItem Content="{DynamicResource LimitMomentsNdm}" Tag="{x:Static limit:PlateLimitMomentModel.Ndm}"/>
+                    </ComboBox>
+                </Grid>
+                <Grid Margin="0,2">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="190"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="{DynamicResource LimitCalcTypeLabel}" VerticalAlignment="Center"/>
+                    <ComboBox Grid.Column="1" ItemsSource="{Binding CalcTypes}" SelectedItem="{Binding CalcType}"/>
+                </Grid>
+                <Grid Margin="0,2">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="190"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="{DynamicResource LimitPlatesLabel}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                    <TextBox Grid.Column="1" Text="{Binding PlatesText, UpdateSourceTrigger=PropertyChanged}"/>
+                </Grid>
+                <TextBlock Text="{DynamicResource LimitLinesHeader}" FontWeight="SemiBold" Margin="0,8,0,2"/>
+                <TextBlock Text="{DynamicResource LimitLinesHint}" TextWrapping="Wrap" FontSize="11" Opacity="0.8" Margin="0,0,0,4"/>
+                <Grid Height="140">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="190"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <ListBox ItemsSource="{Binding Lines}" SelectedItem="{Binding Selected}" DisplayMemberPath="Caption" Margin="0,0,6,0"/>
+                    <TextBox Grid.Column="1" Text="{Binding Selected.Text, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True"
+                             VerticalScrollBarVisibility="Auto" FontFamily="Consolas"/>
+                </Grid>
+                <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                    <Button Content="{DynamicResource LimitAddLine}" Command="{Binding AddLineCommand}" Padding="8,2" Margin="0,0,6,0"/>
+                    <Button Content="{DynamicResource LimitRemoveLine}" Command="{Binding RemoveLineCommand}" Padding="8,2" Margin="0,0,6,0"/>
+                    <Button Content="{DynamicResource LimitTakeFromResult}" Command="{Binding TakeFromResultCommand}" Padding="8,2"/>
+                </StackPanel>
+                <TextBlock Text="{Binding Error}" Foreground="#C62828" TextWrapping="Wrap" Margin="0,4,0,0"/>
+            </StackPanel>
+        </GroupBox>
 
         <!-- Линейный CSfea: загружения галочками, каждое отмеченное — отдельный расчёт (FemLinearCasesVM) -->
         <GroupBox x:Name="LinearCasesGroup" Header="{DynamicResource FemCsfeaLinearCasesLabel}" Visibility="Collapsed" Margin="0,4">

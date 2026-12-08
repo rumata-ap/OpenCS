@@ -24,6 +24,11 @@ public partial class FemAnalysisDialog : Window
     readonly List<ViewModels.FemLoadSource> _loadSources;
     /// <summary>Нагрузка одиночного расчёта (линейный OpenSees) — та же ячейка, что у стадии.</summary>
     readonly StageRow _single = new();
+    /// <summary>Параметры МПР плит (панель LimitPanel).</summary>
+    readonly ViewModels.LimitPlateParamsVM _limit = new();
+
+    /// <summary>Сохранённая сводка МПР правимой постановки — для «Взять из результата»; null — нет.</summary>
+    public Services.Limit.FemPlateLimitSummary? LimitResult { get => _limit.Result; set => _limit.Result = value; }
     readonly ViewModels.FemLinearCasesVM _linearCases;
     /// <summary>Элементы пакета секущего CSfea (комбинации и загружения, отмеченные в окне выбора).</summary>
     readonly System.Collections.ObjectModel.ObservableCollection<ViewModels.FemLoadSource> _batch = [];
@@ -119,6 +124,7 @@ public partial class FemAnalysisDialog : Window
         _nodes = nodes;
         _existingId = existing?.Id ?? 0;
         InitializeComponent();
+        LimitPanel.DataContext = _limit;
         // Высокие виды (пакет + параметры CSfea) прокручиваются внутри окна, а не уходят за край экрана; кнопки OK и
         // «Отмена» — под прокруткой, всегда видны.
         MaxHeight = Math.Max(400, SystemParameters.WorkArea.Height - 40);
@@ -235,7 +241,8 @@ public partial class FemAnalysisDialog : Window
             // добавлялась лишняя дублирующая (баг: расчёт с одной стадией сохранялся с двумя).
             SelectKind(existing.Kind);
 
-            if (existing.Kind == "linear") _single.Source = ResolveSource(existing.LoadExpressionJson);
+            if (existing.Kind is "linear" or Services.Limit.FemPlateLimitRunner.AnalysisKind) _single.Source = ResolveSource(existing.LoadExpressionJson);
+            if (existing.Kind == Services.Limit.FemPlateLimitRunner.AnalysisKind) _limit.Load(pars.Limit ?? new Services.Limit.FemPlateLimitParams());
         }
         else
         {
@@ -743,6 +750,7 @@ public partial class FemAnalysisDialog : Window
         new(FemCsfeaRunner.AnalysisKind, Loc.S("FemAnalysisKindCsfea")),
         new(FemCsfeaRunner.LinearAnalysisKind, Loc.S("FemAnalysisKindCsfeaLinear")),
         new(FemBucklingRunner.AnalysisKind, Loc.S("FemAnalysisKindCsfeaBuckling")),
+        new(Services.Limit.FemPlateLimitRunner.AnalysisKind, Loc.S("FemAnalysisKindLimitPlate")),
         new("linear", Loc.S("FemAnalysisKindLinearOpenSees")),
         new("nonlinear", Loc.S("FemAnalysisKindNonlinearOpenSees")),
     ];
@@ -775,6 +783,7 @@ public partial class FemAnalysisDialog : Window
         StagesGroup.SetResourceReference(HeaderedContentControl.HeaderProperty,
             buckling ? "FemBucklingCombinationsLabel" : "FemAnalysisStagesLabel");
         NonlinearPanel.Visibility = nonlinear ? Visibility.Visible : Visibility.Collapsed;
+        LimitPanel.Visibility = SelectedKind == Services.Limit.FemPlateLimitRunner.AnalysisKind && !IsSubmodelMode ? Visibility.Visible : Visibility.Collapsed;
         CsfeaPanel.Visibility = csfea ? Visibility.Visible : Visibility.Collapsed;
         CsfeaCheckInputButton.Visibility = csfea && _csfeaContext != null ? Visibility.Visible : Visibility.Collapsed;
         LoadSourceRow.Visibility = staged || IsSubmodelMode ? Visibility.Collapsed : Visibility.Visible;
@@ -1143,6 +1152,29 @@ public partial class FemAnalysisDialog : Window
         }
     }
 
+    /// <summary>Постановка по состоянию окна без закрытия — для тестов разметки.</summary>
+    internal FemAnalysis? BuildForTest(string caption) => BuildAnalysis(caption);
+
+    /// <summary>МПР плит: эталонная нагрузка — строкой нагрузки окна, параметры — панели МПР; null — ошибка (показана).</summary>
+    FemAnalysis? BuildLimitAnalysis(string caption)
+    {
+        if (_single.Source is not { } src)
+        {
+            MessageBox.Show(Loc.S("FemAnalysisLoadMissing"), caption, MessageBoxButton.OK, MessageBoxImage.Warning);
+            return null;
+        }
+        if (_limit.TryBuild() is not { } limit)
+        {
+            MessageBox.Show(_limit.Error, caption, MessageBoxButton.OK, MessageBoxImage.Warning);
+            return null;
+        }
+        return Finish(new FemAnalysis
+        {
+            SchemaId = _schema.Id, Tag = TagOrDefault(Loc.S("FemAnalysisKindLimitPlate")), Kind = Services.Limit.FemPlateLimitRunner.AnalysisKind,
+            LoadExpressionJson = src.ExpressionJson, ParamsJson = new FemAnalysisParams { Limit = limit }.ToJson(),
+        }, caption);
+    }
+
     /// <summary>Имя из поля; пустое — свободное имя по <paramref name="baseTag"/> (без повтора в схеме).</summary>
     string TagOrDefault(string baseTag)
     {
@@ -1174,6 +1206,7 @@ public partial class FemAnalysisDialog : Window
 
         if (!CommitStages(caption)) return null;
         if (SelectedKind == FemBucklingRunner.AnalysisKind) return BuildBucklingAnalysis(caption);
+        if (SelectedKind == Services.Limit.FemPlateLimitRunner.AnalysisKind) return BuildLimitAnalysis(caption);
         if (isCsfeaLinear && _linearCases.CheckedCount == 0)
         {
             MessageBox.Show(Loc.S("FemCsfeaLinearCasesEmpty"), caption, MessageBoxButton.OK, MessageBoxImage.Warning);

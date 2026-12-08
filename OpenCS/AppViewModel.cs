@@ -6583,7 +6583,10 @@ namespace OpenCS
          var dlg = new Views.FemAnalysisDialog(schema, db.GetFemNodes(schema.Id), analysis, CalcSettings.ToSp20GammaDefaults())
          {
             Owner = System.Windows.Application.Current.MainWindow,
-            CsfeaContext = CsfeaRunContext()
+            CsfeaContext = CsfeaRunContext(),
+            // МПР плит: «Взять из результата» — линии сохранённого результата (устаревший тоже годится как основа правки)
+            LimitResult = analysis.Kind == Services.Limit.FemPlateLimitRunner.AnalysisKind && analysis.ResultId is int lr
+               ? Services.Limit.FemPlateLimitSummary.Parse(db.GetCalcResultById(lr)?.DataJson) : null,
          };
          if (dlg.ShowDialog() != true) return;
          // Переименование результат не сбрасывает — только смена вида, нагрузки или параметров (служба постановок,
