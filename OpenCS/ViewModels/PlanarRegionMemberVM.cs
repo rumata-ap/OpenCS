@@ -496,14 +496,16 @@ public partial class PlanarRegionMemberVM : ViewModelBase
     {
         if (PlateSection == null) return;
         RebarLayoutDirty = true;
+        // Координаты — у грани активной подвкладки: «Верх» (+n) — z > 0, «Низ» — z < 0 (раньше всегда у низа).
+        double sign = ActiveRebarFace == RebarFace.PlusN ? 1 : -1;
         var layer = new PlateRebarLayer
         {
             Name = $"Слой {SelectedSectionRebarLayers.Count + 1}",
             InputMode = "diameter_spacing",
             DiameterX = 0.012, DiameterY = 0.012,
             SpacingX = 0.2, SpacingY = 0.2,
-            Zsx = -(PlateSection.H / 2.0 - 0.03),
-            Zsy = -(PlateSection.H / 2.0 - 0.04),
+            Zsx = sign * (PlateSection.H / 2.0 - 0.03),
+            Zsy = sign * (PlateSection.H / 2.0 - 0.04),
             Face = ActiveRebarFace,
         };
         layer.RecalcArea();

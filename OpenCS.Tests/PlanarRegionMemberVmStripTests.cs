@@ -101,6 +101,25 @@ public sealed class PlanarRegionMemberVmStripTests
         Assert.True(vm.RebarLayoutDirty);
     });
 
+    /// <summary>Новый слой сечения ставится у грани активной подвкладки: «Верх» — z > 0, «Низ» — z < 0 (ручная проверка
+    /// 08.12: слой «Верх» получал координаты низа −70/−60 мм).</summary>
+    [Fact]
+    public void AddSectionRebarLayer_CoordinatesFollowActiveFace() => WithVm((vm, _) =>
+    {
+        vm.ActiveRebarFace = RebarFace.PlusN;
+        vm.AddSectionRebarLayerCommand.Execute(null);
+        var top = vm.SelectedSectionRebarLayer!.Model;
+        Assert.Equal(RebarFace.PlusN, top.Face);
+        Assert.Equal(0.15 - 0.03, top.Zsx, 12);
+        Assert.Equal(0.15 - 0.04, top.Zsy, 12);
+
+        vm.ActiveRebarFace = RebarFace.MinusN;
+        vm.AddSectionRebarLayerCommand.Execute(null);
+        var bottom = vm.SelectedSectionRebarLayer!.Model;
+        Assert.Equal(-(0.15 - 0.03), bottom.Zsx, 12);
+        Assert.Equal(-(0.15 - 0.04), bottom.Zsy, 12);
+    });
+
     [Fact]
     public void ZoneDrawing_LessThanThreePoints_IsCancelled() => WithVm((vm, _) =>
     {
