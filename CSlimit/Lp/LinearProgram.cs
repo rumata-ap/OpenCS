@@ -35,18 +35,27 @@ public sealed class LinearProgramBuilder
     /// <summary>Строка lower ≤ Σ a·x ≤ upper; повторные столбцы суммируются, нули отбрасываются.</summary>
     public int AddRow(double lower, double upper, IEnumerable<(int Col, double A)> terms)
     {
-        var merged = new SortedDictionary<int, double>();
-        foreach (var (c, a) in terms)
+        // Строки короткие (до десятка членов): сортировка буфера дешевле словаря на каждую строку.
+        _buf.Clear();
+        foreach (var t in terms)
         {
-            if ((uint)c >= (uint)_cost.Count)
-                throw new ArgumentOutOfRangeException(nameof(terms), $"столбец {c} не создан");
-            merged[c] = merged.TryGetValue(c, out var s) ? s + a : a;
+            if ((uint)t.Col >= (uint)_cost.Count)
+                throw new ArgumentOutOfRangeException(nameof(terms), $"столбец {t.Col} не создан");
+            _buf.Add(t);
         }
-        foreach (var (c, a) in merged)
+        _buf.Sort(static (x, y) => x.Col.CompareTo(y.Col));
+        for (int i = 0; i < _buf.Count;)
+        {
+            int c = _buf[i].Col;
+            double a = 0;
+            for (; i < _buf.Count && _buf[i].Col == c; i++) a += _buf[i].A;
             if (a != 0) { _colIdx.Add(c); _val.Add(a); }
+        }
         _rowLo.Add(lower); _rowHi.Add(upper); _rowStart.Add(_colIdx.Count);
         return _rowLo.Count - 1;
     }
+
+    readonly List<(int Col, double A)> _buf = [];
 
     public LinearProgram Build() => new()
     {

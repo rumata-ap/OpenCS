@@ -32,7 +32,16 @@ internal sealed class PlateDomain
         double w = Outer.Max(p => p.X) - Outer.Min(p => p.X), h = Outer.Max(p => p.Y) - Outer.Min(p => p.Y);
         Scale = Math.Sqrt(w * w + h * h);
         Tol = 1e-9 * Scale;
+        _loopIndex = new(() => new SegmentIndex(edges.Select(e => (e.A, e.B)).ToList(), Math.Max(Scale / 128, 1e-9)));
     }
+
+    /// <summary>Индекс сторон контура (номер — как в LoopEdges); строится при первом обращении.
+    /// Не потокобезопасен — PlateDomain создаётся на каждую разбивку.</summary>
+    readonly Lazy<SegmentIndex> _loopIndex;
+    internal SegmentIndex LoopIndex => _loopIndex.Value;
+
+    /// <summary>Есть сторона контура ближе d (строго).</summary>
+    public bool NearLoops(Pt p, double d) => LoopIndex.AnyCloser(p, d);
 
     public double DistanceToLoops(Pt p)
     {
@@ -43,7 +52,7 @@ internal sealed class PlateDomain
 
     /// <summary>Строго внутри плиты: не на контуре и не в отверстии.</summary>
     public bool ContainsStrict(Pt p) =>
-        Geom2D.InsidePolygon(p, Outer) && !Holes.Any(h => Geom2D.InsidePolygon(p, h)) && DistanceToLoops(p) > Tol;
+        Geom2D.InsidePolygon(p, Outer) && !Holes.Any(h => Geom2D.InsidePolygon(p, h)) && !LoopIndex.AnyWithin(p, Tol);
 
     /// <summary>Внутри или на контуре (внешнем и отверстий).</summary>
     public bool ContainsClosed(Pt p) =>

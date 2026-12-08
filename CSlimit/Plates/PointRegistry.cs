@@ -22,9 +22,11 @@ internal sealed class PointRegistry(double tol)
         return null;
     }
 
-    public int Get(Pt p)
+    public int Get(Pt p) => Find(p) is int i ? i : Add(p);
+
+    /// <summary>Добавить без слияния (точки заведомо различны) — номер совпадает с порядком добавления.</summary>
+    public int Add(Pt p)
     {
-        if (Find(p) is int i) return i;
         Points.Add(p);
         var key = Key(p);
         if (!_cells.TryGetValue(key, out var list)) _cells[key] = list = [];

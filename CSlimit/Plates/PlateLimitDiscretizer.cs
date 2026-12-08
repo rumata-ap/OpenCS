@@ -156,14 +156,15 @@ public static class PlateLimitDiscretizer
         Pt Map(double u, double v) => new(origin.X + u * cs - v * sn, origin.Y + u * sn + v * cs);
         double spanU = dom.Outer.Max(U) - u0, spanV = dom.Outer.Max(V) - v0;
         var pieceIndex = new SegmentIndex(pieces, Math.Max(h, dom.Scale / 64));
+        var columns = ColumnIndex(model, dom, h);
 
         void Keep(Pt p, double step)
         {
             if (reg.Find(p) is not null) return;
             double clear = 0.3 * step;
-            if (!dom.ContainsStrict(p) || dom.DistanceToLoops(p) < clear) return;
+            if (!dom.ContainsStrict(p) || dom.NearLoops(p, clear)) return;
             if (pieceIndex.AnyCloser(p, clear)) return;
-            foreach (var c in model.Columns) if (Geom2D.InsidePolygon(p, c.Polygon)) return;
+            if (columns.AnyInside(p)) return;
             reg.Get(p);
         }
 
@@ -212,9 +213,8 @@ public static class PlateLimitDiscretizer
             if (!seen.Add((Math.Min(a, b), Math.Max(a, b)))) return;
             Pt mid = 0.5 * (pa + pb);
             if (!dom.ContainsStrict(mid)) return;
-            foreach (var (c, d) in pieces)
-                if (Geom2D.ProperlyCross(pa, pb, c, d, dom.Tol) || Geom2D.DistanceToSegment(mid, c, d) <= dom.Tol) return;
-            foreach (var col in model.Columns) if (Geom2D.InsidePolygon(mid, col.Polygon)) return;
+            if (pieceIndex.CrossesOrContainsMid(pa, pb, dom.Tol)) return;
+            if (columns.AnyInside(mid)) return;
             segs.Add((a, b));
         }
         foreach (var (c, k, l) in cells)
@@ -224,6 +224,9 @@ public static class PlateLimitDiscretizer
                 Split(k[q], k[(q + 1) % 4], l);
             }
     }
+
+    static PolygonIndex ColumnIndex(PlateLimitModel model, PlateDomain dom, double h) =>
+        new([.. model.Columns.Select(c => c.Polygon)], Math.Max(h, dom.Scale / 64));
 
     static IEnumerable<IReadOnlyList<Pt>> InnerPolygons(PlateLimitModel m) =>
         m.Columns.Select(c => c.Polygon)
@@ -254,13 +257,15 @@ public static class PlateLimitDiscretizer
         int nx = (int)Math.Ceiling((dom.Outer.Max(U) - u0) / h - 1e-9);
         int ny = (int)Math.Ceiling((dom.Outer.Max(V) - v0) / h - 1e-9);
         double clear = 0.3 * h;
+        var pieceIndex = new SegmentIndex(pieces, Math.Max(h, dom.Scale / 64));
+        var columns = ColumnIndex(model, dom, h);
 
         int Keep(Pt p)
         {
             if (reg.Find(p) is int existing) return existing; // совпала с точкой контура или следа
-            if (!dom.ContainsStrict(p) || dom.DistanceToLoops(p) < clear) return -1;
-            foreach (var (a, b) in pieces) if (Geom2D.DistanceToSegment(p, a, b) < clear) return -1;
-            foreach (var c in model.Columns) if (Geom2D.InsidePolygon(p, c.Polygon)) return -1;
+            if (!dom.ContainsStrict(p) || dom.NearLoops(p, clear)) return -1;
+            if (pieceIndex.AnyCloser(p, clear)) return -1;
+            if (columns.AnyInside(p)) return -1;
             return reg.Get(p);
         }
 
@@ -276,8 +281,7 @@ public static class PlateLimitDiscretizer
             if (a < 0 || b < 0 || a == b) return;
             Pt pa = reg.Points[a], pb = reg.Points[b], mid = 0.5 * (pa + pb);
             if (!dom.ContainsStrict(mid)) return; // вдоль контура, через отверстие или вне плиты
-            foreach (var (c, d) in pieces)
-                if (Geom2D.ProperlyCross(pa, pb, c, d, dom.Tol) || Geom2D.DistanceToSegment(mid, c, d) <= dom.Tol) return;
+            if (pieceIndex.CrossesOrContainsMid(pa, pb, dom.Tol)) return;
             segs.Add((a, b));
         }
 
@@ -316,7 +320,7 @@ public static class PlateLimitDiscretizer
             ? (Mesh)new GenericMesher(config).Triangulate(poly, new ConstraintOptions { ConformingDelaunay = false },
                 new QualityOptions { MaximumArea = h * h / 4, MinimumAngle = 28 })
             : (Mesh)new GenericMesher(config).Triangulate(poly, new ConstraintOptions { ConformingDelaunay = false });
-        mesh.Renumber();
+        mesh.Renumber(); 
 
         var vertices = new Pt[mesh.Vertices.Count];
         foreach (var v in mesh.Vertices) vertices[v.ID] = new Pt(v.X, v.Y);
@@ -330,18 +334,25 @@ public static class PlateLimitDiscretizer
         var triangles = tris.ToArray();
         double tol = dom.Tol;
 
+        // Поиск через корзины: на каждую вершину — только ближние участки контура, стены и колонны.
+        double cell = Math.Max(h, dom.Scale / 64);
+        var supported = new SegmentIndex([.. dom.LoopEdges.Where(e => e.Support != EdgeSupport.Free).Select(e => (e.A, e.B))], cell);
+        var walls = new SegmentIndex(wallPieces, cell);
+        var columns = ColumnIndex(model, dom, h);
+        var pointSupports = new PointRegistry(tol);
+        foreach (var s in model.PointSupports) pointSupports.Get(s);
         bool IsFixed(Pt p) =>
-            dom.LoopEdges.Any(e => e.Support != EdgeSupport.Free && Geom2D.DistanceToSegment(p, e.A, e.B) <= tol)
-            || wallPieces.Any(w => Geom2D.DistanceToSegment(p, w.A, w.B) <= tol)
-            || model.PointSupports.Any(s => (s - p).Length <= tol)
-            || model.Columns.Any(c => Geom2D.InsideOrOn(p, c.Polygon, tol));
-        var fixedV = vertices.Select(IsFixed).ToArray();
+            supported.AnyWithin(p, tol) || walls.AnyWithin(p, tol)
+            || pointSupports.Find(p) is not null || columns.AnyInsideOrOn(p, tol);
+        var fixedV = vertices.Select(IsFixed).ToArray(); 
 
+        var vertexLookup = new PointRegistry(tol);
+        foreach (var p in vertices) vertexLookup.Add(p);
         var force = new double[vertices.Length];
         foreach (var f in model.PointLoads)
         {
-            int v = Array.FindIndex(vertices, p => (p - f.At).Length <= tol);
-            if (v < 0) throw new InvalidOperationException($"Сила в точке {f.At} не попала в вершину разбивки.");
+            if (vertexLookup.Find(f.At) is not int v)
+                throw new InvalidOperationException($"Сила в точке {f.At} не попала в вершину разбивки.");
             force[v] += f.P;
         }
 
@@ -352,12 +363,17 @@ public static class PlateLimitDiscretizer
             TriangleLoad = new double[triangles.Length], VertexForce = force,
             Edges = [], H = h, Scale = dom.Scale,
         };
+        var zones = new PolygonIndex([.. model.Zones.Select(z => z.Polygon)], cell);
+        var localLoads = model.AreaLoads.Where(l => l.Polygon is not null).ToList();
+        var loadPolys = new PolygonIndex([.. localLoads.Select(l => l.Polygon!)], cell);
+        double[] loadQ = [.. localLoads.Select(l => l.Q)];
+        double everywhere = model.AreaLoads.Where(l => l.Polygon is null).Sum(l => l.Q);
         for (int t = 0; t < triangles.Length; t++)
         {
             Pt c = meshOut.Centroid(t);
-            meshOut.RigidTriangle[t] = model.Columns.Any(col => Geom2D.InsidePolygon(c, col.Polygon));
-            meshOut.TriangleZone[t] = model.Zones.FindLastIndex(z => Geom2D.InsidePolygon(c, z.Polygon));
-            meshOut.TriangleLoad[t] = model.AreaLoads.Where(l => l.Polygon is null || Geom2D.InsidePolygon(c, l.Polygon)).Sum(l => l.Q);
+            meshOut.RigidTriangle[t] = columns.AnyInside(c);
+            meshOut.TriangleZone[t] = zones.LastInside(c);
+            meshOut.TriangleLoad[t] = everywhere + loadPolys.SumInside(c, loadQ);
         }
 
         var open = new Dictionary<(int, int), (int From, int To, int Tri)>();
@@ -376,8 +392,14 @@ public static class PlateLimitDiscretizer
         foreach (var (u, v, t) in open.Values)
         {
             Pt pu = vertices[u], pv = vertices[v];
-            var loop = dom.LoopEdges.Where(e => Geom2D.DistanceToSegment(pu, e.A, e.B) <= tol && Geom2D.DistanceToSegment(pv, e.A, e.B) <= tol)
-                .Select(e => (LoopEdge?)e).FirstOrDefault();
+            LoopEdge? loop = null;
+            int first = int.MaxValue; // первый подходящий участок контура — как при переборе по порядку
+            foreach (int k in dom.LoopIndex.Near(pu, pv, tol))
+            {
+                var e = dom.LoopEdges[k];
+                if (k < first && Geom2D.DistanceToSegment(pu, e.A, e.B) <= tol && Geom2D.DistanceToSegment(pv, e.A, e.B) <= tol)
+                { first = k; loop = e; }
+            }
             if (loop is null) unmatched++;
             var kind = loop?.Support switch
             {
