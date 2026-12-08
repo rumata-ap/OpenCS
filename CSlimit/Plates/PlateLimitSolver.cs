@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using CSlimit.Geometry;
 using CSlimit.Lp;
 
 namespace CSlimit.Plates;
@@ -70,40 +71,66 @@ public static class PlateLimitSolver
         public TimeSpan Lp { get; set; }
         public TimeSpan Elapsed { get; set; }
         public bool Active { get; set; } = true;
+        /// <summary>Отбор узоров на грубом равномерном шаге перед расчётом на шаге h (без сгущения).</summary>
+        public bool Screen { get; set; }
         /// <summary>Отстал от лучшего узора на грубой ступени и дальше не сгущался.</summary>
         public bool Pruned { get; set; }
     }
 
-    /// <summary>Узоры считаются ступенями вместе (параллельно): шаг h·2^L на всей плите, затем до h в полосах
-    /// у линий излома. После каждой ступени узор, отстающий от лучшего больше чем на PruneMargin, дальше не сгущается.
-    /// Узоры без сгущения (не «конверт», Adaptive = false) считаются один раз на шаге h.</summary>
+    /// <summary>Порог сгущения по умолчанию (оценка переменных равномерного «конверта»), подобран замером
+    /// на «Плита_упругое» с Clarabel (08.12.2026): до 113 тыс. переменных равномерная разбивка не дольше сгущения
+    /// (9,4 против 8,4 с) и точнее; при 162 тыс. — 11,2 против 2,6 с, при 288 тыс. — 25,6 против 6,4 с.</summary>
+    public const int DefaultRefineAboveVariables = 150_000;
+
+    /// <summary>Переменных ЛП на ячейку h × h равномерного «конверта» (вершины, θ⁺/θ⁻ сторон): «Плита_упругое»
+    /// 71 961 при h = 0,25 и 288 081 при h = 0,125 на 324 м² — 13,9.</summary>
+    const double VariablesPerCell = 13.9;
+
+    /// <summary>Оценка числа переменных ЛП равномерного «конверта» на шаге h — по площади плиты без отверстий.</summary>
+    public static double EstimateUniformVariables(PlateLimitModel model, double h)
+    {
+        double area = Math.Abs(Geom2D.SignedArea(model.Outer.Points)) - model.Holes.Sum(o => Math.Abs(Geom2D.SignedArea(o.Points)));
+        return VariablesPerCell * Math.Max(area, 0) / (h * h);
+    }
+
+    /// <summary>Узоры считаются ступенями вместе (параллельно). Равномерная задача мала (≤ RefineAboveVariables):
+    /// отбор узоров на грубом шаге h·2^L, затем оставшиеся — равномерно на шаге h. Велика: шаг h·2^L на всей
+    /// плите, затем до h в полосах у линий излома. После грубой ступени узор, отстающий от лучшего больше чем
+    /// на PruneMargin, дальше не считается. Узоры не «конверт» и Adaptive = false — один раз на шаге h.</summary>
     static List<PlateLimitResult> SolveVariants(PlateLimitModel model, PlateLimitOptions options, List<Run> runs,
         ILinearProgramSolver solver, CancellationToken cancel)
     {
         double h = options.H;
         double scale = new PlateDomain(model).Scale;
         int maxLevel = Math.Max(0, (int)Math.Floor(Math.Log2(scale / (16 * h))));
+        bool refine = options.Adaptive && EstimateUniformVariables(model, h) > options.RefineAboveVariables;
         foreach (var run in runs)
-            if (options.Adaptive && run.Variant.Pattern == MeshPattern.CrissCross && run.Jitter == 0)
+            if (refine && run.Variant.Pattern == MeshPattern.CrissCross && run.Jitter == 0)
                 run.Field = new RefinementField(h, maxLevel, scale);
-        int start = runs.Any(r => r.Field is not null) ? maxLevel : 0;
+            else if (!refine && options.Adaptive && !run.IncludeUserLines && maxLevel > 0)
+                run.Screen = true;
+        if (runs.Count(r => r.Screen) < 2)
+            foreach (var run in runs) run.Screen = false; // отбирать не из чего
+        int start = runs.Any(r => r.Field is not null || r.Screen) ? maxLevel : 0;
         var po = new ParallelOptions { CancellationToken = cancel };
 
         for (int level = start; level >= 0; level--)
         {
             int lv = level;
-            var now = runs.Where(r => r.Active && (r.Field is not null || lv == 0)).ToList();
+            // Отбор без сгущения: одна грубая ступень, промежуточные пропускаются.
+            if (lv > 0 && lv < start && !runs.Any(r => r.Active && r.Field is not null)) continue;
+            var now = runs.Where(r => r.Active && (r.Field is not null || r.Screen || lv == 0)).ToList();
             Parallel.ForEach(now, po, run => Step(model, options, run, lv, solver, cancel));
             if (level == 0) break;
 
-            var ok = runs.Where(r => r.Active && r.Field is not null && r.Result?.Status == PlateLimitStatus.Ok).ToList();
+            var ok = runs.Where(r => r.Active && (r.Field is not null || r.Screen) && r.Result?.Status == PlateLimitStatus.Ok).ToList();
             if (ok.Count > 1)
             {
                 double min = ok.Min(r => r.Result!.Lambda);
                 foreach (var r in ok.Where(r => r.Result!.Lambda > min * (1 + options.PruneMargin)))
                 {
                     r.Active = false; r.Pruned = true;
-                    r.Steps.Add(FormattableString.Invariant($"на {(r.Result!.Lambda / min - 1) * 100:F1} % выше лучшего узора — дальше не сгущается"));
+                    r.Steps.Add(FormattableString.Invariant($"на {(r.Result!.Lambda / min - 1) * 100:F1} % выше лучшего узора — дальше не {(r.Screen ? "считается" : "сгущается")}"));
                 }
             }
         }
@@ -117,7 +144,7 @@ public static class PlateLimitSolver
         var sw = Stopwatch.StartNew();
         PlateLimitMesh mesh;
         if (run.Field is null)
-            mesh = PlateLimitDiscretizer.Build(model, h, v.Pattern, run.Jitter, v.LatticeAngleDeg, run.IncludeUserLines);
+            mesh = PlateLimitDiscretizer.Build(model, h * (1 << level), v.Pattern, run.Jitter, v.LatticeAngleDeg, run.IncludeUserLines);
         else
         {
             try { mesh = PlateLimitDiscretizer.Build(model, h, v.Pattern, 0, v.LatticeAngleDeg, run.IncludeUserLines, run.Field); }
@@ -133,9 +160,10 @@ public static class PlateLimitSolver
         var r = SolveOnMesh(model, mesh, v, solver, sw, cancel);
         run.Result = r;
         run.Disc += r.DiscretizationTime; run.Lp += r.SolverTime; run.Elapsed += sw.Elapsed;
-        if (run.Field is not null)
-            run.Steps.Add(FormattableString.Invariant($"шаг {h * (1 << level):G3} м: λ = {r.Lambda:G6}, переменных {r.Variables}, ЛП {r.SolverTime.TotalSeconds:F2} с"));
-        if (r.Status != PlateLimitStatus.Ok || run.Field is null || level == 0) { run.Active = false; return; }
+        if (run.Field is not null || run.Screen)
+            run.Steps.Add(FormattableString.Invariant($"шаг {h * (1 << level):G3} м{(run.Screen ? " равномерно" : "")}: λ = {r.Lambda:G6}, переменных {r.Variables}, ЛП {r.SolverTime.TotalSeconds:F2} с"));
+        if (r.Status != PlateLimitStatus.Ok || level == 0) { run.Active = false; return; }
+        if (run.Field is null) return; // отбор узоров: дальше сразу шаг h
 
         double max = r.EdgeRotation.Select(Math.Abs).DefaultIfEmpty(0).Max();
         double radius = options.RefineBand * h * (1 << level);

@@ -6,8 +6,13 @@ namespace CSlimit.Plates;
 /// прочие значения, LatticeAngleDeg и Jitter — ручной выбор одного узора.</summary>
 public sealed record PlateLimitOptions(double H, MeshPattern Pattern = MeshPattern.Auto, double Jitter = 0, double LatticeAngleDeg = 0)
 {
-    /// <summary>Грубое решение и местное сгущение до H у найденных линий излома («конверт»); по умолчанию включено.</summary>
+    /// <summary>Разрешить грубое решение и местное сгущение до H у найденных линий излома («конверт»).
+    /// Сгущение включается само, только когда равномерная задача велика (RefineAboveVariables): на равномерной
+    /// разбивке λ точнее (на «Плита_упругое» 16,59 против 16,88, −1,75 %). false — всегда равномерно.</summary>
     public bool Adaptive { get; init; } = true;
+    /// <summary>Порог сгущения: оценка числа переменных ЛП равномерного «конверта» на шаге H, выше которой
+    /// включается сгущение. 0 — сгущать всегда (при Adaptive). Подбор замером — см. PlateLimitSolver.</summary>
+    public int RefineAboveVariables { get; init; } = PlateLimitSolver.DefaultRefineAboveVariables;
     /// <summary>Сгущать у сторон с |θ| больше этой доли наибольшего поворота.</summary>
     public double RefineThreshold { get; init; } = 0.02;
     /// <summary>Полуширина полосы сгущения в шагах текущего (грубого) уровня.</summary>
