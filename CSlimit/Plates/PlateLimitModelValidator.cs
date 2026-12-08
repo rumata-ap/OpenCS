@@ -61,6 +61,10 @@ public static class PlateLimitModelValidator
             if (m.Zones[k].Polygon.Count < 3) err.Add($"Зона армирования {k + 1}: меньше трёх вершин.");
             CheckMoments(m.Zones[k].Moments, $"Зона армирования {k + 1}", err);
         }
+        if (m.MomentField is { } field)
+            for (int k = 0; k < field.Boundaries.Count; k++)
+                if (field.Boundaries[k].Count < 3 || field.Boundaries[k].Any(p => !double.IsFinite(p.X) || !double.IsFinite(p.Y)))
+                    err.Add($"Граница поля моментов {k + 1}: нужны хотя бы три точки с заданными координатами.");
 
         for (int k = 0; k < m.AreaLoads.Count; k++)
         {
@@ -118,5 +122,6 @@ public static class PlateLimitModelValidator
         double[] v = [m.MxPos, m.MyPos, m.MxNeg, m.MyNeg];
         if (v.Any(x => !double.IsFinite(x) || x < 0)) err.Add($"{name}: предельные моменты должны быть неотрицательными числами.");
         else if (v.All(x => x == 0)) err.Add($"{name}: все предельные моменты равны нулю.");
+        if (!double.IsFinite(m.AngleDeg)) err.Add($"{name}: угол осей армирования не задан.");
     }
 }

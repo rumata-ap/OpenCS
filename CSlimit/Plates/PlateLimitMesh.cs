@@ -18,6 +18,8 @@ public sealed class PlateLimitMesh
     public required bool[] RigidTriangle { get; init; }
     /// <summary>Индекс зоны армирования, −1 — армирование плиты.</summary>
     public required int[] TriangleZone { get; init; }
+    /// <summary>Предельные моменты треугольника; null — у жёсткого треугольника (внутри следа колонны).</summary>
+    public required PlateMoments?[] TriangleMoments { get; init; }
     /// <summary>Эталонная нагрузка по площади на треугольник, кПа.</summary>
     public required double[] TriangleLoad { get; init; }
     /// <summary>Эталонные сосредоточенные силы в вершинах, кН.</summary>

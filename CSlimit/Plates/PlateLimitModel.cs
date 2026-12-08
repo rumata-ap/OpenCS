@@ -19,14 +19,40 @@ public sealed record PlateLoop(IReadOnlyList<Pt> Points, IReadOnlyList<EdgeSuppo
         Rectangle(x0, y0, x1, y1, [support, support, support, support]);
 }
 
-/// <summary>Предельные моменты, кН·м/м: Pos — растяжение снизу, Neg — сверху; X — от арматуры вдоль оси x.</summary>
-public sealed record PlateMoments(double MxPos, double MyPos, double MxNeg, double MyNeg)
+/// <summary>Предельные моменты, кН·м/м: Pos — растяжение снизу, Neg — сверху; X — от арматуры вдоль оси x арматуры.
+/// AngleDeg — поворот осей арматуры от оси x плиты против часовой стрелки, градусы.</summary>
+public sealed record PlateMoments(double MxPos, double MyPos, double MxNeg, double MyNeg, double AngleDeg = 0)
 {
     public static PlateMoments Isotropic(double mPos, double mNeg) => new(mPos, mPos, mNeg, mNeg);
 
-    /// <summary>Момент на линии излома с единичной нормалью (nx; ny) по Йохансену.</summary>
-    public double PositiveAcross(double nx, double ny) => MxPos * nx * nx + MyPos * ny * ny;
-    public double NegativeAcross(double nx, double ny) => MxNeg * nx * nx + MyNeg * ny * ny;
+    /// <summary>Момент на линии излома с единичной нормалью (nx; ny) в осях плиты по Йохансену.</summary>
+    public double PositiveAcross(double nx, double ny)
+    {
+        var (a, b) = ToRebarAxes(nx, ny);
+        return MxPos * a * a + MyPos * b * b;
+    }
+
+    public double NegativeAcross(double nx, double ny)
+    {
+        var (a, b) = ToRebarAxes(nx, ny);
+        return MxNeg * a * a + MyNeg * b * b;
+    }
+
+    (double X, double Y) ToRebarAxes(double nx, double ny)
+    {
+        if (AngleDeg == 0) return (nx, ny);
+        double r = AngleDeg * Math.PI / 180, c = Math.Cos(r), s = Math.Sin(r);
+        return (nx * c + ny * s, -nx * s + ny * c);
+    }
+}
+
+/// <summary>Поле предельных моментов плиты. Boundaries — многоугольники, на которых моменты меняются
+/// (обязательные стороны разбивки); At — моменты внутри области, вызывается в центрах треугольников разбивки
+/// (на границах — никогда). Вызовы могут идти из нескольких потоков (узоры режима Auto считаются параллельно).</summary>
+public interface IPlateMomentField
+{
+    IReadOnlyList<IReadOnlyList<Pt>> Boundaries { get; }
+    PlateMoments At(Pt p);
 }
 
 public sealed record RebarZoneMoments(IReadOnlyList<Pt> Polygon, PlateMoments Moments);
@@ -62,6 +88,9 @@ public sealed class PlateLimitModel
     public required PlateMoments Moments { get; init; }
     /// <summary>Зоны армирования; при перекрытии действует последняя в списке.</summary>
     public List<RebarZoneMoments> Zones { get; init; } = [];
+    /// <summary>Поле моментов; задано — Moments и Zones не используются для моментов линий излома
+    /// (Moments остаётся опорным масштабом в сообщениях).</summary>
+    public IPlateMomentField? MomentField { get; set; }
     public List<AreaLoad> AreaLoads { get; init; } = [];
     public List<PointLoad> PointLoads { get; init; } = [];
     /// <summary>Собственная схема излома пользователя (см. MeshPattern.UserLines).</summary>

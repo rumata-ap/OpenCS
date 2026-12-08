@@ -110,8 +110,7 @@ internal static class PlateLimitLp
     /// <summary>Моменты на стороне: у жёсткого треугольника (колонна) берётся сторона плиты; между зонами — меньший.</summary>
     static (double Pos, double Neg) HingeMoments(PlateLimitModel model, PlateLimitMesh mesh, MeshEdge edge, double nx, double ny)
     {
-        PlateMoments? Of(int t) => t < 0 || mesh.RigidTriangle[t] ? null
-            : mesh.TriangleZone[t] >= 0 ? model.Zones[mesh.TriangleZone[t]].Moments : model.Moments;
+        PlateMoments? Of(int t) => t < 0 ? null : mesh.TriangleMoments[t];
         var l = Of(edge.Left); var r = Of(edge.Right);
         if (l is null && r is null) return (0, 0);
         if (l is null) return (r!.PositiveAcross(nx, ny), r.NegativeAcross(nx, ny));

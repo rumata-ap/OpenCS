@@ -137,7 +137,7 @@ public static class PlateLimitDiscretizer
         return new PlateLimitMesh
         {
             Vertices = mesh.Vertices, Triangles = mesh.Triangles, FixedVertex = mesh.FixedVertex,
-            RigidTriangle = mesh.RigidTriangle, TriangleZone = mesh.TriangleZone, TriangleLoad = mesh.TriangleLoad,
+            RigidTriangle = mesh.RigidTriangle, TriangleZone = mesh.TriangleZone, TriangleMoments = mesh.TriangleMoments, TriangleLoad = mesh.TriangleLoad,
             VertexForce = mesh.VertexForce, Edges = mesh.Edges, H = mesh.H, Scale = mesh.Scale,
             UnmatchedBoundaryEdges = mesh.UnmatchedBoundaryEdges, HingeAllowed = allowed,
         };
@@ -231,6 +231,7 @@ public static class PlateLimitDiscretizer
     static IEnumerable<IReadOnlyList<Pt>> InnerPolygons(PlateLimitModel m) =>
         m.Columns.Select(c => c.Polygon)
             .Concat(m.Zones.Select(z => z.Polygon))
+            .Concat(m.MomentField?.Boundaries ?? [])
             .Concat(m.AreaLoads.Where(l => l.Polygon is not null).Select(l => l.Polygon!));
 
     static void AddLattice(PlateLimitModel model, PlateDomain dom, PointRegistry reg,
@@ -359,7 +360,7 @@ public static class PlateLimitDiscretizer
         var meshOut = new PlateLimitMesh
         {
             Vertices = vertices, Triangles = triangles, FixedVertex = fixedV,
-            RigidTriangle = new bool[triangles.Length], TriangleZone = new int[triangles.Length],
+            RigidTriangle = new bool[triangles.Length], TriangleZone = new int[triangles.Length], TriangleMoments = new PlateMoments?[triangles.Length],
             TriangleLoad = new double[triangles.Length], VertexForce = force,
             Edges = [], H = h, Scale = dom.Scale,
         };
@@ -374,6 +375,9 @@ public static class PlateLimitDiscretizer
             meshOut.RigidTriangle[t] = columns.AnyInside(c);
             meshOut.TriangleZone[t] = zones.LastInside(c);
             meshOut.TriangleLoad[t] = everywhere + loadPolys.SumInside(c, loadQ);
+            if (!meshOut.RigidTriangle[t])
+                meshOut.TriangleMoments[t] = model.MomentField?.At(c)
+                    ?? (meshOut.TriangleZone[t] >= 0 ? model.Zones[meshOut.TriangleZone[t]].Moments : model.Moments);
         }
 
         var open = new Dictionary<(int, int), (int From, int To, int Tri)>();
@@ -413,7 +417,7 @@ public static class PlateLimitDiscretizer
         return new PlateLimitMesh
         {
             Vertices = vertices, Triangles = triangles, FixedVertex = fixedV,
-            RigidTriangle = meshOut.RigidTriangle, TriangleZone = meshOut.TriangleZone,
+            RigidTriangle = meshOut.RigidTriangle, TriangleZone = meshOut.TriangleZone, TriangleMoments = meshOut.TriangleMoments,
             TriangleLoad = meshOut.TriangleLoad, VertexForce = force,
             Edges = [.. edges], H = h, Scale = dom.Scale, UnmatchedBoundaryEdges = unmatched,
         };

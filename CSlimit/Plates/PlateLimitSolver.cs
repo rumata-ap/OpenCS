@@ -203,6 +203,7 @@ public static class PlateLimitSolver
         if (res.Message != "") messages.Add(res.Message);
         var status = PlateLimitStatus.Ok;
         double mMax = new[] { model.Moments }.Concat(model.Zones.Select(z => z.Moments))
+            .Concat(model.MomentField is null ? [] : mesh.TriangleMoments.OfType<PlateMoments>())
             .Max(m => Math.Max(Math.Max(m.MxPos, m.MyPos), Math.Max(m.MxNeg, m.MyNeg)));
         // Характерный масштаб λ: m·L / (полная эталонная нагрузка). Метод внутренней точки без crossover
         // вместо точного нуля даёт ~1e-8 от масштаба, поэтому сравнение — с долей 1e-6.
