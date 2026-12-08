@@ -41,4 +41,23 @@ public class PlitaUprugoeMeasurementTests(ITestOutputHelper output)
 
     [Fact, Trait("Category", "Slow")]
     public void H0125() => Measure(0.125);
+
+    /// <summary>Основной режим (Auto) с Clarabel и с HiGHS: λ, время ЛП (сумма по узорам и ступеням) и полное.</summary>
+    [Theory, Trait("Category", "Slow")]
+    [InlineData(0.25)]
+    [InlineData(0.125)]
+    public void ClarabelVsHighs(double h)
+    {
+        foreach (var (name, lp) in new (string, CSlimit.Lp.ILinearProgramSolver)[]
+                     { ("Clarabel", PlateLimitSolver.DefaultLp), ("HiGHS ipm", PlateLimitSolver.HighsLp) })
+        {
+            var sw = Stopwatch.StartNew();
+            var r = PlateLimitSolver.Solve(Model(), new PlateLimitOptions(h), lp);
+            sw.Stop();
+            double lpTime = r.Variants.Sum(v => v.SolverTime.TotalSeconds);
+            output.WriteLine($"h = {h} м, {name}: λ = {r.Lambda:F3} кПа, ЛП {lpTime:F2} с, всего {sw.Elapsed.TotalSeconds:F2} с, " +
+                $"переменных {r.Variables}, {(r.RefinementSteps.Any(s => s.Contains("равномерно")) ? "равномерно" : "сгущение")}");
+            Assert.Equal(PlateLimitStatus.Ok, r.Status);
+        }
+    }
 }
