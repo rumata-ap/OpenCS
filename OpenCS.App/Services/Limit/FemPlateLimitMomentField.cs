@@ -112,7 +112,13 @@ public static partial class FemPlateLimitModelBuilder
             var top = new PlateMoments(bases.Max(b => b.MxPos), bases.Max(b => b.MyPos), bases.Max(b => b.MxNeg), bases.Max(b => b.MyNeg));
             model = CopyWith(model, top);
             model.MomentField = field;
-            foreach (var x in list.Zip(bases))
+            if (top is { MxPos: 0, MyPos: 0, MxNeg: 0, MyNeg: 0 })
+                // Без арматуры ни в одной грани CSlimit сказал бы лишь «все предельные моменты равны нулю».
+                d.Add(new("limit_plate_without_rebar",
+                    $"Плита «{plate.Tag}»: в сечении нет арматуры — предельные моменты нулевые, механизм разрушения не оценить. " +
+                    "Задайте армирование: слои арматуры в сечении пластины или зоны армирования конструктивного элемента.",
+                    true, [.. list.Select(x => x.Tag).Distinct()]));
+            else foreach (var x in list.Zip(bases))
             {
                 var b = x.Second;
                 if (b.MxNeg == 0 || b.MyNeg == 0)

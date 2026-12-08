@@ -114,7 +114,8 @@ public sealed class FemPlateLimitSummary
         {
             if (!p.Ok)
             {
-                foreach (var m in p.Messages) yield return $"Ошибка: плита «{p.Tag}»: {m}";
+                foreach (var m in p.Messages)
+                    yield return m.StartsWith("Плита «", StringComparison.Ordinal) ? "Ошибка: " + m : $"Ошибка: плита «{p.Tag}»: {m}";
                 continue;
             }
             string q = p.ReferenceQ is double rq ? $", {(p.Lambda * rq).ToString("0.0", ru)} кПа" : "";
@@ -123,7 +124,8 @@ public sealed class FemPlateLimitSummary
             if (p.UserLambda is double ul)
                 yield return $"Плита «{p.Tag}»: по схеме пользователя λ = {ul.ToString("0.000", ru)} ({(ul / p.Lambda - 1).ToString("+0%;-0%", ru)} к найденной)";
             if (p.UserMessage is { } um) yield return $"Плита «{p.Tag}»: {um}";
-            foreach (var w in p.Warnings) yield return $"Плита «{p.Tag}»: {w}";
+            // Предупреждения построителя уже названы по элементу («Плита «P1»: …») — второй префикс не нужен.
+            foreach (var w in p.Warnings) yield return w.StartsWith("Плита «", StringComparison.Ordinal) ? w : $"Плита «{p.Tag}»: {w}";
         }
         foreach (var w in Warnings) yield return w;
     }

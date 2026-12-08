@@ -94,6 +94,24 @@ public sealed class FemPlateLimitBuilderTests(ITestOutputHelper output) : IDispo
     static string Diag(FemLimitModelInput input) =>
         string.Join("; ", input.Diagnostics.Concat(input.Plates.SelectMany(p => p.Diagnostics)).Select(d => d.Message));
 
+    /// <summary>Плита мастера без арматуры: одна ошибка с подсказкой задать армирование, без «все предельные моменты
+    /// равны нулю» от CSlimit и без пары предупреждений о гранях.</summary>
+    [Fact]
+    public async Task NoRebar_ErrorSuggestsReinforcement()
+    {
+        var (db, schema, analysis) = await Wizard(_dir, Square("pinned"), rebar: false);
+        using var _ = db;
+        var plate = Assert.Single(Build(db, schema, analysis).Plates);
+        var d = Assert.Single(plate.Diagnostics);
+        Assert.True(d.IsError);
+        Assert.Equal("limit_plate_without_rebar", d.Code);
+        Assert.Contains("Задайте армирование", d.Message);
+
+        var s = FemPlateLimitRunner.Solve(FemLimitSchemaData.Load(db, schema.Id, analysis), analysis, new FemPlateLimitParams());
+        var line = Assert.Single(s.Describe(), l => l.StartsWith("Ошибка:"));
+        Assert.Equal(1, System.Text.RegularExpressions.Regex.Matches(line, "[Пп]лита «").Count);
+    }
+
     [Fact]
     public async Task SimpleSquare_EdgesSimple_SameAsManualModel()
     {
