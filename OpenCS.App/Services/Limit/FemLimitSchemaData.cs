@@ -12,7 +12,7 @@ namespace OpenCS.Services.Limit;
 /// Всё, что нужно МПР плит из схемы: КонЭ и их области, сетка (для нагрузок на КЭ), опоры, загружения и нагрузки,
 /// сечения пластин и материалы. Чистые данные — построитель модели работает без БД (тесты собирают их вручную).
 /// </summary>
-public sealed class FemLimitSchemaData
+public sealed record FemLimitSchemaData
 {
     public IReadOnlyList<FemMember> Members { get; init; } = [];
     public IReadOnlyList<PlanarRegion> Regions { get; init; } = [];
