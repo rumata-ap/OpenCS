@@ -1476,6 +1476,29 @@ public class Fem3DVM : ViewModelBase
     FemResult.FemResultMesh? _resultMesh;
     (FemResult.FemResultMesh Mesh, List<FemMember> Shells, List<FemMember> Bars)? _resultMembers;
 
+    FemResult.LimitPlateResultLayer? _limitResult;
+
+    /// <summary>Показанная схема излома результата МПР плит; null — не показана.</summary>
+    public FemResult.LimitPlateResultLayer? LimitResult
+    {
+        get => _limitResult;
+        private set { if (ReferenceEquals(_limitResult, value)) return; _limitResult = value; OnPropertyChanged(); }
+    }
+
+    /// <summary>
+    /// Схема излома постановки МПР плит; false — постановка не МПР или результата нет (показ — обычным путём мозаики).
+    /// </summary>
+    public bool ShowLimitResult(int analysisId)
+    {
+        var analysis = _db.FemSchemas.FirstOrDefault(s => s.Id == _schemaId)?.Analyses.FirstOrDefault(a => a.Id == analysisId);
+        if (analysis is not { Kind: Services.Limit.FemPlateLimitRunner.AnalysisKind, ResultId: int id }) return false;
+        if (Services.Limit.FemPlateLimitSummary.Parse(_db.GetCalcResultById(id)?.DataJson) is not { } summary) return false;
+        LimitResult = new FemResult.LimitPlateResultLayer(analysis, summary);
+        return true;
+    }
+
+    public void HideLimitResult() => LimitResult = null;
+
     /// <summary>Показ результата постановки: результат из БД, VM прежнего окна результата, сетка схемы.</summary>
     FemResult.FemResultLayer? LoadResultLayer(FemAnalysis analysis)
     {

@@ -6646,7 +6646,7 @@ namespace OpenCS
             return;
          }
          // У расчётных длин окна таблиц нет — результат (формы, μ, КЗУ) смотрится в 3D-виде схемы.
-         if (result.TaskKind == Services.FemBucklingRunner.TaskKind)
+         if (result.TaskKind is Services.FemBucklingRunner.TaskKind or Services.Limit.FemPlateLimitRunner.TaskKind)
          {
             ShowFemAnalysisResultInSchema(analysis, stepIndex);
             return;

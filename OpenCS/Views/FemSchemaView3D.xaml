@@ -498,6 +498,20 @@
                            Visibility="{Binding StiffnessStaleNote, Converter={StaticResource NullToCollapsedConv}}"/>
             </StackPanel>
         </Border>
+        <!-- МПР плит: схема излома — итог, легенда, плиты, предупреждения -->
+        <Border Padding="8,4,8,6" Background="#EEFFFFFF" BorderBrush="Gray" BorderThickness="1" CornerRadius="3" HorizontalAlignment="Left"
+                DataContext="{Binding LimitResult}" Visibility="{Binding Converter={StaticResource NullToCollapsedConv}}">
+            <StackPanel MaxWidth="700">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="✕" Padding="4,0" Margin="8,0,0,0" BorderThickness="0" Background="Transparent"
+                            VerticalAlignment="Top" ToolTip="{DynamicResource LimitResultCloseTip}" Click="LimitResultClose_Click"/>
+                    <TextBlock Text="{Binding Headline}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                </DockPanel>
+                <TextBlock Text="{Binding Details}" TextWrapping="Wrap" FontSize="11" Margin="0,2,0,0"/>
+                <CheckBox Content="{DynamicResource LimitResultAnimate}" IsChecked="{Binding Animate}" Margin="0,4,0,0"
+                          Visibility="{Binding HasMechanism, Converter={StaticResource BoolToVisibility}}"/>
+            </StackPanel>
+        </Border>
         <!-- Пакет CSfea: не дошедшие до предела λ и не посчитанные варианты -->
         <local:FemCsfeaBatchProblemBar DataContext="{Binding Mosaic.ActiveResult.Csfea}" OpensResultWindow="True"
                                        HorizontalAlignment="Left" Margin="0,4,0,0"/>

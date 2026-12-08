@@ -3429,6 +3429,14 @@
     <system:String x:Key="LimitTakeFromResult">Take from result</system:String>
     <system:String x:Key="LimitYieldLineCaption">Line {0} — {1} vert.</system:String>
     <system:String x:Key="LimitYieldLineError">Line {0}:</system:String>
+    <system:String x:Key="LimitResultNoMechanism">no mechanism found</system:String>
+    <system:String x:Key="LimitLineBottom">sagging (tension at the bottom)</system:String>
+    <system:String x:Key="LimitLineTop">hogging (tension at the top)</system:String>
+    <system:String x:Key="LimitLineTip">Plate "{0}": yield line, {1}; length {2:0.00} m; rotation mean {3:0.0000}, max {4:0.0000} (mechanism for unit load work); work share {5:0.0} %</system:String>
+    <system:String x:Key="LimitUserLineTip">Plate "{0}": user line, length {1:0.00} m</system:String>
+    <system:String x:Key="LimitResultLegend">Red — sagging lines (tension at the bottom), blue — hogging; thickness by rotation; dashed — user lines.</system:String>
+    <system:String x:Key="LimitResultAnimate">Animate mechanism</system:String>
+    <system:String x:Key="LimitResultCloseTip">Hide the yield-line pattern</system:String>
     <system:String x:Key="FemBucklingCombinationsLabel">Combinations</system:String>
     <system:String x:Key="FemBucklingCombinationsHint">Each combination is a buckling problem of the undeformed model (SP 16 cl. 10.3.11): elastic sections, K_σ from the linear analysis forces. An element (structural member or chain of FEs) takes μ from the combination with the largest compression (cl. 10.3.2); modes, μ and buckling load factors are shown in the 3D view of the model, the steel check in “Auto (FEM)” mode takes μ from this analysis.</system:String>
     <system:String x:Key="FemBucklingModesLabel">Number of modes</system:String>

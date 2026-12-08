@@ -784,7 +784,7 @@ public sealed class PlateRebarMosaicVM : ViewModelBase
 
          var schema = db.FemSchemas.FirstOrDefault(s => s.Id == schemaId);
          var analyses = (schema is { Analyses.Count: > 0 } ? schema.Analyses.ToList() : db.GetFemAnalyses(schemaId))
-            .Where(a => a.ResultId is > 0)
+            .Where(a => a.ResultId is > 0 && a.Kind != Services.Limit.FemPlateLimitRunner.AnalysisKind) // МПР — свой слой «Схема излома»
             .Select(a => new AnalysisInfo(a, $"{a.Tag} — {AnalysisKindLabel(a.Kind)}"))
             .ToList();
 

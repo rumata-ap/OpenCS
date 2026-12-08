@@ -159,7 +159,7 @@ public partial class FemSchemaView3D : UserControl
     {
         InitializeComponent();
         Loaded             += OnLoaded;
-        Unloaded           += (_, _) => { WatchGrids(null); WatchPunchingJoints(null); };
+        Unloaded           += (_, _) => { WatchGrids(null); WatchPunchingJoints(null); StopLimitTimer(); };
         DataContextChanged += OnDataContextChanged;
         viewport.MouseLeftButtonDown += Viewport_MouseLeftButtonDown;
         viewport.MouseMove           += Viewport_MouseMove;
@@ -429,6 +429,8 @@ public partial class FemSchemaView3D : UserControl
             BuildVisuals();
         else if (e.PropertyName == nameof(Fem3DVM.MosaicShellMeshes) && VM is { IsLoading: false })
             ReplaceMosaicVisuals();
+        else if (e.PropertyName == nameof(Fem3DVM.LimitResult))
+            UpdateLimitVisuals();
         else if (e.PropertyName == nameof(Fem3DVM.ShowValueLabels))
             UpdateValueLabels();
         else if (e.PropertyName == nameof(Fem3DVM.IsResultShown))
@@ -970,6 +972,8 @@ public partial class FemSchemaView3D : UserControl
         UpdateGridVisuals();
         _punchingVisuals.Clear();
         UpdatePunchingJointVisuals();
+        _limitVisuals.Clear();
+        UpdateLimitVisuals();
 
         _barVisuals = CreateBarVisuals();
         foreach (var v in _barVisuals) viewport.Children.Add(v);
@@ -2095,7 +2099,7 @@ public partial class FemSchemaView3D : UserControl
     void Viewport_MouseMove(object sender, MouseEventArgs e)
     {
         UpdateMosaicHover(e);
-        if (!UpdateFragmentCutHover(e) && !UpdatePunchingJointHover(e)) fragmentCutTip.Visibility = Visibility.Collapsed;
+        if (!UpdateFragmentCutHover(e) && !UpdatePunchingJointHover(e) && !UpdateLimitHover(e)) fragmentCutTip.Visibility = Visibility.Collapsed;
         if (HandleTransformMove(e.GetPosition(viewport))) { ClearBarHover(); return; }
         if (HandleEdgePickMove(e.GetPosition(viewport))) { ClearBarHover(); return; }
         UpdateBarHover(e.GetPosition(viewport));

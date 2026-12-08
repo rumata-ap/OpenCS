@@ -70,6 +70,9 @@ public partial class FemSchemaPage : UserControl, ISubmodelUiHost
     /// загромождают эпюры); включаются пунктом «Шарниры стержней» того же меню.</summary>
     void ShowResultWithoutGlyphs(int analysisId, int? stepIndex = null, ViewModels.FemCsfeaCaseKey? caseKey = null)
     {
+        // МПР плит — свой слой «Схема излома» поверх схемы; опоры и нагрузки не мешают, глифы остаются.
+        if (_fem3d.ShowLimitResult(analysisId)) return;
+        _fem3d.HideLimitResult();
         _fem3d.SetAllGlyphs(false);
         _fem3d.Mosaic.ShowAnalysis(analysisId, stepIndex, caseKey);
     }
