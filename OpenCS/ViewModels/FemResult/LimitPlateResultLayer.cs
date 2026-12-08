@@ -34,6 +34,7 @@ public sealed class LimitPlateResultLayer : ViewModelBase
     public LimitPlateResultLayer(FemAnalysis analysis, FemPlateLimitSummary summary)
     {
         Analysis = analysis;
+        ResultId = analysis.ResultId;
         Summary = summary;
         var ru = CultureInfo.GetCultureInfo("ru-RU");
         Headline = $"{analysis.Tag}: " + (summary.Headline() ?? Loc.S("LimitResultNoMechanism"));
@@ -59,6 +60,8 @@ public sealed class LimitPlateResultLayer : ViewModelBase
     }
 
     public FemAnalysis Analysis { get; }
+    /// <summary>Результат постановки на момент показа: другой (сброшен, пересчитан) — слой устарел.</summary>
+    public int? ResultId { get; }
     public FemPlateLimitSummary Summary { get; }
     public string Headline { get; }
     /// <summary>Пояснения: легенда цветов, плиты, λ пользователя, ошибки и предупреждения.</summary>

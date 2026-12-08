@@ -71,8 +71,18 @@ public sealed class LimitPlateParamsVM : ViewModelBase
     public LimitYieldLineItem? Selected
     {
         get => _selected;
-        set { if (_selected == value) return; _selected = value; OnPropertyChanged(); CommandManager.InvalidateRequerySuggested(); }
+        set
+        {
+            if (_selected == value) return;
+            _selected = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(HasSelected));
+            CommandManager.InvalidateRequerySuggested();
+        }
     }
+
+    /// <summary>Линия выбрана — поле вершин доступно (без выбора набранное пропало бы).</summary>
+    public bool HasSelected => _selected != null;
 
     /// <summary>Ошибка ввода под таблицей; null — нет.</summary>
     public string? Error { get => _error; private set { if (_error == value) return; _error = value; OnPropertyChanged(); } }
@@ -144,6 +154,7 @@ public sealed class LimitPlateParamsVM : ViewModelBase
         int i = Lines.IndexOf(s);
         Lines.Remove(s);
         Renumber();
+        Error = null; // ошибка могла относиться к удалённой линии; остальные проверит OK
         Selected = Lines.Count == 0 ? null : Lines[Math.Min(i, Lines.Count - 1)];
     }
 

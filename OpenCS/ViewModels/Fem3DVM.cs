@@ -1499,6 +1499,14 @@ public class Fem3DVM : ViewModelBase
 
     public void HideLimitResult() => LimitResult = null;
 
+    /// <summary>Скрыть схему излома, если её постановка удалена или результат сброшен либо заменён.</summary>
+    public void DropStaleLimitResult()
+    {
+        if (LimitResult is not { } layer) return;
+        var analysis = _db.FemSchemas.FirstOrDefault(s => s.Id == _schemaId)?.Analyses.FirstOrDefault(a => a.Id == layer.Analysis.Id);
+        if (analysis?.ResultId is not int id || id != layer.ResultId) LimitResult = null;
+    }
+
     /// <summary>Показ результата постановки: результат из БД, VM прежнего окна результата, сетка схемы.</summary>
     FemResult.FemResultLayer? LoadResultLayer(FemAnalysis analysis)
     {

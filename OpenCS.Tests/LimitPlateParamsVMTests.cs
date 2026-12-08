@@ -34,6 +34,24 @@ public sealed class LimitPlateParamsVMTests
         Assert.Null(vm.TryBuild()!.H);
     }
 
+    /// <summary>Поле вершин доступно только при выбранной линии; удаление линии снимает строку ошибки.</summary>
+    [Fact]
+    public void HasSelected_AndRemoveClearsError()
+    {
+        var vm = new LimitPlateParamsVM();
+        vm.Load(new FemPlateLimitParams());
+        Assert.False(vm.HasSelected);
+        vm.AddLineCommand.Execute(null);
+        Assert.True(vm.HasSelected);
+        vm.Selected!.Text = "1 1";
+        Assert.Null(vm.TryBuild());
+        Assert.NotNull(vm.Error);
+        vm.RemoveLineCommand.Execute(null);
+        Assert.Null(vm.Error);
+        Assert.False(vm.HasSelected);
+        Assert.NotNull(vm.TryBuild());
+    }
+
     [Fact]
     public void Errors_HAndBadLine()
     {

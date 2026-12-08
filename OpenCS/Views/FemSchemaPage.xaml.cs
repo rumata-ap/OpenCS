@@ -65,6 +65,9 @@ public partial class FemSchemaPage : UserControl, ISubmodelUiHost
         ShowResultWithoutGlyphs(analysisId, stepIndex, caseKey);
     }
 
+    /// <summary>Скрыть схему излома МПР, если её результат сброшен или постановка удалена.</summary>
+    public void DropStaleLimitResult() => _fem3d.DropStaleLimitResult();
+
     /// <summary>Результат постановки — без глифов схемы (как «Скрыть всё» в меню глифов): опоры, нагрузки и сечения
     /// заслоняют мозаику и эпюры; вернуть — тем же меню. Шарниры концов тоже скрыты (у фермы кружки во всех узлах
     /// загромождают эпюры); включаются пунктом «Шарниры стержней» того же меню.</summary>

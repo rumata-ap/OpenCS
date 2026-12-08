@@ -6595,6 +6595,7 @@ namespace OpenCS
          if (!changed) return;
          db.SaveFemAnalysis(analysis);
          if (reset) LogService.Info(string.Format(Loc.S("FemAnalysisResultReset"), analysis.Tag));
+         if (reset && currentPage is Views.FemSchemaPage shown) shown.DropStaleLimitResult();
          // FemAnalysis без INotifyPropertyChanged: правка того же объекта (имя, статус после сброса результата)
          // не перерисует узел дерева — пересобрать вид коллекции.
          if (changed)
@@ -6889,7 +6890,8 @@ namespace OpenCS
       void DeleteFemAnalysis(CScore.Fem.FemAnalysis? analysis)
       {
          if (analysis == null) return;
-         Services.FemAnalysisAuthoring.Delete(db, analysis, Notifier);
+         if (Services.FemAnalysisAuthoring.Delete(db, analysis, Notifier) && currentPage is Views.FemSchemaPage page)
+            page.DropStaleLimitResult();
       }
 
       void ShowFemNodeResult(ViewModels.FemAnalysisResultVM vm, string tag)
