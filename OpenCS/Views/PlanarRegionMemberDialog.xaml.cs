@@ -235,8 +235,8 @@ public partial class PlanarRegionMemberDialog : System.Windows.Window
         bool rebarDirty = _vm.HasZones && _vm.RebarLayoutDirty;
         if (!rebarDirty && !_vm.MeshSizeDirty && !_vm.YieldLinesDirty) return;
 
-        string prompt = rebarDirty
-            ? Loc.S("PlanarRegionRebarUnsavedChangesPrompt")
+        string prompt = rebarDirty ? Loc.S("PlanarRegionRebarUnsavedChangesPrompt")
+            : _vm.YieldLinesDirty && !_vm.MeshSizeDirty ? Loc.S("PlanarRegionYieldUnsavedChangesPrompt")
             : Loc.S("PlanarRegionUnsavedChangesPrompt");
         var result = System.Windows.MessageBox.Show(
             prompt, Loc.S("Warning"),

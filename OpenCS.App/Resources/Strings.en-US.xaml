@@ -4772,6 +4772,7 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="PlanarRegionRebarSectionCountTitle">Section count</system:String>
     <system:String x:Key="PlanarRegionRebarSectionCountResult">Found {0} unique sections (including background).</system:String>
     <system:String x:Key="PlanarRegionRebarUnsavedChangesPrompt">There are unsaved reinforcement layout changes. Save before closing?</system:String>
+    <system:String x:Key="PlanarRegionYieldUnsavedChangesPrompt">The yield-line pattern has unsaved changes. Save before closing?</system:String>
     <system:String x:Key="PlanarRegionUnsavedChangesPrompt">There are unsaved changes (e.g. mesh element size). Save before closing?</system:String>
     <system:String x:Key="PlanarRegionRebarDrawingFlags">Rebar display flags</system:String>
     <system:String x:Key="PlanarRegionShowZoneRebarGlyphs">Zone hatching</system:String>
