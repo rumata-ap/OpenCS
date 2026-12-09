@@ -55,6 +55,7 @@ public partial class PlanarRegionMemberVM
         RefreshGeometryPlotElements();
         RefreshRebarPlotElements();
         if (_stripInitialized) RefreshStripPlot();
+        RefreshYieldLinesPlot();
     }
 
     /// <summary>Подложка: <paramref name="neighbors"/> — бледные соседние части (самый нижний слой),

@@ -230,13 +230,50 @@ public class PlanarRegionPreviewCanvas : FrameworkElement
     /// <summary>Курсор над точкой модели (не во время панорамирования).</summary>
     public event Action<double, double>? ModelHover;
 
+    /// <summary>Нажатие левой кнопки: обработчик решает, начинать ли перетаскивание (true — захват мыши,
+    /// щелчок не выдаётся).</summary>
+    public Func<double, double, bool>? ModelDragStartRequested { get; set; }
+
+    /// <summary>Перетаскивание левой кнопкой: курсор в точке модели.</summary>
+    public event Action<double, double>? ModelDragged;
+
+    /// <summary>Левая кнопка отпущена после перетаскивания.</summary>
+    public event Action? ModelDragEnded;
+
+    bool _isDragging;
+
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
     {
         base.OnMouseLeftButtonDown(e);
         if (ActualWidth < 2 || ActualHeight < 2) return;
         var (x, y) = ToModel(e.GetPosition(this));
+        if (e.ClickCount == 1 && ModelDragStartRequested?.Invoke(x, y) == true)
+        {
+            _isDragging = true;
+            CaptureMouse();
+            e.Handled = true;
+            return;
+        }
         if (e.ClickCount >= 2) ModelDoubleClicked?.Invoke(x, y);
         else ModelClicked?.Invoke(x, y);
+    }
+
+    protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
+    {
+        base.OnMouseLeftButtonUp(e);
+        if (!_isDragging) return;
+        _isDragging = false;
+        ReleaseMouseCapture();
+        ModelDragEnded?.Invoke();
+        e.Handled = true;
+    }
+
+    protected override void OnLostMouseCapture(MouseEventArgs e)
+    {
+        base.OnLostMouseCapture(e);
+        if (!_isDragging) return;
+        _isDragging = false;
+        ModelDragEnded?.Invoke();
     }
 
     bool _isPanning;
@@ -256,6 +293,12 @@ public class PlanarRegionPreviewCanvas : FrameworkElement
     {
         base.OnMouseMove(e);
         var pos = e.GetPosition(this);
+        if (_isDragging)
+        {
+            var (dx, dy) = ToModel(pos);
+            ModelDragged?.Invoke(dx, dy);
+            return;
+        }
         if (!_isPanning || !IsMouseCaptured)
         {
             if (ModelHover != null && ActualWidth >= 2 && ActualHeight >= 2)

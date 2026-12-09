@@ -354,6 +354,14 @@
     <system:String x:Key="PlanarShowSupports">Show supports</system:String>
     <system:String x:Key="PlanarUnderlayError">Supports not shown: {0}</system:String>
     <system:String x:Key="PlanarUnderlayStale">Supports are shown for the saved geometry</system:String>
+    <system:String x:Key="PlanarRegionTabYieldLines">Yield lines</system:String>
+    <system:String x:Key="PlanarYieldDraw">Draw line</system:String>
+    <system:String x:Key="PlanarYieldDeleteLine">Delete line</system:String>
+    <system:String x:Key="PlanarYieldClear">Delete yield-line pattern</system:String>
+    <system:String x:Key="PlanarYieldClearConfirm">Delete all yield lines of this plate?</system:String>
+    <system:String x:Key="PlanarYieldLinesList">Yield-line pattern</system:String>
+    <system:String x:Key="PlanarYieldVertices">Vertices of the selected line</system:String>
+    <system:String x:Key="PlanarYieldHint">Clicks add vertices, double-click or Enter finishes, Backspace removes a vertex, Esc cancels. Drag vertices of the selected line with the mouse. The pattern is checked by a limit analysis with “Check user yield-line pattern” on.</system:String>
     <system:String x:Key="PlanarRegionMeshBuilding">Building mesh "{0}"…</system:String>
     <system:String x:Key="PlanarRegionMeshSizeSaved">Region "{0}" element size saved: {1} m</system:String>
     <system:String x:Key="PlanarRegionMeshToSchemaHint">It enters the schema mesh with "Build schema mesh" in the editor (Gmsh is not rerun)</system:String>

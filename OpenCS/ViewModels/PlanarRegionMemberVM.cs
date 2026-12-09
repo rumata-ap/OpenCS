@@ -48,6 +48,7 @@ public partial class PlanarRegionMemberVM : ViewModelBase
         }
 
         LoadMosaicCells();
+        LoadYieldLines(existingRegion);
 
         _plateSectionOwned = RebarZones.Count > 0;
         _rebarSectionGridStep = existingRegion?.RebarSectionGridStep ?? 0.3;
@@ -203,7 +204,7 @@ public partial class PlanarRegionMemberVM : ViewModelBase
     public string Kind
     {
         get => _kind;
-        set { _kind = value; KindSource = "manual"; OnPropertyChanged(); }
+        set { _kind = value; KindSource = "manual"; OnPropertyChanged(); OnPropertyChanged(nameof(CanDrawYieldLines)); }
     }
 
     string _kindSource = "auto";
@@ -895,6 +896,7 @@ public partial class PlanarRegionMemberVM : ViewModelBase
 
         region.RebarZones = [.. RebarZones.Select(vm => vm.Model)];
         region.RebarSectionGridStep = RebarSectionGridStep;
+        region.YieldLines = YieldLinesModel();
         region.MeshMaxElementSizeM = _existingRegion?.MeshMaxElementSizeM ?? region.MeshMaxElementSizeM;   // запасной размер (нет своего и общего шага)
 
         if (_existingRegion != null)
@@ -932,6 +934,7 @@ public partial class PlanarRegionMemberVM : ViewModelBase
         _app.db.SaveFemMember(builtMember);
 
         RebarLayoutDirty = false;
+        YieldLinesDirty = false;
         member = builtMember;
         return true;
     }

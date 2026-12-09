@@ -34,6 +34,13 @@ public partial class PlanarRegionMemberDialog : System.Windows.Window
                 rebarPreview.IsPicking = _vm.IsDrawingZone;
             if (e.PropertyName == nameof(PlanarRegionMemberVM.IsPickingStripAxis))
                 stripPreview.IsPicking = _vm.IsPickingStripAxis;
+            if (e.PropertyName == nameof(PlanarRegionMemberVM.YieldPlotElements))
+                UpdatePlot(yieldPreview, _vm.YieldPlotElements, _vm.Hull);
+            if (e.PropertyName == nameof(PlanarRegionMemberVM.IsDrawingYieldLine))
+            {
+                yieldPreview.IsPicking = _vm.IsDrawingYieldLine;
+                drawYieldToggle.IsChecked = _vm.IsDrawingYieldLine;
+            }
         };
         _vm.SaveCompleted += m => { SavedMember = m; DialogResult = true; Close(); };
         _vm.DeleteCompleted += m => { DeletedMember = m; DialogResult = true; Close(); };
@@ -47,6 +54,12 @@ public partial class PlanarRegionMemberDialog : System.Windows.Window
         };
         stripPreview.ModelClicked += (x, y) => _vm.OnStripCanvasClick(x, y, stripPreview.ModelUnitsPerPixel);
         stripPreview.ModelHover += (x, y) => _vm.OnStripCanvasHover(x, y, stripPreview.ModelUnitsPerPixel);
+        yieldPreview.ModelClicked += (x, y) => _vm.OnYieldCanvasClick(x, y, yieldPreview.ModelUnitsPerPixel);
+        yieldPreview.ModelDoubleClicked += (_, _) => _vm.FinishYieldLineDrawing();
+        yieldPreview.ModelHover += (x, y) => _vm.HoverYieldLine(x, y, yieldPreview.ModelUnitsPerPixel);
+        yieldPreview.ModelDragStartRequested = (x, y) => _vm.BeginVertexDrag(x, y, yieldPreview.ModelUnitsPerPixel);
+        yieldPreview.ModelDragged += (x, y) => _vm.DragVertex(x, y, yieldPreview.ModelUnitsPerPixel);
+        yieldPreview.ModelDragEnded += () => _vm.EndVertexDrag();
 
         PreviewKeyDown += Window_PreviewKeyDown;
 
@@ -58,6 +71,8 @@ public partial class PlanarRegionMemberDialog : System.Windows.Window
     {
         // Событие всплывает из вложенных TabControl (грани армирования) — нужен только переход главных вкладок.
         if (_vm is null || !ReferenceEquals(e.OriginalSource, mainTabs)) return;
+        if (mainTabs.SelectedItem is not System.Windows.Controls.TabItem { Tag: "yield" })
+            _vm.CancelYieldLineDrawing();
         if (mainTabs.SelectedItem is System.Windows.Controls.TabItem { Tag: "strip" })
         {
             _vm.EnsureStripInitialized();
@@ -69,7 +84,29 @@ public partial class PlanarRegionMemberDialog : System.Windows.Window
             _vm.CancelStripAxisPicking();
             drawZoneToggle.IsChecked = false;
         }
+        if (mainTabs.SelectedItem is System.Windows.Controls.TabItem { Tag: "yield" })
+            _vm.RefreshYieldLinesPlot();
     }
+
+    void DrawYieldLine_Click(object sender, System.Windows.RoutedEventArgs e)
+    {
+        CommitFocusedTextBox();
+        if (_vm.IsDrawingYieldLine) _vm.FinishYieldLineDrawing();
+        else _vm.BeginYieldLineDrawing();
+        drawYieldToggle.IsChecked = _vm.IsDrawingYieldLine;
+    }
+
+    void DeleteYieldLine_Click(object sender, System.Windows.RoutedEventArgs e) => _vm.DeleteSelectedYieldLine();
+
+    void ClearYield_Click(object sender, System.Windows.RoutedEventArgs e)
+    {
+        if (_vm.YieldLines.Count > 0
+            && System.Windows.MessageBox.Show(Loc.S("PlanarYieldClearConfirm"), Title,
+                System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Question) == System.Windows.MessageBoxResult.Yes)
+            _vm.ClearYieldLines();
+    }
+
+    void FitYieldView_Click(object sender, System.Windows.RoutedEventArgs e) => yieldPreview.FitToView();
 
     void DrawZone_Click(object sender, System.Windows.RoutedEventArgs e)
     {
@@ -106,8 +143,27 @@ public partial class PlanarRegionMemberDialog : System.Windows.Window
                 _vm.CancelStripAxisPicking();
                 e.Handled = true;
                 break;
+            case System.Windows.Input.Key.Enter when _vm.IsDrawingYieldLine:
+                _vm.FinishYieldLineDrawing();
+                e.Handled = true;
+                break;
+            case System.Windows.Input.Key.Back when _vm.IsDrawingYieldLine:
+                _vm.UndoYieldLinePoint();
+                e.Handled = true;
+                break;
+            case System.Windows.Input.Key.Escape when _vm.IsDrawingYieldLine:
+                _vm.CancelYieldLineDrawing();
+                e.Handled = true;
+                break;
+            case System.Windows.Input.Key.Delete when !_vm.IsDrawingYieldLine && IsYieldTabActive
+                && System.Windows.Input.Keyboard.FocusedElement is not System.Windows.Controls.DataGridCell:
+                _vm.DeleteSelectedYieldLine();
+                e.Handled = true;
+                break;
         }
     }
+
+    bool IsYieldTabActive => mainTabs.SelectedItem is System.Windows.Controls.TabItem { Tag: "yield" };
 
     void Window_Loaded(object sender, System.Windows.RoutedEventArgs e)
     {
@@ -147,7 +203,7 @@ public partial class PlanarRegionMemberDialog : System.Windows.Window
     {
         CommitFocusedTextBox();
         bool rebarDirty = _vm.HasZones && _vm.RebarLayoutDirty;
-        if (!rebarDirty && !_vm.MeshSizeDirty) return;
+        if (!rebarDirty && !_vm.MeshSizeDirty && !_vm.YieldLinesDirty) return;
 
         string prompt = rebarDirty
             ? Loc.S("PlanarRegionRebarUnsavedChangesPrompt")
