@@ -719,6 +719,9 @@
                   <Button Content="{DynamicResource PlanarYieldDeleteLine}" Click="DeleteYieldLine_Click" Padding="8,2"/>
                   <Button Content="{DynamicResource PlanarYieldClear}" Click="ClearYield_Click" Padding="8,2"/>
                   <Separator/>
+                  <Button Content="{DynamicResource LimitTakeFromResult}" Click="TakeYieldFromResult_Click" Padding="8,2"
+                          ToolTip="{DynamicResource PlanarYieldTakeFromResultTip}"/>
+                  <Separator/>
                   <CheckBox IsChecked="{Binding SnapEnabled}" VerticalAlignment="Center" Margin="4,0,2,0"
                             Content="{DynamicResource PlanarRegionSnapLabel}"
                             ToolTip="{DynamicResource PlanarRegionSnapTip}"/>

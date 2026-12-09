@@ -1,7 +1,10 @@
 using System.Collections.ObjectModel;
 using System.Windows.Media;
+using CScore.Fem;
 using CScore.Planar;
 using CScore.PlateRebar;
+using CSlimit.Geometry;
+using OpenCS.Services.Limit;
 using OpenCS.Utilites;
 using OpenCS.Views;
 
@@ -217,6 +220,48 @@ public partial class PlanarRegionMemberVM
         YieldLines.Clear();
         SelectedYieldLine = null;
         RefreshYieldLinesPlot();
+    }
+
+    /// <summary>Сохранённые результаты МПР схемы, в плитах которых посчитана эта пластина (новые первыми).</summary>
+    public IReadOnlyList<(FemAnalysis Analysis, FemPlateLimitSummary Summary)> LimitResultsForMember()
+    {
+        if (_existingMember == null) return [];
+        var list = new List<(FemAnalysis Analysis, FemPlateLimitSummary Summary)>();
+        foreach (var a in _app.db.GetFemAnalyses(_schema.Id).Where(a => a.Kind == FemPlateLimitRunner.AnalysisKind && a.ResultId != null))
+            if (_app.db.GetCalcResultById(a.ResultId!.Value) is { } r && FemPlateLimitSummary.Parse(r.DataJson) is { } s
+                && PlateOf(s) != null)
+                list.Add((a, s));
+        return [.. list.OrderByDescending(x => x.Analysis.ResultId)];
+    }
+
+    FemLimitPlateSummary? PlateOf(FemPlateLimitSummary summary) =>
+        _existingMember == null ? null : summary.Plates.FirstOrDefault(p => p.Ok && p.MemberTags.Contains(_existingMember.ElemTag));
+
+    /// <summary>Механизм плиты, в которую входит пластина: линии с долей работы ≥ 0,1 % — в (u, v), обрезка по контуру
+    /// пластины (у составной плиты — по шву); заменяет схему. Возвращает число взятых линий (0 — схема не тронута).</summary>
+    public int TakeYieldLinesFromResult(FemPlateLimitSummary summary)
+    {
+        if (Hull == null || Hull.X.Count < 3 || PlateOf(summary) is not { } plate) return 0;
+        var hull = Hull.X.Zip(Hull.Y, (x, y) => new Pt(x, y)).ToList();
+        if (hull.Count > 1 && hull[0] == hull[^1]) hull.RemoveAt(hull.Count - 1);
+        var lines = new List<List<Pt>>();
+        foreach (var l in plate.Lines.Where(l => l.WorkShare >= 0.001 && l.Points.Count >= 2))
+        {
+            var uv = l.Points.Select(q =>
+            {
+                var d = new PlanarVector3(q[0], q[1], q.Length > 2 ? q[2] : 0) - _frame.Origin;
+                return new Pt(d.Dot(_frame.LocalX), d.Dot(_frame.LocalY));
+            }).ToList();
+            lines.AddRange(PolylineClip.Inside(uv, hull, 1e-6));
+        }
+        if (lines.Count == 0) return 0;
+        YieldLines.Clear();
+        foreach (var l in lines) AddYieldLineItem(l.Select(p => (p.X, p.Y)));
+        RenumberYieldLines();
+        YieldLinesDirty = true;
+        SelectedYieldLine = YieldLines.FirstOrDefault();
+        RefreshYieldLinesPlot();
+        return lines.Count;
     }
 
     YieldLineItemVM? YieldLineAt(double u, double v, double tol)

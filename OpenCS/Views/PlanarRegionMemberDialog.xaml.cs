@@ -106,6 +106,36 @@ public partial class PlanarRegionMemberDialog : System.Windows.Window
             _vm.ClearYieldLines();
     }
 
+    /// <summary>«Взять из результата»: механизм посчитанной постановки МПР в схему пластины; при нескольких постановках —
+    /// выбор из меню у кнопки.</summary>
+    void TakeYieldFromResult_Click(object sender, System.Windows.RoutedEventArgs e)
+    {
+        _vm.CancelYieldLineDrawing();
+        var results = _vm.LimitResultsForMember();
+        if (results.Count == 0) { System.Windows.MessageBox.Show(Loc.S("PlanarYieldNoResult"), Title); return; }
+        if (results.Count == 1) { Take(results[0].Summary); return; }
+
+        var menu = new System.Windows.Controls.ContextMenu();
+        foreach (var r in results)
+        {
+            var item = new System.Windows.Controls.MenuItem { Header = r.Analysis.Tag };
+            item.Click += (_, _) => Take(r.Summary);
+            menu.Items.Add(item);
+        }
+        menu.PlacementTarget = (System.Windows.UIElement)sender;
+        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+        menu.IsOpen = true;
+
+        void Take(OpenCS.Services.Limit.FemPlateLimitSummary s)
+        {
+            if (_vm.YieldLines.Count > 0
+                && System.Windows.MessageBox.Show(Loc.S("PlanarYieldReplaceConfirm"), Title,
+                    System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Question) != System.Windows.MessageBoxResult.Yes)
+                return;
+            if (_vm.TakeYieldLinesFromResult(s) == 0) System.Windows.MessageBox.Show(Loc.S("PlanarYieldNoLinesInResult"), Title);
+        }
+    }
+
     void FitYieldView_Click(object sender, System.Windows.RoutedEventArgs e) => yieldPreview.FitToView();
 
     void DrawZone_Click(object sender, System.Windows.RoutedEventArgs e)

@@ -362,6 +362,10 @@
     <system:String x:Key="PlanarYieldLinesList">Линии схемы излома</system:String>
     <system:String x:Key="PlanarYieldVertices">Вершины выбранной линии</system:String>
     <system:String x:Key="PlanarYieldHint">Щелчки — вершины, двойной щелчок или Enter — завершить, Backspace — убрать вершину, Esc — отмена. Вершины выбранной линии перетаскиваются мышью. Схема проверяется в постановке МПР с галочкой «Считать пользовательскую схему излома».</system:String>
+    <system:String x:Key="PlanarYieldNoResult">Нет посчитанных результатов МПР с этой пластиной.</system:String>
+    <system:String x:Key="PlanarYieldReplaceConfirm">Заменить схему пластины механизмом из результата?</system:String>
+    <system:String x:Key="PlanarYieldNoLinesInResult">В механизме нет линий в пределах этой пластины.</system:String>
+    <system:String x:Key="PlanarYieldTakeFromResultTip">Взять линии механизма, найденного расчётом МПР, в пределах этой пластины — для правки</system:String>
     <system:String x:Key="PlanarRegionMeshBuilding">Построение сетки «{0}»…</system:String>
     <system:String x:Key="PlanarRegionMeshSizeSaved">Размер КЭ области «{0}» сохранён: {1} м</system:String>
     <system:String x:Key="PlanarRegionMeshToSchemaHint">В сетку схемы она попадёт по кнопке «Построить сетку схемы» в редакторе (Gmsh повторно не запускается)</system:String>

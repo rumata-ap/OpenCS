@@ -1,3 +1,4 @@
+using OpenCS.Services.Limit;
 using OpenCS.Utilites;
 using OpenCS.ViewModels;
 using Xunit;
@@ -93,6 +94,40 @@ public sealed class PlanarRegionMemberVmYieldLinesTests : IDisposable
             Assert.True(vm.TrySave(out var member));
             var region = app.db.GetPlanarRegions(member!.SchemaId).Single(r => r.Id == member.PlanarRegionId);
             Assert.Equal(3, Assert.Single(region.YieldLines).Points.Count);
+        });
+    }
+
+    [Fact]
+    public void TakeFromResult_ClipsToPlate_AndReplaces()
+    {
+        PlanarRegionMemberVmFixture.WithVm((vm, _) =>
+        {
+            vm.SnapEnabled = false;
+            Draw(vm, (1, 1), (2, 2));
+            var summary = new FemPlateLimitSummary
+            {
+                Plates =
+                [
+                    new FemLimitPlateSummary
+                    {
+                        Tag = "Плита 1 + П2", MemberTags = ["Плита 1", "П2"], Status = "ok", Lambda = 1,
+                        Lines =
+                        [
+                            new FemLimitLineSummary { Sign = 1, WorkShare = 0.5, Points = [[0, 0, 0], [20, 20, 0]] },   // через шов x = 10
+                            new FemLimitLineSummary { Sign = -1, WorkShare = 0.0001, Points = [[0, 5, 0], [10, 5, 0]] }, // доля < 0,1 % — пропуск
+                        ],
+                    },
+                ],
+            };
+            Assert.Equal(1, vm.TakeYieldLinesFromResult(summary));
+            var l = Assert.Single(vm.YieldLines);
+            Assert.Equal(10, l.Vertices[^1].U, 6);
+            Assert.Equal(10, l.Vertices[^1].V, 6);
+            Assert.True(vm.YieldLinesDirty);
+
+            var other = new FemPlateLimitSummary { Plates = [new FemLimitPlateSummary { Tag = "П3", MemberTags = ["П3"], Lambda = 1 }] };
+            Assert.Equal(0, vm.TakeYieldLinesFromResult(other));   // пластины нет в результате — схема не трогается
+            Assert.Single(vm.YieldLines);
         });
     }
 

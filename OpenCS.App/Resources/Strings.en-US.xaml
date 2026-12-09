@@ -362,6 +362,10 @@
     <system:String x:Key="PlanarYieldLinesList">Yield-line pattern</system:String>
     <system:String x:Key="PlanarYieldVertices">Vertices of the selected line</system:String>
     <system:String x:Key="PlanarYieldHint">Clicks add vertices, double-click or Enter finishes, Backspace removes a vertex, Esc cancels. Drag vertices of the selected line with the mouse. The pattern is checked by a limit analysis with “Check user yield-line pattern” on.</system:String>
+    <system:String x:Key="PlanarYieldNoResult">No computed limit analysis results include this plate.</system:String>
+    <system:String x:Key="PlanarYieldReplaceConfirm">Replace the plate pattern with the mechanism from the result?</system:String>
+    <system:String x:Key="PlanarYieldNoLinesInResult">The mechanism has no lines within this plate.</system:String>
+    <system:String x:Key="PlanarYieldTakeFromResultTip">Take the lines of the mechanism found by the limit analysis within this plate, for editing</system:String>
     <system:String x:Key="PlanarRegionMeshBuilding">Building mesh "{0}"…</system:String>
     <system:String x:Key="PlanarRegionMeshSizeSaved">Region "{0}" element size saved: {1} m</system:String>
     <system:String x:Key="PlanarRegionMeshToSchemaHint">It enters the schema mesh with "Build schema mesh" in the editor (Gmsh is not rerun)</system:String>
