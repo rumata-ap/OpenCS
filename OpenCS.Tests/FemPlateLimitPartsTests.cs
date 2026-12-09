@@ -27,13 +27,13 @@ public sealed class FemPlateLimitPartsTests(ITestOutputHelper output)
     static PlateRebarLayer Layer(double asx, double asy, bool top) =>
         new() { Asx = asx, Asy = asy, Zsx = top ? 0.064 : -0.064, Zsy = top ? 0.052 : -0.052 };
 
-    static PlateSection Section(int id = 1, double asx = Area12 / 2, double asy = Area12 / 2) => new()
+    internal static PlateSection Section(int id = 1, double asx = Area12 / 2, double asy = Area12 / 2) => new()
     {
         Id = id, Tag = "П200", H = 0.2, ConcreteMaterialId = 1, RebarMaterialId = 2,
         RebarLayers = [Layer(asx, asy, false), Layer(asx, asy, true)],
     };
 
-    static PlanarRegion Region(int id, double x0, double y0, double x1, double y1, double z = 0, Frame3D? frame = null)
+    internal static PlanarRegion Region(int id, double x0, double y0, double x1, double y1, double z = 0, Frame3D? frame = null)
     {
         var f = frame ?? Frame3D.Identity with { Origin = new PlanarVector3(0, 0, z) };
         var r = PlanarRegion.CreateFromContour(new Contour { X = [x0, x1, x1, x0], Y = [y0, y0, y1, y1] }, frame: f, tag: $"R{id}");
@@ -41,18 +41,18 @@ public sealed class FemPlateLimitPartsTests(ITestOutputHelper output)
         return r;
     }
 
-    static FemMember Plate(int id, string tag, int region, int section = 1) => new()
+    internal static FemMember Plate(int id, string tag, int region, int section = 1) => new()
     {
         Id = id, ElemTag = tag, ElemType = "shell", PlanarRegionId = region, PlateSectionId = section, Kind = "plate",
     };
 
     /// <summary>Шарнирная линия в общих осях на КонЭ <paramref name="member"/>.</summary>
-    static FemLineSupport Line(string member, double x1, double y1, double x2, double y2, double z = 0, int mask = 4) => new()
+    internal static FemLineSupport Line(string member, double x1, double y1, double x2, double y2, double z = 0, int mask = 4) => new()
     {
         MemberTag = member, X1 = x1, Y1 = y1, Z1 = z, X2 = x2, Y2 = y2, Z2 = z, Mask = mask,
     };
 
-    static FemLimitSchemaData Data(IReadOnlyList<FemMember> members, IReadOnlyList<PlanarRegion> regions, IReadOnlyList<FemLineSupport> lines,
+    internal static FemLimitSchemaData Data(IReadOnlyList<FemMember> members, IReadOnlyList<PlanarRegion> regions, IReadOnlyList<FemLineSupport> lines,
         IReadOnlyList<PlateSection>? sections = null, IReadOnlyList<FemSpring>? springs = null, IReadOnlyList<FemMeshNode>? nodes = null) => new()
     {
         Members = members, Regions = regions, LineSupports = lines,
@@ -62,7 +62,7 @@ public sealed class FemPlateLimitPartsTests(ITestOutputHelper output)
     };
 
     /// <summary>Контур 6 × 6 шарнирно по четырём сторонам — линиями на тех КонЭ, которым принадлежит сторона.</summary>
-    static List<FemLineSupport> Edges6(Func<double, double, string> owner)
+    internal static List<FemLineSupport> Edges6(Func<double, double, string> owner)
     {
         var l = new List<FemLineSupport>();
         for (int k = 0; k < 6; k++)
