@@ -216,4 +216,38 @@ public sealed class FemPlateLimitPartsTests(ITestOutputHelper output)
         var i = FemPlateLimitModelBuilder.Build(Data([m], [Region(1, 0, 0, 6, 6)], Edges6((_, _) => "P1")), new());
         Assert.Contains(i.Plates[0].Diagnostics, d => d.Code == "limit_no_plate_section" && d.IsError);
     }
+
+    static YieldLinePolyline YL(params (double U, double V)[] pts) =>
+        new() { Points = [.. pts.Select(p => new RebarZonePoint { U = p.U, V = p.V })] };
+
+    /// <summary>Схема пользователя собирается из пластин: у составной плиты куски частей складываются, флаг снят — линий нет.</summary>
+    [Fact]
+    public void UserLines_FromRegions_TwoParts_AndFlag()
+    {
+        var r1 = Region(1, 0, 0, 3, 6);
+        var r2 = Region(2, 3, 0, 6, 6);
+        r1.YieldLines = [YL((0, 0), (3, 3)), YL((0, 6), (3, 3))];
+        r2.YieldLines = [YL((3, 3), (6, 0)), YL((3, 3), (6, 6))];
+        var data = Data([Plate(1, "П1", 1), Plate(2, "П2", 2)], [r1, r2], Edges6((x, _) => x < 3 ? "П1" : "П2"));
+
+        var input = FemPlateLimitModelBuilder.Build(data, new FemPlateLimitParams());
+        var plate = Assert.Single(input.Plates);
+        Assert.Equal(4, plate.Model.UserYieldLines.Count);
+        Assert.Contains(plate.Model.UserYieldLines, l => l.Points.Any(p => Math.Abs(p.X - 6) < 1e-9 && Math.Abs(p.Y) < 1e-9));
+
+        var off = FemPlateLimitModelBuilder.Build(data, new FemPlateLimitParams { UseUserYieldLines = false });
+        Assert.Empty(off.Plates[0].Model.UserYieldLines);
+    }
+
+    /// <summary>Линия, ни одна вершина которой не в плите, пропускается с предупреждением.</summary>
+    [Fact]
+    public void UserLines_OutsidePlate_Warning()
+    {
+        var r = Region(1, 0, 0, 6, 6);
+        r.YieldLines = [YL((0, 0), (6, 6)), YL((10, 10), (12, 12))];
+        var data = Data([Plate(1, "П1", 1)], [r], Edges6((_, _) => "П1"));
+        var input = FemPlateLimitModelBuilder.Build(data, new FemPlateLimitParams());
+        Assert.Single(input.Plates[0].Model.UserYieldLines);
+        Assert.Contains("линия 2 пластины «П1» вне плиты", Diag(input));
+    }
 }

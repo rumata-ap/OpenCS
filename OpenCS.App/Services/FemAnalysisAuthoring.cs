@@ -105,9 +105,6 @@ public static class FemAnalysisAuthoring
                 Load("load", a.LoadExpressionJson);
                 var lim = p.Limit ?? new Limit.FemPlateLimitParams();
                 if (lim.H is { } step && !(step >= 0.01 && step <= 5)) e.Add(new("limit.h", Loc.S("FemLimitHInvalid")));
-                for (int i = 0; i < lim.YieldLines.Count; i++)
-                    if (lim.YieldLines[i].Count < 2 || lim.YieldLines[i].Any(q => q.Length != 2 || !double.IsFinite(q[0]) || !double.IsFinite(q[1])))
-                        e.Add(new($"limit.yieldLines[{i}]", Loc.S("FemLimitYieldLineInvalid")));
                 break;
         }
         return e;

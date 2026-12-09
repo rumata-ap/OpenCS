@@ -152,29 +152,38 @@ public static partial class FemPlateLimitModelBuilder
             var final = Supports(data, plate, parts, regions, supports);
             var withMoments = Moments(data, p, final, parts, partPolygons, regions);
             FemPlateLimitLoads.Apply(data, withMoments, parts);
-            withMoments.Model.UserYieldLines.AddRange(UserLines(p, withMoments));
+            withMoments.Model.UserYieldLines.AddRange(UserLines(p, withMoments, parts, regions));
             yield return withMoments;
         }
     }
 
-    /// <summary>Линии излома пользователя: ломаные в общих X, Y — проекция вдоль Z на плоскость плиты; плите отдаются
-    /// линии, хотя бы одна вершина которых попадает в неё.</summary>
-    static IEnumerable<UserYieldLine> UserLines(FemPlateLimitParams p, FemLimitPlate plate)
+    /// <summary>Линии излома пользователя из областей частей плиты: (u, v) области → общие → оси плиты. Куски частей
+    /// складываются (стык на шве не нужен: CSlimit находит пересечения и притягивает вершины к контуру). Линия без
+    /// вершин в плите пропускается с предупреждением.</summary>
+    static IEnumerable<UserYieldLine> UserLines(FemPlateLimitParams p, FemLimitPlate plate, List<FemMember> parts,
+        Dictionary<int, PlanarRegion> regions)
     {
-        var n = plate.Frame.LocalZ;
-        if (Math.Abs(n.Z) < 1e-9) yield break;
-        foreach (var line in p.YieldLines)
+        if (!p.UseUserYieldLines) yield break;
+        foreach (var m in parts)
         {
-            if (line.Count < 2 || line.Any(q => q.Length < 2)) continue;
-            var pts = line.Select(q =>
+            var r = regions[m.PlanarRegionId!.Value];
+            int k = 0;
+            foreach (var pts in RegionLinesLocal(r, plate))
             {
-                // точка на плоскости плиты над (x, y): z из уравнения плоскости
-                double z = plate.Frame.Origin.Z - ((q[0] - plate.Frame.Origin.X) * n.X + (q[1] - plate.Frame.Origin.Y) * n.Y) / n.Z;
-                return plate.ToLocal(new PlanarVector3(q[0], q[1], z));
-            }).ToList();
-            if (pts.Any(q => plate.Contains(q, Tol))) yield return new UserYieldLine(pts);
+                k++;
+                if (pts.Count < 2) continue;
+                if (pts.Any(q => plate.Contains(q, Tol))) yield return new UserYieldLine(pts);
+                else plate.Diagnostics.Add(new("limit_user_line_outside",
+                    $"Плита «{plate.Tag}»: линия {k} пластины «{m.ElemTag}» вне плиты — пропущена.", false, [m.ElemTag]));
+            }
         }
     }
+
+    /// <summary>Линии схемы области в осях плиты (по одной на линию, в порядке хранения).</summary>
+    internal static IEnumerable<List<Pt>> RegionLinesLocal(PlanarRegion r, FemLimitPlate plate) =>
+        r.YieldLines.Select(l => l.Points
+            .Select(q => plate.ToLocal(PlanarBoundaryFrameConverter.ToGlobalPoint(r.Frame, new PlanarVector3(q.U, q.V, 0))))
+            .ToList());
 
     internal static List<PlanarVector3> OpenLoop(Contour c)
     {

@@ -20,12 +20,12 @@ public sealed class FemPlateLimitParams
     [JsonConverter(typeof(JsonStringEnumConverter))]
     public CalcType CalcType { get; set; } = CalcType.C;
 
-    /// <summary>Линии излома пользователя: ломаные [x, y] в общих осях (проекция на плиту вдоль Z).</summary>
-    public List<List<double[]>> YieldLines { get; set; } = [];
+    /// <summary>Проверять схемы линий излома пластин (<see cref="CScore.Planar.PlanarRegion.YieldLines"/>) вместе с
+    /// автопоиском; false — только автопоиск.</summary>
+    public bool UseUserYieldLines { get; set; } = true;
 
     public FemPlateLimitParams Clone() => new()
     {
-        H = H, Plates = [.. Plates], Moments = Moments, CalcType = CalcType,
-        YieldLines = YieldLines.Select(l => l.Select(p => (double[])p.Clone()).ToList()).ToList(),
+        H = H, Plates = [.. Plates], Moments = Moments, CalcType = CalcType, UseUserYieldLines = UseUserYieldLines,
     };
 }

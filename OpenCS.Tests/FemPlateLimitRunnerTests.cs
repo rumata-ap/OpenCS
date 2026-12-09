@@ -2,6 +2,9 @@ using System.Diagnostics;
 using System.IO;
 using CScore;
 using CScore.Fem;
+using CScore.Planar;
+using CScore.PlateRebar;
+using OpenCS.Utilites;
 using CSlimit.Geometry;
 using CSlimit.Plates;
 using OpenCS.Services.Limit;
@@ -116,7 +119,9 @@ public sealed class FemPlateLimitRunnerTests(ITestOutputHelper output) : IDispos
     {
         var (db, schema, analysis) = await FemPlateLimitBuilderTests.Wizard(_dir, FemPlateLimitBuilderTests.Square("pinned"));
         using var _ = db;
-        var p = new FemPlateLimitParams { H = 0.5, YieldLines = [[[0, 0], [6, 6]], [[6, 0], [0, 6]]] };
+        var r = db.GetPlanarRegions(schema.Id).Single();
+        SetLines(db, schema, [Uv(r, 0, 0), Uv(r, 6, 6)], [Uv(r, 6, 0), Uv(r, 0, 6)]);
+        var p = new FemPlateLimitParams { H = 0.5 };
         var s = FemPlateLimitRunner.Solve(FemLimitSchemaData.Load(db, schema.Id, analysis), analysis, p);
         var plate = s.Plates[0];
         output.WriteLine($"λ {plate.Lambda:F4}, по диагоналям {plate.UserLambda:F4}");
@@ -125,11 +130,49 @@ public sealed class FemPlateLimitRunnerTests(ITestOutputHelper output) : IDispos
         Assert.NotEmpty(plate.UserLines);
         Assert.Contains(s.Describe(), l => l.Contains("по схеме пользователя"));
 
-        var lone = new FemPlateLimitParams { H = 0.5, YieldLines = [[[2, 3], [4, 3]]] };
-        var s2 = FemPlateLimitRunner.Solve(FemLimitSchemaData.Load(db, schema.Id, analysis), analysis, lone);
+        // флаг снят — схема пластины не считается
+        var off = FemPlateLimitRunner.Solve(FemLimitSchemaData.Load(db, schema.Id, analysis), analysis,
+            new FemPlateLimitParams { H = 0.5, UseUserYieldLines = false });
+        Assert.Null(off.Plates[0].UserLambda);
+        Assert.Null(off.Plates[0].UserMessage);
+
+        SetLines(db, schema, [Uv(r, 2, 3), Uv(r, 4, 3)]);
+        var s2 = FemPlateLimitRunner.Solve(FemLimitSchemaData.Load(db, schema.Id, analysis), analysis, p);
         output.WriteLine(s2.Plates[0].UserMessage);
         Assert.Null(s2.Plates[0].UserLambda);
         Assert.StartsWith("По заданным линиям излома плита не может стать механизмом", s2.Plates[0].UserMessage);
+    }
+
+    /// <summary>Правка схемы излома пластины меняет отпечаток — сохранённый результат устаревает.</summary>
+    [Fact]
+    public async Task UserLines_EditInvalidatesResult()
+    {
+        var (db, schema, analysis) = await FemPlateLimitBuilderTests.Wizard(_dir, FemPlateLimitBuilderTests.Square("pinned"));
+        using var _db = db;
+        With(analysis, new FemPlateLimitParams { H = 0.5 });
+        var s = FemPlateLimitRunner.Solve(FemLimitSchemaData.Load(db, schema.Id, analysis), analysis, FemPlateLimitRunner.Params(analysis));
+        var result = new CalcResult { TaskKind = FemPlateLimitRunner.TaskKind, TaskTag = analysis.Tag, Status = "ok", DataJson = s.ToJson() };
+        db.SaveCalcResult(result);
+        analysis.ResultId = result.Id;
+        Assert.NotNull(FemPlateLimitRunner.Current(db, analysis, out _));
+        var r = db.GetPlanarRegions(schema.Id).Single();
+        SetLines(db, schema, [Uv(r, 0, 0), Uv(r, 6, 6)]);
+        Assert.Null(FemPlateLimitRunner.Current(db, analysis, out _));
+    }
+
+    static void SetLines(DatabaseService db, FemSchema schema, params (double U, double V)[][] lines)
+    {
+        var region = db.GetPlanarRegions(schema.Id).Single();
+        region.YieldLines = [.. lines.Select(l => new YieldLinePolyline
+            { Points = [.. l.Select(p => new RebarZonePoint { U = p.U, V = p.V })] })];
+        db.UpdatePlanarRegion(region, schema.Id);
+    }
+
+    /// <summary>Общая точка плиты (x, y) → оси области (u, v).</summary>
+    static (double U, double V) Uv(PlanarRegion r, double x, double y)
+    {
+        var g = new PlanarVector3(x, y, r.Frame.Origin.Z) - r.Frame.Origin;
+        return (g.Dot(r.Frame.LocalX), g.Dot(r.Frame.LocalY));
     }
 
     [Fact]
