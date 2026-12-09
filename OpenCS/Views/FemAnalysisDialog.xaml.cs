@@ -26,9 +26,6 @@ public partial class FemAnalysisDialog : Window
     readonly StageRow _single = new();
     /// <summary>Параметры МПР плит (панель LimitPanel).</summary>
     readonly ViewModels.LimitPlateParamsVM _limit = new();
-
-    /// <summary>Сохранённая сводка МПР правимой постановки — для «Взять из результата»; null — нет.</summary>
-    public Services.Limit.FemPlateLimitSummary? LimitResult { get => _limit.Result; set => _limit.Result = value; }
     readonly ViewModels.FemLinearCasesVM _linearCases;
     /// <summary>Элементы пакета секущего CSfea (комбинации и загружения, отмеченные в окне выбора).</summary>
     readonly System.Collections.ObjectModel.ObservableCollection<ViewModels.FemLoadSource> _batch = [];
@@ -1154,15 +1151,6 @@ public partial class FemAnalysisDialog : Window
 
     /// <summary>Постановка по состоянию окна без закрытия — для тестов разметки.</summary>
     internal FemAnalysis? BuildForTest(string caption) => BuildAnalysis(caption);
-
-    /// <summary>
-    /// «Добавить линию»: фокус — в поле вершин новой линии. Иначе фокус остаётся на кнопке, набранное никуда не
-    /// попадает, а Enter нажимает OK и закрывает окно (ручная проверка 08.12).
-    /// </summary>
-    void LimitAddLine_Click(object sender, RoutedEventArgs e) =>
-        // Click раньше команды: новая линия выбирается и поле включается после неё — фокус в очередь диспетчера.
-        Dispatcher.BeginInvoke(() => { LimitLineTextBox.Focus(); LimitLineTextBox.SelectAll(); },
-            System.Windows.Threading.DispatcherPriority.Input);
 
     /// <summary>МПР плит: эталонная нагрузка — строкой нагрузки окна, параметры — панели МПР; null — ошибка (показана).</summary>
     FemAnalysis? BuildLimitAnalysis(string caption)

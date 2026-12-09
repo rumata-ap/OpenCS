@@ -3413,7 +3413,6 @@
     <system:String x:Key="FemAnalysisKindCsfeaBuckling">Effective lengths — CSfea</system:String>
     <system:String x:Key="FemAnalysisKindLimitPlate">Plate limit analysis (yield lines)</system:String>
     <system:String x:Key="FemLimitHInvalid">The subdivision step is from 0.01 to 5 m or automatic ("auto" in a console document).</system:String>
-    <system:String x:Key="FemLimitYieldLineInvalid">A yield line is a polyline of at least two vertices [x, y] with given coordinates.</system:String>
     <system:String x:Key="LimitPanelHint">Upper-bound collapse load of plates (kinematic method): pure bending, columns and walls are rigid supports, ribs are ignored. The reference load is the one chosen above; the limit load is λ × reference.</system:String>
     <system:String x:Key="LimitHLabel">Hidden subdivision step, m</system:String>
     <system:String x:Key="LimitHAuto">automatic</system:String>
@@ -3422,13 +3421,10 @@
     <system:String x:Key="LimitMomentsNdm">Strip NDM</system:String>
     <system:String x:Key="LimitCalcTypeLabel">Material characteristics</system:String>
     <system:String x:Key="LimitPlatesLabel">Plates (tags separated by commas; empty — all)</system:String>
-    <system:String x:Key="LimitLinesHeader">User yield lines — additional check</system:String>
-    <system:String x:Key="LimitLinesHint">Vertices of the selected line — one "x y" per row, m, global axes (space with a dot or ";" with a comma); the line is projected onto the plate along Z.</system:String>
-    <system:String x:Key="LimitAddLine">Add line</system:String>
-    <system:String x:Key="LimitRemoveLine">Remove</system:String>
     <system:String x:Key="LimitTakeFromResult">Take from result</system:String>
+    <system:String x:Key="LimitUseUserYieldLines">Check user yield-line pattern</system:String>
+    <system:String x:Key="LimitUseUserYieldLinesTip">For plates whose plate editor has a drawn yield-line pattern, it is checked in addition to the automatic search — the result shows both λ.</system:String>
     <system:String x:Key="LimitYieldLineCaption">Line {0} — {1} vert.</system:String>
-    <system:String x:Key="LimitYieldLineError">Line {0}:</system:String>
     <system:String x:Key="LimitResultNoMechanism">no mechanism found</system:String>
     <system:String x:Key="LimitLineBottom">sagging (tension at the bottom)</system:String>
     <system:String x:Key="LimitLineTop">hogging (tension at the top)</system:String>
@@ -7837,6 +7833,8 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="CliFemShellNoRegion">Schema «{0}»: plate «{1}» has no region — not exported.</system:String>
    <system:String x:Key="CliFemErrPoint">a point [x, y, z] in metres is required</system:String>
    <system:String x:Key="CliFemErrLoop">a loop of at least three points [x, y, z] is required</system:String>
+   <system:String x:Key="CliFemErrPolyline">a polyline of at least two points [x, y, z] is required</system:String>
+   <system:String x:Key="CliLimitYieldLinesMoved">Yield lines are set on the plate: femSchemas[].members[].region.yieldLines ([x, y, z] points in global axes); in the analysis — limit.useUserYieldLines.</system:String>
    <system:String x:Key="CliFemErrNodeTag">node tag must be a positive integer</system:String>
    <system:String x:Key="CliFemErrBeamNodes">a bar needs two different nodes</system:String>
    <system:String x:Key="CliFemErrRange">value out of range ({0}; {1})</system:String>

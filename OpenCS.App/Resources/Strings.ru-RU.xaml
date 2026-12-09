@@ -3413,7 +3413,6 @@
     <system:String x:Key="FemAnalysisKindCsfeaBuckling">Расчётные длины — CSfea</system:String>
     <system:String x:Key="FemAnalysisKindLimitPlate">Предельное равновесие плит (МПР)</system:String>
     <system:String x:Key="FemLimitHInvalid">Шаг разбивки — от 0,01 до 5 м или подбор сам (в документе консоли — «auto»).</system:String>
-    <system:String x:Key="FemLimitYieldLineInvalid">Линия излома — ломаная хотя бы из двух вершин [x, y] с заданными координатами.</system:String>
     <system:String x:Key="LimitPanelHint">Оценка сверху предельной нагрузки плит (кинематический метод): чистый изгиб, колонны и стены — жёсткие опоры, рёбра не учитываются. Эталонная нагрузка — выбранная выше; предельная — λ × эталонная.</system:String>
     <system:String x:Key="LimitHLabel">Шаг скрытой разбивки, м</system:String>
     <system:String x:Key="LimitHAuto">подобрать сам</system:String>
@@ -3422,13 +3421,10 @@
     <system:String x:Key="LimitMomentsNdm">НДМ полосы</system:String>
     <system:String x:Key="LimitCalcTypeLabel">Характеристики материалов</system:String>
     <system:String x:Key="LimitPlatesLabel">Плиты (теги через запятую; пусто — все)</system:String>
-    <system:String x:Key="LimitLinesHeader">Линии излома пользователя — дополнительная проверка</system:String>
-    <system:String x:Key="LimitLinesHint">Вершины выбранной линии — по строке «x y», м, в общих осях (через пробел с точкой или через «;» с запятой); линия проецируется на плиту вдоль Z.</system:String>
-    <system:String x:Key="LimitAddLine">Добавить линию</system:String>
-    <system:String x:Key="LimitRemoveLine">Удалить</system:String>
     <system:String x:Key="LimitTakeFromResult">Взять из результата</system:String>
+    <system:String x:Key="LimitUseUserYieldLines">Считать пользовательскую схему излома</system:String>
+    <system:String x:Key="LimitUseUserYieldLinesTip">У плит, у которых в редакторе пластины нарисована схема линий излома, кроме автопоиска считается и она — в результате две λ.</system:String>
     <system:String x:Key="LimitYieldLineCaption">Линия {0} — {1} верш.</system:String>
-    <system:String x:Key="LimitYieldLineError">Линия {0}:</system:String>
     <system:String x:Key="LimitResultNoMechanism">механизм не найден</system:String>
     <system:String x:Key="LimitLineBottom">пролётная (растяжение снизу)</system:String>
     <system:String x:Key="LimitLineTop">опорная (растяжение сверху)</system:String>
@@ -7837,6 +7833,8 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="CliFemShellNoRegion">Схема «{0}»: пластина «{1}» без области — не выгружена.</system:String>
    <system:String x:Key="CliFemErrPoint">нужна точка [x, y, z] в метрах</system:String>
    <system:String x:Key="CliFemErrLoop">нужен контур — не меньше трёх точек [x, y, z]</system:String>
+   <system:String x:Key="CliFemErrPolyline">нужна ломаная — не меньше двух точек [x, y, z]</system:String>
+   <system:String x:Key="CliLimitYieldLinesMoved">Линии излома задаются у пластины: femSchemas[].members[].region.yieldLines (точки [x, y, z] в общих осях); в постановке — limit.useUserYieldLines.</system:String>
    <system:String x:Key="CliFemErrNodeTag">тег узла — целое положительное число</system:String>
    <system:String x:Key="CliFemErrBeamNodes">у стержня два разных узла</system:String>
    <system:String x:Key="CliFemErrRange">значение вне диапазона ({0}; {1})</system:String>
