@@ -60,7 +60,7 @@ sealed class FemAnalysesKind : IModelKind
     static readonly string[] BatchKeys = ["items", "step", "max", "stopAtLimit", "recording", "longTerm", "longTermDeflection", "imperfections"];
     static readonly string[] ImpKeys = ["loadCase", "bothSigns"];
     static readonly string[] StiffKeys = ["analysis", "batchIndex", "longTerm"];
-    static readonly string[] LimitKeys = ["h", "plates", "moments", "calcType", "yieldLines"];
+    static readonly string[] LimitKeys = ["h", "plates", "moments", "calcType", "useUserYieldLines"];
     static readonly string[] BucklingKeys = ["modes", "forces", "method", "sway", "swayX", "swayY", "swayStiffness", "gFixed", "gPinned"];
     static readonly string[] OpenSeesKeys = ["physical", "concreteTension", "materials", "mainModel", "steelModel", "hardeningMpa", "element"];
     static readonly string[] PlateRebar = [FemCheckRebarSource.Section, FemCheckRebarSource.Assigned, FemCheckRebarSource.Selected, FemCheckRebarSource.Layout];
@@ -189,8 +189,7 @@ sealed class FemAnalysesKind : IModelKind
                     ["plates"] = new JsonArray(lp.Plates.Select(t => (JsonNode)JsonValue.Create(t)!).ToArray()),
                     ["moments"] = lp.Moments == OpenCS.Services.Limit.PlateLimitMomentModel.Ndm ? "ndm" : "formulas",
                     ["calcType"] = lp.CalcType.ToString(),
-                    ["yieldLines"] = new JsonArray(lp.YieldLines.Select(l => (JsonNode)new JsonArray(
-                        l.Select(q => (JsonNode)new JsonArray(R(q[0]), R(q[1]))).ToArray())).ToArray()),
+                    ["useUserYieldLines"] = lp.UseUserYieldLines,
                 };
                 break;
             case "openseesNonlinear":
@@ -955,7 +954,9 @@ sealed class FemAnalysesKind : IModelKind
 
     static void ReadLimit(JsonObject o, OpenCS.Services.Limit.FemPlateLimitParams l, string path, ModelErrors errors)
     {
-        Unknown(o, LimitKeys, path, errors);
+        // Старый ключ: линии излома теперь задаются у пластины (region.yieldLines) — ошибка с подсказкой, не «неизвестный ключ».
+        if (o["yieldLines"] is not null) errors.Add($"{path}.yieldLines", Loc.S("CliLimitYieldLinesMoved"));
+        Unknown(o, [.. LimitKeys, "yieldLines"], path, errors);
         if (o["h"] is JsonValue hv)
         {
             if (hv.TryGetValue(out string? hs) && hs == "auto") l.H = null;
@@ -976,21 +977,7 @@ sealed class FemAnalysesKind : IModelKind
             if (CalcTypes.Contains(ct)) l.CalcType = Enum.Parse<CalcType>(ct);
             else errors.Add($"{path}.calcType", string.Format(Loc.S("CliModelErrOneOf"), string.Join(", ", CalcTypes)));
         }
-        if (o["yieldLines"] is JsonArray ya)
-        {
-            var lines = new List<List<double[]>>();
-            for (int i = 0; i < ya.Count; i++)
-            {
-                var pts = ya[i] is JsonArray la
-                    ? la.Select(q => q is JsonArray { Count: 2 } xy && xy[0] is JsonValue a && a.TryGetValue(out double x)
-                        && xy[1] is JsonValue b && b.TryGetValue(out double y) && double.IsFinite(x) && double.IsFinite(y) ? new[] { x, y } : null).ToList()
-                    : null;
-                if (pts == null || pts.Count < 2 || pts.Any(q => q == null)) errors.Add($"{path}.yieldLines[{i}]", Loc.S("FemLimitYieldLineInvalid"));
-                else lines.Add(pts!);
-            }
-            l.YieldLines = lines;
-        }
-        else if (o["yieldLines"] is not null) errors.Add($"{path}.yieldLines", Loc.S("CliModelErrNotArray"));
+        if (SectionJson.Bool(o, "useUserYieldLines", path, errors) is bool use) l.UseUserYieldLines = use;
     }
 
     static void ReadOpenSees(JsonObject o, FemAnalysisParams p, string path, ModelErrors errors)

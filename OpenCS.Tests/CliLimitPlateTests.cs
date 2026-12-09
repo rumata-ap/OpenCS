@@ -81,12 +81,33 @@ public sealed class CliLimitPlateTests(ITestOutputHelper output) : IDisposable
     }
 
     [Fact]
-    public async Task AutoH_YieldLines_AndFieldErrors()
+    public async Task AutoH_PlateYieldLines_AndFieldErrors()
     {
         string project = await Project();
+
+        // Схема излома — у пластины: выгрузка схемы, yieldLines в области пластины, обратная загрузка.
+        string s1 = Path.Combine(_dir, "s1.json");
+        Assert.Equal(CliExitCode.Ok, (await Run("export", "model", project, "--to", s1, "--only", "femSchemas")).Code);
+        var doc = JsonNode.Parse(File.ReadAllText(s1))!;
+        var shell = doc["femSchemas"]![0]!["members"]!.AsArray().Single(m => m!["type"]!.GetValue<string>() == "shell")!;
+        shell["region"]!["yieldLines"] = JsonNode.Parse("[ [[0, 0, 0], [6, 6, 0]], [[6, 0, 0], [0, 6, 0]] ]");
+        var withLines = await Run("apply", project, Doc("s2.json", doc.ToJsonString()));
+        Assert.True(withLines.Code == CliExitCode.Ok, withLines.Err + withLines.Out);
+
+        // Круговой обмен: выгрузка возвращает те же точки в общих осях.
+        string s3 = Path.Combine(_dir, "s3.json");
+        Assert.Equal(CliExitCode.Ok, (await Run("export", "model", project, "--to", s3, "--only", "femSchemas")).Code);
+        var back = JsonNode.Parse(File.ReadAllText(s3))!["femSchemas"]![0]!["members"]!.AsArray()
+            .Single(m => m!["type"]!.GetValue<string>() == "shell")!["region"]!["yieldLines"]!.AsArray();
+        Assert.Equal(2, back.Count);
+        Assert.Equal(6, back[0]![1]![0]!.GetValue<double>(), 6);
+        Assert.Equal(6, back[0]![1]![1]!.GetValue<double>(), 6);
+        Assert.Equal(6, back[1]![0]![0]!.GetValue<double>(), 6);
+        Assert.Equal(0, back[1]![0]![1]!.GetValue<double>(), 6);
+
         var ok = await Run("apply", project, Doc("b.json", """
             { "format": "opencs-model", "version": 1, "femAnalyses": [ { "schema": "Плита", "tag": "МПР", "kind": "limitPlate", "load": { "loadCase": "q" },
-              "limit": { "h": "auto", "yieldLines": [ [[0, 0], [6, 6]], [[6, 0], [0, 6]] ] } } ] }
+              "limit": { "h": "auto", "useUserYieldLines": true } } ] }
             """));
         Assert.True(ok.Code == CliExitCode.Ok, ok.Err);
         var run = await Run("run", "analysis", project, "--all", "--in-place");
@@ -95,13 +116,14 @@ public sealed class CliLimitPlateTests(ITestOutputHelper output) : IDisposable
 
         var bad = await Run("apply", project, Doc("c.json", """
             { "format": "opencs-model", "version": 1, "femAnalyses": [ { "schema": "Плита", "tag": "МПР2", "kind": "limitPlate", "load": { "loadCase": "q" },
-              "limit": { "h": 0, "moments": "xxx", "yieldLines": [ [[0, 0]] ], "extra": 1 } } ] }
+              "limit": { "h": 0, "moments": "xxx", "yieldLines": [], "extra": 1 } } ] }
             """));
         output.WriteLine(bad.Err);
         Assert.NotEqual(CliExitCode.Ok, bad.Code);
         Assert.Contains("limit.h", bad.Err);
         Assert.Contains("limit.moments", bad.Err);
-        Assert.Contains("limit.yieldLines[0]", bad.Err);
+        Assert.Contains("limit.yieldLines", bad.Err);
+        Assert.Contains("region.yieldLines", bad.Err);
         Assert.Contains("limit.extra", bad.Err);
     }
 
@@ -112,6 +134,9 @@ public sealed class CliLimitPlateTests(ITestOutputHelper output) : IDisposable
         var d = await Run("schema", "femAnalyses");
         Assert.True(d.Code == CliExitCode.Ok, d.Err);
         Assert.Contains("limitPlate", d.Out);
-        Assert.Contains("yieldLines", d.Out);
+        Assert.Contains("useUserYieldLines", d.Out);
+        var s = await Run("schema", "femSchemas");
+        Assert.True(s.Code == CliExitCode.Ok, s.Err);
+        Assert.Contains("yieldLines", s.Out);
     }
 }

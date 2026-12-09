@@ -73,13 +73,13 @@
     },
     "limit": {
       "type": "object", "additionalProperties": false,
-      "description": "МПР плит (kind = limitPlate): оценка сверху предельной нагрузки плит схемы при эталонной нагрузке load. h — шаг скрытой разбивки, м, или «auto» (около 5 000 ячеек на плиту); plates — теги пластин-плит (пусто — все); moments — модель полосы для предельных моментов; calcType — характеристики материалов (C — расчётные); yieldLines — линии излома пользователя, ломаные [[x, y], …] в общих осях (проекция вдоль Z).",
+      "description": "МПР плит (kind = limitPlate): оценка сверху предельной нагрузки плит схемы при эталонной нагрузке load. h — шаг скрытой разбивки, м, или «auto» (около 5 000 ячеек на плиту); plates — теги пластин-плит (пусто — все); moments — модель полосы для предельных моментов; calcType — характеристики материалов (C — расчётные); useUserYieldLines — кроме автопоиска считать схемы линий излома пластин (femSchemas[].members[].region.yieldLines; по умолчанию true).",
       "properties": {
         "h": { "oneOf": [ { "const": "auto" }, { "type": "number", "minimum": 0.01, "maximum": 5 } ] },
         "plates": { "type": "array", "items": { "type": "string" } },
         "moments": { "enum": ["formulas", "ndm"] },
         "calcType": { "enum": ["C", "CL", "N", "NL"] },
-        "yieldLines": { "type": "array", "items": { "type": "array", "minItems": 2, "items": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number" } } } }
+        "useUserYieldLines": { "type": "boolean", "default": true }
       }
     },
     "opensees": {

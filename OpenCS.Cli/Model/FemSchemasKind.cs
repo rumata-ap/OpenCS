@@ -35,7 +35,7 @@ sealed partial class FemSchemasKind : IModelKind
     static readonly string[] RigidKeys = ["mode", "kind", "dofs"];
     static readonly string[] LineKeys = ["member", "hole", "line", "sides", "fix", "fixEdgeRotation", "springs"];
     static readonly string[] ShellKeys = ["tag", "type", "kind", "plateSection", "meshStepM", "region"];
-    static readonly string[] RegionKeys = ["outline", "holes", "xAxis", "normal"];
+    static readonly string[] RegionKeys = ["outline", "holes", "xAxis", "normal", "yieldLines"];
     static readonly string[] TorsionKeys = ["strategy", "gj", "task"];
     static readonly string[] GroupKeys = ["tag", "memberType", "members"];
     /// <summary>Направления общих осей (биты 0–5), как в окнах: X Y Z UX UY UZ.</summary>
@@ -255,6 +255,13 @@ sealed partial class FemSchemasKind : IModelKind
         var pts = Global(region.Frame, hull);
         if (pts.Count >= 3 && FrameFor(pts, x).LocalZ.Dot(z) < 0)
             o["normal"] = new JsonArray(R(z.X), R(z.Y), R(z.Z));
+        // Схема линий излома (МПР) — ломаные в общих координатах.
+        if (region.YieldLines.Count > 0)
+            o["yieldLines"] = new JsonArray(region.YieldLines.Select(l => (JsonNode)new JsonArray(l.Points.Select(q =>
+            {
+                var g = region.Frame.Origin + region.Frame.LocalX * q.U + region.Frame.LocalY * q.V;
+                return (JsonNode)new JsonArray(R(g.X), R(g.Y), R(g.Z));
+            }).ToArray())).ToArray());
         return o;
     }
 
@@ -275,7 +282,7 @@ sealed partial class FemSchemasKind : IModelKind
     sealed record LineDoc(string Path, string Member, int Hole, List<(int Side, string Path)> Sides, int Mask, bool Rotation, double[] K,
         int Line = 0);
     sealed record RegionDoc(string Path, List<PlanarVector3> Outline, List<List<PlanarVector3>> Holes, PlanarVector3? XAxis,
-        PlanarVector3? Normal = null);
+        PlanarVector3? Normal = null, List<List<PlanarVector3>>? YieldLines = null);
     sealed record MemberDoc(string Path, string Tag, string Type, int[] Nodes, string? Section, double Rotation,
         double? MeshStep, string Gj, double? GjKnm2, string? TorsionTask, string? Kind, string? PlateSection, RegionDoc? Region,
         RigidDoc? Rigid = null, int? ReleaseI = null, int? ReleaseJ = null);
@@ -421,6 +428,48 @@ sealed partial class FemSchemasKind : IModelKind
         return pts.Count == a.Count ? pts : null;
     }
 
+    /// <summary>Линии излома пластины: ломаные из точек [x, y, z] (не меньше двух); нет ключа — пустой список.</summary>
+    static List<List<PlanarVector3>>? YieldLinesDoc(JsonNode? node, string path, ModelErrors errors)
+    {
+        if (node is null) return [];
+        if (node is not JsonArray a)
+        {
+            errors.Add(path, Loc.S("CliModelErrNotArray"));
+            return null;
+        }
+        var lines = new List<List<PlanarVector3>>();
+        for (int k = 0; k < a.Count; k++)
+        {
+            string lp = $"{path}[{k}]";
+            if (a[k] is not JsonArray la || la.Count < 2)
+            {
+                errors.Add(lp, Loc.S("CliFemErrPolyline"));
+                continue;
+            }
+            var pts = new List<PlanarVector3>();
+            for (int i = 0; i < la.Count; i++)
+                if (Point(la[i], $"{lp}[{i}]", errors) is { } p) pts.Add(p);
+            if (pts.Count == la.Count) lines.Add(pts);
+        }
+        return lines;
+    }
+
+    /// <summary>Схемы совпадают: то же число линий и вершин, координаты — до 1e-9 м.</summary>
+    static bool SameYieldLines(List<YieldLinePolyline> a, List<YieldLinePolyline> b) =>
+        a.Count == b.Count && a.Zip(b).All(p => p.First.Points.Count == p.Second.Points.Count
+            && p.First.Points.Zip(p.Second.Points).All(q => Math.Abs(q.First.U - q.Second.U) < 1e-9 && Math.Abs(q.First.V - q.Second.V) < 1e-9));
+
+    /// <summary>Линии излома документа в осях области (проекция точек на плоскость пластины по её нормали).</summary>
+    static List<YieldLinePolyline> YieldLinesLocal(IEnumerable<List<PlanarVector3>> lines, Frame3D f) =>
+        [.. lines.Select(l => new YieldLinePolyline
+        {
+            Points = [.. l.Select(g =>
+            {
+                var d = g - f.Origin;
+                return new CScore.PlateRebar.RebarZonePoint { U = d.Dot(f.LocalX), V = d.Dot(f.LocalY) };
+            })],
+        })];
+
     static SchemaDoc? Parse(JsonObject o, string path, ModelErrors errors)
     {
         int before = errors.Count;
@@ -533,7 +582,8 @@ sealed partial class FemSchemasKind : IModelKind
                 else if (ro["holes"] is not null) errors.Add($"{rp}.holes", Loc.S("CliModelErrNotArray"));
                 PlanarVector3? xAxis = ro["xAxis"] is null ? null : Point(ro["xAxis"], $"{rp}.xAxis", errors);
                 PlanarVector3? normal = ro["normal"] is null ? null : Point(ro["normal"], $"{rp}.normal", errors);
-                if (outline != null) region = new RegionDoc(rp, outline, holes, xAxis, normal);
+                var yieldLines = YieldLinesDoc(ro["yieldLines"], $"{rp}.yieldLines", errors);
+                if (outline != null) region = new RegionDoc(rp, outline, holes, xAxis, normal, yieldLines);
             }
             else errors.Add($"{p}.region", o["region"] is null ? Loc.S("CliModelErrRequired") : Loc.S("CliModelErrNotObject"));
             return errors.Count > before ? null
@@ -689,7 +739,10 @@ sealed partial class FemSchemasKind : IModelKind
         if (hull == null || holes.Count != r.Holes.Count) return null;
         var (region, diagnostics) = PlanarRegionCreation.TryCreate(hull, holes, frame, tag);
         foreach (var d in diagnostics.Where(d => d.IsError)) errors.Add(r.Path, d.Message);
-        return flip && region != null ? FemOrientationFlip.MirrorRegion(region).Region : region;
+        if (flip && region != null) region = FemOrientationFlip.MirrorRegion(region).Region;
+        // Линии излома — по итоговым осям (после зеркала).
+        if (region != null && r.YieldLines != null) region.YieldLines = YieldLinesLocal(r.YieldLines, region.Frame);
+        return region;
     }
 
     /// <summary>Зоны армирования области <paramref name="old"/> в осях <paramref name="frame"/>: полигоны — те же точки в
@@ -899,6 +952,17 @@ sealed partial class FemSchemasKind : IModelKind
                                 region.MeshMaxElementSizeM = old.MeshMaxElementSizeM;
                             }
                             regions[m.Tag] = region;
+                        }
+                        else if (m.Region!.YieldLines is { } docLines)
+                        {
+                            // Геометрия та же — область не перезаписывается, но схема излома документа (полное описание
+                            // пластины: нет ключа — нет схемы) заменяет прежнюю, если отличается.
+                            var lines = YieldLinesLocal(docLines, old.Frame);
+                            if (!SameYieldLines(old.YieldLines, lines))
+                            {
+                                old.YieldLines = lines;
+                                regions[m.Tag] = old;
+                            }
                         }
                     }
                 }
