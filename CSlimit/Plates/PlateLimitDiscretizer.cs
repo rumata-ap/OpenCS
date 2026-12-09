@@ -80,7 +80,8 @@ public static class PlateLimitDiscretizer
         var wallPieces = model.Walls.SelectMany(w => dom.Clip(w.A, w.B)).ToList();
         foreach (var (a, b) in wallPieces) AddPiece(a, b);
         var userPieces = includeUserLines
-            ? SplitAtCrossings(SnapUserLines(model, dom, UserSnapShare * h)).SelectMany(s => dom.Clip(s.A, s.B)).ToList()
+            ? SplitAtVertices(SplitAtCrossings(SnapUserLines(model, dom, UserSnapShare * h)), ObligatoryVertices(model, dom), UserSnapShare * h)
+                .SelectMany(s => dom.Clip(s.A, s.B)).ToList()
             : [];
         foreach (var (a, b) in userPieces) AddPiece(a, b);
         // Погонные нагрузки: внутренние части — обязательные стороны (шарнир может пройти точно под нагрузкой);
@@ -161,6 +162,41 @@ public static class PlateLimitDiscretizer
             ts.Sort();
             for (int k = 0; k + 1 < ts.Count; k++)
                 if ((ts[k + 1] - ts[k]) * len > 1e-12 * len) result.Add((a + ts[k] * (b - a), a + ts[k + 1] * (b - a)));
+        }
+        return result;
+    }
+
+    /// <summary>Вершины обязательных отрезков: контур, отверстия, колонны и зоны, концы стен.</summary>
+    static List<Pt> ObligatoryVertices(PlateLimitModel model, PlateDomain dom) =>
+        [.. dom.LoopEdges.SelectMany(e => new[] { e.A, e.B }), .. InnerPolygons(model).SelectMany(p => p),
+         .. model.Walls.SelectMany(w => new[] { w.A, w.B })];
+
+    /// <summary>
+    /// Отрезки пользователя, проходящие ближе <paramref name="snap"/> мимо вершины контура, колонны или стены (не у своих
+    /// концов), разбиваются в этой вершине: линия «через угол колонны» в плавающей точке проходит в 1e-16 м от него, и
+    /// разбивка получает треугольник-иглу. Вершина ставится точно — линия чуть изламывается.
+    /// </summary>
+    internal static List<(Pt A, Pt B)> SplitAtVertices(List<(Pt A, Pt B)> segments, IReadOnlyList<Pt> vertices, double snap)
+    {
+        if (vertices.Count == 0 || !(snap > 0)) return segments;
+        var result = new List<(Pt A, Pt B)>(segments.Count);
+        foreach (var (a, b) in segments)
+        {
+            var ab = b - a;
+            double l2 = Geom2D.Dot(ab, ab);
+            if (l2 <= 0) { result.Add((a, b)); continue; }
+            var hits = new List<(double T, Pt P)>();
+            foreach (var v in vertices)
+            {
+                if ((v - a).Length <= snap || (v - b).Length <= snap) continue;
+                double t = Geom2D.Dot(v - a, ab) / l2;
+                if (t <= 0 || t >= 1 || Geom2D.DistanceToSegment(v, a, b) > snap) continue;
+                if (hits.All(q => (q.P - v).Length > snap)) hits.Add((t, v));
+            }
+            if (hits.Count == 0) { result.Add((a, b)); continue; }
+            var prev = a;
+            foreach (var (_, p) in hits.OrderBy(q => q.T)) { result.Add((prev, p)); prev = p; }
+            result.Add((prev, b));
         }
         return result;
     }

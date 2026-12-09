@@ -44,6 +44,26 @@ public class PlateLimitUserLinesTests(ITestOutputHelper output)
         Assert.Equal(24, SolveUser(m, h).Lambda, 24 * 1e-6);
     }
 
+    /// <summary>Шарнирный квадрат 6 × 6, «конверт» пользователя; участок нагрузки 0,4 × 0,4 у угла (6, 0), его диагональ
+    /// лежит на диагонали плиты — отрезок линии пользователя проходит точно через вершины участка (5,8; 0,2) и (5,4; 0,6)
+    /// и разбивается в них: треугольников-игл нет, λ — ровно по схеме: 8m / (12 + 2 · 0,08/9).</summary>
+    [Theory]
+    [InlineData(0.1)]
+    [InlineData(0.125)]
+    [InlineData(0.25)]
+    public void Envelope_ThroughPatchVertices_NoSliver(double h)
+    {
+        var m = Rect(6, 6, All(S), PlateMoments.Isotropic(1, 1));
+        m.AreaLoads.Add(new AreaLoad(1, [new(5.4, 0.2), new(5.8, 0.2), new(5.8, 0.6), new(5.4, 0.6)]));
+        foreach (var (x, y) in new[] { (0.0, 0.0), (6.0, 0.0), (6.0, 6.0), (0.0, 6.0) })
+            m.UserYieldLines.Add(Line((x, y), (3, 3)));
+        // Прогиб в центре 1: диски w = y/3 и (6 − x)/3; половины участка дают по 0,08 · (1/3) / 3.
+        double expected = 8 / (12 + 2 * 0.08 / 9);
+        var r = SolveUser(m, h);
+        output.WriteLine($"h = {h}: λ = {r.Lambda:F6}, ожидалось {expected:F6}");
+        Assert.Equal(expected, r.Lambda, expected * 1e-6);
+    }
+
     [Fact]
     public void ClampedSquare_Diagonals_48m_SupportLinesAutomatic()
     {
