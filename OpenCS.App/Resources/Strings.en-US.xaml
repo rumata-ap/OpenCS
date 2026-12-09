@@ -351,6 +351,9 @@
     <system:String x:Key="PlanarRegionMeshSizeLabel">Element size, m</system:String>
     <system:String x:Key="PlanarRegionMeshSizeTip">Own plate element size, m (overrides the common plate size of the schema). Empty — common size.</system:String>
     <system:String x:Key="PlanarRegionMeshSizeCommonHint">common: {0} m</system:String>
+    <system:String x:Key="PlanarShowSupports">Show supports</system:String>
+    <system:String x:Key="PlanarUnderlayError">Supports not shown: {0}</system:String>
+    <system:String x:Key="PlanarUnderlayStale">Supports are shown for the saved geometry</system:String>
     <system:String x:Key="PlanarRegionMeshBuilding">Building mesh "{0}"…</system:String>
     <system:String x:Key="PlanarRegionMeshSizeSaved">Region "{0}" element size saved: {1} m</system:String>
     <system:String x:Key="PlanarRegionMeshToSchemaHint">It enters the schema mesh with "Build schema mesh" in the editor (Gmsh is not rerun)</system:String>

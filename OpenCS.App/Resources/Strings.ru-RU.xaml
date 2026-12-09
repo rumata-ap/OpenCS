@@ -351,6 +351,9 @@
     <system:String x:Key="PlanarRegionMeshSizeLabel">Размер эл., м</system:String>
     <system:String x:Key="PlanarRegionMeshSizeTip">Свой размер КЭ пластины, м (важнее общего размера пластин схемы). Пусто — общий размер.</system:String>
     <system:String x:Key="PlanarRegionMeshSizeCommonHint">общий: {0} м</system:String>
+    <system:String x:Key="PlanarShowSupports">Показывать опоры</system:String>
+    <system:String x:Key="PlanarUnderlayError">Опоры не показаны: {0}</system:String>
+    <system:String x:Key="PlanarUnderlayStale">Опоры показаны по сохранённой геометрии</system:String>
     <system:String x:Key="PlanarRegionMeshBuilding">Построение сетки «{0}»…</system:String>
     <system:String x:Key="PlanarRegionMeshSizeSaved">Размер КЭ области «{0}» сохранён: {1} м</system:String>
     <system:String x:Key="PlanarRegionMeshToSchemaHint">В сетку схемы она попадёт по кнопке «Построить сетку схемы» в редакторе (Gmsh повторно не запускается)</system:String>

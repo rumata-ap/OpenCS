@@ -126,6 +126,7 @@ public partial class PlanarRegionMemberDialog : System.Windows.Window
             }
         }
         _vm.ShowSavedMesh();
+        _vm.LoadSupportUnderlay();
     }
 
     /// <summary>Поля пишут значение при потере фокуса, а кнопки панели инструментов фокус не забирают — перед их

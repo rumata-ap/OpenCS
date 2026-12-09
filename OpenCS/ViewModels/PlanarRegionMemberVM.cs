@@ -77,7 +77,12 @@ public partial class PlanarRegionMemberVM : ViewModelBase
 
         RefreshPlot();
         RefreshFaceFilteredCollections();
+        Holes.CollectionChanged += (_, _) => GeometryEditedSinceOpen = true;
+        _trackGeometryEdits = true;
     }
+
+    /// <summary>Конструктор заполнил контур — дальнейшие изменения считаются правкой геометрии.</summary>
+    readonly bool _trackGeometryEdits;
 
     string NextDefaultTag()
     {
@@ -90,7 +95,11 @@ public partial class PlanarRegionMemberVM : ViewModelBase
     public string Tag { get => _tag; set { _tag = value; OnPropertyChanged(); } }
 
     Contour? _hull;
-    public Contour? Hull { get => _hull; set { _hull = value; OnPropertyChanged(); RefreshPlot(); } }
+    public Contour? Hull
+    {
+        get => _hull;
+        set { _hull = value; OnPropertyChanged(); if (_trackGeometryEdits) GeometryEditedSinceOpen = true; RefreshPlot(); }
+    }
 
     public ObservableCollection<Contour> Holes { get; }
 
@@ -639,11 +648,13 @@ public partial class PlanarRegionMemberVM : ViewModelBase
     void RefreshGeometryPlotElements()
     {
         var elements = new List<PlotElement>();
+        AddSupportUnderlay(elements, neighbors: true);
         if (Hull != null && Hull.X.Count >= 3)
             elements.Add(new PolygonElement { Xs = [.. Hull.X], Ys = [.. Hull.Y], Fill = Brushes.LightSteelBlue, Stroke = Brushes.SteelBlue });
         foreach (var hole in Holes)
             if (hole.X.Count >= 3)
                 elements.Add(new PolygonElement { Xs = [.. hole.X], Ys = [.. hole.Y], Fill = Brushes.White, Stroke = Brushes.Gray });
+        AddSupportUnderlay(elements, neighbors: false);
 
         if (ShowMesh && _meshSnapshot != null)
             elements.Add(BuildMeshEdgesPlotElement(_meshSnapshot));
@@ -755,8 +766,10 @@ public partial class PlanarRegionMemberVM : ViewModelBase
     void RefreshRebarPlotElements()
     {
         var elements = new List<PlotElement>();
-        // Мозаика — самым нижним слоем, контур и зоны армирования поверх.
+        // Соседние части плиты — самым нижним слоем, затем мозаика и опоры, контур и зоны армирования поверх.
+        AddSupportUnderlay(elements, neighbors: true);
         AddMosaicElements(elements);
+        AddSupportUnderlay(elements, neighbors: false);
         if (Hull != null && Hull.X.Count >= 3)
             elements.Add(new PolygonElement { Xs = [.. Hull.X], Ys = [.. Hull.Y], Fill = null, Stroke = Brushes.Gray, StrokeDashArray = [4, 2] });
         foreach (var hole in Holes)

@@ -23,6 +23,18 @@
          <Setter Property="BorderThickness" Value="0"/>
          <Setter Property="Background" Value="Transparent"/>
       </Style>
+      <!-- Плашка над планами: причина отсутствия подложки опор или «по сохранённой геометрии». -->
+      <Style x:Key="UnderlayNoticeBorder" TargetType="Border">
+         <Setter Property="VerticalAlignment" Value="Top"/>
+         <Setter Property="HorizontalAlignment" Value="Left"/>
+         <Setter Property="Margin" Value="8"/>
+         <Setter Property="Padding" Value="6,2"/>
+         <Setter Property="Background" Value="#FFF8E1"/>
+         <Setter Property="BorderBrush" Value="#FFB300"/>
+         <Setter Property="BorderThickness" Value="1"/>
+         <Setter Property="IsHitTestVisible" Value="False"/>
+         <Setter Property="Visibility" Value="{Binding UnderlayNotice, Converter={StaticResource NullToCollapsedVisibilityConverter}}"/>
+      </Style>
       <util:AnyDoubleConverter x:Key="AnyDoubleConverter"/>
       <conv:NullableDoubleTextConverter x:Key="NullableDoubleTextConverter"/>
       </ResourceDictionary>
@@ -82,10 +94,26 @@
                            ToolTip="{DynamicResource PlanarRegionMeshSizeTip}"/>
                   <TextBlock Text="{Binding MeshSizeHint}" VerticalAlignment="Center" Margin="4,0,0,0"
                              Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}"/>
+                  <Separator/>
+                  <Menu>
+                     <MenuItem ToolTip="{DynamicResource PlanarRegionRebarDrawingFlags}">
+                        <MenuItem.Header>
+                           <Path Data="M12,9A3,3 0 0,0 9,12A3,3 0 0,0 12,15A3,3 0 0,0 15,12A3,3 0 0,0 12,9M12,17A5,5 0 0,1 7,12A5,5 0 0,1 12,7A5,5 0 0,1 17,12A5,5 0 0,1 12,17M12,4.5C7,4.5 2.73,7.61 1,12C2.73,16.39 7,19.5 12,19.5C17,19.5 21.27,16.39 23,12C21.27,7.61 17,4.5 12,4.5Z"
+                                 Fill="Black" Stretch="Uniform" Margin="2" Width="20" Height="20"/>
+                        </MenuItem.Header>
+                        <MenuItem Header="{DynamicResource PlanarShowSupports}" IsCheckable="True"
+                                  IsChecked="{Binding ShowSupports, Mode=TwoWay}"/>
+                     </MenuItem>
+                  </Menu>
                </ToolBar>
                <Border Grid.Row="1" BorderThickness="0,0,1,0"
                        BorderBrush="{DynamicResource {x:Static SystemColors.ControlLightBrushKey}}">
-                  <helpers:PlanarRegionPreviewCanvas x:Name="preview"/>
+                  <Grid>
+                     <helpers:PlanarRegionPreviewCanvas x:Name="preview"/>
+                     <Border Style="{StaticResource UnderlayNoticeBorder}">
+                        <TextBlock Text="{Binding UnderlayNotice}" TextWrapping="Wrap" MaxWidth="420"/>
+                     </Border>
+                  </Grid>
                </Border>
             </Grid>
 
@@ -322,6 +350,8 @@
                                   IsChecked="{Binding ShowZoneRebarGlyphs, Mode=TwoWay}"/>
                         <MenuItem Header="{DynamicResource PlanarRegionShowBackgroundRebarGlyphs}" IsCheckable="True"
                                   IsChecked="{Binding ShowBackgroundRebarGlyphs, Mode=TwoWay}"/>
+                        <MenuItem Header="{DynamicResource PlanarShowSupports}" IsCheckable="True"
+                                  IsChecked="{Binding ShowSupports, Mode=TwoWay}"/>
                      </MenuItem>
                   </Menu>
                   <Separator Visibility="{Binding HasMosaicCells, Converter={StaticResource BoolToVisibility}}"/>
@@ -334,6 +364,9 @@
                      <helpers:PlanarRegionPreviewCanvas x:Name="rebarPreview"/>
                      <mosaic:PlateRebarMosaicLegend DataContext="{Binding Mosaic}"
                                                     HorizontalAlignment="Right" VerticalAlignment="Top" Margin="8"/>
+                     <Border Style="{StaticResource UnderlayNoticeBorder}">
+                        <TextBlock Text="{Binding UnderlayNotice}" TextWrapping="Wrap" MaxWidth="420"/>
+                     </Border>
                   </Grid>
                </Border>
                <Border Grid.Row="2" BorderThickness="0,1,1,0"
@@ -529,10 +562,26 @@
                            Text="{Binding SnapGridStepM, UpdateSourceTrigger=LostFocus, StringFormat=G4}"
                            KeyDown="CommitOnEnter"
                            ToolTip="{DynamicResource PlanarRegionSnapGridTip}"/>
+                  <Separator/>
+                  <Menu>
+                     <MenuItem ToolTip="{DynamicResource PlanarRegionRebarDrawingFlags}">
+                        <MenuItem.Header>
+                           <Path Data="M12,9A3,3 0 0,0 9,12A3,3 0 0,0 12,15A3,3 0 0,0 15,12A3,3 0 0,0 12,9M12,17A5,5 0 0,1 7,12A5,5 0 0,1 12,7A5,5 0 0,1 17,12A5,5 0 0,1 12,17M12,4.5C7,4.5 2.73,7.61 1,12C2.73,16.39 7,19.5 12,19.5C17,19.5 21.27,16.39 23,12C21.27,7.61 17,4.5 12,4.5Z"
+                                 Fill="Black" Stretch="Uniform" Margin="2" Width="20" Height="20"/>
+                        </MenuItem.Header>
+                        <MenuItem Header="{DynamicResource PlanarShowSupports}" IsCheckable="True"
+                                  IsChecked="{Binding ShowSupports, Mode=TwoWay}"/>
+                     </MenuItem>
+                  </Menu>
                </ToolBar>
                <Border Grid.Row="1" BorderThickness="0,0,1,0"
                        BorderBrush="{DynamicResource {x:Static SystemColors.ControlLightBrushKey}}">
-                  <helpers:PlanarRegionPreviewCanvas x:Name="stripPreview"/>
+                  <Grid>
+                     <helpers:PlanarRegionPreviewCanvas x:Name="stripPreview"/>
+                     <Border Style="{StaticResource UnderlayNoticeBorder}">
+                        <TextBlock Text="{Binding UnderlayNotice}" TextWrapping="Wrap" MaxWidth="420"/>
+                     </Border>
+                  </Grid>
                </Border>
             </Grid>
 

@@ -95,6 +95,8 @@ public partial class PlanarRegionMemberVM
         }
         if (Hull != null) AddContour(Hull.X, Hull.Y);
         foreach (var hole in Holes) AddContour(hole.X, hole.Y);
+        vertices.AddRange(UnderlaySnapVertices());
+        loops.AddRange(UnderlaySnapLoops());
         if (includeZones)
             foreach (var z in RebarZones)
                 if (z.Model.Polygon.Count >= 3)
@@ -488,6 +490,7 @@ public partial class PlanarRegionMemberVM
     void RefreshStripPlot()
     {
         var elements = new List<PlotElement>();
+        AddSupportUnderlay(elements, neighbors: true);
         EnsureFeGeometry();
         if (_feLoops is { Count: > 0 })
         {
@@ -501,6 +504,7 @@ public partial class PlanarRegionMemberVM
                 }
             elements.Add(new LineSegmentsElement { Xs = [.. xs], Ys = [.. ys], Stroke = Brushes.LightGray, StrokeThickness = 0.5 });
         }
+        AddSupportUnderlay(elements, neighbors: false);
         if (Hull != null && Hull.X.Count >= 3)
             elements.Add(new PolygonElement { Xs = [.. Hull.X], Ys = [.. Hull.Y], Fill = null, Stroke = Brushes.DimGray, StrokeThickness = 1.5 });
         foreach (var hole in Holes)
