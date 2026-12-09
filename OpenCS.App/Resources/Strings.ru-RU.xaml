@@ -3429,8 +3429,8 @@
     <system:String x:Key="LimitLineBottom">пролётная (растяжение снизу)</system:String>
     <system:String x:Key="LimitLineTop">опорная (растяжение сверху)</system:String>
     <system:String x:Key="LimitLineTip">Плита «{0}»: линия излома, {1}; длина {2:0.00} м; поворот средний {3:0.0000}, наибольший {4:0.0000} (механизм на единичную работу нагрузки); доля работы {5:0.0} %</system:String>
-    <system:String x:Key="LimitUserLineTip">Плита «{0}»: линия пользователя, длина {1:0.00} м</system:String>
-    <system:String x:Key="LimitResultLegend">Красные — пролётные линии (растяжение снизу), синие — опорные; толщина — по повороту; штрих — линии пользователя.</system:String>
+    <system:String x:Key="LimitUserLineTip">Плита «{0}»: линия пользователя, {1}; длина {2:0.00} м</system:String>
+    <system:String x:Key="LimitResultLegend">Красные — пролётные линии (растяжение снизу), синие — опорные; толщина — по повороту. Схема пользователя — штрихом: фиолетовые пролётные, зелёные опорные.</system:String>
     <system:String x:Key="LimitResultAnimate">Анимация механизма</system:String>
     <system:String x:Key="LimitResultCloseTip">Скрыть схему излома</system:String>
     <system:String x:Key="FemBucklingCombinationsLabel">Сочетания</system:String>

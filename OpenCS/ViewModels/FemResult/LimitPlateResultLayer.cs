@@ -13,13 +13,17 @@ public sealed record LimitLineStroke(Color Color, double Thickness, Point3DColle
 
 /// <summary>
 /// Слой «Схема излома» результата МПР плит в 3D-виде схемы: линии излома (пролётные — красные, опорные — синие,
-/// толщина 1,5–6 пикс. по среднему повороту, линии с долей работы меньше 0,1 % скрыты), линии пользователя —
-/// штрихом, поверхность механизма с анимацией прогиба (<see cref="Stroke"/>), итог и пояснения в плашке.
+/// толщина 1,5–6 пикс. по среднему повороту, линии с долей работы меньше 0,1 % скрыты), линии схемы пользователя —
+/// штрихом своими цветами (пролётные фиолетовые, опорные зелёные), поверхность механизма с анимацией прогиба
+/// (<see cref="Stroke"/>), итог и пояснения в плашке.
 /// </summary>
 public sealed class LimitPlateResultLayer : ViewModelBase
 {
     public static readonly Color BottomColor = Color.FromRgb(211, 47, 47);
     public static readonly Color TopColor = Color.FromRgb(21, 101, 192);
+    /// <summary>Линии схемы пользователя — свои цвета, чтобы не путать с автопоиском: пролётные фиолетовые, опорные зелёные.</summary>
+    public static readonly Color UserBottomColor = Color.FromRgb(142, 36, 170);
+    public static readonly Color UserTopColor = Color.FromRgb(46, 125, 50);
     public const double MinThickness = 1.5, MaxThickness = 6;
     /// <summary>Порог доли работы, ниже которого линия не рисуется.</summary>
     public const double MinorShare = 0.001;
@@ -47,10 +51,11 @@ public sealed class LimitPlateResultLayer : ViewModelBase
                 double k = maxRot > 0 ? Math.Clamp(l.MeanRotation / maxRot, 0, 1) : 1;
                 string tip = string.Format(ru, Loc.S("LimitLineTip"), p.Tag,
                     Loc.S(l.Sign > 0 ? "LimitLineBottom" : "LimitLineTop"), l.Length, l.MeanRotation, l.MaxRotation, l.WorkShare * 100);
-                strokes.Add(Make(l, MinThickness + (MaxThickness - MinThickness) * k, dashed: false, tip));
+                strokes.Add(Make(l, MinThickness + (MaxThickness - MinThickness) * k, user: false, tip));
             }
             foreach (var l in p.UserLines.Where(l => l.Points.Count >= 2))
-                strokes.Add(Make(l, 2, dashed: true, string.Format(ru, Loc.S("LimitUserLineTip"), p.Tag, l.Length)));
+                strokes.Add(Make(l, 2.5, user: true, string.Format(ru, Loc.S("LimitUserLineTip"), p.Tag,
+                    Loc.S(l.Sign > 0 ? "LimitLineBottom" : "LimitLineTop"), l.Length)));
             if (p.Mechanism is { Points.Count: > 0 } m) _mechanisms.Add((m, DeformShare * m.Span));
         }
         Strokes = strokes;
@@ -113,9 +118,11 @@ public sealed class LimitPlateResultLayer : ViewModelBase
         return pts;
     }
 
-    static LimitLineStroke Make(FemLimitLineSummary l, double thickness, bool dashed, string tip)
+    /// <summary>Штрих линии: автопоиск — сплошной красный/синий; схема пользователя — штрихом, фиолетовый/зелёный.</summary>
+    static LimitLineStroke Make(FemLimitLineSummary l, double thickness, bool user, string tip)
     {
-        var color = l.Sign > 0 ? BottomColor : TopColor;
+        bool dashed = user;
+        var color = user ? (l.Sign > 0 ? UserBottomColor : UserTopColor) : (l.Sign > 0 ? BottomColor : TopColor);
         var segments = new List<(Point3D, Point3D)>();
         for (int i = 0; i + 1 < l.Points.Count; i++)
         {

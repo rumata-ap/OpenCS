@@ -3429,8 +3429,8 @@
     <system:String x:Key="LimitLineBottom">sagging (tension at the bottom)</system:String>
     <system:String x:Key="LimitLineTop">hogging (tension at the top)</system:String>
     <system:String x:Key="LimitLineTip">Plate "{0}": yield line, {1}; length {2:0.00} m; rotation mean {3:0.0000}, max {4:0.0000} (mechanism for unit load work); work share {5:0.0} %</system:String>
-    <system:String x:Key="LimitUserLineTip">Plate "{0}": user line, length {1:0.00} m</system:String>
-    <system:String x:Key="LimitResultLegend">Red — sagging lines (tension at the bottom), blue — hogging; thickness by rotation; dashed — user lines.</system:String>
+    <system:String x:Key="LimitUserLineTip">Plate "{0}": user line, {1}; length {2:0.00} m</system:String>
+    <system:String x:Key="LimitResultLegend">Red — sagging lines (tension at the bottom), blue — hogging; thickness by rotation. User pattern — dashed: purple sagging, green hogging.</system:String>
     <system:String x:Key="LimitResultAnimate">Animate mechanism</system:String>
     <system:String x:Key="LimitResultCloseTip">Hide the yield-line pattern</system:String>
     <system:String x:Key="FemBucklingCombinationsLabel">Combinations</system:String>

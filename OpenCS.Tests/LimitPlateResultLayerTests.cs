@@ -71,6 +71,32 @@ public sealed class LimitPlateResultLayerTests : IDisposable
         Assert.Equal([0, 1, 2], layer.MechanismIndices().ToArray());
     }
 
+    /// <summary>Линии схемы пользователя — свои цвета (фиолетовые пролётные, зелёные опорные), не как у автопоиска.</summary>
+    [Fact]
+    public void UserLines_OwnColors()
+    {
+        var summary = new FemPlateLimitSummary
+        {
+            Plates =
+            [
+                new FemLimitPlateSummary
+                {
+                    Tag = "P1", Lambda = 2, ReferenceQ = 10,
+                    Lines = [Line(1, 0.4, 0.6, [0, 0, 0], [3, 3, 0])],
+                    UserLines = [Line(1, 0.1, 0.5, [0, 0, 0], [2, 0, 0]), Line(-1, 0.1, 0.5, [0, 6, 0], [6, 6, 0])],
+                },
+            ],
+        };
+        var layer = new LimitPlateResultLayer(new FemAnalysis { Tag = "МПР" }, summary);
+        var user = layer.Strokes.Where(s => s.Dashed).ToList();
+        Assert.Equal(2, user.Count);
+        Assert.Contains(user, s => s.Color == LimitPlateResultLayer.UserBottomColor);
+        Assert.Contains(user, s => s.Color == LimitPlateResultLayer.UserTopColor);
+        Assert.DoesNotContain(user, s => s.Color == LimitPlateResultLayer.BottomColor || s.Color == LimitPlateResultLayer.TopColor);
+        Assert.Contains("линия пользователя, опорная", user.Single(s => s.Color == LimitPlateResultLayer.UserTopColor).Tip);
+        Assert.Contains("фиолетовые пролётные", layer.Details);
+    }
+
     /// <summary>Шарнирно опёртый квадрат 6 × 6 м из мастера: конверт — 4 пролётные диагонали, прогиб 0,3 м в центре.</summary>
     [Fact]
     public async Task FromSchema_Envelope()
