@@ -25,8 +25,9 @@ internal static class PlanarRegionMemberVmFixture
         return m;
     }
 
-    /// <summary>Схема с плитой 10×10 м (КонЭ с сечением и одним КЭ на весь регион) и открытым VM диалога.</summary>
-    internal static void WithVm(Action<PlanarRegionMemberVM, AppViewModel> test)
+    /// <summary>Схема с плитой 10×10 м (КонЭ с сечением и одним КЭ на весь регион) и открытым VM диалога;
+    /// <paramref name="prepareRegion"/> дополняет область до записи в БД.</summary>
+    internal static void WithVm(Action<PlanarRegionMemberVM, AppViewModel> test, Action<PlanarRegion>? prepareRegion = null)
     {
         string path = Path.Combine(Path.GetTempPath(), $"opencs-region-strip-vm-{Guid.NewGuid():N}.db");
         var app = new AppViewModel(new LogService(), new NullFileDialogService(), path);
@@ -38,6 +39,7 @@ internal static class PlanarRegionMemberVmFixture
             app.db.SaveFemSchema(schema);
 
             var region = PlanarRegion.CreateFromContour(new Contour { X = [0, 10, 10, 0], Y = [0, 0, 10, 10] });
+            prepareRegion?.Invoke(region);
             app.db.AddPlanarRegion(region, schema.Id);
             var section = new PlateSection
             {

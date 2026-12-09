@@ -893,6 +893,8 @@ public partial class PlanarRegionMemberVM : ViewModelBase
                 return false;
             }
         }
+        else if (_existingRegion != null)
+            KeepRegionObjects(region, _existingRegion);
 
         region.RebarZones = [.. RebarZones.Select(vm => vm.Model)];
         region.RebarSectionGridStep = RebarSectionGridStep;
@@ -937,6 +939,23 @@ public partial class PlanarRegionMemberVM : ViewModelBase
         YieldLinesDirty = false;
         member = builtMember;
         return true;
+    }
+
+    /// <summary>Область пересоздаётся из контура окна — внутренние объекты прежней области (линии стен мастера с
+    /// линейными связями, точки колонн, кривые импорта) переносятся: при той же геометрии — вместе с сегментами
+    /// границы (отпечаток не меняется, сетка не устаревает), после правки контура — только ручные (не выведенные).</summary>
+    static void KeepRegionObjects(PlanarRegion region, PlanarRegion existing)
+    {
+        var fresh = region.BoundarySegments;
+        region.BoundarySegments = existing.BoundarySegments;
+        region.ConstraintObjects = existing.ConstraintObjects;
+        region.RecalcFingerprint();
+        if (region.GeometryFingerprint == PlanarGeometryFingerprint.Compute(existing.Contours, existing.Frame,
+                existing.BoundarySegments, existing.ConstraintObjects)) return;
+
+        region.BoundarySegments = fresh;
+        region.ConstraintObjects = [.. existing.ConstraintObjects.Where(o => !o.IsDerived)];
+        region.RecalcFingerprint();
     }
 
     /// <summary>Генерирует/обновляет секции для всех уникальных комбинаций слоёв, кроме фоновой
