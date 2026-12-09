@@ -33,7 +33,7 @@ namespace OpenCS.Utilites
          WriteIndented = false
       };
 
-      const int CurrentSchemaVersion = 108;
+      const int CurrentSchemaVersion = 109;
 
       /// <summary>
       /// Шаги миграции схемы: ключ — версия БД ДО шага, значение — переход к версии «ключ + 1».
@@ -128,6 +128,7 @@ namespace OpenCS.Utilites
             [105] = MigrateV106,
             [106] = MigrateV107,
             [107] = MigrateV108,
+            [108] = MigrateV109,
       };
 
       /// <summary>Текущая версия схемы БД.</summary>
@@ -579,7 +580,8 @@ namespace OpenCS.Utilites
                  rebar_zones_json TEXT NOT NULL DEFAULT '[]',
                  rebar_section_grid_step REAL NOT NULL DEFAULT 0.3,
                  mesh_max_element_size_m REAL NOT NULL DEFAULT 0.2,
-                 constraint_objects_json TEXT NOT NULL DEFAULT '[]'
+                 constraint_objects_json TEXT NOT NULL DEFAULT '[]',
+                 yield_lines_json TEXT NOT NULL DEFAULT '[]'
             );
             CREATE TABLE IF NOT EXISTS fem_members (
                 id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -838,6 +840,7 @@ namespace OpenCS.Utilites
          MigrateV105();
          MigrateV107();
          MigrateV108();
+         MigrateV109();
          MigrateV50();
 
          // Для новых БД сразу выставляем текущую версию, чтобы Migrate() не гнал старые миграции
@@ -7878,11 +7881,11 @@ namespace OpenCS.Utilites
                 frame_local_y_x, frame_local_y_y, frame_local_y_z,
                 frame_local_z_x, frame_local_z_y, frame_local_z_z,
                  frame_is_recovered, source_contour_id, geometry_fingerprint, boundary_segments_json,
-                 rebar_zones_json, rebar_section_grid_step, mesh_max_element_size_m, constraint_objects_json)
+                 rebar_zones_json, rebar_section_grid_step, mesh_max_element_size_m, constraint_objects_json, yield_lines_json)
             VALUES
                (@sid, @tag, @wkt, @fox, @foy, @foz,
                 @fxx, @fxy, @fxz, @fyx, @fyy, @fyz, @fzx, @fzy, @fzz,
-                 @rec, @scid, @fp, @bsj, @rzj, @rsgs, @mmes, @coj);
+                 @rec, @scid, @fp, @bsj, @rzj, @rsgs, @mmes, @coj, @ylj);
             SELECT last_insert_rowid();
          """;
          AddPlanarRegionParameters(cmd, region, schemaId);
@@ -7900,7 +7903,7 @@ namespace OpenCS.Utilites
                frame_local_z_x=@fzx, frame_local_z_y=@fzy, frame_local_z_z=@fzz,
                frame_is_recovered=@rec, source_contour_id=@scid, geometry_fingerprint=@fp, boundary_segments_json=@bsj,
                 rebar_zones_json=@rzj, rebar_section_grid_step=@rsgs, mesh_max_element_size_m=@mmes
-                , constraint_objects_json=@coj
+                , constraint_objects_json=@coj, yield_lines_json=@ylj
             WHERE id=@id
          """;
          AddPlanarRegionParameters(cmd, region, schemaId);
@@ -7943,6 +7946,7 @@ namespace OpenCS.Utilites
          cmd.Parameters.AddWithValue("@rsgs", region.RebarSectionGridStep);
           cmd.Parameters.AddWithValue("@mmes", region.MeshMaxElementSizeM);
           cmd.Parameters.AddWithValue("@coj", constraintsJson);
+          cmd.Parameters.AddWithValue("@ylj", JsonSerializer.Serialize(region.YieldLines));
       }
 
       public List<CScore.Planar.PlanarRegion> GetPlanarRegions(int schemaId)
@@ -7956,7 +7960,7 @@ namespace OpenCS.Utilites
                    frame_local_z_x, frame_local_z_y, frame_local_z_z,
                    frame_is_recovered, source_contour_id, geometry_fingerprint, boundary_segments_json,
                     rebar_zones_json, rebar_section_grid_step, mesh_max_element_size_m
-                    , constraint_objects_json
+                    , constraint_objects_json, yield_lines_json
             FROM planar_regions WHERE schema_id=@sid
          """;
          cmd.Parameters.AddWithValue("@sid", schemaId);
@@ -7991,6 +7995,9 @@ namespace OpenCS.Utilites
              var constraints = JsonSerializer.Deserialize<List<CScore.Planar.PlanarConstraintObject>>(
                 rdr.IsDBNull(22) ? "[]" : rdr.GetString(22), _jsonSettings);
              if (constraints != null) region.ConstraintObjects = constraints;
+             var lines = JsonSerializer.Deserialize<List<CScore.Planar.YieldLinePolyline>>(
+                rdr.IsDBNull(23) ? "[]" : rdr.GetString(23));
+             if (lines != null) region.YieldLines = lines;
 
             result.Add(region);
          }

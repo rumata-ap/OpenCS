@@ -452,6 +452,13 @@ public static class FemOrientationFlip
                 copy.Layout.Angle = Negate(copy.Layout.Angle);
                 return copy;
             }).ToList(),
+            // Схема линий излома — те же места в пространстве.
+            YieldLines = r.YieldLines.Select(l =>
+            {
+                var copy = l.Clone();
+                foreach (var p in copy.Points) (p.U, p.V) = Mirror(keepY, p.U, p.V);
+                return copy;
+            }).ToList(),
         };
         region.RecalcFingerprint();
         return (region, map);

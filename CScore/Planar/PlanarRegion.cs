@@ -22,6 +22,10 @@ public sealed class PlanarRegion
     /// геометрии региона, а не к переиспользуемому PlateSection.</summary>
     public List<RebarZone> RebarZones { get; set; } = [];
 
+    /// <summary>Схема линий излома пользователя для МПР плит (одна на область; пусто — схемы нет). В осях области;
+    /// не входит в <see cref="GeometryFingerprint"/> — сетка из-за схемы не перестраивается.</summary>
+    public List<YieldLinePolyline> YieldLines { get; set; } = [];
+
     /// <summary>Шаг (в метрах) пробной ортогональной сетки точек, используемой для генерации
     /// секций-комбинаций армирования (срез 4) — приближение будущей триангуляции.</summary>
     public double RebarSectionGridStep { get; set; } = 0.3;

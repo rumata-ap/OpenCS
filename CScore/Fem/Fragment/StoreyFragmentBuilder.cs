@@ -157,6 +157,7 @@ public static partial class StoreyFragmentBuilder
         string tag = s.Member.ElemTag;
         var region = NewRegion(source, tag, Points(source.RequireHull()), source.Holes.Select(Points).ToList());
         region.RebarZones.AddRange(source.RebarZones.Select(zone => zone.Clone()));
+        region.YieldLines.AddRange(source.YieldLines.Select(l => l.Clone()));
         region.BoundarySegments.AddRange(source.BoundarySegments);
         region.ConstraintObjects.AddRange(source.ConstraintObjects);
         region.RecalcFingerprint();
