@@ -62,4 +62,7 @@ internal static class TestModels
             out var model, out var error), error);
         return model!;
     }
+
+    /// <summary>Гибкая колонна 300×500 для проверки η (расчётная длина задаётся в опциях).</summary>
+    public static RebarDesignModel SlenderRectangle() => UniaxialRectangle();
 }

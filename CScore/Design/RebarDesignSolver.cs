@@ -32,8 +32,6 @@ public sealed class RebarDesignSolver
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(candidate);
         ArgumentNullException.ThrowIfNull(loads);
-        if (options.EtaEnabled)
-            throw new NotSupportedException("Учёт η по п. 8.1.15 — Task 9.");
 
         _model = model;
         _builder = new RebarDesignSectionBuilder(model);
@@ -56,7 +54,31 @@ public sealed class RebarDesignSolver
         for (int i = 0; i < loads.Count; i++)
         {
             var load = loads[i];
-            var result = NdmStrengthCheck.Evaluate(section, load, options.CalcType, options.Ten,
+            double mx = load.Mx, my = load.My;
+            if (options.EtaEnabled)
+            {
+                var (mxEff, myEff, stable) = ApplyEta(section, load, options);
+                if (!stable)
+                {
+                    combinations.Add(new RebarDesignCombinationResult(i, load.Label,
+                        load.N, load.Mx, load.My, false, double.MaxValue, RebarDesignGoverning.Stability));
+                    allPassed = false;
+                    if (worstLoad is null || double.MaxValue > worstUtilization)
+                    {
+                        worstUtilization = double.MaxValue;
+                        worstLoad = load;
+                        worstGoverning = RebarDesignGoverning.Stability;
+                        worstIndex = i;
+                    }
+                    continue;
+                }
+                mx = mxEff;
+                my = myEff;
+            }
+
+            var checkLoad = mx == load.Mx && my == load.My
+                ? load : new LoadItem { N = load.N, Mx = mx, My = my, Label = load.Label };
+            var result = NdmStrengthCheck.Evaluate(section, checkLoad, options.CalcType, options.Ten,
                 options.SolverTol, options.SolverMaxIter, options.SolverH);
             double utilization = result.Converged ? result.Utilization : double.MaxValue;
             var governing = GoverningOf(result);
@@ -438,6 +460,20 @@ public sealed class RebarDesignSolver
         IsBiaxial = model.Layout.IsBiaxial,
         CoverM = model.Layout.Edges.FirstOrDefault()?.CoverM ?? 0,
     };
+
+    /// <summary>Усиливает моменты сочетания по η (п. 8.1.15) на собранном сечении.</summary>
+    /// <returns>Усиленные моменты и диагностика; Stability=false — потеря устойчивости.</returns>
+    static (double Mx, double My, bool Stable) ApplyEta(CrossSection section, LoadItem load,
+        RebarDesignOptions options)
+    {
+        var strain = new StrainSolver(section, options.CalcType, ten: options.Ten,
+            tol: options.SolverTol, maxIter: options.SolverMaxIter, h: options.SolverH);
+        var eta = CScore.Sp63.RodEtaWiring.Apply(section, load.N, load.Mx, load.My,
+            options.L0xM, options.L0yM, options.PsiX, options.PsiY, options.EtaIterative,
+            (mxTarget, myTarget) => strain.Solve(load.N, mxTarget, myTarget),
+            options.SlendernessThreshold);
+        return (eta.MxEff, eta.MyEff, eta.X.Stable && eta.Y.Stable);
+    }
 
     /// <summary>Предельные площади армирования по проценту, м².</summary>
     static (double MinM2, double MaxM2) AreaLimits(RebarDesignOptions options,

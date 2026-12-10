@@ -148,6 +148,51 @@ public class RebarDesignSolverTests
     }
 
     [Fact]
+    public void Solve_SlenderColumn_WithEta_NeedsNoLessThanWithout()
+    {
+        var model = TestModels.SlenderRectangle();
+        var loads = new[] { new LoadItem { N = -800, Mx = 10 } };
+        var options = TestModels.Options();
+
+        var without = new RebarDesignSolver().Solve(model, options, loads);
+        var with = new RebarDesignSolver().Solve(model, options with
+        {
+            EtaEnabled = true,
+            L0xM = 10,
+            L0yM = 10,
+            PsiX = 1,
+            PsiY = 1,
+        }, loads);
+
+        Assert.Equal(RebarDesignStatus.Ok, without.Status);
+        Assert.Equal(RebarDesignStatus.Ok, with.Status);
+        Assert.True(with.TotalAreaM2 >= without.TotalAreaM2 - 1e-12,
+            $"с η {with.TotalAreaM2 * 1e4:F2} см² < без η {without.TotalAreaM2 * 1e4:F2} см²");
+    }
+
+    [Fact]
+    public void Solve_SlenderColumn_WithEta_HighSlenderness_NotPassed()
+    {
+        var model = TestModels.SlenderRectangle();
+        var options = TestModels.Options() with { MaxCount = 2 };
+        var loads = new[] { new LoadItem { N = -800, Mx = 10 } };
+
+        var without = new RebarDesignSolver().Solve(model, options, loads);
+        var with = new RebarDesignSolver().Solve(model, options with
+        {
+            EtaEnabled = true,
+            L0xM = 40,
+            L0yM = 40,
+            PsiX = 1,
+            PsiY = 1,
+        }, loads);
+
+        Assert.Equal(RebarDesignStatus.Ok, without.Status);
+        Assert.Equal(RebarDesignStatus.NotPassed, with.Status);
+        Assert.Contains(with.Combinations, c => c.Governing == RebarDesignGoverning.Stability);
+    }
+
+    [Fact]
     public void Solve_Biaxial_SymmetricColumn_Passes()
     {
         var model = TestModels.BiaxialRectangle();
