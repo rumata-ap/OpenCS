@@ -49,4 +49,12 @@ public sealed record RebarDesignLayout(
 /// </summary>
 /// <param name="Layout">Раскладка армирования.</param>
 /// <param name="Template">Сечение-шаблон с бетоном и без арматуры.</param>
-public sealed record RebarDesignModel(RebarDesignLayout Layout, CrossSection Template);
+public sealed record RebarDesignModel(RebarDesignLayout Layout, CrossSection Template)
+{
+    /// <summary>
+    /// Материалы продольной арматуры по <see cref="MaterialArea.MaterialId"/>:
+    /// шаблон хранит только бетон, а кандидатам нужен материал для диаграмм.
+    /// </summary>
+    public IReadOnlyDictionary<int, Material> RebarMaterials { get; init; } =
+        new Dictionary<int, Material>();
+}

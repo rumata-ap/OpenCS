@@ -167,10 +167,14 @@ public static class RebarDesignLayoutFactory
         IReadOnlyList<RebarDesignEdge> edges,
         out RebarDesignModel? model, out string? error)
     {
+        var rebarMaterials = section.Areas
+            .Where(a => a.Category == AreaCategory.RebarGroup && a.Material is not null)
+            .GroupBy(a => a.MaterialId)
+            .ToDictionary(g => g.Key, g => g.First().Material!);
         var template = section.CloneForCalc();
         template.Areas.RemoveAll(a => a.Category == AreaCategory.RebarGroup);
         var layout = new RebarDesignLayout(d.Tag, biaxial, ConcreteArea(section), b, h, corners, edges);
-        model = new RebarDesignModel(layout, template);
+        model = new RebarDesignModel(layout, template) { RebarMaterials = rebarMaterials };
         error = null;
         return true;
     }
