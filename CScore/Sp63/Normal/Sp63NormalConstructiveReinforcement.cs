@@ -698,6 +698,16 @@ public static class Sp63NormalConstructiveReinforcement
             SlendernessLow, SlendernessHigh);
 
     /// <summary>
+    /// Минимальный процент продольного армирования при сжатии по п. 10.3.6:
+    /// 0,1 % при l0/size ≤ 5, 0,25 % при l0/size ≥ 25, линейно между.
+    /// null — l0 не задана.
+    /// </summary>
+    /// <param name="l0">Расчётная длина элемента, м; null — не задана.</param>
+    /// <param name="size">Определяющий размер сечения (высота), м.</param>
+    public static double? MinPercentForCompression(double? l0, double size) =>
+        SlendernessMuMinPercent(l0, size, SlendernessLow, SlendernessHigh);
+
+    /// <summary>
     /// μs,min при сжатии: 0,1 % при l0/size ≤ low, 0,25 % при l0/size ≥ high,
     /// между ними — линейная интерполяция. <see langword="null"/> — l0 не задана.
     /// </summary>
