@@ -1,4 +1,5 @@
 using CScore;
+using CScore.Design;
 using CScore.Fem;
 using CScore.History;
 using CScore.PrestressLoss;
@@ -73,6 +74,7 @@ public static class CalcTaskKinds
     static CalcTaskParamsType P<T>(bool insensitive = false) => new(typeof(T), insensitive);
 
     static readonly CalcTaskParamsType LimitForce = P<LimitForceParams>(true);
+    static readonly CalcTaskParamsType RebarDesign = P<RebarDesignParams>(true);
     static readonly CalcTaskParamsType CrackWidth = P<CrackWidthTaskParams>();
     static readonly CalcTaskParamsType TotalCurvature = P<TotalCurvatureTaskParams>(true);
     static readonly CalcTaskParamsType ShellSimpl = P<ShellSimplParams>();
@@ -109,6 +111,11 @@ public static class CalcTaskKinds
             Batch(k + "_batch", All, LimitForce);
         }
         Batch("strength_ndm_batch", All, LimitForce);
+
+        // Подбор продольной арматуры по НДМ: усилия строкой набора или в параметрах
+        Single("rebar_design", All, RebarDesign);
+        Batch("rebar_design_batch", All, RebarDesign);
+
         ByRow("rc_check", All, P<BarCheckParams>());
         Add("load_history", CalcTaskSectionKind.Staged, CalcTaskRefNeed.None, CalcTaskRefNeed.None, All, P<LoadHistoryParams>());
 

@@ -15,6 +15,11 @@
    <system:String x:Key="Exit">Exit</system:String>
    <system:String x:Key="Edit">Edit</system:String>
    <system:String x:Key="View">View</system:String>
+   <system:String x:Key="HelpMenu">Help</system:String>
+   <system:String x:Key="AboutOpenCS">About</system:String>
+   <system:String x:Key="AboutOpenCSTitle">About OpenCS</system:String>
+   <system:String x:Key="AboutVersion">Version</system:String>
+   <system:String x:Key="AboutBuild">Build</system:String>
    <system:String x:Key="Settings">Settings</system:String>
    <system:String x:Key="Language">Language</system:String>
    <system:String x:Key="Russian">Русский</system:String>
@@ -95,6 +100,17 @@
    <system:String x:Key="ParametricRcPerimeterCountWidth">Intermediate bars on top and bottom faces</system:String>
    <system:String x:Key="ParametricRcPerimeterCountHeight">Intermediate bars on left and right faces</system:String>
    <system:String x:Key="ParametricRcPerimeterSummary">Bars: {0}, ΣAs = {1:0.##} cm²</system:String>
+   <system:String x:Key="ParametricRcPerimeterCommon">Common values (legacy behavior)</system:String>
+   <system:String x:Key="ParametricRcPerimeterTopBottom">Top / bottom</system:String>
+   <system:String x:Key="ParametricRcPerimeterLeftRight">Left / right</system:String>
+   <system:String x:Key="ParametricRcPerimeterTopCount">Intermediate bars on top</system:String>
+   <system:String x:Key="ParametricRcPerimeterTopDiameter">Top bar Ø, mm</system:String>
+   <system:String x:Key="ParametricRcPerimeterBottomCount">Intermediate bars at the bottom</system:String>
+   <system:String x:Key="ParametricRcPerimeterBottomDiameter">Bottom bar Ø, mm</system:String>
+   <system:String x:Key="ParametricRcPerimeterLeftCount">Intermediate bars on the left</system:String>
+   <system:String x:Key="ParametricRcPerimeterLeftDiameter">Left bar Ø, mm</system:String>
+   <system:String x:Key="ParametricRcPerimeterRightCount">Intermediate bars on the right</system:String>
+   <system:String x:Key="ParametricRcPerimeterRightDiameter">Right bar Ø, mm</system:String>
    <system:String x:Key="ParametricRcPolarRebar">Polar reinforcement</system:String>
    <system:String x:Key="ParametricRcPolarCount">n</system:String>
    <system:String x:Key="ParametricRcPolarDiameterRadius">Ø / r, mm</system:String>
@@ -2553,6 +2569,103 @@
     <system:String x:Key="EtaNeedL0">To account for deflection influence (η), specify element length L (&gt; 0) and, if needed, coefficients μx/μy (&gt; 0).</system:String>
     <system:String x:Key="EtaInvalidThreshold">The slenderness limit l₀/i must be a positive number.</system:String>
 
+    <!-- Longitudinal rebar design (rebar_design / rebar_design_batch) -->
+    <system:String x:Key="RebarDesignParamsHeader">Longitudinal reinforcement design</system:String>
+    <system:String x:Key="RebarDesignDiametersLabel">Bar diameter range, mm</system:String>
+    <system:String x:Key="RebarDesignDiametersHint">e.g. 12, 16, 20</system:String>
+    <system:String x:Key="RebarDesignMinSpacingLabel">Minimum clear spacing, mm</system:String>
+    <system:String x:Key="RebarDesignMinCountLabel">Minimum bars per zone</system:String>
+    <system:String x:Key="RebarDesignMaxCountLabel">Maximum bars per zone</system:String>
+    <system:String x:Key="RebarDesignSymmetryLabel">Reinforcement symmetry</system:String>
+    <system:String x:Key="RebarDesignSymmetryAuto">Auto (by sign of N)</system:String>
+    <system:String x:Key="RebarDesignSymmetryNone">No symmetry</system:String>
+    <system:String x:Key="RebarDesignSymmetryMx">Symmetric about Mx</system:String>
+    <system:String x:Key="RebarDesignSymmetryMy">Symmetric about My</system:String>
+    <system:String x:Key="RebarDesignSymmetryBoth">Double symmetry (Mx and My)</system:String>
+    <system:String x:Key="RebarDesignUseSp63MinPercent">Minimum percentage per SP 63</system:String>
+    <system:String x:Key="RebarDesignMinPercentLabel">Minimum percentage (override), %</system:String>
+    <system:String x:Key="RebarDesignMaxPercentLabel">Maximum percentage, %</system:String>
+    <system:String x:Key="RebarDesignManualForces">Forces entered manually</system:String>
+    <system:String x:Key="RebarDesignErrDiametersEmpty">The diameter list is empty.</system:String>
+    <system:String x:Key="RebarDesignErrDiametersPositive">Diameters must be positive.</system:String>
+    <system:String x:Key="RebarDesignErrMinSpacing">Clear spacing must be positive.</system:String>
+    <system:String x:Key="RebarDesignErrCounts">Invalid bar count limits.</system:String>
+    <system:String x:Key="RebarDesignErrMaxPercent">Maximum percentage must be positive.</system:String>
+    <system:String x:Key="RebarDesignErrSymmetry">Unknown symmetry mode.</system:String>
+
+    <!-- Longitudinal rebar design result: view and apply to section -->
+    <system:String x:Key="RebarDesignResultTitle">Reinforcement design result</system:String>
+    <system:String x:Key="RebarDesignResultSketchTitle">Sketch of the designed reinforcement</system:String>
+    <system:String x:Key="RebarDesignResultZonesTitle">Reinforcement by zone</system:String>
+    <system:String x:Key="RebarDesignResultCombinationsTitle">Load combination check</system:String>
+    <system:String x:Key="RebarDesignResultSummaryFormat">ΣAs = {0} cm²; μ = {1} %; cover = {2} mm; η,max = {3}; worst combination — {4}; variants checked: {5}; elapsed: {6} ms</system:String>
+    <system:String x:Key="RebarDesignResultNoWorst">—</system:String>
+    <system:String x:Key="RebarDesignValueNone">—</system:String>
+    <system:String x:Key="RebarDesignResultYes">Yes</system:String>
+    <system:String x:Key="RebarDesignResultNo">No</system:String>
+    <system:String x:Key="RebarDesignResultApplied">Reinforcement applied to the section.</system:String>
+    <system:String x:Key="RebarDesignResultAppliedFormat">Reinforcement applied to section "{0}".</system:String>
+    <system:String x:Key="RebarDesignResultApplyFailed">Failed to apply reinforcement: {0}</system:String>
+    <system:String x:Key="RebarDesignApplyNotParametric">The section is not parametric: the designed reinforcement cannot be applied.</system:String>
+    <system:String x:Key="RebarDesignApplyNoZones">The design result has no reinforcement zones.</system:String>
+    <system:String x:Key="RebarDesignApplyNoCorner">The design result has no corner reinforcement zone.</system:String>
+    <system:String x:Key="RebarDesignModeUniaxial">Layout: top and bottom rows</system:String>
+    <system:String x:Key="RebarDesignModeBiaxial">Layout: perimeter (corner and intermediate bars along the faces)</system:String>
+    <system:String x:Key="RebarDesignStatusOk">Reinforcement designed: all combinations and detailing limits are satisfied</system:String>
+    <system:String x:Key="RebarDesignStatusNotPassed">Reinforcement does not pass all combinations or detailing limits</system:String>
+    <system:String x:Key="RebarDesignStatusNotApplicable">Design is not applicable to the section</system:String>
+    <system:String x:Key="RebarDesignStatusError">Design error</system:String>
+    <system:String x:Key="RebarDesignZoneCorner">Corners</system:String>
+    <system:String x:Key="RebarDesignZoneEdgeTop">Top face</system:String>
+    <system:String x:Key="RebarDesignZoneEdgeBottom">Bottom face</system:String>
+    <system:String x:Key="RebarDesignZoneEdgeLeft">Left face</system:String>
+    <system:String x:Key="RebarDesignZoneEdgeRight">Right face</system:String>
+    <system:String x:Key="RebarDesignGoverningNone">—</system:String>
+    <system:String x:Key="RebarDesignGoverningConcrete">Concrete</system:String>
+    <system:String x:Key="RebarDesignGoverningRebar">Reinforcement</system:String>
+    <system:String x:Key="RebarDesignGoverningStability">Stability</system:String>
+    <system:String x:Key="RebarDesignColFace">Face</system:String>
+    <system:String x:Key="RebarDesignColCount">Bars, pcs</system:String>
+    <system:String x:Key="RebarDesignColDiameter">Diameter, mm</system:String>
+    <system:String x:Key="RebarDesignColArea">Area, cm²</system:String>
+    <system:String x:Key="RebarDesignColSpacing">Clear spacing, mm</system:String>
+    <system:String x:Key="RebarDesignColNum">No.</system:String>
+    <system:String x:Key="RebarDesignColLabel">Combination</system:String>
+    <system:String x:Key="RebarDesignColN">N, kN</system:String>
+    <system:String x:Key="RebarDesignColMx">Mx, kN·m</system:String>
+    <system:String x:Key="RebarDesignColMy">My, kN·m</system:String>
+    <system:String x:Key="RebarDesignColPassed">Passed</system:String>
+    <system:String x:Key="RebarDesignColUtilization">η</system:String>
+    <system:String x:Key="RebarDesignColGoverning">Criterion</system:String>
+
+    <!-- Rebar design check by FE model: element rows and section summary -->
+    <system:String x:Key="RebarDesignFemResultSummaryFormat">FE: {0} (failed: {1}, errors: {2}, not applicable: {3}); sections: {4}, with recommendation: {5}</system:String>
+    <system:String x:Key="RebarDesignFemResultTabElements">By element</system:String>
+    <system:String x:Key="RebarDesignFemResultTabSections">By section</system:String>
+    <system:String x:Key="RebarDesignFemResultElement">FE</system:String>
+    <system:String x:Key="RebarDesignFemResultSection">Section</system:String>
+    <system:String x:Key="RebarDesignFemResultWorstCombination">Worst combination</system:String>
+    <system:String x:Key="RebarDesignFemResultWorstElement">Worst FE</system:String>
+    <system:String x:Key="RebarDesignFemResultRecommended">Recommended reinforcement</system:String>
+    <system:String x:Key="RebarDesignFemResultReason">Reason</system:String>
+    <system:String x:Key="RebarDesignFemResultWorstFormat">No. {0} {1}: N = {2} kN; Mx = {3} kN·m; My = {4} kN·m</system:String>
+    <system:String x:Key="RebarDesignFemResultFilterAll">All</system:String>
+    <system:String x:Key="RebarDesignFemResultFilterFailed">Failed</system:String>
+    <system:String x:Key="RebarDesignFemResultFilterNotApplicable">Not applicable</system:String>
+    <system:String x:Key="RebarDesignFemResultApplyAll">Apply to all sections</system:String>
+    <system:String x:Key="RebarDesignFemResultApplyAllTip">Apply the designed reinforcement to parametric sections with a recommendation</system:String>
+    <system:String x:Key="RebarDesignFemResultApplyAllConfirm">Apply the designed reinforcement to sections with a recommendation ({0})? The current reinforcement of these sections will be replaced.</system:String>
+    <system:String x:Key="RebarDesignFemResultApplyAllNothing">There are no sections with a not yet applied recommendation.</system:String>
+    <system:String x:Key="RebarDesignFemResultApplyAllDone">Reinforcement applied to sections: {0}; failed to apply: {1}.</system:String>
+    <system:String x:Key="RebarDesignFemResultApplied">applied</system:String>
+    <system:String x:Key="RebarDesignFemResultSectionMissing">Section id={0} was not found in the project: the recommendation cannot be applied.</system:String>
+    <system:String x:Key="RebarDesignFemZoneFormat">{0} {1}⌀{2}</system:String>
+    <system:String x:Key="RebarDesignFemZoneCorner">corners</system:String>
+    <system:String x:Key="RebarDesignFemZoneTop">top</system:String>
+    <system:String x:Key="RebarDesignFemZoneBottom">bottom</system:String>
+    <system:String x:Key="RebarDesignFemZoneLeft">left</system:String>
+    <system:String x:Key="RebarDesignFemZoneRight">right</system:String>
+
     <system:String x:Key="SteelCheckUtilizationLabel" xml:space="preserve">Utilization ratio: </system:String>
     <system:String x:Key="SteelCheckStatusPassed">PASSED</system:String>
     <system:String x:Key="SteelCheckStatusFailed">FAILED</system:String>
@@ -3211,6 +3324,7 @@
     <system:String x:Key="FemCheckNormCodeSteel">Steel (SP 16)</system:String>
     <system:String x:Key="FemCheckNormCodeRcBar">RC bar (SP 63)</system:String>
     <system:String x:Key="FemCheckNormCodeRcPlate">RC plate/wall (SP 63)</system:String>
+    <system:String x:Key="FemCheckNormCodeRebarDesign">Rebar design by NDM</system:String>
     <system:String x:Key="FemCheckDlgPlateKind">Plate check method</system:String>
     <system:String x:Key="FemCheckDlgAcrcLim">acrc,lim (mm)</system:String>
     <system:String x:Key="FemCheckDlgPhi1Mode">φ1 (long-term)</system:String>

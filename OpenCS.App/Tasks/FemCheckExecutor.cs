@@ -40,7 +40,30 @@ public static class FemCheckExecutor
 
         CalcResult result;
         bool saved = false;   // результат по КЭ уже в БД (строки записаны по ходу расчёта)
-        if (!perElement)
+        if (check.NormCode == FemCheckAuthoring.RebarDesign)
+        {
+            // Подбор арматуры по КЭ и огибающей по сечениям — в фоне, с отменой; строки не пишутся.
+            var cts = busy.BeginBusyWithCancellation(string.Format(Loc.S("FemCheckRunning"), check.DisplayTag), indeterminate: false);
+            var token = cts.Token;
+            try
+            {
+                result = await Task.Run(() => RebarDesignFemCheckRunner.Run(
+                    db, check, scope, check.IsAllSets ? candidates : selected, inputs, token));
+                busy.EndBusy();
+            }
+            catch (OperationCanceledException)
+            {
+                busy.EndBusy(Loc.S("CalcTaskCancelled"));
+                return null;
+            }
+            catch (Exception ex)
+            {
+                busy.EndBusy();
+                log.Error($"FemCheck «{check.DisplayTag}»: {ex.Message}");
+                return null;
+            }
+        }
+        else if (!perElement)
         {
             result = FemCheckRunner.RunMulti(
                 check, target, inputs.TargetBarSection, inputs.PlateTemplate, check.IsAllSets ? candidates : lookup,

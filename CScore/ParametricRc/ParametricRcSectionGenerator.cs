@@ -160,27 +160,42 @@ public static class ParametricRcSectionGenerator
             return;
         }
         if (!(pr.CornerDiameterM > 0) || !(pr.IntermediateDiameterM > 0) || !(pr.CoverM > 0) ||
-            pr.CountAlongWidth < 0 || pr.CountAlongHeight < 0)
+            pr.CountAlongWidth < 0 || pr.CountAlongHeight < 0 ||
+            pr.EffectiveTopCount < 0 || pr.EffectiveBottomCount < 0 ||
+            pr.EffectiveLeftCount < 0 || pr.EffectiveRightCount < 0 ||
+            !(pr.EffectiveTopDiameterM > 0) || !(pr.EffectiveBottomDiameterM > 0) ||
+            !(pr.EffectiveLeftDiameterM > 0) || !(pr.EffectiveRightDiameterM > 0))
         {
             errors.Add("Контурная арматура: диаметры и расстояние до грани должны быть положительными, числа стержней — неотрицательными.");
             return;
         }
         if (!(d.WidthM > 0) || !(d.HeightM > 0)) return;
-        double rMax = Math.Max(pr.CornerDiameterM, pr.IntermediateDiameterM) / 2;
+        double maxDiameter = Math.Max(Math.Max(pr.CornerDiameterM, pr.IntermediateDiameterM),
+            Math.Max(Math.Max(pr.EffectiveTopDiameterM, pr.EffectiveBottomDiameterM),
+                Math.Max(pr.EffectiveLeftDiameterM, pr.EffectiveRightDiameterM)));
+        double rMax = maxDiameter / 2;
         if (pr.CoverM < rMax || 2 * pr.CoverM >= Math.Min(d.WidthM, d.HeightM))
         {
             errors.Add("Контурная арматура: стержни выходят за контур сечения или расстояние до грани слишком велико.");
             return;
         }
-        double clear = (pr.CornerDiameterM + pr.IntermediateDiameterM) / 2;
         double spanX = d.WidthM - 2 * pr.CoverM, spanY = d.HeightM - 2 * pr.CoverM;
-        double stepX = spanX / (pr.CountAlongWidth + 1), stepY = spanY / (pr.CountAlongHeight + 1);
-        if ((pr.CountAlongWidth > 0 && stepX < Math.Max(clear, pr.IntermediateDiameterM)) ||
-            (pr.CountAlongHeight > 0 && stepY < Math.Max(clear, pr.IntermediateDiameterM)) ||
-            (pr.CountAlongWidth == 0 && spanX < pr.CornerDiameterM) ||
-            (pr.CountAlongHeight == 0 && spanY < pr.CornerDiameterM))
+        if (!EdgeFits(spanX, pr.EffectiveTopCount, pr.CornerDiameterM, pr.EffectiveTopDiameterM) ||
+            !EdgeFits(spanX, pr.EffectiveBottomCount, pr.CornerDiameterM, pr.EffectiveBottomDiameterM) ||
+            !EdgeFits(spanY, pr.EffectiveLeftCount, pr.CornerDiameterM, pr.EffectiveLeftDiameterM) ||
+            !EdgeFits(spanY, pr.EffectiveRightCount, pr.CornerDiameterM, pr.EffectiveRightDiameterM))
             errors.Add("Контурная арматура: стержни не помещаются по длине грани (шаг меньше диаметра).");
     }
+
+    /// <summary>
+    /// Помещаются ли стержни на грани длиной <paramref name="span"/> между угловыми:
+    /// без промежуточных — зазор между углами, с промежуточными — шаг центров не меньше
+    /// полусуммы диаметров «угол-промежуточный» и диаметра промежуточного.
+    /// </summary>
+    static bool EdgeFits(double span, int count, double cornerDiameterM, double edgeDiameterM)
+        => count == 0
+            ? span >= cornerDiameterM
+            : span / (count + 1) >= Math.Max((cornerDiameterM + edgeDiameterM) / 2, edgeDiameterM);
 
     /// <summary>
     /// Центры и диаметры стержней контурной раскладки (углы + промежуточные на гранях) в системе координат сечения,
@@ -200,17 +215,31 @@ public static class ParametricRcSectionGenerator
             (-hx, -hy, pr.CornerDiameterM), (hx, -hy, pr.CornerDiameterM),
             (hx, hy, pr.CornerDiameterM), (-hx, hy, pr.CornerDiameterM)
         };
-        for (int i = 1; i <= pr.CountAlongWidth; i++)
+
+        int topCount = pr.EffectiveTopCount;
+        int bottomCount = pr.EffectiveBottomCount;
+        int leftCount = pr.EffectiveLeftCount;
+        int rightCount = pr.EffectiveRightCount;
+
+        for (int i = 1; i <= topCount; i++)
         {
-            double x = -hx + i * 2 * hx / (pr.CountAlongWidth + 1);
-            bars.Add((x, -hy, pr.IntermediateDiameterM));
-            bars.Add((x, hy, pr.IntermediateDiameterM));
+            double x = -hx + i * 2 * hx / (topCount + 1);
+            bars.Add((x, hy, pr.EffectiveTopDiameterM));
         }
-        for (int i = 1; i <= pr.CountAlongHeight; i++)
+        for (int i = 1; i <= bottomCount; i++)
         {
-            double y = -hy + i * 2 * hy / (pr.CountAlongHeight + 1);
-            bars.Add((-hx, y, pr.IntermediateDiameterM));
-            bars.Add((hx, y, pr.IntermediateDiameterM));
+            double x = -hx + i * 2 * hx / (bottomCount + 1);
+            bars.Add((x, -hy, pr.EffectiveBottomDiameterM));
+        }
+        for (int i = 1; i <= leftCount; i++)
+        {
+            double y = -hy + i * 2 * hy / (leftCount + 1);
+            bars.Add((-hx, y, pr.EffectiveLeftDiameterM));
+        }
+        for (int i = 1; i <= rightCount; i++)
+        {
+            double y = -hy + i * 2 * hy / (rightCount + 1);
+            bars.Add((hx, y, pr.EffectiveRightDiameterM));
         }
         return bars;
     }

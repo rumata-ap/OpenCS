@@ -7,6 +7,7 @@ using System.Windows;
 using System.Windows.Data;
 using System.Windows.Input;
 using CScore;
+using CScore.Design;
 using CScore.Fire.Entities;
 using CScore.History;
 using CScore.Sp63.Normal;
@@ -817,6 +818,10 @@ public class CalcTaskPropsDlgVM : ViewModelBase
          OnPropertyChanged(nameof(ShowTorsionAutoRunsWarn));
          if (!FilteredCalcTypes.Contains(SelectedCalcType))
              SelectedCalcType = FilteredCalcTypes[0];
+         RebarDesign.AllowManualForces = Kind != "rebar_design_batch";
+         OnPropertyChanged(nameof(IsRebarDesign));
+         OnPropertyChanged(nameof(IsRebarDesignBatch));
+         OnPropertyChanged(nameof(ShowRebarDesignFields));
      }
  }
 
@@ -928,6 +933,10 @@ public class CalcTaskPropsDlgVM : ViewModelBase
             NotifyTorsionForceProps();
             if (!FilteredCalcTypes.Contains(SelectedCalcType))
                 SelectedCalcType = FilteredCalcTypes[0];
+            RebarDesign.AllowManualForces = Kind != "rebar_design_batch";
+            OnPropertyChanged(nameof(IsRebarDesign));
+            OnPropertyChanged(nameof(IsRebarDesignBatch));
+            OnPropertyChanged(nameof(ShowRebarDesignFields));
             FilterSections();
             RefreshTorsionMeshPreview();
             RefreshTorsionLmin();
@@ -1057,6 +1066,18 @@ public class CalcTaskPropsDlgVM : ViewModelBase
    public bool IsLoadHistory => Kind == "load_history";
    /// <summary>Параметры истории нагружения (этапы, разрушение, роли).</summary>
    public LoadHistoryParamsVM LoadHistory { get; }
+
+    /// <summary>Подбор продольной арматуры по НДМ (одиночная или пакетная задача).</summary>
+    public bool IsRebarDesign => Kind is "rebar_design" or "rebar_design_batch";
+
+    /// <summary>Пакетный подбор: усилия берутся из набора целиком, ручные усилия неприменимы.</summary>
+    public bool IsRebarDesignBatch => Kind == "rebar_design_batch";
+
+    /// <summary>Показывать панель параметров подбора продольной арматуры.</summary>
+    public bool ShowRebarDesignFields => IsRebarDesign;
+
+    /// <summary>Параметры подбора продольной арматуры (сортамент, ограничения, η, ручные усилия).</summary>
+    public RebarDesignParamsVM RebarDesign { get; } = new();
     public bool IsSteelCheck => Kind is "steel_check" or
         "steel_central_compression" or "steel_central_tension" or
         "steel_bending" or "steel_compression_bending" or
@@ -1204,6 +1225,8 @@ public class CalcTaskPropsDlgVM : ViewModelBase
       && !IsOpenSeesSpatialInteraction && !IsLimitSurface
       && !IsCrackingBatch && !IsCrackWidthBatch && !IsTotalCurvatureBatch
       && !IsShearInclinedBatch && !IsSteelBatch && !IsPunchingBatch
+      // Подбор арматуры: усилия берутся из набора целиком, строка набора исполнителем не используется.
+      && !IsRebarDesign
       && (!IsSp63Normal || !Sp63NormalUseManualForces)
       && (!IsSp63CrackWidth || !Sp63CrackWidthUseManualForces)
       && (!IsSp63Deflection || !Sp63DeflectionUseManualForces)
@@ -1213,6 +1236,8 @@ public class CalcTaskPropsDlgVM : ViewModelBase
    /// <summary>Показывать стандартный одиночный выбор набора усилий (скрыт для пластин и потерь).</summary>
    public bool ShowStandardForce => !IsPlatePanel && !IsPrestressLoss && !IsLoadHistory
       && !IsOpenSeesSpatialInteraction && !IsLimitSurface && !IsFireNoForceKind
+      // Ручные усилия подбора арматуры заменяют набор усилий.
+      && (!IsRebarDesign || !RebarDesign.ManualForcesActive)
       && (!IsSp63Normal || !Sp63NormalUseManualForces)
       && (!IsSp63CrackWidth || !Sp63CrackWidthUseManualForces)
       && (!IsSp63Deflection || !Sp63DeflectionUseManualForces)
@@ -2159,6 +2184,15 @@ public class CalcTaskPropsDlgVM : ViewModelBase
       FireSections = new ObservableCollection<FireSectionDef>(app.FireSections);
       ForceSets = new ObservableCollection<ForceSet>(app.BarForceSets);
       LoadHistory = new LoadHistoryParamsVM(ForceSets);
+      // Ручные усилия подбора арматуры скрывают общий выбор набора усилий — как у других видов с ручным вводом.
+      RebarDesign.PropertyChanged += (_, e) =>
+      {
+         if (e.PropertyName is nameof(RebarDesignParamsVM.UseManualForces) or nameof(RebarDesignParamsVM.AllowManualForces))
+         {
+            OnPropertyChanged(nameof(ShowStandardForce));
+            OnPropertyChanged(nameof(ShowForceItem));
+         }
+      };
       Sections = new ObservableCollection<CrossSection>();
       ShellSimplSections = new ObservableCollection<PlateSection>(app.PlateSections);
       ShellForceSets = new ObservableCollection<ForceSet>(app.ShellForceSets);
@@ -2188,6 +2222,9 @@ public class CalcTaskPropsDlgVM : ViewModelBase
          SelectedForceItem = ForceItems.FirstOrDefault(fi => fi.Id == existing.ForceItemId);
          SelectedCalcType = existing.CalcType;
          if (existing.Kind is "punching" or "punching_batch") _punchingParamsJson = existing.ParamsJson;
+
+         if (existing.Kind is "rebar_design" or "rebar_design_batch")
+            RebarDesign.Load(RebarDesignParams.Parse(existing.ParamsJson));
 
          if (existing.Kind == "opensees_section_interaction_n_mx_my")
          {
@@ -3806,13 +3843,28 @@ public class CalcTaskPropsDlgVM : ViewModelBase
        if (IsShearInclined)
           paramsJson = BuildShearInclinedParams().ToJson();
 
+       // Подбор продольной арматуры: параметры панели; набор усилий нужен, если усилия не вводятся вручную.
+       RebarDesignParams? rebarParams = IsRebarDesign ? RebarDesign.ToParams() : null;
+       if (rebarParams is { UseManualForces: false } && SelectedForceSet == null)
+       {
+          _app.Notifier.Warning(Loc.S("CalcTaskNeedForceSet"), Loc.S("Warning"));
+          return;
+       }
+       if (rebarParams?.Eta is { Enabled: true } rebarEta && !(rebarEta.LengthM > 0))
+       {
+          _app.Notifier.Warning(Loc.S("EtaNeedL0"), Loc.S("Warning"));
+          return;
+       }
+       if (rebarParams != null)
+          paramsJson = rebarParams.ToJson();
+
       Result = new CalcTask
       {
          Tag = TagOrDefault(),
          Kind = Kind,
          SectionId = SelectedSection.Id,
          // Для strain_state и limit_* (одиночных) силы в ParamsJson — ForceItemId не используется
-         ForceSetId  = ShowManualForces ? 0 : (SelectedForceSet?.Id ?? 0),
+         ForceSetId  = ShowManualForces || rebarParams is { UseManualForces: true } ? 0 : (SelectedForceSet?.Id ?? 0),
          ForceItemId = ShowManualForces ? 0 : (ShowForceItem ? (SelectedForceItem?.Id ?? 0) : 0),
          CalcType = SelectedCalcType,
          ParamsJson = paramsJson

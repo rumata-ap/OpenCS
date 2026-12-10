@@ -228,6 +228,9 @@
                <MenuItem Header="{DynamicResource English}" Command="{Binding SetLanguageCommand}" CommandParameter="1" />
             </MenuItem>
          </MenuItem>
+         <MenuItem Header="{DynamicResource HelpMenu}">
+            <MenuItem Header="{DynamicResource AboutOpenCS}" Click="About_Click"/>
+         </MenuItem>
       </Menu>
 
       <ToolBarTray Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3">

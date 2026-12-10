@@ -26,6 +26,8 @@ namespace OpenCS.Tasks
          ["limit_moment_batch"]   = new LimitMomentBatchHandler(),
          ["limit_axial_batch"]    = new LimitAxialBatchHandler(),
           ["strength_ndm_batch"]   = new StrengthNDMBatchHandler(),
+          ["rebar_design"]         = new RebarDesignHandler(),
+          ["rebar_design_batch"]   = new RebarDesignBatchHandler(),
           ["rc_check"]             = new RcCheckHandler(),
           ["shell_simpl_wa_sls"]    = new ShellSimplWaSlsHandler(),
           ["shell_simpl_wa_uls"]    = new ShellSimplWaUlsHandler(),

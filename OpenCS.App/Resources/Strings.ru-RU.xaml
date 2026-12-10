@@ -15,6 +15,11 @@
      <system:String x:Key="Exit">Выход</system:String>
    <system:String x:Key="Edit">Изменить</system:String>
    <system:String x:Key="View">Вид</system:String>
+   <system:String x:Key="HelpMenu">Справка</system:String>
+   <system:String x:Key="AboutOpenCS">О программе</system:String>
+   <system:String x:Key="AboutOpenCSTitle">О программе OpenCS</system:String>
+   <system:String x:Key="AboutVersion">Версия</system:String>
+   <system:String x:Key="AboutBuild">Сборка</system:String>
    <system:String x:Key="Settings">Настройки</system:String>
    <system:String x:Key="Language">Язык</system:String>
    <system:String x:Key="Russian">Русский</system:String>
@@ -95,6 +100,17 @@
    <system:String x:Key="ParametricRcPerimeterCountWidth">Промежуточных на верхней и нижней грани</system:String>
    <system:String x:Key="ParametricRcPerimeterCountHeight">Промежуточных на левой и правой грани</system:String>
    <system:String x:Key="ParametricRcPerimeterSummary">Стержней: {0}, ΣAs = {1:0.##} см²</system:String>
+   <system:String x:Key="ParametricRcPerimeterCommon">Общие значения (старое поведение)</system:String>
+   <system:String x:Key="ParametricRcPerimeterTopBottom">Верх / низ</system:String>
+   <system:String x:Key="ParametricRcPerimeterLeftRight">Лево / право</system:String>
+   <system:String x:Key="ParametricRcPerimeterTopCount">Промежуточных сверху</system:String>
+   <system:String x:Key="ParametricRcPerimeterTopDiameter">Ø сверху, мм</system:String>
+   <system:String x:Key="ParametricRcPerimeterBottomCount">Промежуточных снизу</system:String>
+   <system:String x:Key="ParametricRcPerimeterBottomDiameter">Ø снизу, мм</system:String>
+   <system:String x:Key="ParametricRcPerimeterLeftCount">Промежуточных слева</system:String>
+   <system:String x:Key="ParametricRcPerimeterLeftDiameter">Ø слева, мм</system:String>
+   <system:String x:Key="ParametricRcPerimeterRightCount">Промежуточных справа</system:String>
+   <system:String x:Key="ParametricRcPerimeterRightDiameter">Ø справа, мм</system:String>
    <system:String x:Key="ParametricRcPolarRebar">Полярная арматура</system:String>
    <system:String x:Key="ParametricRcPolarCount">n</system:String>
    <system:String x:Key="ParametricRcPolarDiameterRadius">Ø / r, мм</system:String>
@@ -2553,6 +2569,103 @@
     <system:String x:Key="EtaNeedL0">Для учёта влияния прогиба (η) укажите длину элемента L (&gt; 0) и, при необходимости, коэффициенты μx/μy (&gt; 0).</system:String>
     <system:String x:Key="EtaInvalidThreshold">Предельная гибкость l₀/i должна быть положительным числом.</system:String>
 
+    <!-- Подбор продольной арматуры (rebar_design / rebar_design_batch) -->
+    <system:String x:Key="RebarDesignParamsHeader">Подбор продольной арматуры</system:String>
+    <system:String x:Key="RebarDesignDiametersLabel">Сортамент диаметров, мм</system:String>
+    <system:String x:Key="RebarDesignDiametersHint">например, 12, 16, 20</system:String>
+    <system:String x:Key="RebarDesignMinSpacingLabel">Мин. расстояние в свету, мм</system:String>
+    <system:String x:Key="RebarDesignMinCountLabel">Мин. число стержней в зоне</system:String>
+    <system:String x:Key="RebarDesignMaxCountLabel">Макс. число стержней в зоне</system:String>
+    <system:String x:Key="RebarDesignSymmetryLabel">Симметрия армирования</system:String>
+    <system:String x:Key="RebarDesignSymmetryAuto">Авто (по знаку N)</system:String>
+    <system:String x:Key="RebarDesignSymmetryNone">Без симметрии</system:String>
+    <system:String x:Key="RebarDesignSymmetryMx">Симметрия по Mx</system:String>
+    <system:String x:Key="RebarDesignSymmetryMy">Симметрия по My</system:String>
+    <system:String x:Key="RebarDesignSymmetryBoth">Двойная симметрия (по Mx и My)</system:String>
+    <system:String x:Key="RebarDesignUseSp63MinPercent">Минимальный процент по СП 63</system:String>
+    <system:String x:Key="RebarDesignMinPercentLabel">Мин. процент (переопределение), %</system:String>
+    <system:String x:Key="RebarDesignMaxPercentLabel">Макс. процент, %</system:String>
+    <system:String x:Key="RebarDesignManualForces">Усилия заданы вручную</system:String>
+    <system:String x:Key="RebarDesignErrDiametersEmpty">Список диаметров пуст.</system:String>
+    <system:String x:Key="RebarDesignErrDiametersPositive">Диаметры должны быть положительными.</system:String>
+    <system:String x:Key="RebarDesignErrMinSpacing">Расстояние в свету должно быть положительным.</system:String>
+    <system:String x:Key="RebarDesignErrCounts">Некорректные пределы числа стержней.</system:String>
+    <system:String x:Key="RebarDesignErrMaxPercent">Максимальный процент должен быть положительным.</system:String>
+    <system:String x:Key="RebarDesignErrSymmetry">Неизвестный режим симметрии.</system:String>
+
+    <!-- Результат подбора продольной арматуры: представление и применение к сечению -->
+    <system:String x:Key="RebarDesignResultTitle">Результат подбора арматуры</system:String>
+    <system:String x:Key="RebarDesignResultSketchTitle">Эскиз подобранного армирования</system:String>
+    <system:String x:Key="RebarDesignResultZonesTitle">Армирование по зонам</system:String>
+    <system:String x:Key="RebarDesignResultCombinationsTitle">Проверка сочетаний усилий</system:String>
+    <system:String x:Key="RebarDesignResultSummaryFormat">ΣAs = {0} см²; μ = {1} %; защитный слой = {2} мм; Кисп,max = {3}; худшее сочетание — {4}; проверено вариантов: {5}; время: {6} мс</system:String>
+    <system:String x:Key="RebarDesignResultNoWorst">—</system:String>
+    <system:String x:Key="RebarDesignValueNone">—</system:String>
+    <system:String x:Key="RebarDesignResultYes">Да</system:String>
+    <system:String x:Key="RebarDesignResultNo">Нет</system:String>
+    <system:String x:Key="RebarDesignResultApplied">Армирование применено к сечению.</system:String>
+    <system:String x:Key="RebarDesignResultAppliedFormat">Армирование применено к сечению «{0}».</system:String>
+    <system:String x:Key="RebarDesignResultApplyFailed">Не удалось применить армирование: {0}</system:String>
+    <system:String x:Key="RebarDesignApplyNotParametric">Сечение не является параметрическим: применить подобранное армирование нельзя.</system:String>
+    <system:String x:Key="RebarDesignApplyNoZones">В результате подбора нет зон армирования.</system:String>
+    <system:String x:Key="RebarDesignApplyNoCorner">В результате подбора нет зоны угловой арматуры.</system:String>
+    <system:String x:Key="RebarDesignModeUniaxial">Раскладка: верхний и нижний ряды</system:String>
+    <system:String x:Key="RebarDesignModeBiaxial">Раскладка: контурная (углы и промежуточные стержни по граням)</system:String>
+    <system:String x:Key="RebarDesignStatusOk">Армирование подобрано: все сочетания и ограничения выполняются</system:String>
+    <system:String x:Key="RebarDesignStatusNotPassed">Армирование не проходит все сочетания или конструктивные ограничения</system:String>
+    <system:String x:Key="RebarDesignStatusNotApplicable">Подбор неприменим к сечению</system:String>
+    <system:String x:Key="RebarDesignStatusError">Ошибка подбора</system:String>
+    <system:String x:Key="RebarDesignZoneCorner">Углы</system:String>
+    <system:String x:Key="RebarDesignZoneEdgeTop">Верхняя грань</system:String>
+    <system:String x:Key="RebarDesignZoneEdgeBottom">Нижняя грань</system:String>
+    <system:String x:Key="RebarDesignZoneEdgeLeft">Левая грань</system:String>
+    <system:String x:Key="RebarDesignZoneEdgeRight">Правая грань</system:String>
+    <system:String x:Key="RebarDesignGoverningNone">—</system:String>
+    <system:String x:Key="RebarDesignGoverningConcrete">Бетон</system:String>
+    <system:String x:Key="RebarDesignGoverningRebar">Арматура</system:String>
+    <system:String x:Key="RebarDesignGoverningStability">Устойчивость</system:String>
+    <system:String x:Key="RebarDesignColFace">Грань</system:String>
+    <system:String x:Key="RebarDesignColCount">Стержней, шт</system:String>
+    <system:String x:Key="RebarDesignColDiameter">Диаметр, мм</system:String>
+    <system:String x:Key="RebarDesignColArea">Площадь, см²</system:String>
+    <system:String x:Key="RebarDesignColSpacing">В свету, мм</system:String>
+    <system:String x:Key="RebarDesignColNum">№</system:String>
+    <system:String x:Key="RebarDesignColLabel">Сочетание</system:String>
+    <system:String x:Key="RebarDesignColN">N, кН</system:String>
+    <system:String x:Key="RebarDesignColMx">Mx, кН·м</system:String>
+    <system:String x:Key="RebarDesignColMy">My, кН·м</system:String>
+    <system:String x:Key="RebarDesignColPassed">Проходит</system:String>
+    <system:String x:Key="RebarDesignColUtilization">Кисп</system:String>
+    <system:String x:Key="RebarDesignColGoverning">Критерий</system:String>
+
+    <!-- Проверка подбора арматуры по МКЭ-схеме: строки по КЭ и сводка по сечениям -->
+    <system:String x:Key="RebarDesignFemResultSummaryFormat">КЭ: {0} (не проходят: {1}, ошибки: {2}, не применимо: {3}); сечений: {4}, с рекомендацией: {5}</system:String>
+    <system:String x:Key="RebarDesignFemResultTabElements">По КЭ</system:String>
+    <system:String x:Key="RebarDesignFemResultTabSections">По сечениям</system:String>
+    <system:String x:Key="RebarDesignFemResultElement">КЭ</system:String>
+    <system:String x:Key="RebarDesignFemResultSection">Сечение</system:String>
+    <system:String x:Key="RebarDesignFemResultWorstCombination">Худшее сочетание</system:String>
+    <system:String x:Key="RebarDesignFemResultWorstElement">Худший КЭ</system:String>
+    <system:String x:Key="RebarDesignFemResultRecommended">Рекомендуемое армирование</system:String>
+    <system:String x:Key="RebarDesignFemResultReason">Причина</system:String>
+    <system:String x:Key="RebarDesignFemResultWorstFormat">№{0} {1}: N = {2} кН; Mx = {3} кН·м; My = {4} кН·м</system:String>
+    <system:String x:Key="RebarDesignFemResultFilterAll">Все</system:String>
+    <system:String x:Key="RebarDesignFemResultFilterFailed">Не проходят</system:String>
+    <system:String x:Key="RebarDesignFemResultFilterNotApplicable">Не применимо</system:String>
+    <system:String x:Key="RebarDesignFemResultApplyAll">Применить ко всем сечениям</system:String>
+    <system:String x:Key="RebarDesignFemResultApplyAllTip">Применить подобранное армирование к параметрическим сечениям с рекомендацией</system:String>
+    <system:String x:Key="RebarDesignFemResultApplyAllConfirm">Применить подобранное армирование к сечениям с рекомендацией ({0} шт.)? Текущая арматура этих сечений будет заменена.</system:String>
+    <system:String x:Key="RebarDesignFemResultApplyAllNothing">Нет сечений с неприменённой рекомендацией.</system:String>
+    <system:String x:Key="RebarDesignFemResultApplyAllDone">Армирование применено к сечениям: {0}; не удалось применить: {1}.</system:String>
+    <system:String x:Key="RebarDesignFemResultApplied">применено</system:String>
+    <system:String x:Key="RebarDesignFemResultSectionMissing">Сечение id={0} не найдено в проекте — рекомендацию применить нельзя.</system:String>
+    <system:String x:Key="RebarDesignFemZoneFormat">{0} {1}⌀{2}</system:String>
+    <system:String x:Key="RebarDesignFemZoneCorner">углы</system:String>
+    <system:String x:Key="RebarDesignFemZoneTop">верх</system:String>
+    <system:String x:Key="RebarDesignFemZoneBottom">низ</system:String>
+    <system:String x:Key="RebarDesignFemZoneLeft">лево</system:String>
+    <system:String x:Key="RebarDesignFemZoneRight">право</system:String>
+
     <system:String x:Key="SteelCheckUtilizationLabel" xml:space="preserve">Коэффициент использования: </system:String>
     <system:String x:Key="SteelCheckStatusPassed">ПРОЙДЕНО</system:String>
     <system:String x:Key="SteelCheckStatusFailed">НЕ ПРОЙДЕНО</system:String>
@@ -3211,6 +3324,7 @@
     <system:String x:Key="FemCheckNormCodeSteel">Сталь (СП 16)</system:String>
     <system:String x:Key="FemCheckNormCodeRcBar">ЖБ стержень (СП 63)</system:String>
     <system:String x:Key="FemCheckNormCodeRcPlate">ЖБ пластина/стена (СП 63)</system:String>
+    <system:String x:Key="FemCheckNormCodeRebarDesign">Подбор арматуры по НДМ</system:String>
     <system:String x:Key="FemCheckDlgPlateKind">Метод плитной проверки</system:String>
     <system:String x:Key="FemCheckDlgAcrcLim">acrc,пред (мм)</system:String>
     <system:String x:Key="FemCheckDlgPhi1Mode">φ1 (длительность)</system:String>

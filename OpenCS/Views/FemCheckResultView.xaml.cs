@@ -9,6 +9,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using OpenCS.Services;
 using OpenCS.Utilites;
+using OpenCS.ViewModels;
 
 namespace OpenCS.Views;
 
@@ -23,6 +24,16 @@ public partial class FemCheckResultView : UserControl
         AppViewModel? app = null, CScore.Fem.FemCheck? check = null)
     {
         InitializeComponent();
+
+        // Подбор продольной арматуры по МКЭ-схеме — свои строки по КЭ и сводка по сечениям с применением:
+        // показывается отдельным видом, как специализированные результаты задач (CalcResultView).
+        if (check?.NormCode == FemCheckAuthoring.RebarDesign
+            || RebarDesignFemResultVM.IsRebarDesignJson(result.DataJson))
+        {
+            Content = new RebarDesignFemResultView(result.DataJson, app);
+            return;
+        }
+
         _app = app;
         _check = check;
         FemCheckRowsLoader? loader = db != null && result.Id > 0

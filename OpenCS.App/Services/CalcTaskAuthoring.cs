@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using CScore;
+using CScore.Design;
 using CScore.History;
 using CScore.PrestressLoss;
 using CScore.Sp16;
@@ -210,6 +211,22 @@ public static class CalcTaskAuthoring
                     Positive(errors, "etaMuY", p.EtaMuY, optional: true);
                     Positive(errors, "etaSlendernessThreshold", p.EtaSlendernessThreshold, optional: true);
                 }
+            }
+            else if (pt.Type == typeof(RebarDesignParams))
+            {
+                var p = RebarDesignParams.Parse(json);
+                if (p.DiametersMm is not { Length: > 0 })
+                    errors.Add(new("params.DiametersMm", Loc.S("RebarDesignErrDiametersEmpty", "Список диаметров пуст.")));
+                else if (p.DiametersMm.Any(d => d <= 0))
+                    errors.Add(new("params.DiametersMm", Loc.S("RebarDesignErrDiametersPositive", "Диаметры должны быть положительными.")));
+                if (!(p.MinSpacingMm > 0))
+                    errors.Add(new("params.MinSpacingMm", Loc.S("RebarDesignErrMinSpacing", "Расстояние в свету должно быть положительным.")));
+                if (p.MinCount < 0 || p.MaxCount < p.MinCount)
+                    errors.Add(new("params.MaxCount", Loc.S("RebarDesignErrCounts", "Некорректные пределы числа стержней.")));
+                if (!(p.MaxPercent > 0))
+                    errors.Add(new("params.MaxPercent", Loc.S("RebarDesignErrMaxPercent", "Максимальный процент должен быть положительным.")));
+                if (p.Symmetry is not ("auto" or "none" or "mx" or "my" or "both"))
+                    errors.Add(new("params.Symmetry", Loc.S("RebarDesignErrSymmetry", "Неизвестный режим симметрии.")));
             }
             else if (pt.Type == typeof(CrackWidthTaskParams))
             {

@@ -150,7 +150,7 @@ public class FemChecksRootNode
 
     static string Classify(FemCheck c) => c.NormCode switch
     {
-        "steel_check" or "rc_check" or "punching_check" => "uls",
+        "steel_check" or "rc_check" or "punching_check" or "rebar_design" => "uls",
         "rc_plate_check"             => ClassifyPlate(c),
         _                            => "other"
     };

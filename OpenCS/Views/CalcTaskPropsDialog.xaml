@@ -71,6 +71,7 @@
          <RowDefinition Height="Auto"/> <!-- 21 SP63 normal section -->
          <RowDefinition Height="Auto"/> <!-- 22 SP63 crack width -->
          <RowDefinition Height="Auto"/> <!-- 23 SP63 deflection -->
+         <RowDefinition Height="Auto"/> <!-- 24 Rebar design -->
       </Grid.RowDefinitions>
       <Grid.ColumnDefinitions>
          <ColumnDefinition Width="130"/>
@@ -1641,6 +1642,12 @@
                </StackPanel>
             </StackPanel>
          </GroupBox>
+      </StackPanel>
+
+      <!-- Параметры подбора продольной арматуры: вид rebar_design / rebar_design_batch -->
+      <StackPanel Grid.Row="24" Grid.Column="0" Grid.ColumnSpan="2"
+                  Visibility="{Binding ShowRebarDesignFields, Converter={StaticResource BoolToVisibility}}">
+         <local:RebarDesignParamsPanel DataContext="{Binding RebarDesign}"/>
       </StackPanel>
 
       </Grid>

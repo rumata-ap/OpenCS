@@ -84,4 +84,75 @@ public sealed class ParametricRcPerimeterTests
                 .Replace(",\"perimeterRebar\":null", ""), opt)!;
         Assert.Null(legacy.PerimeterRebar);
     }
+
+    [Fact]
+    public void GetPerimeterBars_UsesPerEdgeFields()
+    {
+        var d = ParametricRcSectionDefinition.Rectangle(0.3, 0.5) with
+        {
+            PerimeterRebar = new ParametricPerimeterRebar(0.02, 0.016, 0.04, 0, 0)
+            {
+                TopCount = 2, BottomCount = 1, LeftCount = 1, RightCount = 1,
+                TopIntermediateDiameterM = 0.025,
+                BottomIntermediateDiameterM = 0.012,
+                LeftIntermediateDiameterM = 0.018,
+                RightIntermediateDiameterM = 0.014,
+            },
+        };
+
+        var bars = ParametricRcSectionGenerator.GetPerimeterBars(d);
+
+        Assert.Equal(4 + 2 + 1 + 1 + 1, bars.Count);
+        Assert.Equal(2, bars.Count(b => Math.Abs(b.Y - 0.21) < 1e-9 && Math.Abs(b.DiameterM - 0.025) < 1e-9));
+        Assert.Equal(1, bars.Count(b => Math.Abs(b.Y + 0.21) < 1e-9 && Math.Abs(b.DiameterM - 0.012) < 1e-9));
+        Assert.Equal(1, bars.Count(b => Math.Abs(b.X + 0.11) < 1e-9 && Math.Abs(b.DiameterM - 0.018) < 1e-9));
+        Assert.Equal(1, bars.Count(b => Math.Abs(b.X - 0.11) < 1e-9 && Math.Abs(b.DiameterM - 0.014) < 1e-9));
+    }
+
+    [Fact]
+    public void GetPerimeterBars_NullFields_FallBackToLegacy()
+    {
+        var d = ParametricRcSectionDefinition.Rectangle(0.3, 0.5) with
+        {
+            PerimeterRebar = new ParametricPerimeterRebar(0.02, 0.016, 0.04, 2, 1),
+        };
+
+        var bars = ParametricRcSectionGenerator.GetPerimeterBars(d);
+
+        Assert.Equal(4 + 2 * 2 + 2 * 1, bars.Count);
+    }
+
+    [Fact]
+    public void Generate_PerEdgeFields_MixedDiameters()
+    {
+        // 4 угла Ø20 + 2 Ø25 сверху + 1 Ø12 снизу + 1 Ø18 слева + 1 Ø14 справа
+        var def = Column(new(0.020, 0.016, 0.04, 0, 0)
+        {
+            TopCount = 2, BottomCount = 1, LeftCount = 1, RightCount = 1,
+            TopIntermediateDiameterM = 0.025,
+            BottomIntermediateDiameterM = 0.012,
+            LeftIntermediateDiameterM = 0.018,
+            RightIntermediateDiameterM = 0.014,
+        });
+
+        var result = ParametricRcSectionGenerator.Generate(def);
+
+        Assert.Empty(result.Diagnostics);
+        var rebar = Assert.Single(result.Section.Areas, a => a.Category == AreaCategory.RebarGroup);
+        Assert.Equal(9, rebar.Fibers.Count);
+        Assert.Equal(2, rebar.Fibers.Count(f => Math.Abs(f.Y - 0.26) < 1e-9 && Math.Abs(f.Diameter - 0.025) < 1e-12));
+        Assert.Equal(1, rebar.Fibers.Count(f => Math.Abs(f.Y + 0.26) < 1e-9 && Math.Abs(f.Diameter - 0.012) < 1e-12));
+        Assert.Equal(1, rebar.Fibers.Count(f => Math.Abs(f.X + 0.16) < 1e-9 && Math.Abs(f.Diameter - 0.018) < 1e-12));
+        Assert.Equal(1, rebar.Fibers.Count(f => Math.Abs(f.X - 0.16) < 1e-9 && Math.Abs(f.Diameter - 0.014) < 1e-12));
+    }
+
+    [Fact]
+    public void Generate_PerEdgeBadInput_Diagnostic()
+    {
+        var negativeCount = Column(new(0.020, 0.016, 0.04, 0, 0) { TopCount = -1 });
+        Assert.NotEmpty(ParametricRcSectionGenerator.Generate(negativeCount).Diagnostics);
+
+        var zeroDiameter = Column(new(0.020, 0.016, 0.04, 0, 0) { LeftIntermediateDiameterM = 0.0 });
+        Assert.NotEmpty(ParametricRcSectionGenerator.Generate(zeroDiameter).Diagnostics);
+    }
 }

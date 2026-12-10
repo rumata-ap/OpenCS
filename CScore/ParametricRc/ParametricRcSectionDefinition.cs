@@ -65,7 +65,42 @@ public sealed record ParametricRebarPoint(double X, double Y, double AreaM2, dou
 /// <param name="CountAlongHeight">Число промежуточных стержней на каждой вертикальной грани (лево и право).</param>
 public sealed record ParametricPerimeterRebar(
     double CornerDiameterM, double IntermediateDiameterM, double CoverM,
-    int CountAlongWidth, int CountAlongHeight);
+    int CountAlongWidth, int CountAlongHeight)
+{
+    /// <summary>Диаметр промежуточных стержней верхней грани, м; null — общий <see cref="IntermediateDiameterM"/>.</summary>
+    public double? TopIntermediateDiameterM { get; init; }
+    /// <summary>Диаметр промежуточных стержней нижней грани, м; null — общий <see cref="IntermediateDiameterM"/>.</summary>
+    public double? BottomIntermediateDiameterM { get; init; }
+    /// <summary>Диаметр промежуточных стержней левой грани, м; null — общий <see cref="IntermediateDiameterM"/>.</summary>
+    public double? LeftIntermediateDiameterM { get; init; }
+    /// <summary>Диаметр промежуточных стержней правой грани, м; null — общий <see cref="IntermediateDiameterM"/>.</summary>
+    public double? RightIntermediateDiameterM { get; init; }
+    /// <summary>Число промежуточных стержней верхней грани; null — <see cref="CountAlongWidth"/>.</summary>
+    public int? TopCount { get; init; }
+    /// <summary>Число промежуточных стержней нижней грани; null — <see cref="CountAlongWidth"/>.</summary>
+    public int? BottomCount { get; init; }
+    /// <summary>Число промежуточных стержней левой грани; null — <see cref="CountAlongHeight"/>.</summary>
+    public int? LeftCount { get; init; }
+    /// <summary>Число промежуточных стержней правой грани; null — <see cref="CountAlongHeight"/>.</summary>
+    public int? RightCount { get; init; }
+
+    /// <summary>Действительный диаметр промежуточных стержней верхней грани, м.</summary>
+    public double EffectiveTopDiameterM => TopIntermediateDiameterM ?? IntermediateDiameterM;
+    /// <summary>Действительный диаметр промежуточных стержней нижней грани, м.</summary>
+    public double EffectiveBottomDiameterM => BottomIntermediateDiameterM ?? IntermediateDiameterM;
+    /// <summary>Действительный диаметр промежуточных стержней левой грани, м.</summary>
+    public double EffectiveLeftDiameterM => LeftIntermediateDiameterM ?? IntermediateDiameterM;
+    /// <summary>Действительный диаметр промежуточных стержней правой грани, м.</summary>
+    public double EffectiveRightDiameterM => RightIntermediateDiameterM ?? IntermediateDiameterM;
+    /// <summary>Действительное число промежуточных стержней верхней грани.</summary>
+    public int EffectiveTopCount => TopCount ?? CountAlongWidth;
+    /// <summary>Действительное число промежуточных стержней нижней грани.</summary>
+    public int EffectiveBottomCount => BottomCount ?? CountAlongWidth;
+    /// <summary>Действительное число промежуточных стержней левой грани.</summary>
+    public int EffectiveLeftCount => LeftCount ?? CountAlongHeight;
+    /// <summary>Действительное число промежуточных стержней правой грани.</summary>
+    public int EffectiveRightCount => RightCount ?? CountAlongHeight;
+}
 
 /// <summary>Параметрический источник типового железобетонного сечения в единицах СИ.</summary>
 public sealed record ParametricRcSectionDefinition(
