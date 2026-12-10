@@ -67,7 +67,14 @@ public sealed record CandidateEvaluation(
     bool Passed, double Utilization, LoadItem? WorstLoad,
     RebarDesignGoverning Governing,
     IReadOnlyList<RebarDesignZoneResult> Zones,
-    double TotalAreaM2, double Percent);
+    double TotalAreaM2, double Percent)
+{
+    /// <summary>Результаты по всем проверенным сочетаниям.</summary>
+    public IReadOnlyList<RebarDesignCombinationResult> Combinations { get; init; } = [];
+
+    /// <summary>Индекс худшего сочетания (0-based), null — сочетаний нет.</summary>
+    public int? WorstCombinationIndex { get; init; }
+}
 
 /// <summary>
 /// Публичный результат подбора продольной арматуры: рекомендация по зонам,

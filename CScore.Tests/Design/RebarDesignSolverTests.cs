@@ -85,4 +85,52 @@ public class RebarDesignSolverTests
         Assert.Equal(0.22 / 3 - 0.016, bottom.ClearSpacingM!.Value, 9);
         Assert.Equal(-0.21, bottom.CenterCoordinateM!.Value, 9);
     }
+
+    [Fact]
+    public void Solve_Uniaxial_FindsLessThanFourD16()
+    {
+        var model = TestModels.UniaxialRectangle();
+        var options = TestModels.Options();
+        var loads = new[] { new LoadItem { N = -500, Mx = -100 } };
+
+        var result = new RebarDesignSolver().Solve(model, options, loads);
+
+        Assert.Equal(RebarDesignStatus.Ok, result.Status);
+        Assert.True(result.Utilization <= 1 + 1e-3, $"η = {result.Utilization}");
+        Assert.True(result.TotalAreaM2 < 4 * Math.PI * 0.016 * 0.016 / 4,
+            $"ΣAs = {result.TotalAreaM2 * 1e4:F2} см²");
+        Assert.Contains(result.Zones, z => z.Kind == RebarDesignZoneKind.EdgeBottom);
+        Assert.True(result.VariantsChecked > 0);
+        Assert.NotEmpty(result.Combinations);
+    }
+
+    [Fact]
+    public void Solve_Uniaxial_SymmetricColumn_UsesEqualRows()
+    {
+        var model = TestModels.UniaxialRectangle();
+        var options = TestModels.Options() with { Symmetry = RebarDesignSymmetry.Mx };
+        var loads = new[] { new LoadItem { N = -500, Mx = -100 } };
+
+        var result = new RebarDesignSolver().Solve(model, options, loads);
+
+        Assert.Equal(RebarDesignStatus.Ok, result.Status);
+        var bottom = Assert.Single(result.Zones, z => z.Kind == RebarDesignZoneKind.EdgeBottom);
+        var top = Assert.Single(result.Zones, z => z.Kind == RebarDesignZoneKind.EdgeTop);
+        Assert.Equal(bottom.Count, top.Count);
+        Assert.Equal(bottom.DiameterMm, top.DiameterMm);
+    }
+
+    [Fact]
+    public void Solve_ImpossibleLoad_ReturnsNotPassed()
+    {
+        var model = TestModels.UniaxialRectangle();
+        var options = TestModels.Options() with { MaxCount = 2 };
+        var loads = new[] { new LoadItem { N = -500, Mx = -400 } };
+
+        var result = new RebarDesignSolver().Solve(model, options, loads);
+
+        Assert.Equal(RebarDesignStatus.NotPassed, result.Status);
+        Assert.NotNull(result.Reason);
+        Assert.True(result.VariantsChecked > 0);
+    }
 }
