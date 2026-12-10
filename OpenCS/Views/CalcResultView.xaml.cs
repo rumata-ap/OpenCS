@@ -21,6 +21,12 @@ namespace OpenCS.Views
         Result = result;
         var task = app.CalcTasks.FirstOrDefault(t => t.Id == result.TaskId);
 
+        if (task?.Kind is "rebar_design" or "rebar_design_batch")
+        {
+            Content = new RebarDesignResultView(result, app, task);
+            return;
+        }
+
         if (task?.Kind == "opensees_section_moment_curvature")
         {
             Content = new OpenSeesSectionMomentCurvatureResultView(result);
