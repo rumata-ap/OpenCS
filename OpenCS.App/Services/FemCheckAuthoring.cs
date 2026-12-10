@@ -1,5 +1,6 @@
 using System.Globalization;
 using CScore;
+using CScore.Design;
 using CScore.Fem;
 using CScore.Fem.Fragment.Masks;
 using CScore.Sp16;
@@ -32,7 +33,8 @@ public sealed record FemCheckRefs(
 }
 
 /// <summary>
-/// Нормативные проверки по КЭ 1-й и 2-й ГПС (сталь, ЖБ стержни, ЖБ пластины) и продавливание: проверка с путями полей документа
+/// Нормативные проверки по КЭ 1-й и 2-й ГПС (сталь, ЖБ стержни, ЖБ пластины), подбор продольной арматуры по НДМ и
+/// продавливание: проверка с путями полей документа
 /// (<c>tag</c>, <c>target</c>, <c>forceSets[2]</c>, <c>eta.muX</c>, <c>plate.acrcLimMm</c>), имя по умолчанию без повтора в
 /// схеме, запись с целью и сбросом результата при смене входа, вопрос удаления — одно для окон, страницы группы и CLI.
 /// </summary>
@@ -41,6 +43,10 @@ public static class FemCheckAuthoring
     public const string Steel = "steel_check";
     public const string RcBar = "rc_check";
     public const string RcPlate = "rc_plate_check";
+    public const string RebarDesign = "rebar_design";
+
+    /// <summary>Виды проверок, выбираемые в окне проверки; продавливание — отдельный вид со своим окном.</summary>
+    public static readonly string[] NormCodes = [Steel, RcBar, RcPlate, RebarDesign];
 
     /// <summary>Виды пластин 1-й ГПС в порядке окна.</summary>
     public static readonly string[] PlateUlsKinds = ["shell_simpl_wa_uls", "shell_simpl_capri_uls", "shell_layered"];
@@ -91,6 +97,7 @@ public static class FemCheckAuthoring
     {
         Steel => Loc.S("FemCheckNormCodeSteel"),
         RcBar => Loc.S("FemCheckNormCodeRcBar"),
+        RebarDesign => Loc.S("FemCheckNormCodeRebarDesign", "Подбор арматуры по НДМ"),
         RcPlate => plateKind switch
         {
             "shell_simpl_wa_uls" => Loc.S("PlateKindWaUls"),
@@ -116,7 +123,7 @@ public static class FemCheckAuthoring
             PunchingParams(PunchingFemCheckParams.Parse(c.ParamsJson), refs, e);
             return e;
         }
-        if (c.NormCode is not (Steel or RcBar or RcPlate))
+        if (c.NormCode is not (Steel or RcBar or RcPlate or RebarDesign))
         {
             e.Add(new("kind", string.Format(Loc.S("FemCheckKindUnknown"), c.NormCode)));
             return e;
@@ -156,6 +163,10 @@ public static class FemCheckAuthoring
                 break;
             case RcPlate:
                 PlateParams(plateParams!, sls, refs, e);
+                break;
+            case RebarDesign:
+                // Диапазоны и строгая форма параметров — та же проверка, что у задачи подбора арматуры.
+                e.AddRange(CalcTaskAuthoring.ValidateParams(RebarDesign, c.ParamsJson));
                 break;
         }
         return e;
@@ -368,6 +379,7 @@ public static class FemCheckAuthoring
         {
             RcPlate => PlateCheckParams.Parse(json).ToJson(),
             RcBar => BarCheckParams.Parse(json).ToJson(),
+            RebarDesign => RebarDesignParams.Parse(json).ToJson(),
             Steel => SteelFemCheckParams.TryParse(json)?.ToJson() ?? json,
             PunchingFemCheckParams.NormCode => PunchingFemCheckParams.Parse(json).ToJson(),
             _ => json,

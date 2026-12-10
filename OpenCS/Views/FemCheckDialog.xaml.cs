@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using CScore;
+using CScore.Design;
 using CScore.Fem;
 using OpenCS.Services;
 using OpenCS.Utilites;
@@ -135,12 +136,9 @@ public class FemCheckDialogVM : FemCheckDialogVmBase
 
     // ── NormCode ──────────────────────────────────────────────────────────────
     public record NormCodeItem(string Code, string Label);
+    /// <summary>Виды проверок для выбора — общий список службы (<see cref="FemCheckAuthoring.NormCodes"/>) с подписями.</summary>
     public List<NormCodeItem> NormCodes { get; } =
-    [
-        new("steel_check",    Loc.S("FemCheckNormCodeSteel")),
-        new("rc_check",       Loc.S("FemCheckNormCodeRcBar")),
-        new("rc_plate_check", Loc.S("FemCheckNormCodeRcPlate")),
-    ];
+        [.. FemCheckAuthoring.NormCodes.Select(code => new NormCodeItem(code, FemCheckAuthoring.KindLabel(code, null)))];
 
     NormCodeItem? _selectedNormCode;
     public NormCodeItem? SelectedNormCode
@@ -390,6 +388,11 @@ public class FemCheckDialogVM : FemCheckDialogVmBase
                 with { RebarSources = SelectedRebarSources(), Eta = Buckling.BuildEta() }).ToJson();
         else if (_selectedNormCode?.Code == "steel_check")
             paramsJson = Buckling.BuildSteel().ToJson();
+        // У подбора арматуры полей в окне нет: параметры правимой проверки сохраняются, у новой — умолчания.
+        else if (_selectedNormCode?.Code == FemCheckAuthoring.RebarDesign)
+            paramsJson = sameKind && !string.IsNullOrWhiteSpace(_existing!.ParamsJson)
+                ? _existing.ParamsJson
+                : new RebarDesignParams().ToJson();
 
         check.SchemaId         = _selectedSchema!.Id;
         check.MemberId         = _selectedMember!.Kind == "group"   ? _selectedMember.Id : 0;

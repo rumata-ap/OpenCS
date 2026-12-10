@@ -1,6 +1,7 @@
 using System.IO;
 using System.Text;
 using CScore;
+using CScore.Design;
 using CScore.Fem;
 using CScore.Fem.Fragment;
 using CScore.Import;
@@ -166,6 +167,17 @@ public static class FemCheckContext
     public static bool IsPlate(FemCheck check) => check.NormCode == "rc_plate_check";
 
     /// <summary>
+    /// Проверка читает источники армирования (<see cref="FemCheckRebarSource"/>) — ЖБ стержни и пластины.
+    /// У подбора арматуры по НДМ армирование задаётся конструктивно и подбирается, а не берётся из источников.
+    /// </summary>
+    public static bool UsesRebarSources(FemCheck check) =>
+        check.NormCode is FemCheckAuthoring.RcBar or FemCheckAuthoring.RcPlate;
+
+    /// <summary>Параметры подбора продольной арматуры проверки <c>rebar_design</c>; null — проверка другого вида.</summary>
+    public static RebarDesignParams? DesignParams(FemCheck check) =>
+        check.NormCode == FemCheckAuthoring.RebarDesign ? RebarDesignParams.Parse(check.ParamsJson) : null;
+
+    /// <summary>
     /// Наборы усилий цели: привязанные к ней самой и наборы той же схемы, в которых есть строки по её КЭ
     /// (набор может быть шире цели — импорт на группу, проверка по элементу из того же кБ).
     /// </summary>
@@ -254,8 +266,11 @@ public static class FemCheckContext
         var (elementParams, paramWarnings) = check.NormCode == "steel_check"
             ? SteelElementParams(data, scope, FemCheckRunner.BuildCalcTask(check, target).ParamsJson, steelAutoLef)
             : (null, []);
-        var barParams = check.NormCode == "rc_check" ? BarCheckParams.Parse(check.ParamsJson) : null;
-        FemBracedLength? braced = barParams?.EtaEnabled == true && barParams.Eta is { HasManualLength: false }
+        var barParams = check.NormCode == FemCheckAuthoring.RcBar ? BarCheckParams.Parse(check.ParamsJson) : null;
+        // У подбора арматуры η — из его параметров (RebarDesignParams.Eta), длина — по сетке, как у rc_check.
+        var designEta = DesignParams(check)?.Eta;
+        FemBracedLength? braced = barParams is { EtaEnabled: true } && barParams.Eta is { HasManualLength: false }
+            || designEta is { Enabled: true, HasManualLength: false }
             ? new FemBracedLength(data.Mesh, data.MeshNodes) : null;
         if (braced != null)
         {
@@ -270,14 +285,15 @@ public static class FemCheckContext
             Warnings = paramWarnings,
             TargetBarSection = targetSection,
             BarSectionById = sid => sections.GetValueOrDefault(sid),
-            BarSources = check.NormCode == "rc_check"
+            // Подбор арматуры армирование подбирает, а не проверяет: источники не требуются — сечение проекта.
+            BarSources = UsesRebarSources(check)
                 ? BarSources(app.Materials, BarCheckParams.Parse(check.ParamsJson).RebarSources, data,
                     sections.GetValueOrDefault, targetSection, lookupForceSets)
                 : [],
-            // rc_check меняет состояние сечения — считаем на клонах; стальная проверка сечение только читает и
-            // опирается на привязку параметрического профиля, которую клон не несёт, — на общем сечении.
-            ParallelBars = check.NormCode is "rc_check" or "steel_check",
-            SharedBarSection = check.NormCode == "steel_check",
+            // rc_check и подбор арматуры меняют состояние сечения — считаем на клонах; стальная проверка сечение только
+            // читает и опирается на привязку параметрического профиля, которую клон не несёт, — на общем сечении.
+            ParallelBars = check.NormCode is FemCheckAuthoring.RcBar or FemCheckAuthoring.Steel or FemCheckAuthoring.RebarDesign,
+            SharedBarSection = check.NormCode == FemCheckAuthoring.Steel,
             BarSelectedAsCm2 = BarSelectedAsCm2(data),
         };
     }
