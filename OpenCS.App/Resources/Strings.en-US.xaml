@@ -95,6 +95,17 @@
    <system:String x:Key="ParametricRcPerimeterCountWidth">Intermediate bars on top and bottom faces</system:String>
    <system:String x:Key="ParametricRcPerimeterCountHeight">Intermediate bars on left and right faces</system:String>
    <system:String x:Key="ParametricRcPerimeterSummary">Bars: {0}, ΣAs = {1:0.##} cm²</system:String>
+   <system:String x:Key="ParametricRcPerimeterCommon">Common values (legacy behavior)</system:String>
+   <system:String x:Key="ParametricRcPerimeterTopBottom">Top / bottom</system:String>
+   <system:String x:Key="ParametricRcPerimeterLeftRight">Left / right</system:String>
+   <system:String x:Key="ParametricRcPerimeterTopCount">Intermediate bars on top</system:String>
+   <system:String x:Key="ParametricRcPerimeterTopDiameter">Top bar Ø, mm</system:String>
+   <system:String x:Key="ParametricRcPerimeterBottomCount">Intermediate bars at the bottom</system:String>
+   <system:String x:Key="ParametricRcPerimeterBottomDiameter">Bottom bar Ø, mm</system:String>
+   <system:String x:Key="ParametricRcPerimeterLeftCount">Intermediate bars on the left</system:String>
+   <system:String x:Key="ParametricRcPerimeterLeftDiameter">Left bar Ø, mm</system:String>
+   <system:String x:Key="ParametricRcPerimeterRightCount">Intermediate bars on the right</system:String>
+   <system:String x:Key="ParametricRcPerimeterRightDiameter">Right bar Ø, mm</system:String>
    <system:String x:Key="ParametricRcPolarRebar">Polar reinforcement</system:String>
    <system:String x:Key="ParametricRcPolarCount">n</system:String>
    <system:String x:Key="ParametricRcPolarDiameterRadius">Ø / r, mm</system:String>

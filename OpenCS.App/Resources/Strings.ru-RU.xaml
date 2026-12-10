@@ -95,6 +95,17 @@
    <system:String x:Key="ParametricRcPerimeterCountWidth">Промежуточных на верхней и нижней грани</system:String>
    <system:String x:Key="ParametricRcPerimeterCountHeight">Промежуточных на левой и правой грани</system:String>
    <system:String x:Key="ParametricRcPerimeterSummary">Стержней: {0}, ΣAs = {1:0.##} см²</system:String>
+   <system:String x:Key="ParametricRcPerimeterCommon">Общие значения (старое поведение)</system:String>
+   <system:String x:Key="ParametricRcPerimeterTopBottom">Верх / низ</system:String>
+   <system:String x:Key="ParametricRcPerimeterLeftRight">Лево / право</system:String>
+   <system:String x:Key="ParametricRcPerimeterTopCount">Промежуточных сверху</system:String>
+   <system:String x:Key="ParametricRcPerimeterTopDiameter">Ø сверху, мм</system:String>
+   <system:String x:Key="ParametricRcPerimeterBottomCount">Промежуточных снизу</system:String>
+   <system:String x:Key="ParametricRcPerimeterBottomDiameter">Ø снизу, мм</system:String>
+   <system:String x:Key="ParametricRcPerimeterLeftCount">Промежуточных слева</system:String>
+   <system:String x:Key="ParametricRcPerimeterLeftDiameter">Ø слева, мм</system:String>
+   <system:String x:Key="ParametricRcPerimeterRightCount">Промежуточных справа</system:String>
+   <system:String x:Key="ParametricRcPerimeterRightDiameter">Ø справа, мм</system:String>
    <system:String x:Key="ParametricRcPolarRebar">Полярная арматура</system:String>
    <system:String x:Key="ParametricRcPolarCount">n</system:String>
    <system:String x:Key="ParametricRcPolarDiameterRadius">Ø / r, мм</system:String>

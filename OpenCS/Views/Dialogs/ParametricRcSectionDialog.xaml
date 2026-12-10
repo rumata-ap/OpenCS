@@ -94,6 +94,7 @@
                         <CheckBox IsChecked="{Binding PerimeterEnabled}" Margin="0,0,0,5">
                            <TextBlock Text="{DynamicResource ParametricRcPerimeterEnabled}" TextWrapping="Wrap"/>
                         </CheckBox>
+                        <TextBlock Text="{DynamicResource ParametricRcPerimeterCommon}" FontWeight="SemiBold" Margin="0,3,0,2" TextWrapping="Wrap"/>
                         <Grid IsEnabled="{Binding PerimeterEnabled}">
                            <Grid.ColumnDefinitions><ColumnDefinition Width="115"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
@@ -107,6 +108,32 @@
                            <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding PerimeterCountWidth, UpdateSourceTrigger=PropertyChanged}" Margin="0,1"/>
                            <TextBlock Grid.Row="4" Text="{DynamicResource ParametricRcPerimeterCountHeight}" VerticalAlignment="Center" Margin="0,2,8,2" TextWrapping="Wrap"/>
                            <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding PerimeterCountHeight, UpdateSourceTrigger=PropertyChanged}" Margin="0,1"/>
+                        </Grid>
+                        <TextBlock Text="{DynamicResource ParametricRcPerimeterTopBottom}" FontWeight="SemiBold" Margin="0,8,0,2" TextWrapping="Wrap"/>
+                        <Grid IsEnabled="{Binding PerimeterEnabled}">
+                           <Grid.ColumnDefinitions><ColumnDefinition Width="115"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                           <TextBlock Grid.Row="0" Text="{DynamicResource ParametricRcPerimeterTopCount}" VerticalAlignment="Center" Margin="0,2,8,2" TextWrapping="Wrap"/>
+                           <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding PerimeterTopCount, UpdateSourceTrigger=PropertyChanged}" Margin="0,1"/>
+                           <TextBlock Grid.Row="1" Text="{DynamicResource ParametricRcPerimeterTopDiameter}" VerticalAlignment="Center" Margin="0,2,8,2" TextWrapping="Wrap"/>
+                           <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding PerimeterTopDiameterMm, Converter={StaticResource num}, UpdateSourceTrigger=LostFocus}" Margin="0,1"/>
+                           <TextBlock Grid.Row="2" Text="{DynamicResource ParametricRcPerimeterBottomCount}" VerticalAlignment="Center" Margin="0,2,8,2" TextWrapping="Wrap"/>
+                           <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding PerimeterBottomCount, UpdateSourceTrigger=PropertyChanged}" Margin="0,1"/>
+                           <TextBlock Grid.Row="3" Text="{DynamicResource ParametricRcPerimeterBottomDiameter}" VerticalAlignment="Center" Margin="0,2,8,2" TextWrapping="Wrap"/>
+                           <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding PerimeterBottomDiameterMm, Converter={StaticResource num}, UpdateSourceTrigger=LostFocus}" Margin="0,1"/>
+                        </Grid>
+                        <TextBlock Text="{DynamicResource ParametricRcPerimeterLeftRight}" FontWeight="SemiBold" Margin="0,8,0,2" TextWrapping="Wrap"/>
+                        <Grid IsEnabled="{Binding PerimeterEnabled}">
+                           <Grid.ColumnDefinitions><ColumnDefinition Width="115"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                           <TextBlock Grid.Row="0" Text="{DynamicResource ParametricRcPerimeterLeftCount}" VerticalAlignment="Center" Margin="0,2,8,2" TextWrapping="Wrap"/>
+                           <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding PerimeterLeftCount, UpdateSourceTrigger=PropertyChanged}" Margin="0,1"/>
+                           <TextBlock Grid.Row="1" Text="{DynamicResource ParametricRcPerimeterLeftDiameter}" VerticalAlignment="Center" Margin="0,2,8,2" TextWrapping="Wrap"/>
+                           <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding PerimeterLeftDiameterMm, Converter={StaticResource num}, UpdateSourceTrigger=LostFocus}" Margin="0,1"/>
+                           <TextBlock Grid.Row="2" Text="{DynamicResource ParametricRcPerimeterRightCount}" VerticalAlignment="Center" Margin="0,2,8,2" TextWrapping="Wrap"/>
+                           <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding PerimeterRightCount, UpdateSourceTrigger=PropertyChanged}" Margin="0,1"/>
+                           <TextBlock Grid.Row="3" Text="{DynamicResource ParametricRcPerimeterRightDiameter}" VerticalAlignment="Center" Margin="0,2,8,2" TextWrapping="Wrap"/>
+                           <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding PerimeterRightDiameterMm, Converter={StaticResource num}, UpdateSourceTrigger=LostFocus}" Margin="0,1"/>
                         </Grid>
                         <TextBlock Text="{Binding PerimeterSummary}" TextWrapping="Wrap" Margin="0,5,0,0"
                                    Visibility="{Binding PerimeterActive, Converter={StaticResource BoolToVisibility}}"/>

@@ -38,6 +38,9 @@ public sealed class ParametricRcSectionVM : ViewModelBase
     bool _perimeterEnabled;
     double _perimeterCornerDiameterMm = 20, _perimeterIntermediateDiameterMm = 16, _perimeterCoverMm = 40;
     int _perimeterCountWidth = 1, _perimeterCountHeight = 2;
+    double _perimeterTopDiameterMm = 16, _perimeterBottomDiameterMm = 16,
+        _perimeterLeftDiameterMm = 16, _perimeterRightDiameterMm = 16;
+    int _perimeterTopCount = 1, _perimeterBottomCount = 1, _perimeterLeftCount = 2, _perimeterRightCount = 2;
 
     /// <summary>Дополнительные наборы срезов; основной набор задаётся полями мастера.</summary>
     public ObservableCollection<ParametricStirrupCutSet> AdditionalStirrupCuts { get; } = [];
@@ -140,14 +143,109 @@ public sealed class ParametricRcSectionVM : ViewModelBase
     }
     /// <summary>Диаметр угловых стержней контурной раскладки, мм.</summary>
     public double PerimeterCornerDiameterMm { get => _perimeterCornerDiameterMm; set { _perimeterCornerDiameterMm = value; OnPropertyChanged(); RefreshPreview(); } }
-    /// <summary>Диаметр промежуточных стержней контурной раскладки, мм.</summary>
-    public double PerimeterIntermediateDiameterMm { get => _perimeterIntermediateDiameterMm; set { _perimeterIntermediateDiameterMm = value; OnPropertyChanged(); RefreshPreview(); } }
+    /// <summary>
+    /// Общий диаметр промежуточных стержней контурной раскладки, мм (старое поведение); грани, ещё не заданные
+    /// отдельно, следуют за ним.
+    /// </summary>
+    public double PerimeterIntermediateDiameterMm
+    {
+        get => _perimeterIntermediateDiameterMm;
+        set
+        {
+            double previous = _perimeterIntermediateDiameterMm;
+            _perimeterIntermediateDiameterMm = value;
+            if (_perimeterTopDiameterMm == previous)
+            {
+                _perimeterTopDiameterMm = value;
+                OnPropertyChanged(nameof(PerimeterTopDiameterMm));
+            }
+            if (_perimeterBottomDiameterMm == previous)
+            {
+                _perimeterBottomDiameterMm = value;
+                OnPropertyChanged(nameof(PerimeterBottomDiameterMm));
+            }
+            if (_perimeterLeftDiameterMm == previous)
+            {
+                _perimeterLeftDiameterMm = value;
+                OnPropertyChanged(nameof(PerimeterLeftDiameterMm));
+            }
+            if (_perimeterRightDiameterMm == previous)
+            {
+                _perimeterRightDiameterMm = value;
+                OnPropertyChanged(nameof(PerimeterRightDiameterMm));
+            }
+            OnPropertyChanged();
+            RefreshPreview();
+        }
+    }
     /// <summary>Расстояние от грани бетона до центров стержней контурной раскладки, мм.</summary>
     public double PerimeterCoverMm { get => _perimeterCoverMm; set { _perimeterCoverMm = value; OnPropertyChanged(); RefreshPreview(); } }
-    /// <summary>Число промежуточных стержней на каждой горизонтальной грани (верх и низ).</summary>
-    public int PerimeterCountWidth { get => _perimeterCountWidth; set { _perimeterCountWidth = value; OnPropertyChanged(); RefreshPreview(); } }
-    /// <summary>Число промежуточных стержней на каждой вертикальной грани (лево и право).</summary>
-    public int PerimeterCountHeight { get => _perimeterCountHeight; set { _perimeterCountHeight = value; OnPropertyChanged(); RefreshPreview(); } }
+    /// <summary>
+    /// Общее число промежуточных стержней на каждой горизонтальной грани, верх и низ (старое поведение);
+    /// грани, ещё не заданные отдельно, следуют за ним.
+    /// </summary>
+    public int PerimeterCountWidth
+    {
+        get => _perimeterCountWidth;
+        set
+        {
+            int previous = _perimeterCountWidth;
+            _perimeterCountWidth = value;
+            if (_perimeterTopCount == previous)
+            {
+                _perimeterTopCount = value;
+                OnPropertyChanged(nameof(PerimeterTopCount));
+            }
+            if (_perimeterBottomCount == previous)
+            {
+                _perimeterBottomCount = value;
+                OnPropertyChanged(nameof(PerimeterBottomCount));
+            }
+            OnPropertyChanged();
+            RefreshPreview();
+        }
+    }
+    /// <summary>
+    /// Общее число промежуточных стержней на каждой вертикальной грани, лево и право (старое поведение);
+    /// грани, ещё не заданные отдельно, следуют за ним.
+    /// </summary>
+    public int PerimeterCountHeight
+    {
+        get => _perimeterCountHeight;
+        set
+        {
+            int previous = _perimeterCountHeight;
+            _perimeterCountHeight = value;
+            if (_perimeterLeftCount == previous)
+            {
+                _perimeterLeftCount = value;
+                OnPropertyChanged(nameof(PerimeterLeftCount));
+            }
+            if (_perimeterRightCount == previous)
+            {
+                _perimeterRightCount = value;
+                OnPropertyChanged(nameof(PerimeterRightCount));
+            }
+            OnPropertyChanged();
+            RefreshPreview();
+        }
+    }
+    /// <summary>Диаметр промежуточных стержней верхней грани, мм.</summary>
+    public double PerimeterTopDiameterMm { get => _perimeterTopDiameterMm; set { _perimeterTopDiameterMm = value; OnPropertyChanged(); RefreshPreview(); } }
+    /// <summary>Диаметр промежуточных стержней нижней грани, мм.</summary>
+    public double PerimeterBottomDiameterMm { get => _perimeterBottomDiameterMm; set { _perimeterBottomDiameterMm = value; OnPropertyChanged(); RefreshPreview(); } }
+    /// <summary>Диаметр промежуточных стержней левой грани, мм.</summary>
+    public double PerimeterLeftDiameterMm { get => _perimeterLeftDiameterMm; set { _perimeterLeftDiameterMm = value; OnPropertyChanged(); RefreshPreview(); } }
+    /// <summary>Диаметр промежуточных стержней правой грани, мм.</summary>
+    public double PerimeterRightDiameterMm { get => _perimeterRightDiameterMm; set { _perimeterRightDiameterMm = value; OnPropertyChanged(); RefreshPreview(); } }
+    /// <summary>Число промежуточных стержней верхней грани.</summary>
+    public int PerimeterTopCount { get => _perimeterTopCount; set { _perimeterTopCount = value; OnPropertyChanged(); RefreshPreview(); } }
+    /// <summary>Число промежуточных стержней нижней грани.</summary>
+    public int PerimeterBottomCount { get => _perimeterBottomCount; set { _perimeterBottomCount = value; OnPropertyChanged(); RefreshPreview(); } }
+    /// <summary>Число промежуточных стержней левой грани.</summary>
+    public int PerimeterLeftCount { get => _perimeterLeftCount; set { _perimeterLeftCount = value; OnPropertyChanged(); RefreshPreview(); } }
+    /// <summary>Число промежуточных стержней правой грани.</summary>
+    public int PerimeterRightCount { get => _perimeterRightCount; set { _perimeterRightCount = value; OnPropertyChanged(); RefreshPreview(); } }
     /// <summary>Контурная раскладка применима к форме (прямоугольник).</summary>
     public bool ShowPerimeterFields => Shape == ParametricRcShape.Rectangle;
     /// <summary>Контурная раскладка включена и действует (ряды нижней/верхней арматуры при этом не используются).</summary>
@@ -300,6 +398,15 @@ public sealed class ParametricRcSectionVM : ViewModelBase
             PerimeterCoverMm = perimeter.CoverM * 1000.0;
             PerimeterCountWidth = perimeter.CountAlongWidth;
             PerimeterCountHeight = perimeter.CountAlongHeight;
+            // Поля по граням; старые записи без них берут общие значения.
+            PerimeterTopCount = perimeter.TopCount ?? perimeter.CountAlongWidth;
+            PerimeterBottomCount = perimeter.BottomCount ?? perimeter.CountAlongWidth;
+            PerimeterLeftCount = perimeter.LeftCount ?? perimeter.CountAlongHeight;
+            PerimeterRightCount = perimeter.RightCount ?? perimeter.CountAlongHeight;
+            PerimeterTopDiameterMm = (perimeter.TopIntermediateDiameterM ?? perimeter.IntermediateDiameterM) * 1000.0;
+            PerimeterBottomDiameterMm = (perimeter.BottomIntermediateDiameterM ?? perimeter.IntermediateDiameterM) * 1000.0;
+            PerimeterLeftDiameterMm = (perimeter.LeftIntermediateDiameterM ?? perimeter.IntermediateDiameterM) * 1000.0;
+            PerimeterRightDiameterMm = (perimeter.RightIntermediateDiameterM ?? perimeter.IntermediateDiameterM) * 1000.0;
         }
         PerimeterEnabled = definition.PerimeterRebar is not null;
         var cut = definition.StirrupCuts.FirstOrDefault();
@@ -362,6 +469,16 @@ public sealed class ParametricRcSectionVM : ViewModelBase
                 ? new ParametricPerimeterRebar(PerimeterCornerDiameterMm / 1000.0,
                     PerimeterIntermediateDiameterMm / 1000.0, PerimeterCoverMm / 1000.0,
                     PerimeterCountWidth, PerimeterCountHeight)
+                {
+                    TopCount = PerimeterTopCount,
+                    BottomCount = PerimeterBottomCount,
+                    LeftCount = PerimeterLeftCount,
+                    RightCount = PerimeterRightCount,
+                    TopIntermediateDiameterM = PerimeterTopDiameterMm / 1000.0,
+                    BottomIntermediateDiameterM = PerimeterBottomDiameterMm / 1000.0,
+                    LeftIntermediateDiameterM = PerimeterLeftDiameterMm / 1000.0,
+                    RightIntermediateDiameterM = PerimeterRightDiameterMm / 1000.0,
+                }
                 : null,
         };
 
