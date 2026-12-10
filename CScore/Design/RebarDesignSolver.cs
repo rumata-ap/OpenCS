@@ -176,10 +176,180 @@ public sealed class RebarDesignSolver
             best, variants, watch);
     }
 
-    /// <summary>Двухосный поиск (реализуется отдельной задачей плана).</summary>
+    /// <summary>
+    /// Двухосный поиск: контурная раскладка, локальный подъём по дискретным вариантам
+    /// зон с проверкой активного набора сочетаний и финальной полной проверкой.
+    /// </summary>
     RebarDesignResult SolveBiaxial(RebarDesignModel model, RebarDesignOptions options,
         IReadOnlyList<LoadItem> loads, Stopwatch watch, CancellationToken cancellationToken)
-        => RebarDesignResult.NotApplicable("Двухосный подбор ещё не реализован.");
+    {
+        var layout = model.Layout;
+        var horizontalEdge = layout.Edges.FirstOrDefault(e => e.Kind == RebarDesignZoneKind.EdgeTop);
+        var verticalEdge = layout.Edges.FirstOrDefault(e => e.Kind == RebarDesignZoneKind.EdgeLeft);
+        if (horizontalEdge is null || verticalEdge is null)
+            return RebarDesignResult.NotApplicable("В раскладке нет граней для контурного армирования.");
+
+        bool symmetricMx = options.Symmetry is RebarDesignSymmetry.Mx or RebarDesignSymmetry.Both;
+        bool symmetricMy = options.Symmetry is RebarDesignSymmetry.My or RebarDesignSymmetry.Both;
+
+        var cornerChoices = CornerChoices(options);
+        if (cornerChoices.Count == 0)
+            return NotPassed(model, "Сортамент диаметров пуст.", null, 0, watch);
+        double maxCornerDiameterM = cornerChoices.Max(c => c.DiameterMm) / 1000.0;
+        var horizontalChoices = Choices(horizontalEdge, options, maxCornerDiameterM);
+        var verticalChoices = Choices(verticalEdge, options, maxCornerDiameterM);
+        if (horizontalChoices.Count == 0 || verticalChoices.Count == 0)
+            return NotPassed(model, "Ни один вариант армирования не помещается по граням.",
+                null, 0, watch);
+
+        var active = ActiveIndices(loads);
+        int variants = 0;
+        CandidateEvaluation? best = null;
+        var state = new int[5];
+
+        for (int round = 0; round < 3; round++)
+        {
+            var activeLoads = active.Select(i => loads[i]).ToList();
+            var current = (int[])state.Clone();
+            var currentEval = EvaluateState(model, options, current, cornerChoices,
+                horizontalChoices, verticalChoices, symmetricMx, symmetricMy, activeLoads);
+            variants++;
+
+            while (!currentEval.Passed && variants < MaxEvaluations)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var (next, nextEval) = BestNeighbor(model, options, current, currentEval,
+                    cornerChoices, horizontalChoices, verticalChoices,
+                    symmetricMx, symmetricMy, activeLoads, ref variants);
+                if (next is null) break;
+                if (!nextEval.Passed && nextEval.Utilization >= currentEval.Utilization - 1e-9)
+                    break;
+                current = next;
+                currentEval = nextEval;
+            }
+            state = current;
+
+            var fullEval = EvaluateState(model, options, state, cornerChoices,
+                horizontalChoices, verticalChoices, symmetricMx, symmetricMy, loads);
+            variants++;
+            if (best is null || fullEval.Utilization < best.Utilization ||
+                (fullEval.Passed && !best.Passed))
+                best = fullEval;
+            if (fullEval.Passed)
+                return Ok(model, fullEval, variants, watch);
+
+            var failing = fullEval.Combinations.Where(c => !c.Passed).Select(c => c.Index).ToList();
+            int added = failing.Count(i => !active.Contains(i));
+            if (added == 0) break;
+            active = active.Concat(failing).Distinct().OrderBy(i => i).ToList();
+        }
+
+        return NotPassed(model, "Ни один вариант армирования не прошёл все сочетания.",
+            best, variants, watch);
+    }
+
+    /// <summary>Максимум оценок вариантов в двухосном поиске.</summary>
+    const int MaxEvaluations = 400;
+
+    /// <summary>Варианты угловой зоны: один стержень на угол, диаметр из сортамента.</summary>
+    static List<RebarDesignZoneChoice> CornerChoices(RebarDesignOptions options)
+        => options.DiametersMm.Distinct().Where(d => d > 0).OrderBy(d => d)
+            .Select(d => new RebarDesignZoneChoice(1, d)).ToList();
+
+    /// <summary>
+    /// Соседи текущего состояния по увеличению одной зоны; лучший — проходящий с минимальной
+    /// площадью, иначе с минимальным запасом.
+    /// </summary>
+    (int[]? State, CandidateEvaluation Eval) BestNeighbor(RebarDesignModel model,
+        RebarDesignOptions options, int[] current, CandidateEvaluation currentEval,
+        List<RebarDesignZoneChoice> cornerChoices, List<RebarDesignZoneChoice> horizontalChoices,
+        List<RebarDesignZoneChoice> verticalChoices, bool symmetricMx, bool symmetricMy,
+        IReadOnlyList<LoadItem> activeLoads, ref int variants)
+    {
+        var limits = new[] { cornerChoices.Count, horizontalChoices.Count,
+            horizontalChoices.Count, verticalChoices.Count, verticalChoices.Count };
+        var activeVars = new List<int> { 0, 1 };
+        if (!symmetricMx) activeVars.Add(2);
+        activeVars.Add(3);
+        if (!symmetricMy) activeVars.Add(4);
+
+        int[]? bestState = null;
+        CandidateEvaluation? bestEval = null;
+        double bestArea = double.MaxValue;
+        foreach (int variable in activeVars)
+        {
+            if (current[variable] + 1 >= limits[variable]) continue;
+            var candidateState = (int[])current.Clone();
+            candidateState[variable]++;
+            var eval = EvaluateState(model, options, candidateState, cornerChoices,
+                horizontalChoices, verticalChoices, symmetricMx, symmetricMy, activeLoads);
+            variants++;
+            bool better;
+            if (eval.Passed && !currentEval.Passed)
+                better = bestEval is null || !bestEval.Passed || eval.TotalAreaM2 < bestArea;
+            else if (bestEval is null)
+                better = true;
+            else if (eval.Passed != bestEval.Passed)
+                better = eval.Passed;
+            else if (eval.Passed)
+                better = eval.TotalAreaM2 < bestArea;
+            else
+                better = eval.Utilization < bestEval.Utilization - 1e-9;
+            if (better)
+            {
+                bestState = candidateState;
+                bestEval = eval;
+                bestArea = eval.TotalAreaM2;
+            }
+        }
+        return (bestState, bestEval ?? currentEval);
+    }
+
+    /// <summary>Оценка дискретного состояния зон.</summary>
+    CandidateEvaluation EvaluateState(RebarDesignModel model, RebarDesignOptions options, int[] state,
+        List<RebarDesignZoneChoice> cornerChoices, List<RebarDesignZoneChoice> horizontalChoices,
+        List<RebarDesignZoneChoice> verticalChoices, bool symmetricMx, bool symmetricMy,
+        IReadOnlyList<LoadItem> loads)
+    {
+        var top = horizontalChoices[state[1]];
+        var bottom = symmetricMx ? top : horizontalChoices[state[2]];
+        var left = verticalChoices[state[3]];
+        var right = symmetricMy ? left : verticalChoices[state[4]];
+        var candidate = new RebarDesignCandidate(
+            new Dictionary<RebarDesignZoneKind, RebarDesignZoneChoice>
+            {
+                [RebarDesignZoneKind.Corner] = cornerChoices[state[0]],
+                [RebarDesignZoneKind.EdgeTop] = top,
+                [RebarDesignZoneKind.EdgeBottom] = bottom,
+                [RebarDesignZoneKind.EdgeLeft] = left,
+                [RebarDesignZoneKind.EdgeRight] = right,
+            });
+        return Evaluate(model, options, candidate, loads);
+    }
+
+    /// <summary>Активный набор сочетаний: все при малом наборе, иначе характерные строки.</summary>
+    static List<int> ActiveIndices(IReadOnlyList<LoadItem> loads)
+    {
+        if (loads.Count <= 6) return Enumerable.Range(0, loads.Count).ToList();
+        var set = new SortedSet<int>();
+        void AddMax(Func<LoadItem, double> metric)
+        {
+            int bestIndex = 0;
+            double bestValue = double.NegativeInfinity;
+            for (int i = 0; i < loads.Count; i++)
+            {
+                double value = Math.Abs(metric(loads[i]));
+                if (value > bestValue) { bestValue = value; bestIndex = i; }
+            }
+            set.Add(bestIndex);
+        }
+        AddMax(l => l.N);
+        AddMax(l => l.Mx);
+        AddMax(l => l.My);
+        AddMax(l => Math.Abs(l.Mx) + Math.Abs(l.My));
+        AddMax(l => Math.Abs(l.N) + Math.Abs(l.Mx));
+        return set.ToList();
+    }
 
     /// <summary>Допустимые по расстоянию в свету варианты зоны, по возрастанию площади.</summary>
     List<RebarDesignZoneChoice> Choices(RebarDesignEdge edge, RebarDesignOptions options,

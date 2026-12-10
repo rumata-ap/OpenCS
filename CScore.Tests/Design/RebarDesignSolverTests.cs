@@ -133,4 +133,51 @@ public class RebarDesignSolverTests
         Assert.NotNull(result.Reason);
         Assert.True(result.VariantsChecked > 0);
     }
+
+    [Fact]
+    public void Solve_Biaxial_SymmetricColumn_Passes()
+    {
+        var model = TestModels.BiaxialRectangle();
+        var options = TestModels.Options() with
+        {
+            Symmetry = RebarDesignSymmetry.Both,
+            MaxCount = 4,
+        };
+        var loads = new[]
+        {
+            new LoadItem { N = -1000, Mx = -150, My = -100 },
+            new LoadItem { N = -800, Mx = 120, My = 80 },
+        };
+
+        var result = new RebarDesignSolver().Solve(model, options, loads);
+
+        Assert.Equal(RebarDesignStatus.Ok, result.Status);
+        Assert.True(result.Utilization <= 1 + 1e-3, $"η = {result.Utilization}");
+        Assert.Contains(result.Zones, z => z.Kind == RebarDesignZoneKind.EdgeTop);
+        Assert.Contains(result.Zones, z => z.Kind == RebarDesignZoneKind.EdgeLeft);
+        Assert.Contains(result.Zones, z => z.Kind == RebarDesignZoneKind.Corner);
+    }
+
+    [Fact]
+    public void Solve_Biaxial_NoSymmetry_Passes()
+    {
+        var model = TestModels.BiaxialRectangle();
+        var options = TestModels.Options() with
+        {
+            Symmetry = RebarDesignSymmetry.None,
+            MaxCount = 3,
+        };
+        var loads = new[]
+        {
+            new LoadItem { N = -900, Mx = -140, My = 90 },
+        };
+
+        var result = new RebarDesignSolver().Solve(model, options, loads);
+
+        Assert.Equal(RebarDesignStatus.Ok, result.Status);
+        Assert.True(result.Utilization <= 1 + 1e-3, $"η = {result.Utilization}");
+        Assert.Equal(4, result.Zones.Count(z => z.Kind
+            is RebarDesignZoneKind.EdgeTop or RebarDesignZoneKind.EdgeBottom
+                or RebarDesignZoneKind.EdgeLeft or RebarDesignZoneKind.EdgeRight));
+    }
 }
