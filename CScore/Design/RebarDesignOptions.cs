@@ -56,7 +56,7 @@ public sealed record RebarDesignOptions
     public double MaxPercent { get; init; } = 5.0;
 
     /// <summary>Защитный слой, м, если его нельзя определить из параметрического сечения.</summary>
-    public double? CoverFallbackM { get; init; }
+    public double? CoverFallbackM { get; init; } = 0.04;
 
     /// <summary>Тип расчёта (C, CL, N, NL).</summary>
     public CalcType CalcType { get; init; } = CalcType.C;

@@ -135,28 +135,22 @@ public static class RebarDesignLayoutFactory
             return false;
         }
 
-        double? coverTop = CoverFromLayer(d.UpperRebar, h)
-            ?? d.PerimeterRebar?.CoverM
-            ?? options.CoverFallbackM;
-        double? coverBottom = CoverFromLayer(d.LowerRebar, h)
-            ?? d.PerimeterRebar?.CoverM
-            ?? options.CoverFallbackM;
-        if (coverTop is not { } ct || !(ct > 0) || 2 * ct >= b
-            || coverBottom is not { } cb || !(cb > 0) || 2 * cb >= tw)
+        double? cover = d.PerimeterRebar?.CoverM ?? options.CoverFallbackM;
+        if (cover is not { } c || !(c > 0) || 2 * c >= b || 2 * c >= tw)
         {
             error = "Не удалось определить защитный слой арматуры тавра.";
             return false;
         }
 
-        double topY = d.UpperRebar is { Enabled: true } ? d.UpperRebar.CoordinateM : h / 2 - ct;
-        double bottomY = d.LowerRebar is { Enabled: true } ? d.LowerRebar.CoordinateM : -h / 2 + cb;
+        double topY = d.UpperRebar is { Enabled: true } ? d.UpperRebar.CoordinateM : h / 2 - c;
+        double bottomY = d.LowerRebar is { Enabled: true } ? d.LowerRebar.CoordinateM : -h / 2 + c;
 
         var edges = new List<RebarDesignEdge>
         {
-            new(RebarDesignZoneKind.EdgeTop, d.LongitudinalMaterialId, ct,
-                -b / 2 + ct, topY, b / 2 - ct, topY, CountIncludesEnds: true, LengthM: b - 2 * ct),
-            new(RebarDesignZoneKind.EdgeBottom, d.LongitudinalMaterialId, cb,
-                -tw / 2 + cb, bottomY, tw / 2 - cb, bottomY, CountIncludesEnds: true, LengthM: tw - 2 * cb),
+            new(RebarDesignZoneKind.EdgeTop, d.LongitudinalMaterialId, c,
+                -b / 2 + c, topY, b / 2 - c, topY, CountIncludesEnds: true, LengthM: b - 2 * c),
+            new(RebarDesignZoneKind.EdgeBottom, d.LongitudinalMaterialId, c,
+                -tw / 2 + c, bottomY, tw / 2 - c, bottomY, CountIncludesEnds: true, LengthM: tw - 2 * c),
         };
         return Finish(section, d, biaxial: false, b, h, [], edges, out model, out error);
     }

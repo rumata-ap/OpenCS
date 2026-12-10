@@ -135,6 +135,19 @@ public class RebarDesignSolverTests
     }
 
     [Fact]
+    public void Solve_TeeUniaxial_Passes()
+    {
+        var model = TestModels.UniaxialTee();
+        var result = new RebarDesignSolver().Solve(model, TestModels.Options(),
+            [new LoadItem { N = -600, Mx = -120 }]);
+
+        Assert.Equal(RebarDesignStatus.Ok, result.Status);
+        Assert.True(result.Utilization <= 1 + 1e-3, $"η = {result.Utilization}");
+        Assert.Contains(result.Zones, z => z.Kind == RebarDesignZoneKind.EdgeTop);
+        Assert.Contains(result.Zones, z => z.Kind == RebarDesignZoneKind.EdgeBottom);
+    }
+
+    [Fact]
     public void Solve_Biaxial_SymmetricColumn_Passes()
     {
         var model = TestModels.BiaxialRectangle();

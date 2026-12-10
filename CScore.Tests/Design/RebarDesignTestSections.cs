@@ -66,4 +66,24 @@ internal static class RebarDesignTestSections
         section.ResolveAndBuildDiagramms(0.85, pool: null, rebarDifferentialDiagram: false);
         return section;
     }
+
+    /// <summary>Параметрический тавр 500×800 со стенкой 200 мм и полкой 150 мм.</summary>
+    public static CrossSection ParametricTee(double b = 0.5, double h = 0.8, double tw = 0.2, double tf = 0.15)
+    {
+        var definition = ParametricRcSectionDefinition.Tee(b, h, tw, tf) with
+        {
+            ConcreteMaterialId = 1,
+            LongitudinalMaterialId = 2,
+            UpperRebar = ParametricLongitudinalLayer.Physical(2, 0.012, 0.25),
+            LowerRebar = ParametricLongitudinalLayer.Physical(2, 0.016, -0.38),
+        };
+        var result = ParametricRcSectionGenerator.Generate(definition);
+        var section = result.Section;
+        var concrete = TestMaterials.Concrete("B25");
+        var rebar = TestMaterials.Rebar("A500");
+        foreach (var area in section.Areas)
+            area.Material = area.MaterialId == 1 ? concrete : rebar;
+        section.ResolveAndBuildDiagramms(0.85, pool: null, rebarDifferentialDiagram: false);
+        return section;
+    }
 }

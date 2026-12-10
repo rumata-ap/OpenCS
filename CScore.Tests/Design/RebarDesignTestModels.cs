@@ -46,4 +46,20 @@ internal static class TestModels
             out var model, out var error), error);
         return model!;
     }
+
+    /// <summary>Одноосная модель тавра 500×800 со стенкой 200 мм.</summary>
+    public static RebarDesignModel UniaxialTee()
+    {
+        var d = ParametricRcSectionDefinition.Tee(0.5, 0.8, 0.2, 0.15) with
+        {
+            ConcreteMaterialId = 1,
+            LongitudinalMaterialId = 2,
+            UpperRebar = ParametricLongitudinalLayer.Physical(2, 0.012, 0.25),
+            LowerRebar = ParametricLongitudinalLayer.Physical(2, 0.016, -0.38),
+        };
+        var section = RebarDesignTestSections.ParametricTee();
+        Assert.True(RebarDesignLayoutFactory.TryCreate(section, d, Options(), biaxial: false,
+            out var model, out var error), error);
+        return model!;
+    }
 }
