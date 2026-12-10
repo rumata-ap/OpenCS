@@ -73,6 +73,11 @@ namespace OpenCS
          tasksNode.ItemsSource = _tasksRoot.Groups;
       }
 
+      private void About_Click(object sender, RoutedEventArgs e)
+      {
+         new AboutDialog { Owner = this }.ShowDialog();
+      }
+
       private void ContourDel_Click(object sender, RoutedEventArgs e)
       {
          vm.DelContourCommand.Execute(null);
