@@ -25,6 +25,13 @@ public partial class FemSchemaView3D
         _limitVisuals.Clear();
         _limitMesh = null;
         WatchLimit(VM?.LimitResult);
+        if (VM?.FrameLimitResult is { Hinges.Count: > 0 } frame)
+        {
+            var points = new Point3DCollection(frame.Hinges.Select(h => h.Point).Distinct());
+            var hinges = new PointsVisual3D { Points = points, Color = Colors.OrangeRed, Size = 9, DepthOffset = 2e-4 };
+            _limitVisuals.Add(hinges);
+            viewport.Children.Add(hinges);
+        }
         if (VM?.LimitResult is not { } layer) { StopLimitTimer(); return; }
 
         foreach (var s in layer.Strokes)
@@ -79,8 +86,17 @@ public partial class FemSchemaView3D
     /// <summary>Подсказка у линии излома под курсором; false — линии рядом нет.</summary>
     bool UpdateLimitHover(MouseEventArgs e)
     {
-        if (VM?.LimitResult is not { } layer) return false;
         var cursor = e.GetPosition(viewport);
+        if (VM?.FrameLimitResult is { } frame)
+        {
+            var near = frame.Hinges
+                .Where(h => (cursor - Viewport3DHelper.Point3DtoPoint2D(viewport.Viewport, h.Point)).Length <= FragmentCutHoverPx)
+                .Select(h => h.Tip).ToArray();
+            if (near.Length == 0) return false;
+            ShowHoverTip(cursor, string.Join(Environment.NewLine, near));
+            return true;
+        }
+        if (VM?.LimitResult is not { } layer) return false;
         string? tip = null;
         double best = FragmentCutHoverPx;
         foreach (var s in layer.Strokes)
@@ -98,4 +114,5 @@ public partial class FemSchemaView3D
     }
 
     void LimitResultClose_Click(object sender, RoutedEventArgs e) => VM?.HideLimitResult();
+    void FrameLimitResultClose_Click(object sender, RoutedEventArgs e) => VM?.HideFrameLimitResult();
 }

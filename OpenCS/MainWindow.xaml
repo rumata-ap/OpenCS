@@ -2445,6 +2445,9 @@
                                     <DataTrigger Binding="{Binding Kind}" Value="csfea_limit_plate">
                                        <Setter Property="Source" Value="{StaticResource FemIcon_AnalysisCsfea}"/>
                                     </DataTrigger>
+                                    <DataTrigger Binding="{Binding Kind}" Value="csfea_limit_frame">
+                                       <Setter Property="Source" Value="{StaticResource FemIcon_AnalysisCsfea}"/>
+                                    </DataTrigger>
                                  </Style.Triggers>
                               </Style>
                            </Image.Style>
@@ -2472,6 +2475,10 @@
                                        <Setter Property="Background" Value="{StaticResource FemIconRed}"/>
                                        <Setter Property="BorderBrush" Value="{StaticResource FemIconRed}"/>
                                     </DataTrigger>
+                                    <DataTrigger Binding="{Binding Kind}" Value="csfea_limit_frame">
+                                       <Setter Property="Background" Value="{StaticResource FemIconRed}"/>
+                                       <Setter Property="BorderBrush" Value="{StaticResource FemIconRed}"/>
+                                    </DataTrigger>
                                  </Style.Triggers>
                               </Style>
                            </Border.Style>
@@ -2495,6 +2502,10 @@
                                        </DataTrigger>
                                        <!-- МПР плит: свой решатель CSlimit (не OpenSees, значение по умолчанию) -->
                                        <DataTrigger Binding="{Binding Kind}" Value="csfea_limit_plate">
+                                          <Setter Property="Text" Value="CSlimit"/>
+                                          <Setter Property="Foreground" Value="White"/>
+                                       </DataTrigger>
+                                       <DataTrigger Binding="{Binding Kind}" Value="csfea_limit_frame">
                                           <Setter Property="Text" Value="CSlimit"/>
                                           <Setter Property="Foreground" Value="White"/>
                                        </DataTrigger>

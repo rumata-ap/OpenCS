@@ -429,7 +429,7 @@ public partial class FemSchemaView3D : UserControl
             BuildVisuals();
         else if (e.PropertyName == nameof(Fem3DVM.MosaicShellMeshes) && VM is { IsLoading: false })
             ReplaceMosaicVisuals();
-        else if (e.PropertyName == nameof(Fem3DVM.LimitResult))
+        else if (e.PropertyName is nameof(Fem3DVM.LimitResult) or nameof(Fem3DVM.FrameLimitResult))
             UpdateLimitVisuals();
         else if (e.PropertyName == nameof(Fem3DVM.ShowValueLabels))
             UpdateValueLabels();

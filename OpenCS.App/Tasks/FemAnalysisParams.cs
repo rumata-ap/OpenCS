@@ -156,6 +156,9 @@ public sealed class FemAnalysisParams
     /// <summary>Параметры постановки «Предельное равновесие плит» (Kind = "csfea_limit_plate"); null — по умолчанию.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Services.Limit.FemPlateLimitParams? Limit { get; set; }
+    /// <summary>Параметры предельного равновесия балок и рам.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Services.Limit.FemFrameLimitParams? FrameLimit { get; set; }
 
     /// <summary>Возвращает стадии постановки; если Stages пуст (легаси-постановка), синтезирует
     /// одну стадию из единственного LoadExpressionJson постановки (историческое поведение до
@@ -183,6 +186,8 @@ public sealed class FemAnalysisParams
             return next;
         }
         foreach (var stage in Stages) stage.LoadExpressionJson = Remap(stage.LoadExpressionJson);
+        if (FrameLimit?.PermanentLoadJson is { Length: > 0 } permanent)
+            FrameLimit.PermanentLoadJson = Remap(permanent);
         if (Batch is { } batch)
         {
             foreach (var item in batch.Items) item.LoadExpressionJson = Remap(item.LoadExpressionJson);

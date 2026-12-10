@@ -7,9 +7,18 @@
   "properties": {
     "schema": { "type": "string" },
     "tag": { "type": "string" },
-    "kind": { "enum": ["csfea", "csfeaLinear", "csfeaBuckling", "limitPlate", "openseesLinear", "openseesNonlinear"] },
+    "kind": { "enum": ["csfea", "csfeaLinear", "csfeaBuckling", "limitPlate", "limitFrame", "openseesLinear", "openseesNonlinear"] },
     "calcType": { "enum": ["C", "CL", "N", "NL"] },
     "load": { "$ref": "#/$defs/load" },
+    "permanentLoad": { "oneOf": [ { "$ref": "#/$defs/load" }, { "type": "null" } ] },
+    "frameLimit": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "etaY": { "type": "number", "minimum": 1 },
+        "etaZ": { "type": "number", "minimum": 1 },
+        "plane": { "enum": ["spatial", "xy", "xz", "yz"], "default": "spatial" }
+      }
+    },
     "stages": { "type": "array", "items": { "$ref": "#/$defs/stage" } },
     "loadCases": { "oneOf": [ { "const": "all" }, { "type": "array", "items": { "type": "string" } } ] },
     "combinations": { "type": "array", "items": { "$ref": "#/$defs/load" } },

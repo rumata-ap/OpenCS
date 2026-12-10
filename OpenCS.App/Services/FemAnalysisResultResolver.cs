@@ -13,6 +13,7 @@ public static class FemAnalysisResultResolver
         return analyses
             .Where(a => a.ResultId is > 0 && !OpenCS.Services.FemCsfeaRunner.IsCsfeaKind(a.Kind) &&
                 a.Kind != FemBucklingRunner.AnalysisKind && a.Kind != Limit.FemPlateLimitRunner.AnalysisKind &&
+                a.Kind != Limit.FemFrameLimitRunner.AnalysisKind &&
                 (a.Status is "ok" or "not_converged" or "partial"))
             .OrderByDescending(a => a.Id)
             .FirstOrDefault();

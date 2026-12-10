@@ -151,6 +151,16 @@ public static class FemAnalysisExecutor
     /// <summary>Результат МПР плит: итог и строки по плитам — в журнал; true — это он.</summary>
     static bool LogLimitResult(Services.ILogService log, CalcResult result)
     {
+        if (result.TaskKind == Services.Limit.FemFrameLimitRunner.TaskKind)
+        {
+            if (Services.Limit.FemFrameLimitSummary.Parse(result.DataJson) is { } frame)
+            {
+                if (frame.Upper.HasValue) log.Info($"[{result.TaskTag}] {frame.Bounds}");
+                foreach (var line in frame.Errors) log.Error($"[{result.TaskTag}] {line}");
+                foreach (var line in frame.Warnings) log.Warning($"[{result.TaskTag}] {line}");
+            }
+            return true;
+        }
         if (result.TaskKind != Services.Limit.FemPlateLimitRunner.TaskKind) return false;
         string tag = result.TaskTag;
         string done = string.Format(Utilites.Loc.S(result.Status == "ok" ? "CalcResultOk" : "CalcResultError"), tag);
@@ -176,6 +186,8 @@ public static class FemAnalysisExecutor
             return await Services.FemBucklingRunner.RunAsync(CsfeaContext(app), schema, analysis, ct);
         if (analysis.Kind == Services.Limit.FemPlateLimitRunner.AnalysisKind)
             return await Services.Limit.FemPlateLimitRunner.RunAsync(CsfeaContext(app), schema, analysis, ct);
+        if (analysis.Kind == Services.Limit.FemFrameLimitRunner.AnalysisKind)
+            return await Services.Limit.FemFrameLimitRunner.RunAsync(CsfeaContext(app), schema, analysis, app.CalcSettings, ct);
 
         string created = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
         var db = app.Db;

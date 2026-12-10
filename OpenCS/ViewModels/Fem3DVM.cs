@@ -1477,6 +1477,28 @@ public class Fem3DVM : ViewModelBase
     (FemResult.FemResultMesh Mesh, List<FemMember> Shells, List<FemMember> Bars)? _resultMembers;
 
     FemResult.LimitPlateResultLayer? _limitResult;
+    FemResult.FrameLimitResultLayer? _frameLimitResult;
+
+    /// <summary>Показанный результат МПР балок и рам.</summary>
+    public FemResult.FrameLimitResultLayer? FrameLimitResult
+    {
+        get => _frameLimitResult;
+        private set { if (ReferenceEquals(_frameLimitResult, value)) return; _frameLimitResult = value; OnPropertyChanged(); }
+    }
+
+    /// <summary>Показывает стержневой МПР и проверяет, соответствует ли он текущей схеме.</summary>
+    public bool ShowFrameLimitResult(int analysisId)
+    {
+        var analysis = _db.FemSchemas.FirstOrDefault(s => s.Id == _schemaId)?.Analyses.FirstOrDefault(a => a.Id == analysisId);
+        if (analysis is not { Kind: Services.Limit.FemFrameLimitRunner.AnalysisKind, ResultId: int id }) return false;
+        if (_db.GetCalcResultById(id) is not { } result) return false;
+        HideLimitResult();
+        var summary = Services.Limit.FemFrameLimitRunner.Current(_db, analysis, _db.LoadCalcSettings(), result);
+        FrameLimitResult = new FemResult.FrameLimitResultLayer(analysis, summary);
+        return true;
+    }
+
+    public void HideFrameLimitResult() => FrameLimitResult = null;
 
     /// <summary>Показанная схема излома результата МПР плит; null — не показана.</summary>
     public FemResult.LimitPlateResultLayer? LimitResult
@@ -1502,6 +1524,11 @@ public class Fem3DVM : ViewModelBase
     /// <summary>Скрыть схему излома, если её постановка удалена или результат сброшен либо заменён.</summary>
     public void DropStaleLimitResult()
     {
+        if (FrameLimitResult is { } frame)
+        {
+            var a = _db.FemSchemas.FirstOrDefault(s => s.Id == _schemaId)?.Analyses.FirstOrDefault(x => x.Id == frame.AnalysisId);
+            if (a?.ResultId is not int frameId || frameId != frame.ResultId) FrameLimitResult = null;
+        }
         if (LimitResult is not { } layer) return;
         var analysis = _db.FemSchemas.FirstOrDefault(s => s.Id == _schemaId)?.Analyses.FirstOrDefault(a => a.Id == layer.Analysis.Id);
         if (analysis?.ResultId is not int id || id != layer.ResultId) LimitResult = null;

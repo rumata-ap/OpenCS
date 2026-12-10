@@ -120,7 +120,7 @@
                 <ColumnDefinition Width="190"/>
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
-            <TextBlock Grid.Column="0" Text="{DynamicResource FemAnalysisLoadLabel}" VerticalAlignment="Center"/>
+            <TextBlock Grid.Column="0" x:Name="LoadSourceLabel" Text="{DynamicResource FemAnalysisLoadLabel}" VerticalAlignment="Center"/>
             <Border Grid.Column="1" x:Name="LoadSourceBox" Height="24" BorderBrush="#ABADB3" BorderThickness="1" Padding="1">
                 <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource LoadSourceCell}"/>
             </Border>
@@ -172,6 +172,57 @@
                 <CheckBox Content="{DynamicResource LimitUseUserYieldLines}" IsChecked="{Binding UseUserYieldLines}"
                           ToolTip="{DynamicResource LimitUseUserYieldLinesTip}" Margin="0,8,0,0"/>
                 <TextBlock Text="{Binding Error}" Foreground="#C62828" TextWrapping="Wrap" Margin="0,4,0,0"/>
+            </StackPanel>
+        </GroupBox>
+
+        <GroupBox x:Name="FrameLimitPanel" Header="{DynamicResource FemAnalysisKindLimitFrame}" Visibility="Collapsed" Margin="0,4">
+            <StackPanel Margin="4">
+                <TextBlock Text="{DynamicResource FemFrameLimitHint}" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                <Grid Margin="0,2">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="190"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="{DynamicResource FemFrameLimitPermanent}" VerticalAlignment="Center"/>
+                    <Border Grid.Column="1" x:Name="FramePermanentBox" BorderBrush="#ABADB3" BorderThickness="1" Padding="1">
+                        <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource LoadSourceCell}"/>
+                    </Border>
+                    <Button Grid.Column="2" Content="{DynamicResource MeshClear}" Click="FramePermanentClear_Click" Margin="4,0,0,0"/>
+                </Grid>
+                <Grid Margin="0,2">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="190"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="{DynamicResource LimitCalcTypeLabel}" VerticalAlignment="Center"/>
+                    <ComboBox Grid.Column="1" x:Name="FrameCalcTypeBox"/>
+                </Grid>
+                <Grid Margin="0,2">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="190"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="{DynamicResource FemFrameLimitPlane}" VerticalAlignment="Center"/>
+                    <ComboBox Grid.Column="1" x:Name="FramePlaneBox" SelectedValuePath="Tag" SelectedIndex="0">
+                        <ComboBoxItem Tag="Spatial" Content="{DynamicResource FemFrameLimitSpatial}"/>
+                        <ComboBoxItem Tag="XY" Content="{DynamicResource FemFrameLimitXY}"/>
+                        <ComboBoxItem Tag="XZ" Content="{DynamicResource FemFrameLimitXZ}"/>
+                        <ComboBoxItem Tag="YZ" Content="{DynamicResource FemFrameLimitYZ}"/>
+                    </ComboBox>
+                </Grid>
+                <Grid Margin="0,2">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="190"/>
+                        <ColumnDefinition Width="70"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="70"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="{DynamicResource FemFrameLimitEtaY}" VerticalAlignment="Center"/>
+                    <TextBox x:Name="FrameEtaYBox" Grid.Column="1"/>
+                    <TextBlock Grid.Column="2" Text="{DynamicResource FemFrameLimitEtaZ}" VerticalAlignment="Center" Margin="8,0"/>
+                    <TextBox x:Name="FrameEtaZBox" Grid.Column="3"/>
+                </Grid>
             </StackPanel>
         </GroupBox>
 

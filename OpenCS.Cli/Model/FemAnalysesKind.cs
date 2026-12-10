@@ -29,6 +29,7 @@ sealed class FemAnalysesKind : IModelKind
     [
         ("csfea", FemCsfeaRunner.AnalysisKind), ("csfeaLinear", FemCsfeaRunner.LinearAnalysisKind),
         ("csfeaBuckling", FemBucklingRunner.AnalysisKind), ("limitPlate", OpenCS.Services.Limit.FemPlateLimitRunner.AnalysisKind),
+        ("limitFrame", OpenCS.Services.Limit.FemFrameLimitRunner.AnalysisKind),
         ("openseesLinear", FemAnalysisAuthoring.OpenSeesLinear),
         ("openseesNonlinear", FemAnalysisAuthoring.OpenSeesNonlinear),
     ];
@@ -42,6 +43,7 @@ sealed class FemAnalysesKind : IModelKind
         ["csfeaLinear"] = ["schema", "tag", "kind", "calcType", "loadCases", "csfea", "stiffness"],
         ["csfeaBuckling"] = ["schema", "tag", "kind", "combinations", "buckling"],
         ["limitPlate"] = ["schema", "tag", "kind", "load", "limit"],
+        ["limitFrame"] = ["schema", "tag", "kind", "load", "permanentLoad", "calcType", "frameLimit"],
         ["openseesLinear"] = ["schema", "tag", "kind", "load"],
         ["openseesNonlinear"] = ["schema", "tag", "kind", "calcType", "stages", "opensees"],
     };
@@ -61,6 +63,7 @@ sealed class FemAnalysesKind : IModelKind
     static readonly string[] ImpKeys = ["loadCase", "bothSigns"];
     static readonly string[] StiffKeys = ["analysis", "batchIndex", "longTerm"];
     static readonly string[] LimitKeys = ["h", "plates", "moments", "calcType", "useUserYieldLines"];
+    static readonly string[] FrameLimitKeys = ["etaY", "etaZ", "plane"];
     static readonly string[] BucklingKeys = ["modes", "forces", "method", "sway", "swayX", "swayY", "swayStiffness", "gFixed", "gPinned"];
     static readonly string[] OpenSeesKeys = ["physical", "concreteTension", "materials", "mainModel", "steelModel", "hardeningMpa", "element"];
     static readonly string[] PlateRebar = [FemCheckRebarSource.Section, FemCheckRebarSource.Assigned, FemCheckRebarSource.Selected, FemCheckRebarSource.Layout];
@@ -180,6 +183,18 @@ sealed class FemAnalysesKind : IModelKind
             case "openseesLinear":
                 o["load"] = LoadJson(a.LoadExpressionJson, refs);
                 break;
+            case "limitFrame":
+            {
+                var frame = p.FrameLimit ?? new OpenCS.Services.Limit.FemFrameLimitParams();
+                o["load"] = LoadJson(a.LoadExpressionJson, refs);
+                o["permanentLoad"] = string.IsNullOrWhiteSpace(frame.PermanentLoadJson) ? null : LoadJson(frame.PermanentLoadJson, refs);
+                o["calcType"] = (p.CalcType ?? CalcType.C).ToString();
+                o["frameLimit"] = new JsonObject
+                {
+                    ["etaY"] = R(frame.EtaY), ["etaZ"] = R(frame.EtaZ), ["plane"] = frame.Plane.ToString().ToLowerInvariant(),
+                };
+                break;
+            }
             case "limitPlate":
                 o["load"] = LoadJson(a.LoadExpressionJson, refs);
                 var lp = p.Limit ?? new OpenCS.Services.Limit.FemPlateLimitParams();
@@ -593,6 +608,29 @@ sealed class FemAnalysesKind : IModelKind
                 if (item["limit"] is JsonObject lo) ReadLimit(lo, p.Limit, $"{path}.limit", errors);
                 else if (item["limit"] is not null) errors.Add($"{path}.limit", Loc.S("CliModelErrNotObject"));
                 break;
+            case "limitFrame":
+                if (item["load"] is JsonNode lfn) { if (ReadLoad(lfn, refs, $"{path}.load", errors) is { } l) loadJson = l.Json; }
+                else if (!sameKind) errors.Add($"{path}.load", Loc.S("CliModelErrRequired"));
+                p.CalcType ??= CalcType.C;
+                var frame = p.FrameLimit ??= new();
+                if (item.ContainsKey("permanentLoad"))
+                    frame.PermanentLoadJson = item["permanentLoad"] is { } constant
+                        ? ReadLoad(constant, refs, $"{path}.permanentLoad", errors)?.Json : null;
+                if (item["frameLimit"] is JsonObject fo)
+                {
+                    string fp = $"{path}.frameLimit";
+                    Unknown(fo, FrameLimitKeys, fp, errors);
+                    frame.EtaY = SectionJson.Num(fo, "etaY", fp, errors) ?? frame.EtaY;
+                    frame.EtaZ = SectionJson.Num(fo, "etaZ", fp, errors) ?? frame.EtaZ;
+                    if (SectionJson.Str(fo, "plane", fp, errors) is { } plane)
+                    {
+                        if (plane is "spatial" or "xy" or "xz" or "yz")
+                            frame.Plane = Enum.Parse<CSlimit.Frames.FramePlane>(plane, ignoreCase: true);
+                        else errors.Add($"{fp}.plane", Loc.S("FemFrameLimitPlaneInvalid"));
+                    }
+                }
+                else if (item["frameLimit"] is not null) errors.Add($"{path}.frameLimit", Loc.S("CliModelErrNotObject"));
+                break;
             case "openseesNonlinear":
                 if (item["stages"] is JsonNode sn) p.Stages = ReadStages(sn, oldStages, refs, csfea: false, $"{path}.stages", errors);
                 else if (!sameKind) errors.Add($"{path}.stages", Loc.S("CliModelErrRequired"));
@@ -600,7 +638,7 @@ sealed class FemAnalysesKind : IModelKind
                 break;
         }
         if (errors.Count > before) return null;
-        if (kind is not ("openseesLinear" or "limitPlate") && p.Batch == null)
+        if (kind is not ("openseesLinear" or "limitPlate" or "limitFrame") && p.Batch == null)
             loadJson = p.Stages.Count > 0 ? p.Stages[0].LoadExpressionJson : loadJson;
         string paramsJson = p.ToJson();
         loadJson = FemLoadExpression.Parse(loadJson).ToJson();

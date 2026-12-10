@@ -19,6 +19,7 @@ public static class FemAnalysisAuthoring
     public static readonly string[] Kinds =
     [
         FemCsfeaRunner.AnalysisKind, FemCsfeaRunner.LinearAnalysisKind, FemBucklingRunner.AnalysisKind, Limit.FemPlateLimitRunner.AnalysisKind,
+        Limit.FemFrameLimitRunner.AnalysisKind,
         OpenSeesLinear, OpenSeesNonlinear,
     ];
 
@@ -105,6 +106,15 @@ public static class FemAnalysisAuthoring
                 Load("load", a.LoadExpressionJson);
                 var lim = p.Limit ?? new Limit.FemPlateLimitParams();
                 if (lim.H is { } step && !(step >= 0.01 && step <= 5)) e.Add(new("limit.h", Loc.S("FemLimitHInvalid")));
+                break;
+            case Limit.FemFrameLimitRunner.AnalysisKind:
+                Load("load", a.LoadExpressionJson);
+                if (p.FrameLimit is { } frame)
+                {
+                    if (!frame.ValidEta) e.Add(new("frameLimit", Loc.S("FemFrameLimitEtaInvalid")));
+                    if (!Enum.IsDefined(frame.Plane)) e.Add(new("frameLimit.plane", Loc.S("FemFrameLimitPlaneInvalid")));
+                    if (!string.IsNullOrWhiteSpace(frame.PermanentLoadJson)) Load("permanentLoad", frame.PermanentLoadJson);
+                }
                 break;
         }
         return e;

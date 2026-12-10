@@ -83,6 +83,9 @@ sealed partial class CliApp
             if (!call.Json && result?.TaskKind == OpenCS.Services.Limit.FemPlateLimitRunner.TaskKind
                 && OpenCS.Services.Limit.FemPlateLimitSummary.Parse(result.DataJson) is { } limit)
                 foreach (var line in limit.Describe()) call.Out.WriteLine("  " + line);
+            if (!call.Json && result?.TaskKind == OpenCS.Services.Limit.FemFrameLimitRunner.TaskKind
+                && OpenCS.Services.Limit.FemFrameLimitSummary.Parse(result.DataJson) is { } frame)
+                foreach (var line in frame.Describe()) call.Out.WriteLine("  " + line);
         }
 
         bool keeps = session.KeepsResults;
