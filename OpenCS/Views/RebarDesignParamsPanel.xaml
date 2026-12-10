@@ -1,0 +1,153 @@
+<UserControl x:Class="OpenCS.Views.RebarDesignParamsPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+   <!-- Панель параметров подбора продольной арматуры; DataContext — RebarDesignParamsVM. -->
+   <GroupBox Header="{DynamicResource RebarDesignParamsHeader}" Margin="0,8,0,0">
+      <StackPanel Margin="4">
+         <Grid>
+            <Grid.ColumnDefinitions>
+               <ColumnDefinition Width="170"/>
+               <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+               <RowDefinition Height="Auto"/>
+               <RowDefinition Height="Auto"/>
+               <RowDefinition Height="Auto"/>
+               <RowDefinition Height="Auto"/>
+               <RowDefinition Height="Auto"/>
+               <RowDefinition Height="Auto"/>
+               <RowDefinition Height="Auto"/>
+               <RowDefinition Height="Auto"/>
+               <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource RebarDesignDiametersLabel}"
+                       VerticalAlignment="Center" Margin="0,0,4,4"/>
+            <TextBox Grid.Row="0" Grid.Column="1"
+                     Text="{Binding DiametersText, UpdateSourceTrigger=PropertyChanged}"
+                     ToolTip="{DynamicResource RebarDesignDiametersHint}"
+                     Margin="0,0,0,0"/>
+
+            <TextBlock Grid.Row="1" Grid.Column="1" Text="{DynamicResource RebarDesignDiametersHint}"
+                       FontSize="11" Foreground="Gray" TextWrapping="Wrap" Margin="0,2,0,4"/>
+
+            <TextBlock Grid.Row="2" Grid.Column="0" Text="{DynamicResource RebarDesignMinSpacingLabel}"
+                       VerticalAlignment="Center" Margin="0,0,4,4"/>
+            <TextBox Grid.Row="2" Grid.Column="1"
+                     Text="{Binding MinSpacingMm, UpdateSourceTrigger=PropertyChanged}"
+                     Margin="0,0,0,4"/>
+
+            <TextBlock Grid.Row="3" Grid.Column="0" Text="{DynamicResource RebarDesignMinCountLabel}"
+                       VerticalAlignment="Center" Margin="0,0,4,4"/>
+            <TextBox Grid.Row="3" Grid.Column="1"
+                     Text="{Binding MinCount, UpdateSourceTrigger=PropertyChanged}"
+                     Margin="0,0,0,4"/>
+
+            <TextBlock Grid.Row="4" Grid.Column="0" Text="{DynamicResource RebarDesignMaxCountLabel}"
+                       VerticalAlignment="Center" Margin="0,0,4,4"/>
+            <TextBox Grid.Row="4" Grid.Column="1"
+                     Text="{Binding MaxCount, UpdateSourceTrigger=PropertyChanged}"
+                     Margin="0,0,0,4"/>
+
+            <TextBlock Grid.Row="5" Grid.Column="0" Text="{DynamicResource RebarDesignSymmetryLabel}"
+                       VerticalAlignment="Center" Margin="0,0,4,4"/>
+            <ComboBox Grid.Row="5" Grid.Column="1" SelectedValuePath="Tag"
+                      SelectedValue="{Binding Symmetry}" Margin="0,0,0,4">
+               <ComboBoxItem Tag="auto" Content="{DynamicResource RebarDesignSymmetryAuto}"/>
+               <ComboBoxItem Tag="none" Content="{DynamicResource RebarDesignSymmetryNone}"/>
+               <ComboBoxItem Tag="mx" Content="{DynamicResource RebarDesignSymmetryMx}"/>
+               <ComboBoxItem Tag="my" Content="{DynamicResource RebarDesignSymmetryMy}"/>
+               <ComboBoxItem Tag="both" Content="{DynamicResource RebarDesignSymmetryBoth}"/>
+            </ComboBox>
+
+            <CheckBox Grid.Row="6" Grid.Column="1" Content="{DynamicResource RebarDesignUseSp63MinPercent}"
+                      IsChecked="{Binding UseSp63MinPercent}" Margin="0,4,0,4"/>
+
+            <TextBlock Grid.Row="7" Grid.Column="0" Text="{DynamicResource RebarDesignMinPercentLabel}"
+                       VerticalAlignment="Center" Margin="0,0,4,4"/>
+            <TextBox Grid.Row="7" Grid.Column="1"
+                     IsEnabled="{Binding MinPercentOverrideEnabled}"
+                     Margin="0,0,0,4">
+               <TextBox.Text>
+                  <Binding Path="MinPercentOverride" UpdateSourceTrigger="PropertyChanged" TargetNullValue=""/>
+               </TextBox.Text>
+            </TextBox>
+
+            <TextBlock Grid.Row="8" Grid.Column="0" Text="{DynamicResource RebarDesignMaxPercentLabel}"
+                       VerticalAlignment="Center" Margin="0,0,4,0"/>
+            <TextBox Grid.Row="8" Grid.Column="1"
+                     Text="{Binding MaxPercent, UpdateSourceTrigger=PropertyChanged}"/>
+         </Grid>
+
+         <CheckBox Content="{DynamicResource EtaEnabledLabel}"
+                   IsChecked="{Binding EtaEnabled}"
+                   ToolTip="{DynamicResource EtaEnabledHint}"
+                   Margin="0,8,0,4"/>
+         <StackPanel Visibility="{Binding EtaEnabled, Converter={StaticResource BoolToVisibility}}">
+            <Grid>
+               <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="170"/>
+                  <ColumnDefinition Width="*"/>
+                  <ColumnDefinition Width="90"/>
+                  <ColumnDefinition Width="*"/>
+               </Grid.ColumnDefinitions>
+               <Grid.RowDefinitions>
+                  <RowDefinition Height="Auto"/>
+                  <RowDefinition Height="Auto"/>
+               </Grid.RowDefinitions>
+
+               <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource EtaLLabel}"
+                          VerticalAlignment="Center" Margin="0,0,4,4"/>
+               <TextBox Grid.Row="0" Grid.Column="1"
+                        Margin="0,0,8,4">
+                  <TextBox.Text>
+                     <Binding Path="EtaL" UpdateSourceTrigger="PropertyChanged" TargetNullValue=""/>
+                  </TextBox.Text>
+               </TextBox>
+
+               <TextBlock Grid.Row="0" Grid.Column="2" Text="{DynamicResource EtaMuxLabel}"
+                          VerticalAlignment="Center" Margin="0,0,4,4"/>
+               <TextBox Grid.Row="0" Grid.Column="3"
+                        Text="{Binding EtaMuX, UpdateSourceTrigger=PropertyChanged}"
+                        Margin="0,0,0,4"/>
+
+               <TextBlock Grid.Row="1" Grid.Column="2" Text="{DynamicResource EtaMuyLabel}"
+                          VerticalAlignment="Center" Margin="0,0,4,0"/>
+               <TextBox Grid.Row="1" Grid.Column="3"
+                        Text="{Binding EtaMuY, UpdateSourceTrigger=PropertyChanged}"/>
+            </Grid>
+
+            <CheckBox Content="{DynamicResource EtaIterativeLabel}"
+                      IsChecked="{Binding EtaIterative}"
+                      ToolTip="{DynamicResource EtaIterativeHint}"
+                      Margin="0,4,0,0"/>
+         </StackPanel>
+
+         <CheckBox Content="{DynamicResource RebarDesignManualForces}"
+                   IsChecked="{Binding UseManualForces}"
+                   Visibility="{Binding AllowManualForces, Converter={StaticResource BoolToVisibility}}"
+                   Margin="0,8,0,4"/>
+         <Grid Visibility="{Binding ManualForcesActive, Converter={StaticResource BoolToVisibility}}">
+            <Grid.ColumnDefinitions>
+               <ColumnDefinition Width="60"/>
+               <ColumnDefinition Width="*"/>
+               <ColumnDefinition Width="60"/>
+               <ColumnDefinition Width="*"/>
+               <ColumnDefinition Width="60"/>
+               <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="0" Text="{DynamicResource CalcTaskForceN}"
+                       VerticalAlignment="Center" Margin="0,0,4,0"/>
+            <TextBox Grid.Column="1" Text="{Binding N, UpdateSourceTrigger=PropertyChanged}"
+                     Margin="0,0,8,0"/>
+            <TextBlock Grid.Column="2" Text="{DynamicResource CalcTaskForceMx}"
+                       VerticalAlignment="Center" Margin="0,0,4,0"/>
+            <TextBox Grid.Column="3" Text="{Binding Mx, UpdateSourceTrigger=PropertyChanged}"
+                     Margin="0,0,8,0"/>
+            <TextBlock Grid.Column="4" Text="{DynamicResource CalcTaskForceMy}"
+                       VerticalAlignment="Center" Margin="0,0,4,0"/>
+            <TextBox Grid.Column="5" Text="{Binding My, UpdateSourceTrigger=PropertyChanged}"/>
+         </Grid>
+      </StackPanel>
+   </GroupBox>
+</UserControl>
