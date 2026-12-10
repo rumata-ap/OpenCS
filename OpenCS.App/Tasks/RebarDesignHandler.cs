@@ -17,7 +17,7 @@ namespace OpenCS.Tasks;
 /// </summary>
 public sealed class RebarDesignHandler : ITaskHandler
 {
-    static readonly JsonSerializerOptions JsonOptions = new()
+    internal static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase
     };
@@ -98,7 +98,7 @@ public sealed class RebarDesignHandler : ITaskHandler
     }
 
     /// <summary>Параметры подбора из параметров задачи и глобальных настроек расчёта.</summary>
-    static RebarDesignOptions BuildOptions(RebarDesignParams parameters, CalcSettings settings,
+    internal static RebarDesignOptions BuildOptions(RebarDesignParams parameters, CalcSettings settings,
         CalcType calcType, IReadOnlyList<LoadItem> loads)
     {
         var eta = parameters.Eta;
@@ -176,7 +176,7 @@ public sealed class RebarDesignHandler : ITaskHandler
     }
 
     /// <summary>Строковый код статуса подбора для <see cref="CalcResult.Status"/> и JSON.</summary>
-    static string StatusText(RebarDesignStatus status) => status switch
+    internal static string StatusText(RebarDesignStatus status) => status switch
     {
         RebarDesignStatus.Ok => "ok",
         RebarDesignStatus.NotPassed => "not_passed",
@@ -185,7 +185,7 @@ public sealed class RebarDesignHandler : ITaskHandler
     };
 
     /// <summary>Зона раскладки в JSON: вид строкой, стержни и координаты центров.</summary>
-    static object ZoneJson(RebarDesignZoneResult zone) => new
+    internal static object ZoneJson(RebarDesignZoneResult zone) => new
     {
         Kind = Camel(zone.Kind),
         Count = zone.Count,
@@ -199,7 +199,7 @@ public sealed class RebarDesignHandler : ITaskHandler
     };
 
     /// <summary>Проверка одного сочетания в JSON.</summary>
-    static object CombinationJson(RebarDesignCombinationResult combination) => new
+    internal static object CombinationJson(RebarDesignCombinationResult combination) => new
     {
         Index = combination.Index,
         Label = combination.Label,
