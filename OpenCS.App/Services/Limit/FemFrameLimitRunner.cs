@@ -28,16 +28,25 @@ public sealed class FemFrameLimitParams
     public bool ValidEta => double.IsFinite(EtaY) && double.IsFinite(EtaZ) && EtaY >= 1 && EtaZ >= 1;
 }
 
-/// <summary>Пластический шарнир в координатах исходной схемы и на оси КЭ.</summary>
+/// <summary>Пластический шарнир в координатах исходной схемы и на оси КЭ;
+/// <see cref="Displacement"/> — перемещение точки шарнира после его скачка удлинения.</summary>
 public sealed record FemFrameLimitHinge(string ElementTag, string? MemberTag, double Distance, FrameVector Position,
-    double Extension, double RotationY, double RotationZ)
+    double Extension, double RotationY, double RotationZ, FrameVector Displacement = default)
 {
     public string Describe() => string.Format(Loc.S("FemFrameLimitHinge"), ElementTag, Distance, Extension, RotationY, RotationZ);
 }
 
-/// <summary>Сохранённый результат МПР балок и рам.</summary>
+/// <summary>Станция деформируемой ломаной КЭ: недеформированная позиция и перемещение механизма в ней.</summary>
+public sealed record FemFrameLimitDeformedPoint(FrameVector Position, FrameVector Displacement);
+
+/// <summary>Деформируемая ломаная КЭ по станциям вдоль оси: концы, разрезы нагрузки, шарниры до/после их скачков.</summary>
+public sealed record FemFrameLimitDeformedElement(string ElementTag, IReadOnlyList<FemFrameLimitDeformedPoint> Points);
+
+/// <summary>Сохранённый результат МПР балок и рам. <see cref="Deformed"/> отсутствует в результатах,
+/// посчитанных до его появления, — деформированная схема для них не строится.</summary>
 public sealed record FemFrameLimitSummary(string Fingerprint, double? Lower, double? Upper,
-    IReadOnlyList<FemFrameLimitHinge> Hinges, IReadOnlyList<string> Errors, IReadOnlyList<string> Warnings)
+    IReadOnlyList<FemFrameLimitHinge> Hinges, IReadOnlyList<string> Errors, IReadOnlyList<string> Warnings,
+    IReadOnlyList<FemFrameLimitDeformedElement>? Deformed = null)
 {
     static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web);
 
@@ -169,13 +178,15 @@ public static class FemFrameLimitRunner
         if (!r.Lower.HasValue) warnings.Add(Loc.S("FemFrameLimitNoLower"));
         else if (r.Message.Length > 0) warnings.Add(Loc.S("FemFrameLimitWideGap"));
         if (r.Hinges.Count == 0) warnings.Add(Loc.S("FemFrameLimitNoMechanism"));
+        var membersByTag = built.Model.Members.ToDictionary(m => m.Tag);
         var hinges = r.Hinges.Select(h =>
         {
             var segment = built.Segments[h.MemberTag];
+            var (unit, _) = MemberAxis(built.Model, membersByTag[h.MemberTag]);
             return new FemFrameLimitHinge(segment.ElementTag, segment.MemberTag, segment.Start + h.Distance,
-                h.Position, h.Extension, h.RotationY, h.RotationZ);
+                h.Position, h.Extension, h.RotationY, h.RotationZ, h.Displacement + h.Extension * unit);
         }).ToArray();
-        return new(source.Fingerprint, r.Lower, r.Upper, hinges, errors, warnings);
+        return new(source.Fingerprint, r.Lower, r.Upper, hinges, errors, warnings, BuildDeformed(built, r));
 
         FemFrameLimitSummary Failed() => new(source.Fingerprint, null, null, [], errors, warnings);
 
@@ -199,5 +210,62 @@ public static class FemFrameLimitRunner
                 ? FemFrameLimitSection.FromSurface(surface, source.Params.EtaY, source.Params.EtaZ)
                 : FemFrameLimitSection.FromPlanarSurface(surface, key.Y, key.Z, source.Params.EtaY, source.Params.EtaZ);
         }
+    }
+
+    static (FrameVector Unit, double Length) MemberAxis(FrameModel model, FrameMember member)
+    {
+        var axis = model.Nodes[member.J].Position - model.Nodes[member.I].Position;
+        return ((1 / axis.Length) * axis, axis.Length);
+    }
+
+    /// <summary>Деформируемые ломаные КЭ по станциям: концы участков модели, шарниры (до/после скачка)
+    /// между ними. Перемещения — из механизма решателя, нормировка — работой эталонной нагрузки;
+    /// масштаб показа (доля габарита) задаёт слой результата.</summary>
+    static IReadOnlyList<FemFrameLimitDeformedElement>? BuildDeformed(FemFrameLimitModel built, FrameLimitResult r)
+    {
+        if (r.NodeDisplacements is not { } displacements) return null;
+        var nodes = built.Model.Nodes;
+        var members = built.Model.Members.ToDictionary(m => m.Tag);
+        var hingesByMember = r.Hinges.GroupBy(h => h.MemberTag)
+            .ToDictionary(g => g.Key, g => g.OrderBy(h => h.Distance).ToArray());
+        var result = new List<FemFrameLimitDeformedElement>();
+        foreach (var group in built.Segments.GroupBy(p => p.Value.ElementTag))
+        {
+            var segments = group.OrderBy(p => p.Value.Start).ToArray();
+            var first = members[segments[0].Key];
+            var last = members[segments[^1].Key];
+            var origin = nodes[first.I].Position;
+            var end = nodes[last.J].Position;
+            double elementLength = (end - origin).Length;
+            if (elementLength <= 0) continue;
+            var stations = new List<(double Distance, int Sequence, FrameVector Displacement)>();
+            int sequence = 0;
+            void Add(double distance, FrameVector displacement) => stations.Add((distance, sequence++, displacement));
+            foreach (var (tag, segment) in segments)
+            {
+                var member = members[tag];
+                var (unit, length) = MemberAxis(built.Model, member);
+                Add(segment.Start, displacements[member.I]);
+                if (hingesByMember.TryGetValue(tag, out var hinges))
+                    foreach (var h in hinges)
+                    {
+                        Add(segment.Start + h.Distance, h.Displacement);
+                        Add(segment.Start + h.Distance, h.Displacement + h.Extension * unit);
+                    }
+                Add(segment.Start + length, displacements[member.J]);
+            }
+            var points = new List<FemFrameLimitDeformedPoint>();
+            foreach (var s in stations.OrderBy(s => s.Distance).ThenBy(s => s.Sequence))
+            {
+                double ratio = Math.Clamp(s.Distance / elementLength, 0, 1);
+                var point = new FemFrameLimitDeformedPoint(origin + ratio * (end - origin), s.Displacement);
+                if (points.Count > 0
+                    && (point.Position - points[^1].Position).Length < 1e-9 * Math.Max(1, elementLength)
+                    && (point.Displacement - points[^1].Displacement).Length < 1e-10) continue;
+                points.Add(point);
+            }
+            if (points.Count > 1) result.Add(new(group.Key, points));
+        }
+        return result.Count > 0 ? result : null;
     }
 }

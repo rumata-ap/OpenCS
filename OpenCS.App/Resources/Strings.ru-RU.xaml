@@ -3597,6 +3597,8 @@
     <system:String x:Key="LimitUserLineTip">Плита «{0}»: линия пользователя, {1}; длина {2:0.00} м</system:String>
     <system:String x:Key="LimitResultLegend">Красные — пролётные линии (растяжение снизу), синие — опорные; толщина — по повороту. Схема пользователя — штрихом: фиолетовые пролётные, зелёные опорные.</system:String>
     <system:String x:Key="LimitResultAnimate">Анимация механизма</system:String>
+    <system:String x:Key="LimitResultDeformScale">Масштаб деформации</system:String>
+    <system:String x:Key="LimitResultDeformScaleTip">Масштаб деформации механизма, % от базовой амплитуды (5 % габарита); действует и при выключенной анимации</system:String>
     <system:String x:Key="LimitResultCloseTip">Скрыть схему излома</system:String>
     <system:String x:Key="FemBucklingCombinationsLabel">Сочетания</system:String>
     <system:String x:Key="FemBucklingCombinationsHint">Каждое сочетание — задача устойчивости по недеформированной схеме (п. 10.3.11 СП 16): упругие сечения, K_σ от усилий линейного расчёта. Элемент (КонЭ или цепочка КЭ) берёт μ по сочетанию с наибольшим сжатием (п. 10.3.2); формы, μ и КЗУ смотрятся в 3D-виде схемы, проверка стали в режиме «Авто (МКЭ)» берёт μ из этой постановки.</system:String>

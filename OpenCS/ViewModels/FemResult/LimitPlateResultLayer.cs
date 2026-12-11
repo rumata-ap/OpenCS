@@ -34,6 +34,7 @@ public sealed class LimitPlateResultLayer : ViewModelBase
 
     readonly List<(FemLimitMechanism M, double Amp)> _mechanisms = [];
     bool _animate = true;
+    double _deformScalePercent = 100;
 
     public LimitPlateResultLayer(FemAnalysis analysis, FemPlateLimitSummary summary)
     {
@@ -77,6 +78,20 @@ public sealed class LimitPlateResultLayer : ViewModelBase
     /// <summary>Анимация механизма включена (выключена — показан наибольший прогиб).</summary>
     public bool Animate { get => _animate; set { if (_animate == value) return; _animate = value; OnPropertyChanged(); } }
 
+    /// <summary>Масштаб деформации поверхности механизма, % от базовой амплитуды (5 % габарита механизма);
+    /// действует и в статике (выключенная анимация), и в анимации; 0 — недеформированная поверхность.</summary>
+    public double DeformScalePercent
+    {
+        get => _deformScalePercent;
+        set
+        {
+            value = Math.Clamp(value, 0, 400);
+            if (_deformScalePercent == value) return;
+            _deformScalePercent = value;
+            OnPropertyChanged();
+        }
+    }
+
     /// <summary>Доля прогиба 0…1 в момент <paramref name="seconds"/> цикла: (1 − cos(πt/2))/2 за 2 с, затем выдержка до 2,5 с.</summary>
     public static double Stroke(double seconds)
     {
@@ -112,7 +127,7 @@ public sealed class LimitPlateResultLayer : ViewModelBase
             {
                 var q = m.Points[i];
                 double w = i < m.W.Count ? m.W[i] : 0;
-                pts.Add(new Point3D(q[0], q[1], q[2]) + down * (w * amp * stroke));
+                pts.Add(new Point3D(q[0], q[1], q[2]) + down * (w * amp * stroke * (_deformScalePercent / 100)));
             }
         }
         return pts;

@@ -164,6 +164,69 @@ public sealed class FrameLimitSolverTests
     }
 
     [Fact]
+    public void Cantilever_MechanismDisplacementsFollowLoadAndHingeRotation()
+    {
+        var section = new FrameSection([
+            new(1, 0, 0, 100), new(-1, 0, 0, 100),
+            new(0, 1, 1, 12), new(0, -1, 1, 12),
+            new(0, 1, -1, 12), new(0, -1, -1, 12)
+        ])
+        {
+            Envelope = [new(1, 0, 0, 100), new(-1, 0, 0, 100),
+                new(0, 1, 0, 12), new(0, -1, 0, 12), new(0, 0, 1, 12), new(0, 0, -1, 12)]
+        };
+        var model = new FrameModel(
+            [new(1, default, 63), new(2, new(2, 0, 0), 0) { Reference = new(new(0, -2, -1), default) }],
+            [new(1, 0, 1, new(0, 1, 0), section)]);
+
+        var result = FrameLimitSolver.Solve(model);
+
+        Assert.Equal(LpStatus.Optimal, result.Status);
+        Assert.NotNull(result.NodeDisplacements);
+        Assert.NotNull(result.NodeRotations);
+        Assert.Equal(2, result.NodeDisplacements!.Count);
+        Assert.Equal(2, result.NodeRotations!.Count);
+        Assert.Equal(default, result.NodeDisplacements[0]);
+        Assert.Equal(default, result.NodeRotations[0]);
+        var u = result.NodeDisplacements[1];
+        Assert.Equal(0, u.X, 9);
+        Assert.True(u.Y < 0, $"expected downward Y displacement, got {u}");
+        Assert.True(u.Z < 0, $"expected downward Z displacement, got {u}");
+        var hinge = Assert.Single(result.Hinges);
+        Assert.Equal(0, hinge.Displacement.X, 9);
+        Assert.Equal(0, hinge.Displacement.Y, 9);
+        Assert.Equal(0, hinge.Displacement.Z, 9);
+        Assert.Equal(hinge.RotationZ * 2, u.Y, 6);
+        Assert.Equal(-hinge.RotationY * 2, u.Z, 6);
+        Assert.Equal(1, -2 * u.Y - u.Z, 6);
+    }
+
+    [Fact]
+    public void Portal_MechanismDisplacementsSwayWithLoad()
+    {
+        var model = new FrameModel(
+            [new(1, new(0, 0, 0), 63), new(2, new(0, 3, 0), 28) { Reference = new(new(1, 0, 0), default) },
+             new(3, new(4, 3, 0), 28), new(4, new(4, 0, 0), 63)],
+            [new(1, 0, 1, new(1, 0, 0), Bending), new(2, 1, 2, new(0, 1, 0), Bending),
+             new(3, 3, 2, new(1, 0, 0), Bending)]);
+
+        var result = FrameLimitSolver.Solve(model);
+
+        Assert.Equal(LpStatus.Optimal, result.Status);
+        Assert.NotNull(result.NodeDisplacements);
+        Assert.Equal(4, result.NodeDisplacements!.Count);
+        Assert.Equal(default, result.NodeDisplacements[0]);
+        Assert.Equal(default, result.NodeDisplacements[3]);
+        var topLeft = result.NodeDisplacements[1];
+        var topRight = result.NodeDisplacements[2];
+        Assert.True(topLeft.X > 0, $"expected sway along +X, got {topLeft}");
+        Assert.Equal(topLeft.X, topRight.X, 6);
+        Assert.Equal(0, topLeft.Y, 6);
+        Assert.Equal(0, topLeft.Z, 9);
+        Assert.Equal(1, topLeft.X, 6);
+    }
+
+    [Fact]
     public void TrapezoidalLoad_UsesCubicMomentWithCorrectResultantArm()
     {
         var model = new FrameModel([new(1, default, 63), new(2, new(3, 0, 0), 0)],

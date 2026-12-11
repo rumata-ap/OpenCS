@@ -97,6 +97,34 @@ public sealed class LimitPlateResultLayerTests : IDisposable
         Assert.Contains("фиолетовые пролётные", layer.Details);
     }
 
+    [Fact]
+    public void MechanismPositions_RespectDeformScalePercent()
+    {
+        var summary = new FemPlateLimitSummary
+        {
+            Plates =
+            [
+                new FemLimitPlateSummary
+                {
+                    Tag = "P1", Lambda = 2, ReferenceQ = 10,
+                    Mechanism = new FemLimitMechanism
+                    {
+                        Points = [[0, 0, 0], [6, 0, 0], [3, 3, 0]], Triangles = [[0, 1, 2]], W = [0, 0, 1], Down = [0, 0, -1], Span = 6,
+                    },
+                },
+            ],
+        };
+        var layer = new LimitPlateResultLayer(new FemAnalysis { Tag = "МПР" }, summary);
+
+        Assert.Equal(100, layer.DeformScalePercent);
+        Assert.Equal(-0.3, layer.MechanismPositions(1)[2].Z, 12);
+        layer.DeformScalePercent = 200;
+        Assert.Equal(-0.6, layer.MechanismPositions(1)[2].Z, 12);
+        Assert.Equal(-0.3, layer.MechanismPositions(0.5)[2].Z, 12);
+        layer.DeformScalePercent = 0;
+        Assert.Equal(0, layer.MechanismPositions(1)[2].Z, 12);
+    }
+
     /// <summary>Шарнирно опёртый квадрат 6 × 6 м из мастера: конверт — 4 пролётные диагонали, прогиб 0,3 м в центре.</summary>
     [Fact]
     public async Task FromSchema_Envelope()

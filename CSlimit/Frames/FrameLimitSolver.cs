@@ -5,13 +5,16 @@ namespace CSlimit.Frames;
 /// <summary>Шаг уточняется удвоением числа участков на каждом нагруженном стержне.</summary>
 public sealed record FrameLimitOptions(int InitialDivisions = 4, int MaxDivisions = 32, double RelativeGap = 0.01);
 
-/// <summary>Положение шарнира и скачки удлинения (м) и поворотов (рад), нормированные работой Q.</summary>
+/// <summary>Положение шарнира и скачки удлинения (м) и поворотов (рад), нормированные работой Q;
+/// <see cref="Displacement"/> — перемещение точки шарнира перед скачком (со стороны начала стержня).</summary>
 public sealed record FrameHinge(int MemberTag, double Distance, FrameVector Position,
-    double Extension, double RotationY, double RotationZ);
+    double Extension, double RotationY, double RotationZ, FrameVector Displacement = default);
 
-/// <summary>Оценки множителя и шарниры механизма верхней оценки.</summary>
+/// <summary>Оценки множителя, шарниры механизма верхней оценки и перемещения (повороты)
+/// его узлов в порядке <see cref="FrameModel.Nodes"/>; null — механизма нет.</summary>
 public sealed record FrameLimitResult(LpStatus Status, double? Lower, double? Upper,
-    IReadOnlyList<FrameHinge> Hinges, int Divisions, string Message);
+    IReadOnlyList<FrameHinge> Hinges, int Divisions, string Message,
+    IReadOnlyList<FrameVector>? NodeDisplacements = null, IReadOnlyList<FrameVector>? NodeRotations = null);
 
 /// <summary>МПР стержневых систем первого порядка. Срез и кручение передаются из равновесия.</summary>
 public static class FrameLimitSolver
@@ -30,6 +33,8 @@ public static class FrameLimitSolver
         double? bestLower = null;
         double bestUpper = double.PositiveInfinity;
         IReadOnlyList<FrameHinge> hinges = [];
+        IReadOnlyList<FrameVector>? displacements = null;
+        IReadOnlyList<FrameVector>? rotations = null;
         bool permanent = model.Nodes.Any(n => n.Permanent != default) || model.Members.Any(m => m.Permanent != default);
         bool initialCertified = !permanent;
         for (int divisions = options.InitialDivisions; ; divisions = Math.Min(2 * divisions, options.MaxDivisions))
@@ -52,7 +57,8 @@ public static class FrameLimitSolver
             if (upper.X[0] <= bestUpper)
             {
                 bestUpper = upper.X[0];
-                hinges = outer.ExtractHinges(upper);
+                (displacements, rotations) = outer.ExtractDisplacements(upper);
+                hinges = outer.ExtractHinges(upper, displacements, rotations);
             }
 
             double tolerance = 1e-7 * Math.Max(1, bestUpper);
@@ -64,10 +70,10 @@ public static class FrameLimitSolver
             {
                 if (!initialCertified)
                     return new(LpStatus.Optimal, null, bestUpper, hinges, divisions,
-                        "Статическая допустимость постоянной нагрузки не подтверждена.");
+                        "Статическая допустимость постоянной нагрузки не подтверждена.", displacements, rotations);
                 return new(LpStatus.Optimal, bestLower, bestUpper, hinges, divisions,
                     bestLower == null ? "Статически допустимое решение внутри области прочности не найдено."
-                    : bestUpper - bestLower > gap ? "Ширина вилки превышает заданный допуск." : "");
+                    : bestUpper - bestLower > gap ? "Ширина вилки превышает заданный допуск." : "", displacements, rotations);
             }
         }
 

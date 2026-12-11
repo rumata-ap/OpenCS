@@ -3597,6 +3597,8 @@
     <system:String x:Key="LimitUserLineTip">Plate "{0}": user line, {1}; length {2:0.00} m</system:String>
     <system:String x:Key="LimitResultLegend">Red — sagging lines (tension at the bottom), blue — hogging; thickness by rotation. User pattern — dashed: purple sagging, green hogging.</system:String>
     <system:String x:Key="LimitResultAnimate">Animate mechanism</system:String>
+    <system:String x:Key="LimitResultDeformScale">Deformation scale</system:String>
+    <system:String x:Key="LimitResultDeformScaleTip">Mechanism deformation scale, % of the base amplitude (5% of overall size); also applies with animation off</system:String>
     <system:String x:Key="LimitResultCloseTip">Hide the yield-line pattern</system:String>
     <system:String x:Key="FemBucklingCombinationsLabel">Combinations</system:String>
     <system:String x:Key="FemBucklingCombinationsHint">Each combination is a buckling problem of the undeformed model (SP 16 cl. 10.3.11): elastic sections, K_σ from the linear analysis forces. An element (structural member or chain of FEs) takes μ from the combination with the largest compression (cl. 10.3.2); modes, μ and buckling load factors are shown in the 3D view of the model, the steel check in “Auto (FEM)” mode takes μ from this analysis.</system:String>

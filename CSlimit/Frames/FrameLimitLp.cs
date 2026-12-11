@@ -18,6 +18,7 @@ internal sealed class FrameLimitLp
     readonly Span[] _spans;
     readonly List<YieldRow>[] _yieldRows;
     readonly List<CapacitySite>[] _sites;
+    readonly int[,] _equilibriumRows;
     readonly int _divisions;
     readonly int _normalIndex;
     readonly bool _inner;
@@ -29,6 +30,9 @@ internal sealed class FrameLimitLp
         _divisions = divisions;
         _normalIndex = model.NormalIndex;
         _inner = inner;
+        _equilibriumRows = new int[model.Nodes.Count, 6];
+        for (int i = 0; i < model.Nodes.Count; i++)
+            for (int d = 0; d < 6; d++) _equilibriumRows[i, d] = -1;
         var ends = Enumerable.Range(0, model.Nodes.Count).Select(_ => new List<End>()).ToArray();
         _spans = new Span[model.Members.Count];
         _yieldRows = new List<YieldRow>[model.Members.Count];
@@ -46,7 +50,7 @@ internal sealed class FrameLimitLp
         }
 
         for (int i = 0; i < model.Nodes.Count; i++)
-            NodeEquilibrium(model.Nodes[i], ends[i]);
+            NodeEquilibrium(i, model.Nodes[i], ends[i]);
         for (int i = 0; i < _spans.Length; i++)
         {
             var s = _spans[i];
@@ -71,7 +75,7 @@ internal sealed class FrameLimitLp
         }
     }
 
-    void NodeEquilibrium(FrameNode node, IReadOnlyList<End> ends)
+    void NodeEquilibrium(int index, FrameNode node, IReadOnlyList<End> ends)
     {
         var terms = new List<(int, double)>(1 + 6 * ends.Count);
         int fixedDofs = node.Fixed;
@@ -96,7 +100,7 @@ internal sealed class FrameLimitLp
                            : span.Expression(terms, s: 0, d: 0, f, m);
             }
             if (g != 0 || terms.Any(t => t.Item2 != 0))
-                _builder.AddRow(-g, -g, terms);
+                _equilibriumRows[index, dof] = _builder.AddRow(-g, -g, terms);
         }
     }
 
@@ -193,7 +197,29 @@ internal sealed class FrameLimitLp
         return changed;
     }
 
-    public IReadOnlyList<FrameHinge> ExtractHinges(LpResult lp)
+    /// <summary>Перемещения и повороты узлов механизма: двойственные переменные уравнений равновесия
+    /// (знак −dual, как у скачков шарниров); закреплённым и отсутствующим строкам соответствует 0.</summary>
+    public (IReadOnlyList<FrameVector> Displacements, IReadOnlyList<FrameVector> Rotations) ExtractDisplacements(LpResult lp)
+    {
+        int count = _equilibriumRows.GetLength(0);
+        var displacements = new FrameVector[count];
+        var rotations = new FrameVector[count];
+        for (int i = 0; i < count; i++)
+        {
+            displacements[i] = new(Dual(i, 0, lp), Dual(i, 1, lp), Dual(i, 2, lp));
+            rotations[i] = new(Dual(i, 3, lp), Dual(i, 4, lp), Dual(i, 5, lp));
+        }
+        return (displacements, rotations);
+
+        double Dual(int node, int dof, LpResult solution)
+        {
+            int row = _equilibriumRows[node, dof];
+            return row >= 0 ? -solution.RowDual[row] : 0;
+        }
+    }
+
+    public IReadOnlyList<FrameHinge> ExtractHinges(LpResult lp,
+        IReadOnlyList<FrameVector>? displacements = null, IReadOnlyList<FrameVector>? rotations = null)
     {
         var hinges = new List<FrameHinge>();
         for (int i = 0; i < _spans.Length; i++)
@@ -220,10 +246,37 @@ internal sealed class FrameLimitLp
                     if (jump.Length <= max * 1e-8 || jump.Length <= 1e-13) continue;
                 }
                 double distance = span.Length * j / n;
-                hinges.Add(new(span.Member.Tag, distance, span.Origin + distance * span.X, jump.X, jump.Y, jump.Z));
+                var displacement = displacements == null ? default : HingeDisplacement(span, j, n, jumps, displacements, rotations!);
+                hinges.Add(new(span.Member.Tag, distance, span.Origin + distance * span.X, jump.X, jump.Y, jump.Z, displacement));
             }
         }
         return hinges;
+
+        // Перемещение точки станции j со стороны начала стержня: узел I, его поворот
+        // и вклады скачков станций раньше j (поворот — вокруг точки шарнира, удлинение — вдоль оси).
+        FrameVector HingeDisplacement(Span span, int station, int divisions, FrameVector[] jumps,
+            IReadOnlyList<FrameVector> nodeDisplacements, IReadOnlyList<FrameVector> nodeRotations)
+        {
+            double s = span.Length * station / divisions;
+            var u = nodeDisplacements[span.Member.I] + nodeRotations[span.Member.I].Cross(s * span.X);
+            for (int k = 0; k < station; k++)
+            {
+                var earlier = EffectiveJump(jumps[k], span);
+                double sk = span.Length * k / divisions;
+                var theta = earlier.Y * span.Y + earlier.Z * span.Z;
+                u += theta.Cross((s - sk) * span.X) + earlier.X * span.X;
+            }
+            return u;
+        }
+
+        FrameVector EffectiveJump(FrameVector jump, Span span)
+        {
+            if (_normalIndex < 0) return jump;
+            var normal = World[_normalIndex];
+            double y = normal.Dot(span.Y), z = normal.Dot(span.Z);
+            double rotation = y * jump.Y + z * jump.Z;
+            return new(jump.X, rotation * y, rotation * z);
+        }
     }
 
     sealed class Span

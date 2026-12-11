@@ -75,6 +75,36 @@ public sealed class FemFrameLimitTests
         Assert.Equal(1.5, result.Upper!.Value, 6);
     }
 
+    [Fact]
+    public void Summary_RoundTripsHingeDisplacementAndDeformed()
+    {
+        var summary = new FemFrameLimitSummary("fp", 1, 2,
+            [new("E1", "B1", 1.5, new(1.5, 0, 0), 0.01, 0.2, -0.1, new(0, -0.3, 0))], [], [],
+            [new("E1", [new(new(0, 0, 0), default), new(new(1.5, 0, 0), new(0, -0.3, 0)), new(new(3, 0, 0), new(0, -0.6, 0))])]);
+
+        var parsed = FemFrameLimitSummary.Parse(summary.ToJson());
+
+        Assert.NotNull(parsed);
+        Assert.Equal(new FrameVector(0, -0.3, 0), parsed!.Hinges[0].Displacement);
+        Assert.NotNull(parsed.Deformed);
+        var element = Assert.Single(parsed.Deformed!);
+        Assert.Equal("E1", element.ElementTag);
+        Assert.Equal(3, element.Points.Count);
+        Assert.Equal(new FrameVector(0, -0.6, 0), element.Points[2].Displacement);
+    }
+
+    [Fact]
+    public void Summary_ParsesLegacyJsonWithoutDisplacements()
+    {
+        const string json = """{"fingerprint":"fp","lower":1,"upper":2,"hinges":[{"elementTag":"E1","memberTag":"B1","distance":1.5,"position":{"x":1.5,"y":0,"z":0},"extension":0.01,"rotationY":0.2,"rotationZ":-0.1}],"errors":[],"warnings":[]}""";
+
+        var parsed = FemFrameLimitSummary.Parse(json);
+
+        Assert.NotNull(parsed);
+        Assert.Null(parsed!.Deformed);
+        Assert.Equal(default, parsed.Hinges[0].Displacement);
+    }
+
     static LimitSurfaceMesh Box() => new(
         [new(-100, -6, -8), new(100, -6, -8), new(100, 18, -8), new(-100, 18, -8),
          new(-100, -6, 8), new(100, -6, 8), new(100, 18, 8), new(-100, 18, 8)],

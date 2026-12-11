@@ -49,6 +49,16 @@ public sealed class CliLimitFrameTests(ITestOutputHelper output) : IDisposable
         Assert.True(data["lower"]!.GetValue<double>() > 0);
         Assert.True(data["upper"]!.GetValue<double>() >= data["lower"]!.GetValue<double>());
         Assert.Contains(data["hinges"]!.AsArray(), h => Math.Abs(h!["position"]!["x"]!.GetValue<double>() - 2) < 1e-6);
+        // Деформированная ломаная в сохранённом результате: середина пролёта уходит вниз (механизм на работу Q).
+        var deformed = data["deformed"]!.AsArray();
+        Assert.NotEmpty(deformed);
+        var midspan = deformed.SelectMany(el => el!["points"]!.AsArray())
+            .Select(p => p!)
+            .Where(p => Math.Abs(p["position"]!["x"]!.GetValue<double>() - 2) < 1e-6)
+            .ToArray();
+        Assert.NotEmpty(midspan);
+        Assert.Contains(midspan, p => p["displacement"]!["z"]!.GetValue<double>() < 0);
+        Assert.Contains(data["hinges"]!.AsArray(), h => Math.Abs(h!["displacement"]!["z"]!.GetValue<double>()) > 0);
 
         string file = Path.Combine(_directory, "export.json");
         await Run("export", "model", project, "--to", file, "--only", "femAnalyses");
