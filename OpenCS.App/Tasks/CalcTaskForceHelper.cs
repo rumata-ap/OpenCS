@@ -32,6 +32,7 @@ public static class CalcTaskForceHelper
          or "shell_layered_uls" or "shell_layered_uls_batch"
          or "shell_layered_sls" or "shell_layered_sls_batch"
          or "strength_ndm_batch" or "prestress_loss"
+         or "rebar_design" or "rebar_design_batch"
           or "steel_check"
           or "steel_central_compression" or "steel_central_tension"
           or "steel_bending" or "steel_compression_bending"

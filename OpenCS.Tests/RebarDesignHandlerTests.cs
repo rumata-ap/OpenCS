@@ -1,6 +1,7 @@
 using System.Text.Json;
 using CScore;
 using CScore.Design;
+using OpenCS.Services;
 using OpenCS.Tasks;
 using OpenCS.Utilites;
 using Xunit;
@@ -16,6 +17,51 @@ public sealed class RebarDesignHandlerTests
     [Fact]
     public void TaskRunner_RegistersRebarDesign()
         => Assert.Contains("rebar_design", TaskRunner.KindList);
+
+    /// <summary>
+    /// Подбору не нужна одна строка набора: одиночная задача берёт ручные усилия или весь набор,
+    /// пакет — весь набор. Общий исполнитель не должен требовать ForceItemId.
+    /// </summary>
+    [Fact]
+    public void ForceContract_DoesNotRequireSingleRow()
+    {
+        Assert.True(CalcTaskForceHelper.UsesDummyForceItem(new CalcTask { Kind = "rebar_design" }));
+        Assert.True(CalcTaskForceHelper.UsesDummyForceItem(new CalcTask { Kind = "rebar_design_batch" }));
+    }
+
+    /// <summary>Ручные усилия проходят через общий исполнитель задач, а не только через прямой вызов обработчика.</summary>
+    [Fact]
+    public async Task Executor_RunsManualForces_ReturnsOk()
+    {
+        var (db, section, path) = RebarDesignTestProject.Create();
+        try
+        {
+            var task = new CalcTask
+            {
+                Num = 1, Kind = "rebar_design", CalcType = CalcType.C, SectionId = section.Id,
+                ParamsJson = new RebarDesignParams
+                {
+                    DiametersMm = [12, 16, 20], UseManualForces = true, N = -500, Mx = -100, My = 0,
+                }.ToJson()
+            };
+            db.SaveCalcTask(task);
+            db.Dispose();
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+
+            using var ctx = HeadlessProjectContext.Open(path, new TestLog(), new RecordingNotifier(),
+                new RecordingBusyHost());
+            var result = await CalcTaskExecutor.RunAsync(ctx, ctx.CalcTasks.Single());
+
+            Assert.NotNull(result);
+            Assert.Equal("ok", result!.Status);
+            Assert.Empty(((RecordingNotifier)ctx.Notifier).Errors);
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            RebarDesignTestProject.Delete(path);
+        }
+    }
 
     [Fact]
     public void Run_ManualForces_ReturnsRecommendation()
