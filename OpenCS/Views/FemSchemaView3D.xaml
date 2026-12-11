@@ -511,7 +511,7 @@
                 <StackPanel Orientation="Horizontal" Margin="0,4,0,0"
                             Visibility="{Binding HasMechanism, Converter={StaticResource BoolToVisibility}}">
                     <CheckBox Content="{DynamicResource LimitResultAnimate}" IsChecked="{Binding Animate}" VerticalAlignment="Center"/>
-                    <TextBlock Text="{DynamicResource LimitResultDeformScale}" VerticalAlignment="Center" Margin="12,0,6,0"/>
+                    <TextBlock Text="{DynamicResource LimitResultDeformScale}" VerticalAlignment="Center" Margin="24,0,6,0"/>
                     <Slider Width="140" Minimum="0" Maximum="400" TickFrequency="10" IsSnapToTickEnabled="True"
                             VerticalAlignment="Center" ToolTip="{DynamicResource LimitResultDeformScaleTip}"
                             Value="{Binding DeformScalePercent, UpdateSourceTrigger=PropertyChanged}"/>
@@ -534,7 +534,7 @@
                 <StackPanel Orientation="Horizontal" Margin="0,4,0,0"
                             Visibility="{Binding HasDeformation, Converter={StaticResource BoolToVisibility}}">
                     <CheckBox Content="{DynamicResource LimitResultAnimate}" IsChecked="{Binding Animate}" VerticalAlignment="Center"/>
-                    <TextBlock Text="{DynamicResource LimitResultDeformScale}" VerticalAlignment="Center" Margin="12,0,6,0"/>
+                    <TextBlock Text="{DynamicResource LimitResultDeformScale}" VerticalAlignment="Center" Margin="24,0,6,0"/>
                     <Slider Width="140" Minimum="0" Maximum="400" TickFrequency="10" IsSnapToTickEnabled="True"
                             VerticalAlignment="Center" ToolTip="{DynamicResource LimitResultDeformScaleTip}"
                             Value="{Binding DeformScalePercent, UpdateSourceTrigger=PropertyChanged}"/>
