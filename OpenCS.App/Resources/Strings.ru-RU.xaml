@@ -20,6 +20,10 @@
    <system:String x:Key="AboutOpenCSTitle">О программе OpenCS</system:String>
    <system:String x:Key="AboutVersion">Версия</system:String>
    <system:String x:Key="AboutBuild">Сборка</system:String>
+   <system:String x:Key="AboutDocs">Документация OpenCS</system:String>
+   <system:String x:Key="AboutChat">Чат OpenCS в Telegram</system:String>
+   <system:String x:Key="AboutEmail">support.opencs@propgs.ru</system:String>
+   <system:String x:Key="AboutLinkError">Не удалось открыть ссылку. Проверьте приложение по умолчанию.</system:String>
    <system:String x:Key="Settings">Настройки</system:String>
    <system:String x:Key="Language">Язык</system:String>
    <system:String x:Key="Russian">Русский</system:String>

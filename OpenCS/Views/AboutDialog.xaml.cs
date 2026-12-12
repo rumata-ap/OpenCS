@@ -1,4 +1,7 @@
+using System.ComponentModel;
+using System.Diagnostics;
 using System.Reflection;
+using System.Windows.Navigation;
 using System.Windows;
 
 namespace OpenCS.Views;
@@ -6,6 +9,20 @@ namespace OpenCS.Views;
 /// <summary>Показывает версию и идентификатор сборки запущенного OpenCS.</summary>
 public partial class AboutDialog : Window
 {
+    private void OpenLink(object sender, RequestNavigateEventArgs e)
+    {
+        e.Handled = true;
+        try
+        {
+            Process.Start(new ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true });
+        }
+        catch (Win32Exception)
+        {
+            MessageBox.Show(this, $"{FindResource("AboutLinkError")}\n{e.Uri}", Title,
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
     public AboutDialog()
     {
         InitializeComponent();

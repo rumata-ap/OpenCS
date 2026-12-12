@@ -20,6 +20,10 @@
    <system:String x:Key="AboutOpenCSTitle">About OpenCS</system:String>
    <system:String x:Key="AboutVersion">Version</system:String>
    <system:String x:Key="AboutBuild">Build</system:String>
+   <system:String x:Key="AboutDocs">OpenCS documentation</system:String>
+   <system:String x:Key="AboutChat">OpenCS chat on Telegram</system:String>
+   <system:String x:Key="AboutEmail">support.opencs@propgs.ru</system:String>
+   <system:String x:Key="AboutLinkError">Could not open the link. Check your default application.</system:String>
    <system:String x:Key="Settings">Settings</system:String>
    <system:String x:Key="Language">Language</system:String>
    <system:String x:Key="Russian">Русский</system:String>
