@@ -432,3 +432,30 @@ public sealed class DeleteElementLoadCommand(FemElementLoad load) : IFemEditComm
         else session.ElementLoads.Add(load);
     }
 }
+
+/// <summary>Одна ручная нагрузка на каждый выбранный узел. Импортные слагаемые сохраняются.</summary>
+public sealed class SetMeshNodeLoadsCommand(int loadCaseId, IEnumerable<string> tags,
+    double fx, double fy, double fz, double mx, double my, double mz) : IFemEditCommand
+{
+    readonly HashSet<string> _tags = tags.ToHashSet(StringComparer.Ordinal);
+    List<FemMeshNodeLoad> _before = [];
+
+    public void Do(FemSchemaEditSession session)
+    {
+        var loads = session.MeshNodeLoads;
+        _before = [.. loads];
+        loads.RemoveAll(l => l.LoadCaseId == loadCaseId && l.Origin == FemLoadOrigin.Manual && _tags.Contains(l.MeshNodeTag));
+        foreach (var tag in _tags)
+            loads.Add(new FemMeshNodeLoad
+            {
+                SchemaId = session.Schema.Id, LoadCaseId = loadCaseId, MeshNodeTag = tag,
+                Fx = fx, Fy = fy, Fz = fz, Mx = mx, My = my, Mz = mz
+            });
+    }
+
+    public void Undo(FemSchemaEditSession session)
+    {
+        session.MeshNodeLoads.Clear();
+        session.MeshNodeLoads.AddRange(_before);
+    }
+}

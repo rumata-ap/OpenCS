@@ -4988,6 +4988,8 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="FemMemberLoadToolTip">Задать нагрузку выбранным стержням (распределённую или сосредоточенную)</system:String>
     <system:String x:Key="FemNodeLoadCtx">Задать узловую нагрузку</system:String>
     <system:String x:Key="FemKinematicLoadCtx">Задать кинематическую нагрузку</system:String>
+    <system:String x:Key="FemMeshManualLoadHint">Ручная нагрузка на каждый узел. Импортные нагрузки сохраняются и суммируются с ручной.</system:String>
+    <system:String x:Key="FemNodeBox">Выбор узлов рамкой или щелчком. Shift + перетаскивание — рамка без включения режима. Ctrl — добавить или снять. Выбираются все узлы в проекции на любой глубине. Esc — выход.</system:String>
     <system:String x:Key="FemNodeBoundaryCtx">Закрепления и пружины…</system:String>
     <system:String x:Key="FemNodeBoundaryNodesHeader">Узлы {0}</system:String>
     <system:String x:Key="FemMemberLoadCtx">Задать нагрузку на стержень</system:String>

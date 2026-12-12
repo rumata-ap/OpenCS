@@ -38,6 +38,13 @@ public sealed class FemSchemaSelectionVM
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
+    public void SelectNodes(IEnumerable<string> hits, bool mesh, bool toggle)
+    {
+        var tags = hits.ToHashSet(StringComparer.Ordinal);
+        if (toggle) tags.SymmetricExceptWith(mesh ? SelectedMeshNodeTags : SelectedNodeTags);
+        Set(mesh ? [] : tags, [], [], mesh ? tags : []);
+    }
+
     public void Clear()
     {
         SelectedNodeTags.Clear();

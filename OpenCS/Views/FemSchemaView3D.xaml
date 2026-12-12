@@ -132,6 +132,15 @@
                 </Viewbox>
             </ToggleButton>
             <Separator/>
+            <ToggleButton x:Name="nodeBox" Style="{StaticResource IconToggleButton25}" ToolTip="{DynamicResource FemNodeBox}">
+                <Viewbox Width="20" Height="20"><Canvas Width="22" Height="22">
+                    <Rectangle Width="21" Height="21" Stroke="Black" StrokeDashArray="3 2"/>
+                    <Path Data="M4,4 h5 v5 h-5 Z M12,12 h5 v5 h-5 Z" Fill="DodgerBlue"/>
+                </Canvas></Viewbox>
+            </ToggleButton>
+            <Button Style="{StaticResource IconButton25}" Click="SelectedBoundary_Click" ToolTip="{DynamicResource FemNodeBoundaryCtx}">
+                <Path Data="M10,2 L3,15 H17 Z M0,18 H20" Stroke="Black" StrokeThickness="2" Stretch="Uniform" Margin="3"/>
+            </Button>
             <Button Style="{StaticResource IconButton25}" Click="NodeLoadTool_Click"
                     ToolTip="{DynamicResource FemNodeLoadToolTip}">
                 <Viewbox Width="20" Height="20">
@@ -468,6 +477,9 @@
                            ShowViewCube="True"
                            ZoomAroundMouseDownPoint="True"/>
 
+        <Canvas Grid.Row="2" IsHitTestVisible="False" ClipToBounds="True">
+            <Rectangle x:Name="nodeFrame" Visibility="Collapsed" Stroke="DodgerBlue" Fill="#302090FF"/>
+        </Canvas>
         <!-- Легенда мозаики армирования пластин -->
         <!-- Легенды: мозаика армирования пластин, под ней — узлы продавливания -->
         <StackPanel Grid.Row="2" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="8" Panel.ZIndex="10">

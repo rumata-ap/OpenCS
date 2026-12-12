@@ -58,6 +58,12 @@ namespace OpenCS.Utilites
       public void SetFemMeshNodesBoundary(int schemaId, IReadOnlyCollection<string> nodeTags, int mask,
          IReadOnlyList<double> stiffnesses)
       {
+         EditFemMeshNodeBoundaries(schemaId, nodeTags.Select(t => (t, mask, stiffnesses)).ToList(), false);
+      }
+
+      public void EditFemMeshNodeBoundaries(int schemaId,
+         IReadOnlyList<(string Tag, int Mask, IReadOnlyList<double> K)> edits, bool keepManualZero = true)
+      {
          using var tx = _connection.BeginTransaction();
          try
          {
@@ -70,19 +76,19 @@ namespace OpenCS.Utilites
                cmd.Parameters.AddWithValue("@sid", schemaId);
                var tag = cmd.Parameters.Add("@tag", Microsoft.Data.Sqlite.SqliteType.Text);
                cmd.Parameters.AddWithValue("@kind", FemSpringTargetKinds.MeshNode);
-               foreach (var nodeTag in nodeTags)
+               foreach (var nodeTag in edits.Select(e => e.Tag))
                {
                   tag.Value = nodeTag;
                   cmd.ExecuteNonQuery();
                }
             }
-            var supports = nodeTags.Select(t => new FemMeshNodeSupport
-               { NodeTag = t, Mask = mask & FemBoundaryDofs.All, Origin = FemLoadOrigin.Manual }).Where(s => s.Mask != 0).ToList();
+            var supports = edits.Select(e => new FemMeshNodeSupport
+               { NodeTag = e.Tag, Mask = e.Mask & FemBoundaryDofs.All, Origin = FemLoadOrigin.Manual }).Where(s => keepManualZero || s.Mask != 0).ToList();
             var springs = new List<FemSpring>();
-            foreach (var t in nodeTags)
+            foreach (var (t, _, k) in edits)
             {
                var spring = new FemSpring { TargetKind = FemSpringTargetKinds.MeshNode, NodeTag = t, Origin = FemLoadOrigin.Manual };
-               spring.SetStiffnesses(stiffnesses);
+               spring.SetStiffnesses(k);
                if (spring.ActiveMask != 0) springs.Add(spring);
             }
             InsertFemBoundaryCore(schemaId, supports, springs, []);

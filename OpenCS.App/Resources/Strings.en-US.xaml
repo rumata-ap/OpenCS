@@ -4988,6 +4988,8 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="FemMemberLoadToolTip">Set load for selected members (distributed or point)</system:String>
     <system:String x:Key="FemNodeLoadCtx">Set nodal load</system:String>
     <system:String x:Key="FemKinematicLoadCtx">Set kinematic load</system:String>
+    <system:String x:Key="FemMeshManualLoadHint">Manual load per node. Imported loads are retained and added to the manual load.</system:String>
+    <system:String x:Key="FemNodeBox">Select nodes by rectangle or click. Shift + drag for a temporary rectangle. Ctrl toggles selection. Includes all depths in the projection. Esc exits.</system:String>
     <system:String x:Key="FemNodeBoundaryCtx">Fixities and springs…</system:String>
     <system:String x:Key="FemNodeBoundaryNodesHeader">Nodes {0}</system:String>
     <system:String x:Key="FemMemberLoadCtx">Set member load</system:String>

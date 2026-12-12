@@ -53,6 +53,76 @@ public sealed class Fem3DMeshPickTests
     }
 
     [Fact]
+    public void NodeBox_RectangleIncludesBothDepths_ClickChoosesFront()
+    {
+        (string, Point3D)[] nodes = [("1", new(4, 5, 0.8)), ("2", new(4, 5, 0.1)), ("3", new(12, 4, 0.2))];
+        var rect = new System.Windows.Rect(0, 0, 10, 10);
+        Assert.Equal(["1", "2"], FemNodeBox.Hits(nodes, Matrix3D.Identity, rect, new(4, 5), false));
+        Assert.Equal("2", Assert.Single(FemNodeBox.Hits(nodes, Matrix3D.Identity, rect, new(4, 5), true)));
+        var behind = Matrix3D.Identity;
+        behind.M44 = -1;
+        Assert.Empty(FemNodeBox.Hits(nodes, behind, rect, new(4, 5), true));
+    }
+
+    [Fact]
+    public void NodeBox_SeparatesLayersAndTogglesInOneNotification()
+    {
+        var selection = new FemSchemaSelectionVM();
+        selection.SelectNodes(["1", "2"], false, false);
+        Assert.Equal(2, selection.SelectedNodeTags.Count);
+        selection.SelectNodes(["1", "2"], true, false);
+        Assert.Empty(selection.SelectedNodeTags);
+        int changes = 0;
+        selection.Changed += (_, _) => changes++;
+        selection.SelectNodes(["2", "3", "3"], true, true);
+        Assert.Equal(1, changes);
+        Assert.Equal(new[] { "1", "3" }, selection.SelectedMeshNodeTags.Order().ToArray());
+    }
+
+    [Fact]
+    public void ImportedNodes_BatchSupportsAndLoadsRoundTrip()
+    {
+        var (db, schema, path) = CreateSchema();
+        try
+        {
+            var vm = LoadEditView(db, schema);
+            Assert.Equal(6, vm.MeshNodeProxies.Count);
+            var mixed = new CScore.Fem.Editing.FemSchemaEditSession(schema);
+            mixed.Nodes.Add(new FemNode { NodeTag = "7", X = 5 });
+            vm.LoadFromSession(mixed);
+            Assert.False(vm.MeshIsSchema);
+            Assert.Equal("7", Assert.Single(vm.NodeProxies).Tag);
+            Assert.Equal(6, vm.MeshNodeProxies.Count);
+            mixed.Nodes.Clear();
+            vm.LoadFromSession(mixed);
+            Assert.True(vm.MeshIsSchema);
+            Assert.Equal(6, vm.MeshNodeProxies.Count);
+            db.EditFemMeshNodeBoundaries(schema.Id, [("1", 0, new double[6]), ("2", 3, new double[] { 0, 0, 400, 0, 0, 0 })]);
+            var masks = db.GetFemMeshNodeSupports(schema.Id).ToDictionary(s => s.NodeTag, s => s.Mask);
+            Assert.Equal(0, masks["1"]);
+            Assert.Equal(3, masks["2"]);
+            Assert.Equal("2", Assert.Single(db.GetFemSprings(schema.Id)).NodeTag);
+
+            db.SaveFemLoadCasesAndMeshLoads(schema.Id, [new FemLoadCase { Id = -1, Tag = "G" }], [],
+                [new FemMeshNodeLoad { LoadCaseId = -1, MeshNodeTag = "1", Fz = -10, Origin = "import:lira" }]);
+            var session = new CScore.Fem.Editing.FemSchemaEditSession(schema);
+            OpenCS.Services.FemSchemaAuthoring.LoadSession(db, session);
+            int id = Assert.Single(session.LoadCases).Id;
+            session.Execute(new CScore.Fem.Editing.SetMeshNodeLoadsCommand(id, ["1", "2"], 0, 0, -20, 0, 0, 0));
+            session.Execute(new CScore.Fem.Editing.SetMeshNodeLoadsCommand(id, ["1", "2"], 0, 0, -30, 0, 0, 0));
+            session.Undo();
+            Assert.Equal(2, session.MeshNodeLoads.Count(l => l.Fz == -20));
+            session.Redo();
+            Assert.True(OpenCS.Services.FemSchemaAuthoring.Save(db, session, out _));
+            var loads = db.GetFemMeshNodeLoads(schema.Id);
+            Assert.Equal(3, loads.Count);
+            Assert.Equal(-70, loads.Sum(l => l.Fz));
+            Assert.Equal(2, db.GetFemMeshNodeSupports(schema.Id).Count);
+        }
+        finally { Cleanup(db, path); }
+    }
+
+    [Fact]
     public void PureImport_AllMeshElementsPickable()
     {
         var (db, schema, path) = CreateSchema();

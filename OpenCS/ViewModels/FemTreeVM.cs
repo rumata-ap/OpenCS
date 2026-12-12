@@ -426,10 +426,10 @@ class FemSchemaTreeVM : System.ComponentModel.INotifyPropertyChanged
     /// Ручная правка ГУ узла сетки: записи узла заменяются ручными (импортные становятся ручными), результаты
     /// постановок схемы сбрасываются. Возвращает число сброшенных постановок.
     /// </summary>
-    internal int SetMeshNodeBoundary(FemMeshNodeRow row, int mask, IReadOnlyList<double> stiffnesses)
+    internal int SetMeshNodeBoundaries(IReadOnlyList<(FemMeshNodeRow Row, int Mask, IReadOnlyList<double> K)> edits)
     {
-        _db.SetFemMeshNodeBoundary(Schema.Id, row.NodeTag, mask, stiffnesses);
-        row.SetManual(mask, stiffnesses);
+        _db.EditFemMeshNodeBoundaries(Schema.Id, edits.Select(e => (e.Row.NodeTag, e.Mask, e.K)).ToList());
+        foreach (var edit in edits) edit.Row.SetManual(edit.Mask, edit.K);
         BoundarySubNode.Reload(_db, _nodes);
         int invalidated = 0;
         foreach (var analysis in Schema.Analyses.Where(a => a.ResultId != null))

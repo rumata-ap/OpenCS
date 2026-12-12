@@ -1020,7 +1020,8 @@ public class Fem3DVM : ViewModelBase
 
     void ApplySession(CScore.Fem.Editing.FemSchemaEditSession session)
     {
-        if (_bgElements!.Count > 0)
+        _meshIsSchema = _bgElements!.Count > 0 && session.Nodes.Count == 0 && session.Members.Count == 0;
+        if (_bgElements.Count > 0)
             ApplyTopology(MergeNodes(_bgNodes!, session.Nodes), [.. _bgElements!, .. session.Members]);
         else
             ApplyTopology(session.Nodes, session.Members);
@@ -1146,6 +1147,8 @@ public class Fem3DVM : ViewModelBase
     Dictionary<string, FemMember> _meshPickByTag = new(StringComparer.Ordinal);
 
     /// <summary>В схеме есть КЭ импортированной сетки, которые можно выбрать в 3D.</summary>
+    public List<(string Tag, Point3D Position)> MeshNodeProxies { get; private set; } = [];
+
     public bool HasPickableMesh => _meshPickByTag.Count > 0;
 
     /// <summary>Сетка и есть схема (нет конструктивного слоя, импорт ЛИРЫ/SCAD).</summary>
@@ -1186,6 +1189,7 @@ public class Fem3DVM : ViewModelBase
             NodePoints       = null;
             PlanarRegionMeshEdgePoints = null;
             PlanarRegionMeshNodePoints = null;
+            MeshNodeProxies = [];
             NodeProxies      = [];
             BarProxies       = [];
             SectionGlyphs    = [];
@@ -1217,6 +1221,7 @@ public class Fem3DVM : ViewModelBase
             NodePoints       = new Point3DCollection(allNodes.Select(n => new Point3D(n.X, n.Y, n.Z)));
             PlanarRegionMeshEdgePoints = null;
             PlanarRegionMeshNodePoints = null;
+            MeshNodeProxies = [];
             NodeProxies      = allNodes.Select(n => (n.NodeTag, new Point3D(n.X, n.Y, n.Z))).ToList();
             BarProxies       = [];
             SectionGlyphs    = [];
@@ -1320,6 +1325,9 @@ public class Fem3DVM : ViewModelBase
                 .Where(n => !_bgOnlyNodeTags.Contains(n.NodeTag))
                 .Select(n => (n.NodeTag, new Point3D(n.X, n.Y, n.Z)))
                 .ToList();
+            MeshNodeProxies = MeshIsSchema && _bgNodes == null ? NodeProxies : (_bgNodes ?? [])
+                .Where(n => hiddenOnlyNodes?.Contains(n.NodeTag) != true)
+                .Select(n => (n.NodeTag, new Point3D(n.X, n.Y, n.Z))).ToList();
             BarProxies = elements
                 .Where(e => e.ElemType == "beam" && !_bgSet.Contains(e))
                 .Select(e => (Tag: e.ElemTag, Pair: GetBarPoints(nodeMap, e)))

@@ -161,6 +161,10 @@ public partial class FemSchemaView3D : UserControl
         Loaded             += OnLoaded;
         Unloaded           += (_, _) => { WatchGrids(null); WatchPunchingJoints(null); StopLimitTimer(); };
         DataContextChanged += OnDataContextChanged;
+        viewport.PreviewMouseLeftButtonDown += StartNodeBox;
+        viewport.PreviewMouseMove += MoveNodeBox;
+        viewport.PreviewMouseLeftButtonUp += FinishNodeBox;
+        viewport.LostMouseCapture += (_, _) => CancelNodeBox();
         viewport.MouseLeftButtonDown += Viewport_MouseLeftButtonDown;
         viewport.MouseMove           += Viewport_MouseMove;
         viewport.MouseLeave          += Viewport_MouseLeave;
@@ -238,6 +242,13 @@ public partial class FemSchemaView3D : UserControl
 
     void Viewport_KeyDown(object sender, KeyEventArgs e)
     {
+        if (e.Key == Key.Escape && (_boxStart != null || nodeBox.IsChecked == true))
+        {
+            CancelNodeBox();
+            nodeBox.IsChecked = false;
+            e.Handled = true;
+            return;
+        }
         if (HandleTransformKey(e)) { e.Handled = true; return; }
         if (HandleEdgePickKey(e)) { e.Handled = true; return; }
         if (e.Key == Key.Delete && Keyboard.Modifiers == ModifierKeys.None &&
@@ -264,7 +275,7 @@ public partial class FemSchemaView3D : UserControl
             e.Handled = true;
         }
         else if (Editor?.Selection is { } selection &&
-                 selection.SelectedNodeTags.Count + selection.SelectedElemTags.Count + selection.SelectedMeshElemTags.Count > 0)
+                 selection.SelectedNodeTags.Count + selection.SelectedElemTags.Count + selection.SelectedMeshElemTags.Count + selection.SelectedMeshNodeTags.Count > 0)
         {
             selection.Clear();
             e.Handled = true;
@@ -1741,6 +1752,18 @@ public partial class FemSchemaView3D : UserControl
         if (_editNodesVisual != null) { viewport.Children.Remove(_editNodesVisual); _editNodesVisual = null; }
         if (VM is not { EditMode: true } vm) return;
         AddMeshSelectionVisuals(vm);
+        if (vm.Selection?.SelectedNodeTags is { Count: > 0 } selectedNodes &&
+            (showNodesCheck.IsChecked != true || vm.NodeProxies.Count > SphereNodeThreshold))
+        {
+            var tags = selectedNodes.ToHashSet(StringComparer.Ordinal);
+            var highlight = new PointsVisual3D
+            {
+                Points = new Point3DCollection(vm.NodeProxies.Where(n => tags.Contains(n.Tag)).Select(n => n.Position)),
+                Color = Colors.OrangeRed, Size = 7
+            };
+            _meshSelectionVisuals.Add(highlight);
+            viewport.Children.Add(highlight);
+        }
 
         if (showNodesCheck.IsChecked == true)
         {
@@ -1903,7 +1926,8 @@ public partial class FemSchemaView3D : UserControl
         }
 
         bool additive = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
-        if (pick.IsNode) selection.ToggleNode(pick.Tag, additive);
+        if (pick.IsNode && vm.MeshIsSchema) SelectNodes([pick.Tag], true, additive);
+        else if (pick.IsNode) selection.ToggleNode(pick.Tag, additive);
         else selection.ToggleElement(pick.Tag, additive);
     }
 
@@ -2341,6 +2365,11 @@ public partial class FemSchemaView3D : UserControl
         if (hit == null && BarAt(vm, position) is { } barTag) hit = (false, barTag);
         if (hit is { } target)
         {
+            if (target.IsNode && vm.MeshIsSchema)
+            {
+                MeshNodeMenu(target.Tag, e);
+                return;
+            }
             _contextMenuTargetTag = target.Tag;
             var menu = (ContextMenu)Resources[target.IsNode ? "NodeContextMenu" : "MemberContextMenu"];
             if (!target.IsNode)
@@ -2974,7 +3003,12 @@ public partial class FemSchemaView3D : UserControl
     }
 
     void NodeLoadTool_Click(object sender, RoutedEventArgs e)
-        => OpenNodeLoadDialog(Editor?.Selection?.SelectedNodeTags, null);
+    {
+        if (Editor is not { } editor) return;
+        if (editor.Selection.SelectedMeshNodeTags.Count > 0)
+            new FemNodeLoadDialog([], editor, [.. editor.Selection.SelectedMeshNodeTags]) { Owner = Window.GetWindow(this) }.ShowDialog();
+        else OpenNodeLoadDialog(editor.Selection.SelectedNodeTags, null);
+    }
 
     void KinematicLoadTool_Click(object sender, RoutedEventArgs e)
         => OpenKinematicLoadDialog(Editor?.Selection?.SelectedNodeTags, null);
@@ -2983,7 +3017,8 @@ public partial class FemSchemaView3D : UserControl
         => OpenMemberLoadDialog(Editor?.Selection?.SelectedElemTags, null);
 
     void NodeLoadCtx_Click(object sender, RoutedEventArgs e)
-        => OpenNodeLoadDialog(null, _contextMenuTargetTag);
+        => OpenNodeLoadDialog(_contextMenuTargetTag is { } tag && Editor?.Selection.SelectedNodeTags.Contains(tag) == true
+            ? Editor.Selection.SelectedNodeTags : null, _contextMenuTargetTag);
 
     void KinematicLoadCtx_Click(object sender, RoutedEventArgs e)
         => OpenKinematicLoadDialog(null, _contextMenuTargetTag);

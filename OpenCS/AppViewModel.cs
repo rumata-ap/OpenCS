@@ -391,6 +391,8 @@ namespace OpenCS
       public ObservableCollection<object> FemRootNodes { get; } = [];
 
       ViewModels.FemSchemasGroupNode? femSchemasGroup;
+      internal ViewModels.FemSchemaTreeVM? SchemaTree(int id) =>
+         femSchemasGroup?.Schemas.FirstOrDefault(x => x.Schema.Id == id);
       ViewModels.FemChecksRootNode?   femChecksRoot;
 
       /// <summary>Наборы усилий для стержней (Kind="bar").</summary>
