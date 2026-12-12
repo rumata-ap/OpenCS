@@ -2896,18 +2896,41 @@ namespace OpenCS
 
       /// <summary>
       /// Обработчик команды <see cref="OpenProjectCommand"/>.
-      /// Открывает существующий проект из файла .db.
+      /// Открывает существующий проект (.ocs или .db).
       /// </summary>
       private void OpenProject(object? o = null)
       {
           var path = FileDialogService.OpenFile(
-             Loc.S("SqliteDbFilter"),
+             Loc.S("ProjectOpenFilter"),
              Loc.S("OpenProject"));
          if (path == null) return;
+         OpenProjectFromPath(path);
+      }
+
+      /// <summary>
+      /// Открывает файл проекта (.ocs или .db) по указанному пути.
+      /// </summary>
+      public bool OpenProjectFromPath(string path) => OpenProjectFromPath(path, out _);
+
+      /// <summary>
+      /// Открывает файл проекта (.ocs или .db) по указанному пути, возвращая локализованное сообщение при ошибке.
+      /// </summary>
+      public bool OpenProjectFromPath(string path, out string? errorMessage)
+      {
+         errorMessage = null;
+         if (string.IsNullOrWhiteSpace(path))
+            return false;
          try
          {
+            path = Path.GetFullPath(path);
+            if (!File.Exists(path))
+               throw new FileNotFoundException(string.Format(Loc.S("ProjectFileNotFound"), path), path);
             if (!Utilites.ProjectFile.IsSqliteDatabase(path))
                throw new Exception(Loc.S("NotSqliteDatabase"));
+            if (!string.Equals(CurrentProjectPath, path, StringComparison.OrdinalIgnoreCase)
+                && Utilites.ProjectFile.IsInUse(path))
+               throw new IOException(string.Format(Loc.S("ProjectFileInUse"), path));
+
             db.SaveAll();
             db.ChangeDatabase(path);
             db.ClearCollections();
@@ -2919,11 +2942,14 @@ namespace OpenCS
             OnPropertyChanged(nameof(ProjectTitle));
             OnPropertyChanged(nameof(ProjectFileName));
             LogService.Info(string.Format(Loc.S("ProjectOpened"), path));
-          }
-          catch (Exception ex)
-          {
-             LogService.Error(string.Format(Loc.S("ProjectOpenError"), ex.Message));
-          }
+            return true;
+         }
+         catch (Exception ex)
+         {
+            errorMessage = string.Format(Loc.S("ProjectOpenError"), ex.Message);
+            LogService.Error(errorMessage);
+            return false;
+         }
       }
 
       /// <summary>
@@ -2937,13 +2963,13 @@ namespace OpenCS
 
       /// <summary>
       /// Обработчик команды <see cref="SaveAsProjectCommand"/>.
-      /// Сохраняет копию текущей базы данных в новый файл.
+      /// Сохраняет копию текущей базы данных в новый файл (.ocs по умолчанию).
       /// </summary>
       private void SaveAsProject(object? o = null)
       {
           var path = FileDialogService.SaveFile(
-             Loc.S("SqliteDbFilter"),
-             ".db",
+             Loc.S("ProjectSaveFilter"),
+             ".ocs",
              Loc.S("SaveProjectAs"));
          if (path == null) return;
          try

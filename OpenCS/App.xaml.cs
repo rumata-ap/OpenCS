@@ -27,6 +27,34 @@ namespace OpenCS
                     "HelixToolkit",
                     MessageBoxButton.OK, MessageBoxImage.Warning);
             }
+
+            var mainWindow = new MainWindow();
+            MainWindow = mainWindow;
+            mainWindow.Show();
+
+            if (ResolveStartupProjectPath(e.Args) is string startupProject
+                && !mainWindow.vm.OpenProjectFromPath(startupProject, out string? openError))
+            {
+                MessageBox.Show(
+                    openError ?? string.Format(Utilites.Loc.S("ProjectOpenError"), startupProject),
+                    Utilites.Loc.S("OpenProject"),
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
+        internal static string? ResolveStartupProjectPath(string[]? args)
+        {
+            if (args == null) return null;
+            foreach (var raw in args)
+            {
+                if (string.IsNullOrWhiteSpace(raw)) continue;
+                var candidate = raw.Trim().Trim('"');
+                if (string.IsNullOrWhiteSpace(candidate)) continue;
+                if ((candidate.StartsWith('-') || candidate.StartsWith('/')) && !System.IO.File.Exists(candidate))
+                    continue;
+                return candidate;
+            }
+            return null;
         }
 
         void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)

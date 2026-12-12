@@ -718,12 +718,16 @@
     <system:String x:Key="OpenProject">Open Project</system:String>
     <system:String x:Key="ProjectOpened">Project opened: {0}</system:String>
      <system:String x:Key="ProjectOpenError">Error opening project: {0}</system:String>
+     <system:String x:Key="ProjectFileNotFound">Project file not found: {0}</system:String>
+     <system:String x:Key="ProjectFileInUse">Project file is already in use by another process: {0}</system:String>
      <system:String x:Key="NotSqliteDatabase">The selected file is not a SQLite database</system:String>
     <system:String x:Key="ProjectSaved">Project saved</system:String>
     <system:String x:Key="SavingProject">Saving project…</system:String>
     <system:String x:Key="ProjectSaveError">Error saving project: {0}</system:String>
     <system:String x:Key="SaveProjectAs">Save Project As</system:String>
     <system:String x:Key="ProjectSavedPath">Project saved: {0}</system:String>
+     <system:String x:Key="ProjectOpenFilter">OpenCS projects (*.ocs;*.db)|*.ocs;*.db|OpenCS projects (*.ocs)|*.ocs|SQLite database (*.db)|*.db|All files (*.*)|*.*</system:String>
+     <system:String x:Key="ProjectSaveFilter">OpenCS project (*.ocs)|*.ocs|SQLite database (*.db)|*.db|All files (*.*)|*.*</system:String>
      <system:String x:Key="SqliteDbFilter">SQLite database (*.db)|*.db|All files (*.*)|*.*</system:String>
      <system:String x:Key="ConfirmSaveOnExit">Project not saved. Save before closing?</system:String>
      <system:String x:Key="Copy">Copy</system:String>

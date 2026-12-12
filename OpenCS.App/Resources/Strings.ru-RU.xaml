@@ -718,12 +718,16 @@
     <system:String x:Key="OpenProject">Открыть проект</system:String>
     <system:String x:Key="ProjectOpened">Проект открыт: {0}</system:String>
      <system:String x:Key="ProjectOpenError">Ошибка при открытии проекта: {0}</system:String>
+     <system:String x:Key="ProjectFileNotFound">Файл проекта не найден: {0}</system:String>
+     <system:String x:Key="ProjectFileInUse">Файл проекта уже используется другим процессом: {0}</system:String>
      <system:String x:Key="NotSqliteDatabase">Выбранный файл не является базой данных SQLite</system:String>
     <system:String x:Key="ProjectSaved">Проект сохранен</system:String>
     <system:String x:Key="SavingProject">Сохранение проекта…</system:String>
     <system:String x:Key="ProjectSaveError">Ошибка при сохранении проекта: {0}</system:String>
     <system:String x:Key="SaveProjectAs">Сохранить проект как</system:String>
     <system:String x:Key="ProjectSavedPath">Проект сохранен: {0}</system:String>
+     <system:String x:Key="ProjectOpenFilter">Проекты OpenCS (*.ocs;*.db)|*.ocs;*.db|Проекты OpenCS (*.ocs)|*.ocs|SQLite база данных (*.db)|*.db|Все файлы (*.*)|*.*</system:String>
+     <system:String x:Key="ProjectSaveFilter">Проект OpenCS (*.ocs)|*.ocs|SQLite база данных (*.db)|*.db|Все файлы (*.*)|*.*</system:String>
      <system:String x:Key="SqliteDbFilter">SQLite база данных (*.db)|*.db|Все файлы (*.*)|*.*</system:String>
      <system:String x:Key="ConfirmSaveOnExit">Проект не сохранён. Сохранить перед закрытием?</system:String>
      <system:String x:Key="Copy">Копировать</system:String>

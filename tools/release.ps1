@@ -60,7 +60,7 @@ try {
         if ($actual -ne "$Version+$sha") { throw "$exe version: $actual" }
     }
     foreach ($name in @('coreclr.dll','cli\coreclr.dll','Tools\Pandoc\pandoc.exe','Tools\Pandoc\typst.exe',
-                         'DataSource\Sortamenty.db3','cli\DataSource\Sortamenty.db3')) {
+                         'DataSource\Sortamenty.db3','cli\DataSource\Sortamenty.db3','Images\OpenCSDoc.ico')) {
         if (!(Test-Path "$app\$name")) { throw "Missing $name" }
     }
     Invoke-Checked "$app\cli\OpenCS.Cli.exe" --help | Out-Null

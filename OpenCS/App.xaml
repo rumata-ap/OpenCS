@@ -5,8 +5,7 @@
              xmlns:core="clr-namespace:CScore;assembly=CScore"
              xmlns:vm="clr-namespace:OpenCS.ViewModels"
              xmlns:conv="clr-namespace:OpenCS.Converters"
-             xmlns:sys="clr-namespace:System;assembly=mscorlib"
-             StartupUri="MainWindow.xaml">
+             xmlns:sys="clr-namespace:System;assembly=mscorlib">
    <Application.Resources>
       <ResourceDictionary>
          <ResourceDictionary.MergedDictionaries>
