@@ -32,8 +32,9 @@ try {
     $src = "$out\source"
     $app = "$out\app"
     New-Item -ItemType Directory -Path $src | Out-Null
-    Invoke-Checked git archive --format=tar "--output=$out\source.tar" $sha
-    Invoke-Checked tar.exe -xf "$out\source.tar" -C $src
+    Invoke-Checked git archive --format=zip "--output=$out\source.zip" $sha
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    [IO.Compression.ZipFile]::ExtractToDirectory("$out\source.zip", $src, [Text.Encoding]::UTF8)
 
     $tools = Join-Path $PWD 'ThirdParty\ReportTools'
     $manifest = Get-Content "$tools\manifest.json" -Raw | ConvertFrom-Json
