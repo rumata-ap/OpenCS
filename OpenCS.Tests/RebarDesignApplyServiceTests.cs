@@ -12,6 +12,45 @@ namespace OpenCS.Tests;
 public sealed class RebarDesignApplyServiceTests
 {
     [Fact]
+    public void FailedCandidate_RemainsVisibleButCannotReplaceReinforcement()
+    {
+        var vm = new OpenCS.Views.RebarDesignResultVM(new CScore.CalcResult
+        {
+            DataJson = """
+                {"status":"not_passed","zones":[{"kind":"edgeTop","count":2,"diameterMm":12}],
+                 "rows":[{"index":0,"passed":false,"utilization":1.2}]}
+                """
+        }, true, null);
+        Assert.True(vm.HasZones);
+        Assert.True(vm.HasCombinations);
+        var (db, section, path) = RebarDesignTestProject.Create();
+        try
+        {
+            var service = new ParametricRcSectionProjectService(db);
+            Assert.False(RebarDesignApplyService.TryApply(section, vm.Result, service, out var error));
+            Assert.False(string.IsNullOrWhiteSpace(error));
+            Assert.False(vm.CanApply);
+        }
+        finally
+        {
+            db.Dispose();
+            RebarDesignTestProject.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void NoLayout_DoesNotShowFictitiousZeroValues()
+    {
+        var vm = new OpenCS.Views.RebarDesignResultVM(new CScore.CalcResult
+        {
+            DataJson = """{"status":"not_applicable","reason":"test"}"""
+        }, true, null);
+        Assert.Empty(vm.SummaryText);
+        Assert.Empty(vm.ModeText);
+        Assert.False(vm.CanApply);
+    }
+
+    [Fact]
     public void Apply_Uniaxial_UpdatesUpperLowerRebar()
     {
         var (db, section, path) = RebarDesignTestProject.Create();

@@ -8,7 +8,7 @@ namespace CScore.Design;
 /// <summary>
 /// Строит раскладку подбора из параметрического определения сечения:
 /// прямоугольник — одноосная (верх/низ) или двухосная контурная,
-/// тавр — только одноосная.
+/// тавры и двутавры — ряды по высоте, круг и кольцо — полярный ряд.
 /// </summary>
 public static class RebarDesignLayoutFactory
 {
@@ -38,6 +38,29 @@ public static class RebarDesignLayoutFactory
         {
             error = "Габариты сечения должны быть положительными.";
             return false;
+        }
+
+        if (definition.LongitudinalMaterialId > 0 &&
+            (definition.Shape is ParametricRcShape.IBeam or ParametricRcShape.Tee && (biaxial || definition.Shape == ParametricRcShape.IBeam || options.SurfaceCoverMm.HasValue)
+             || definition.Shape is ParametricRcShape.Circle or ParametricRcShape.Annulus
+             || definition.Shape == ParametricRcShape.Rectangle && (options.SurfaceCoverMm.HasValue || definition.ExtraBars.Count > 0)))
+        {
+            double b = definition.WidthM, h = definition.HeightM;
+            var hull = ParametricRcSectionGenerator.OuterPoints(definition);
+            double c = (options.SurfaceCoverMm + options.StirrupMm) / 1000 ?? options.CoverFallbackM ?? .04;
+            if (biaxial && definition.Shape == ParametricRcShape.Rectangle)
+                return CreateRectangleBiaxial(section, definition with
+                {
+                    PerimeterRebar = definition.PerimeterRebar ?? new ParametricPerimeterRebar(.012, .012, c, 1, 1)
+                }, out model, out error);
+            var edges = new List<RebarDesignEdge>();
+            foreach (bool top in new[] { false, true })
+            {
+                double y = top ? hull.Max(p => p.Y) - c : hull.Min(p => p.Y) + c;
+                edges.Add(new(top ? RebarDesignZoneKind.EdgeTop : RebarDesignZoneKind.EdgeBottom,
+                    definition.LongitudinalMaterialId, c, -b/2+c, y, b/2-c, y, true, b-2*c));
+            }
+            return Finish(section, definition, biaxial, b, h, [], edges, out model, out error);
         }
 
         if (definition.Shape == ParametricRcShape.Rectangle)
@@ -72,14 +95,11 @@ public static class RebarDesignLayoutFactory
 
         double topY = d.UpperRebar is { Enabled: true } ? d.UpperRebar.CoordinateM : h / 2 - c;
         double bottomY = d.LowerRebar is { Enabled: true } ? d.LowerRebar.CoordinateM : -h / 2 + c;
-        double x0 = -b / 2 + c, x1 = b / 2 - c;
 
         var edges = new List<RebarDesignEdge>
         {
-            new(RebarDesignZoneKind.EdgeBottom, d.LongitudinalMaterialId, c,
-                x0, bottomY, x1, bottomY, CountIncludesEnds: true, LengthM: b - 2 * c),
-            new(RebarDesignZoneKind.EdgeTop, d.LongitudinalMaterialId, c,
-                x0, topY, x1, topY, CountIncludesEnds: true, LengthM: b - 2 * c),
+            PhysicalRow(d, RebarDesignZoneKind.EdgeBottom, bottomY),
+            PhysicalRow(d, RebarDesignZoneKind.EdgeTop, topY),
         };
         return Finish(section, d, biaxial: false, b, h, [], edges, out model, out error);
     }
@@ -142,15 +162,15 @@ public static class RebarDesignLayoutFactory
             return false;
         }
 
-        double topY = d.UpperRebar is { Enabled: true } ? d.UpperRebar.CoordinateM : h / 2 - c;
-        double bottomY = d.LowerRebar is { Enabled: true } ? d.LowerRebar.CoordinateM : -h / 2 + c;
+        // Начало координат тавра находится в центре тяжести, смещённом к полке.
+        var contour = ParametricRcSectionGenerator.OuterPoints(d);
+        double topY = d.UpperRebar is { Enabled: true } ? d.UpperRebar.CoordinateM : contour.Max(p => p.Y) - c;
+        double bottomY = d.LowerRebar is { Enabled: true } ? d.LowerRebar.CoordinateM : contour.Min(p => p.Y) + c;
 
         var edges = new List<RebarDesignEdge>
         {
-            new(RebarDesignZoneKind.EdgeTop, d.LongitudinalMaterialId, c,
-                -b / 2 + c, topY, b / 2 - c, topY, CountIncludesEnds: true, LengthM: b - 2 * c),
-            new(RebarDesignZoneKind.EdgeBottom, d.LongitudinalMaterialId, c,
-                -tw / 2 + c, bottomY, tw / 2 - c, bottomY, CountIncludesEnds: true, LengthM: tw - 2 * c),
+            PhysicalRow(d, RebarDesignZoneKind.EdgeTop, topY),
+            PhysicalRow(d, RebarDesignZoneKind.EdgeBottom, bottomY),
         };
         return Finish(section, d, biaxial: false, b, h, [], edges, out model, out error);
     }
@@ -168,9 +188,17 @@ public static class RebarDesignLayoutFactory
         var template = section.CloneForCalc();
         template.Areas.RemoveAll(a => a.Category == AreaCategory.RebarGroup);
         var layout = new RebarDesignLayout(d.Tag, biaxial, ConcreteArea(section), b, h, corners, edges);
-        model = new RebarDesignModel(layout, template) { RebarMaterials = rebarMaterials };
+        model = new RebarDesignModel(layout, template) { Definition = d, RebarMaterials = rebarMaterials };
         error = null;
         return true;
+    }
+
+    /// <summary>Фактическая ширина ряда на заданной отметке с учётом отступов от граней.</summary>
+    static RebarDesignEdge PhysicalRow(ParametricRcSectionDefinition d, RebarDesignZoneKind kind, double y)
+    {
+        var (left, right, inset) = ParametricRcSectionGenerator.GetPhysicalRowBounds(d, y);
+        return new(kind, d.LongitudinalMaterialId, inset, left, y, right, y,
+            CountIncludesEnds: true, LengthM: right - left);
     }
 
     /// <summary>Защитный слой по координате центра стержня слоя, м; null — слой не задан.</summary>
@@ -182,5 +210,7 @@ public static class RebarDesignLayoutFactory
         .Where(a => a.Material?.Type == MatType.Concrete)
         .Sum(a => a.Fibers.Count > 0
             ? a.Fibers.Sum(f => f.Area)
-            : (a.Hull is { } hull ? WktHelper.PolygonArea(hull.X, hull.Y) : 0));
+            : (a.Hull is { } hull ? Math.Abs(WktHelper.PolygonArea(hull.X, hull.Y))
+                - a.Contours.Where(c => c.Type == ContourType.Hole)
+                    .Sum(c => Math.Abs(WktHelper.PolygonArea(c.X,c.Y))) : 0));
 }

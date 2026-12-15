@@ -12,6 +12,59 @@ namespace OpenCS.Services;
 /// </summary>
 public static class RebarDesignApplyService
 {
+    /// <summary>Отпечаток геометрии, параметров и исходных сочетаний до округления.</summary>
+    public static string Source(CrossSection section, ParametricRcSectionDefinition definition,
+        CalcTask task, IReadOnlyList<LoadItem> loads)
+    {
+        var bytes = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            section.Id, definition, task.Kind, task.CalcType, task.ParamsJson, task.ForceSetId,
+            Geometry = ParametricRcSectionFingerprint.Compute(section, ParametricRcSectionProjectService.GeneratorVersion),
+            Loads = FemSource(section,loads)
+        });
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
+    }
+
+    /// <summary>Контроль сечения и усилий огибающей МКЭ без загрузки полного набора.</summary>
+    public static string FemSource(CrossSection section, IEnumerable<LoadItem> loads)
+    {
+        using var hash = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
+        hash.AppendData(Convert.FromHexString(ParametricRcSectionFingerprint.Compute(section,
+            ParametricRcSectionProjectService.GeneratorVersion)));
+        foreach (var material in section.Areas.Select(a => a.Material).OfType<Material>().DistinctBy(m => m.Id).OrderBy(m => m.Id))
+            hash.AppendData(System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new
+            {
+                material.Id, material.Type, material.E,
+                Chars = material.MaterialChars.OrderBy(c => c.TypeCalc).Select(c => new
+                    { c.TypeCalc, c.E, c.Fc, c.Ft, c.Ec0, c.Ec1, c.Ec2, c.Ec1Red, c.Et0, c.Et1, c.Et2, c.Et1Red })
+            }));
+        foreach (var l in loads)
+        {
+            hash.AppendData(BitConverter.GetBytes(l.SourceElementNum ?? -1));
+            hash.AppendData(BitConverter.GetBytes(l.N));
+            hash.AppendData(BitConverter.GetBytes(l.Mx));
+            hash.AppendData(BitConverter.GetBytes(l.My));
+        }
+        return Convert.ToHexString(hash.GetHashAndReset());
+    }
+
+    /// <summary>Проверяет актуальность перед записью результата одиночной или пакетной задачи.</summary>
+    public static bool Current(DatabaseService db, CrossSection section, CalcTask task, string? source)
+    {
+        var service = new ParametricRcSectionProjectService(db);
+        if (source == null || !service.TryGetDefinition(section,out var definition)) return false;
+        var current = db.CalcTasks.FirstOrDefault(t => t.Id == task.Id) ?? task;
+        if (current.SectionId != section.Id) return false;
+        var parameters = RebarDesignParams.Parse(current.ParamsJson);
+        if (current.Kind == "rebar_design_batch") parameters.UseManualForces = false;
+        try
+        {
+            var loads = Tasks.RebarDesignHandler.ResolveLoads(parameters,current,db);
+            return Source(section,definition,current,loads) == source;
+        }
+        catch (InvalidOperationException) { return false; }
+    }
+
     /// <summary>
     /// Применяет результат к сечению; при отказе (сечение не параметрическое, нет зон, генератор
     /// вернул диагностику) бросает <see cref="InvalidOperationException"/>.
@@ -35,11 +88,17 @@ public static class RebarDesignApplyService
     /// <param name="service">Служба параметрического сечения.</param>
     /// <param name="error">Причина отказа или null при успехе.</param>
     public static bool TryApply(CrossSection section, RebarDesignResult result,
-        ParametricRcSectionProjectService service, out string? error)
+        ParametricRcSectionProjectService service, out string? error, string? copyTag = null)
     {
         ArgumentNullException.ThrowIfNull(section);
         ArgumentNullException.ThrowIfNull(result);
         ArgumentNullException.ThrowIfNull(service);
+
+        if (result.Status != RebarDesignStatus.Ok || result.Combinations.Any(c => !c.Passed))
+        {
+            error = Loc.S("RebarDesignReviewOnly");
+            return false;
+        }
 
         if (!service.TryGetDefinition(section, out var definition))
         {
@@ -47,14 +106,47 @@ public static class RebarDesignApplyService
             return false;
         }
 
-        var zones = result.Zones.ToDictionary(zone => zone.Kind);
-        double coverM = ResolveCover(definition, result);
-        var updated = result.IsBiaxial
-            ? BuildBiaxial(definition, zones, coverM, out error)
-            : BuildUniaxial(definition, zones, coverM, out error);
-        if (updated is null) return false;
-
-        var generated = service.GenerateAndSave(section, updated);
+        if (result.Zones.Count == 0 || service.GetState(section).IsStale)
+        {
+            error = Loc.S("RebarDesignStale");
+            return false;
+        }
+        ParametricRcSectionDefinition? updated;
+        if (definition.Shape is ParametricRcShape.Circle or ParametricRcShape.Annulus)
+        {
+            if (result.Zones.Count != 1 || result.Zones[0].CenterCoordinateM is not double radius)
+            {
+                error = Loc.S("RebarDesignApplyNoZones");
+                return false;
+            }
+            var ring = result.Zones[0];
+            updated = definition with { PolarRebar = new(ring.Count,ring.DiameterMm*.001,radius) };
+        }
+        else if (result.ExplicitPositions || result.Zones.GroupBy(z => z.Kind).Any(g => g.Count() > 1))
+        {
+            if (result.Zones.Any(z => z.Count < 1 || z.Count != z.Positions.Count || z.DiameterMm <= 0))
+            {
+                error = Loc.S("RebarDesignApplyNoZones");
+                return false;
+            }
+            updated = definition with
+            {
+                UpperRebar = null, LowerRebar = null, PerimeterRebar = null,
+                ExtraBars = result.Zones.SelectMany(z => z.Positions.Select(p =>
+                    new ParametricRebarPoint(p.X,p.Y,Math.PI*Math.Pow(z.DiameterMm*.0005,2),z.DiameterMm*.001))).ToArray()
+            };
+        }
+        else
+        {
+            var zones = result.Zones.ToDictionary(zone => zone.Kind);
+            double coverM = ResolveCover(definition, result);
+            updated = result.IsBiaxial
+                ? BuildBiaxial(definition, zones, coverM, out error)
+                : BuildUniaxial(definition, zones, coverM, out error);
+            if (updated is null) return false;
+        }
+        if (copyTag != null) updated = updated with { Tag = copyTag };
+        var generated = service.GenerateAndSave(copyTag == null ? section : new CrossSection(), updated);
         if (generated.Diagnostics.Count > 0)
         {
             error = string.Join("; ", generated.Diagnostics);

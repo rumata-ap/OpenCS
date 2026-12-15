@@ -38,10 +38,10 @@ public sealed class RebarDesignParamsVM : ViewModelBase
     public RebarDesignParamsVM() => Load(new RebarDesignParams());
 
     /// <summary>Допустимые диаметры стержней строкой через запятую или пробел, мм.</summary>
-    public string DiametersText { get => _diametersText; set { _diametersText = value; OnPropertyChanged(); } }
+    public string DiametersText { get => _diametersText; set { _diametersText = value; OnPropertyChanged(); OnPropertyChanged(nameof(Preview)); } }
 
     /// <summary>Минимальное расстояние в свету между стержнями, мм.</summary>
-    public double MinSpacingMm { get => _minSpacingMm; set { _minSpacingMm = value; OnPropertyChanged(); } }
+    public double MinSpacingMm { get => _minSpacingMm; set { _minSpacingMm = value; OnPropertyChanged(); OnPropertyChanged(nameof(Preview)); } }
 
     /// <summary>Минимальное число стержней в зоне.</summary>
     public int MinCount { get => _minCount; set { _minCount = value; OnPropertyChanged(); } }
@@ -132,8 +132,43 @@ public sealed class RebarDesignParamsVM : ViewModelBase
     public double My { get => _my; set { _my = value; OnPropertyChanged(); } }
 
     /// <summary>Заполняет форму сохранёнными параметрами задачи.</summary>
+    public int MaxRows { get; set { field = value; OnPropertyChanged(); OnPropertyChanged(nameof(Preview)); } } = 1;
+    public double VerticalSpacingMm { get; set { field = value; OnPropertyChanged(); OnPropertyChanged(nameof(Preview)); } } = 30;
+    public double? SurfaceCoverMm { get; set { field = value; OnPropertyChanged(); OnPropertyChanged(nameof(Preview)); } }
+    public double StirrupMm { get; set { field = value; OnPropertyChanged(); OnPropertyChanged(nameof(Preview)); } }
+    public bool VerticalCasting { get; set { field = value; OnPropertyChanged(); OnPropertyChanged(nameof(Preview)); } }
+    public bool SameDiameter { get; set { field = value; OnPropertyChanged(); OnPropertyChanged(nameof(Preview)); } }
+    public bool NonIncreasing { get; set { field = value; OnPropertyChanged(); OnPropertyChanged(nameof(Preview)); } }
+    public bool Exact { get; set { field = value; OnPropertyChanged(); OnPropertyChanged(nameof(Preview)); } }
+    public int Budget { get; set { field = value; OnPropertyChanged(); OnPropertyChanged(nameof(Preview)); } } = 400;
+    public int TopK { get; set { field = value; OnPropertyChanged(); OnPropertyChanged(nameof(Preview)); } } = 5;
+    public string Objective { get; set { field = value; OnPropertyChanged(); OnPropertyChanged(nameof(Preview)); } } = "area";
+
+    /// <summary>Ось и минимальные расстояния для наибольшего диаметра.</summary>
+    public string Preview
+    {
+        get
+        {
+            if (SurfaceCoverMm is not double cover) return "";
+            int mm = ParseDiameters(DiametersText).DefaultIfEmpty().Max();
+            double gap = Math.Max(Math.Max(MinSpacingMm, mm), VerticalCasting ? 50 : 25);
+            return string.Format(Loc.S("RebarDesignPreview"),mm,cover+StirrupMm+mm*.5,gap,Math.Max(gap,30));
+        }
+    }
+
     public void Load(RebarDesignParams p)
     {
+        MaxRows = p.MaxRows;
+        VerticalSpacingMm = p.VerticalSpacingMm;
+        SurfaceCoverMm = p.SurfaceCoverMm;
+        StirrupMm = p.StirrupMm;
+        VerticalCasting = p.VerticalCasting;
+        SameDiameter = p.SameDiameter;
+        NonIncreasing = p.NonIncreasing;
+        Exact = p.Exact;
+        Budget = p.Budget;
+        TopK = p.TopK;
+        Objective = p.Objective;
         _etaTemplate = p.Eta ?? new FemEtaParams();
         DiametersText = string.Join(", ", p.DiametersMm is { Length: > 0 } ? p.DiametersMm : new RebarDesignParams().DiametersMm);
         MinSpacingMm = p.MinSpacingMm;
@@ -157,6 +192,17 @@ public sealed class RebarDesignParamsVM : ViewModelBase
     /// <summary>Собирает параметры задачи из полей формы.</summary>
     public RebarDesignParams ToParams() => new()
     {
+        MaxRows = MaxRows,
+        VerticalSpacingMm = VerticalSpacingMm,
+        SurfaceCoverMm = SurfaceCoverMm,
+        StirrupMm = StirrupMm,
+        VerticalCasting = VerticalCasting,
+        SameDiameter = SameDiameter,
+        NonIncreasing = NonIncreasing,
+        Exact = Exact,
+        Budget = Budget,
+        TopK = TopK,
+        Objective = Objective,
         DiametersMm = ParseDiameters(DiametersText),
         MinSpacingMm = MinSpacingMm,
         MinCount = MinCount,
@@ -195,11 +241,17 @@ public sealed class RebarDesignParamsVM : ViewModelBase
             return new RebarDesignParams().DiametersMm;
 
         var diameters = new List<int>();
-        foreach (var token in text.Replace(',', ' ').Replace(';', ' ')
-                     .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+        foreach (var token in DiameterTokens(text))
             if (int.TryParse(token, NumberStyles.Integer, Inv, out int diameter)
                 && diameter > 0 && !diameters.Contains(diameter))
                 diameters.Add(diameter);
         return [.. diameters];
     }
+
+    static string[] DiameterTokens(string text) => text.Replace(',', ' ').Replace(';', ' ')
+        .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+
+    /// <summary>Первое ошибочное значение сортамента для предупреждения перед сохранением.</summary>
+    public string? InvalidDiameter => DiameterTokens(DiametersText).FirstOrDefault(token =>
+        !int.TryParse(token, NumberStyles.Integer, Inv, out int diameter) || diameter <= 0);
 }

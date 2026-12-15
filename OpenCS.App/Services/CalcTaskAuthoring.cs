@@ -215,14 +215,19 @@ public static class CalcTaskAuthoring
             else if (pt.Type == typeof(RebarDesignParams))
             {
                 var p = RebarDesignParams.Parse(json);
+                if (!p.ValidSearch()) errors.Add(new("params.MaxRows", Loc.S("RebarDesignInvalidInput")));
                 if (p.DiametersMm is not { Length: > 0 })
                     errors.Add(new("params.DiametersMm", Loc.S("RebarDesignErrDiametersEmpty", "Список диаметров пуст.")));
                 else if (p.DiametersMm.Any(d => d <= 0))
                     errors.Add(new("params.DiametersMm", Loc.S("RebarDesignErrDiametersPositive", "Диаметры должны быть положительными.")));
                 if (!(p.MinSpacingMm > 0))
                     errors.Add(new("params.MinSpacingMm", Loc.S("RebarDesignErrMinSpacing", "Расстояние в свету должно быть положительным.")));
-                if (p.MinCount < 0 || p.MaxCount < p.MinCount)
+                if (p.MinCount < 0 || p.MaxCount < Math.Max(1, p.MinCount))
                     errors.Add(new("params.MaxCount", Loc.S("RebarDesignErrCounts", "Некорректные пределы числа стержней.")));
+                if (p.MinPercentOverride is double min && (min < 0 || min > p.MaxPercent))
+                    errors.Add(new("params.MinPercentOverride", Loc.S("RebarDesignErrPercentRange")));
+                if (p.Eta is { Enabled: true } eta && (!(eta.MuX > 0) || !(eta.MuY > 0)))
+                    errors.Add(new("params.Eta", Loc.S("RebarDesignErrMu")));
                 if (!(p.MaxPercent > 0))
                     errors.Add(new("params.MaxPercent", Loc.S("RebarDesignErrMaxPercent", "Максимальный процент должен быть положительным.")));
                 if (p.Symmetry is not ("auto" or "none" or "mx" or "my" or "both"))

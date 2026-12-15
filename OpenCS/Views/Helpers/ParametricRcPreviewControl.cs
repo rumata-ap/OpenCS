@@ -104,7 +104,7 @@ public sealed class ParametricRcPreviewControl : FrameworkElement
         return vm.Shape switch
         {
             ParametricRcShape.Rectangle => TemplatePoints.RectPoints(width, height),
-            ParametricRcShape.Tee => TemplatePoints.TeePoints(width, height, web, flange),
+            ParametricRcShape.Tee => ParametricRcSectionGenerator.OuterPoints(vm.BuildDefinition()),
             ParametricRcShape.IBeam => TemplatePoints.IBeamPoints(height, width, web, flange),
             ParametricRcShape.Circle or ParametricRcShape.Annulus => CirclePointsInMeters(width * 1000.0, 40),
             _ => []

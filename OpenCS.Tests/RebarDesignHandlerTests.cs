@@ -115,6 +115,41 @@ public sealed class RebarDesignHandlerTests
     }
 
     [Fact]
+    public void Multirow_JsonSelectionCopyAndStaleLoads()
+    {
+        var (db,section,path) = RebarDesignTestProject.Create();
+        try
+        {
+            var p = new RebarDesignParams { Exact = true, MaxRows = 2, MinCount = 2, MaxCount = 2,
+                DiametersMm = [16,18], UseManualForces = true, N = -100, SurfaceCoverMm = 25,
+                StirrupMm = 8, MinPercentOverride = .8 };
+            var vm = new OpenCS.ViewModels.RebarDesignParamsVM { AllowManualForces = true };
+            vm.Load(p);
+            Assert.Equal(2,vm.ToParams().MaxRows);
+            Assert.Equal(25,vm.ToParams().SurfaceCoverMm);
+            var task = new CalcTask { Id = 13, Kind = "rebar_design", SectionId = section.Id,
+                CalcType = CalcType.C, ParamsJson = p.ToJson() };
+            var saved = new RebarDesignHandler().Run(task,section,new LoadItem(),
+                CalcSettings.Default,new TaskRunContext { Database = db });
+            var result = new OpenCS.Views.RebarDesignResultVM(saved,true,null);
+            Assert.True(result.Choices.Count > 1, saved.DataJson);
+            var selected = result.Choices[1].Result;
+            Assert.Contains(selected.Zones,z => z.Row == 2);
+            Assert.True(RebarDesignApplyService.Current(db,section,task,result.Source));
+            var service = new ParametricRcSectionProjectService(db);
+            Assert.True(RebarDesignApplyService.TryApply(section,selected,service,out var error,"copy"),error);
+            Assert.True(service.TryGetDefinition(db.CrossSections.Last(),out var copy));
+            Assert.Equal(selected.Zones.SelectMany(z => z.Positions),copy.ExtraBars.Select(b => (b.X,b.Y)));
+            Assert.True(service.TryGetDefinition(section,out var original));
+            Assert.NotNull(original.PerimeterRebar);
+            p.Mx = 20;
+            task.ParamsJson = p.ToJson();
+            Assert.False(RebarDesignApplyService.Current(db,section,task,result.Source));
+        }
+        finally { db.Dispose(); RebarDesignTestProject.Delete(path); }
+    }
+
+    [Fact]
     public void Run_NonParametricSection_ReturnsNotApplicable()
     {
         var (db, _, path) = RebarDesignTestProject.Create();

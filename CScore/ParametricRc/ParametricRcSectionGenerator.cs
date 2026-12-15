@@ -109,7 +109,14 @@ public static class ParametricRcSectionGenerator
             {
                 double half = layer!.DiameterM / 2;
                 double limit = layer.Axis == IdealizedRebarAxis.My ? d.WidthM / 2 : d.HeightM / 2;
-                if (Math.Abs(layer.CoordinateM) + half > limit)
+                double min = -limit, max = limit;
+                if (d.Shape == ParametricRcShape.Tee && layer.Axis != IdealizedRebarAxis.My && errors.Count == 0)
+                {
+                    var contour = OuterPoints(d);
+                    min = contour.Min(p => p.Y);
+                    max = contour.Max(p => p.Y);
+                }
+                if (layer.CoordinateM - half < min || layer.CoordinateM + half > max)
                     errors.Add("Продольный слой выходит за габариты бетонного сечения.");
                 else if (!layer.IsIdealized && layer.Count > 1)
                 {
@@ -259,9 +266,11 @@ public static class ParametricRcSectionGenerator
         section.Areas.Add(area);
     }
 
-    static List<(double X, double Y)> OuterPoints(ParametricRcSectionDefinition d) => d.Shape switch
+    public static List<(double X, double Y)> OuterPoints(ParametricRcSectionDefinition d) => d.Shape switch
     {
         ParametricRcShape.Rectangle => TemplatePoints.RectPoints(d.WidthM, d.HeightM),
+        ParametricRcShape.Tee when d.FlangeBelow => TemplatePoints.TeePoints(d.WidthM, d.HeightM,
+            d.WebThicknessM, d.FlangeThicknessM).Select(p => (-p.X,-p.Y)).ToList(),
         ParametricRcShape.Tee => TemplatePoints.TeePoints(d.WidthM, d.HeightM, d.WebThicknessM, d.FlangeThicknessM),
         ParametricRcShape.IBeam => TemplatePoints.IBeamPoints(d.HeightM, d.WidthM, d.WebThicknessM, d.FlangeThicknessM),
         ParametricRcShape.Circle or ParametricRcShape.Annulus => TemplatePoints.CirclePoints(d.WidthM, CircleSegments),
@@ -314,8 +323,19 @@ public static class ParametricRcSectionGenerator
         ArgumentNullException.ThrowIfNull(layer);
         if (layer.Count < 1) return [];
 
+        var (min, max, _) = GetPhysicalRowBounds(definition, layer.CoordinateM);
+        if (layer.Count == 1 || min >= max)
+            return [.. Enumerable.Repeat((min + max) / 2, layer.Count)];
+
+        double step = (max - min) / (layer.Count - 1);
+        return [.. Enumerable.Range(0, layer.Count).Select(i => min + i * step)];
+    }
+
+    /// <summary>Границы ряда по осям крайних стержней для генерации и подбора.</summary>
+    internal static (double Min, double Max, double Inset) GetPhysicalRowBounds(
+        ParametricRcSectionDefinition definition, double y)
+    {
         var outer = OuterPoints(definition);
-        double y = layer.CoordinateM;
         var hits = new List<double>();
         for (int i = 0; i < outer.Count; i++)
         {
@@ -328,12 +348,7 @@ public static class ParametricRcSectionGenerator
         double right = hits.Count >= 2 ? hits.Max() : outer.Max(p => p.X);
 
         double inset = Math.Max(0, Math.Min(y - outer.Min(p => p.Y), outer.Max(p => p.Y) - y));
-        double min = left + inset, max = right - inset;
-        if (layer.Count == 1 || min >= max)
-            return [.. Enumerable.Repeat((left + right) / 2, layer.Count)];
-
-        double step = (max - min) / (layer.Count - 1);
-        return [.. Enumerable.Range(0, layer.Count).Select(i => min + i * step)];
+        return (left + inset, right - inset, inset);
     }
 
     static void AddExtraBars(CrossSection section, MaterialArea concrete, ParametricRcSectionDefinition definition)
@@ -351,7 +366,7 @@ public static class ParametricRcSectionGenerator
     }
 
     /// <summary>Точка внутри многоугольника и отстоит от его сторон не меньше чем на <paramref name="margin"/>.</summary>
-    static bool InsideWithMargin(IReadOnlyList<(double X, double Y)> polygon, double x, double y, double margin)
+    internal static bool InsideWithMargin(IReadOnlyList<(double X, double Y)> polygon, double x, double y, double margin)
     {
         const double tol = 1e-9;
         bool inside = false;
@@ -419,6 +434,10 @@ public static class ParametricRcSectionGenerator
         {
             case ParametricRcShape.Rectangle:
                 Add(ParametricStirrupZone.Body, minX, maxX, minY, maxY);
+                break;
+            case ParametricRcShape.Tee when definition.FlangeBelow:
+                Add(ParametricStirrupZone.Flange, minX, maxX, minY, minY + definition.FlangeThicknessM);
+                Add(ParametricStirrupZone.Web, -webHalf, webHalf, minY + definition.FlangeThicknessM, maxY);
                 break;
             case ParametricRcShape.Tee:
                 Add(ParametricStirrupZone.Flange, minX, maxX,

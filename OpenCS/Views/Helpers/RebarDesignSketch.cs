@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using CScore;
+using OpenCS.Utilites;
 
 namespace OpenCS.Views.Helpers;
 
@@ -32,9 +33,36 @@ public sealed class RebarDesignSketch : Canvas
     List<RebarDesignSketchZone> _zones = [];
 
     /// <summary>Создаёт пустой холст эскиза.</summary>
+    double zoom = 1;
+    Vector offset;
+    Point? drag;
+
     public RebarDesignSketch()
     {
         ClipToBounds = true;
+        MouseWheel += (_, e) =>
+        {
+            double next = Math.Clamp(zoom*Math.Pow(1.15,e.Delta/120.0),1,12);
+            var cursor = e.GetPosition(this) - new Point(ActualWidth/2, ActualHeight/2);
+            offset = next == 1 ? default : cursor - (cursor-offset)*(next/zoom);
+            zoom = next;
+            InvalidateVisual();
+            e.Handled = true;
+        };
+        MouseLeftButtonDown += (_,e) =>
+        {
+            if (e.ClickCount == 2) { zoom = 1; offset = default; InvalidateVisual(); }
+            else if (zoom > 1) { drag = e.GetPosition(this); CaptureMouse(); }
+        };
+        MouseMove += (_,e) =>
+        {
+            if (drag is not Point start || !IsMouseCaptured) return;
+            Point end = e.GetPosition(this);
+            offset += end-start;
+            drag = end;
+            InvalidateVisual();
+        };
+        MouseLeftButtonUp += (_,_) => { drag = null; ReleaseMouseCapture(); };
         SizeChanged += (_, _) => InvalidateVisual();
     }
 
@@ -74,15 +102,39 @@ public sealed class RebarDesignSketch : Canvas
         double minY = points.Min(point => point.Y), maxY = points.Max(point => point.Y);
         double width = Math.Max(maxX - minX, 1e-6), height = Math.Max(maxY - minY, 1e-6);
         const double pad = 36;
-        double scale = Math.Min((ActualWidth - 2 * pad) / width, (ActualHeight - 2 * pad) / height);
+        double scale = zoom * Math.Min((ActualWidth - 2 * pad) / width, (ActualHeight - 2 * pad) / height);
         if (!double.IsFinite(scale) || scale <= 0) return;
 
         double left = (ActualWidth - width * scale) / 2, top = (ActualHeight - height * scale) / 2;
         Point Map((double X, double Y) point) =>
-            new(left + (point.X - minX) * scale, top + (maxY - point.Y) * scale);
+            new(left + (point.X - minX) * scale + offset.X, top + (maxY - point.Y) * scale + offset.Y);
 
-        foreach (var contour in _contours)
-            dc.DrawGeometry(ConcreteBrush, OutlinePen, Polygon([.. contour.Select(Map)]));
+        void Dimension(Point a, Point b, double value)
+        {
+            var tick = a.X == b.X ? new Vector(4,0) : new Vector(0,4);
+            dc.DrawLine(OutlinePen,a,b);
+            dc.DrawLine(OutlinePen,a-tick,a+tick);
+            dc.DrawLine(OutlinePen,b-tick,b+tick);
+            var text = Formatted($"{value*1000:0.#}");
+            Point origin = a + (b-a)*.5 - new Vector(text.Width/2,text.Height/2);
+            dc.DrawRectangle(LabelBackground,null,new Rect(origin,new Size(text.Width,text.Height)));
+            dc.DrawText(text,origin);
+        }
+        var corner = Map((minX,minY));
+        Dimension(corner+new Vector(0,21),Map((maxX,minY))+new Vector(0,21),width);
+        Dimension(corner-new Vector(20,0),Map((minX,maxY))-new Vector(20,0),height);
+
+        var concrete = new GeometryGroup { FillRule = FillRule.EvenOdd };
+        foreach (var contour in _contours) concrete.Children.Add(Polygon([.. contour.Select(Map)]));
+        dc.DrawGeometry(ConcreteBrush,OutlinePen,concrete);
+
+        if (_zones.Count > 0 && _contours.Count > 0)
+        {
+            double cover = _zones.Min(z => z.Positions.Min(p =>
+                _contours.Min(contour => DistanceToContour(contour,p))) - z.DiameterM/2);
+            var label = Formatted(string.Format(Loc.S("RebarDesignCoverDimension"),cover*1000));
+            dc.DrawText(label,new Point((ActualWidth-label.Width)/2,1));
+        }
 
         var center = Map(((minX + maxX) / 2, (minY + maxY) / 2));
         foreach (var zone in _zones)
@@ -107,6 +159,24 @@ public sealed class RebarDesignSketch : Canvas
         var background = new Rect(origin.X - 2, origin.Y - 1, text.Width + 4, text.Height + 2);
         dc.DrawRectangle(LabelBackground, null, background);
         dc.DrawText(text, origin);
+    }
+
+    static double DistanceToContour(IReadOnlyList<(double X,double Y)> contour, (double X,double Y) point)
+    {
+        double radius = Math.Sqrt(contour[0].X*contour[0].X + contour[0].Y*contour[0].Y);
+        if (contour.Count >= 30 && contour.All(p => Math.Abs(p.X*p.X+p.Y*p.Y-radius*radius) < 1e-10))
+            return Math.Abs(radius - Math.Sqrt(point.X*point.X + point.Y*point.Y));
+        double min = double.MaxValue;
+        for (int i = 0; i < contour.Count; i++)
+        {
+            var a = contour[i];
+            var b = contour[(i+1)%contour.Count];
+            var edge = new Vector(b.X-a.X,b.Y-a.Y);
+            if (edge.LengthSquared < 1e-20) continue;
+            var q = new Vector(point.X-a.X,point.Y-a.Y);
+            min = Math.Min(min,(q - edge*Math.Clamp(q*edge/edge.LengthSquared,0,1)).Length);
+        }
+        return min;
     }
 
     static (double X, double Y) Centroid(IReadOnlyList<(double X, double Y)> points) =>

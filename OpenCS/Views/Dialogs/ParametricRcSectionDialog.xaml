@@ -69,7 +69,11 @@
                   </Grid>
                   <Grid Grid.Row="6" Grid.ColumnSpan="2" Visibility="{Binding ShowWebFields, Converter={StaticResource BoolToVisibility}}">
                      <Grid.ColumnDefinitions><ColumnDefinition Width="185"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                     <TextBlock Text="{DynamicResource ParametricRcFlangeMm}" VerticalAlignment="Center" Margin="0,3,8,3"/>
+                     <StackPanel>
+                        <TextBlock Text="{DynamicResource ParametricRcFlangeMm}" VerticalAlignment="Center" Margin="0,3,8,3"/>
+                        <CheckBox Content="{DynamicResource RebarDesignFlangeBelow}" IsChecked="{Binding FlangeBelow}"
+                                  Visibility="{Binding ShowFlangeBelow, Converter={StaticResource BoolToVisibility}}"/>
+                     </StackPanel>
                      <TextBox Grid.Column="1" Text="{Binding FlangeMm, Converter={StaticResource num}, UpdateSourceTrigger=LostFocus}" Margin="0,2"/>
                   </Grid>
                   <Grid Grid.Row="5" Grid.ColumnSpan="2" Visibility="{Binding ShowInnerDiameter, Converter={StaticResource BoolToVisibility}}">

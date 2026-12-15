@@ -9,6 +9,28 @@ namespace CScore.Design;
 /// </summary>
 public sealed class RebarDesignParams
 {
+    /// <summary>Максимум рядов у каждой грани.</summary>
+    public int MaxRows { get; set; } = 1;
+    /// <summary>Минимальный просвет по вертикали, мм.</summary>
+    public double VerticalSpacingMm { get; set; } = 30;
+    /// <summary>Слой до наружной поверхности каркаса, мм. Пустое значение сохраняет оси.</summary>
+    public double? SurfaceCoverMm { get; set; }
+    /// <summary>Диаметр хомута, мм.</summary>
+    public double StirrupMm { get; set; }
+    /// <summary>Вертикальное положение стержней при бетонировании.</summary>
+    public bool VerticalCasting { get; set; }
+    /// <summary>Один диаметр во всех рядах.</summary>
+    public bool SameDiameter { get; set; }
+    /// <summary>Во внутренних рядах не увеличивать число стержней.</summary>
+    public bool NonIncreasing { get; set; }
+    /// <summary>Точный поиск без лимита оценок.</summary>
+    public bool Exact { get; set; }
+    /// <summary>Бюджет оценок быстрого поиска.</summary>
+    public int Budget { get; set; } = 400;
+    /// <summary>Количество выдаваемых раскладок.</summary>
+    public int TopK { get; set; } = 5;
+    /// <summary>Критерий area, count, diameters, practical или combined.</summary>
+    public string Objective { get; set; } = "area";
     /// <summary>Допустимые диаметры стержней, мм.</summary>
     public int[] DiametersMm { get; set; } = [10, 12, 14, 16, 18, 20, 22, 25, 28, 32];
 
@@ -45,7 +67,12 @@ public sealed class RebarDesignParams
     /// <summary>Ручной момент My, кН·м.</summary>
     public double My { get; set; }
 
-    /// <summary>Разобрать JSON-параметры задачи; null, пустая строка, «{}» и ошибка — умолчания.</summary>
+    /// <summary>Проверка диапазонов расширенных настроек.</summary>
+    public bool ValidSearch() => MaxRows is >= 1 and <= 10 && TopK is >= 1 and <= 10 &&
+        Budget > 0 && VerticalSpacingMm > 0 && SurfaceCoverMm is not <= 0 && StirrupMm >= 0 &&
+        (StirrupMm == 0 || SurfaceCoverMm.HasValue) && MaxCount <= 1000 &&
+        Objective is "area" or "count" or "diameters" or "practical" or "combined";
+
     public static RebarDesignParams Parse(string? json)
     {
         if (string.IsNullOrWhiteSpace(json) || json == "{}")

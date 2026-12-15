@@ -324,6 +324,9 @@ public sealed class ParametricRcSectionVM : ViewModelBase
     /// <summary>Можно ли сохранить preview.</summary>
     public bool CanSave => Diagnostics.Count == 0;
     /// <summary>Доступны ли поля стенки.</summary>
+    public bool ShowFlangeBelow => Shape == ParametricRcShape.Tee;
+    public bool FlangeBelow { get; set { field = value; OnPropertyChanged(); RefreshPreview(); } }
+
     public bool ShowWebFields => Shape is ParametricRcShape.Tee or ParametricRcShape.IBeam;
     /// <summary>Показывает ли форма слои нижней и верхней арматуры.</summary>
     public bool ShowLayerRebarFields => Shape is not (ParametricRcShape.Circle or ParametricRcShape.Annulus);
@@ -373,6 +376,7 @@ public sealed class ParametricRcSectionVM : ViewModelBase
     {
         ArgumentNullException.ThrowIfNull(definition);
         Shape = definition.Shape;
+        FlangeBelow = definition.FlangeBelow;
         if (definition.ConcreteMaterialId > 0)
             ConcreteMaterialId = definition.ConcreteMaterialId;
         if (definition.LongitudinalMaterialId > 0)
@@ -441,7 +445,7 @@ public sealed class ParametricRcSectionVM : ViewModelBase
         ParametricRcSectionDefinition definition = Shape switch
         {
             ParametricRcShape.Rectangle => ParametricRcSectionDefinition.Rectangle(WidthMm / 1000, HeightMm / 1000),
-            ParametricRcShape.Tee => ParametricRcSectionDefinition.Tee(WidthMm / 1000, HeightMm / 1000, WebMm / 1000, FlangeMm / 1000),
+            ParametricRcShape.Tee => ParametricRcSectionDefinition.Tee(WidthMm / 1000, HeightMm / 1000, WebMm / 1000, FlangeMm / 1000) with { FlangeBelow = FlangeBelow },
             ParametricRcShape.IBeam => ParametricRcSectionDefinition.IBeam(WidthMm / 1000, HeightMm / 1000, WebMm / 1000, FlangeMm / 1000),
             ParametricRcShape.Circle => ParametricRcSectionDefinition.Circle(WidthMm / 1000),
             ParametricRcShape.Annulus => ParametricRcSectionDefinition.Annulus(WidthMm / 1000, InnerDiameterMm / 1000),
@@ -514,7 +518,7 @@ public sealed class ParametricRcSectionVM : ViewModelBase
         var definition = Shape switch
         {
             ParametricRcShape.Rectangle => ParametricRcSectionDefinition.Rectangle(WidthMm / 1000, HeightMm / 1000),
-            ParametricRcShape.Tee => ParametricRcSectionDefinition.Tee(WidthMm / 1000, HeightMm / 1000, WebMm / 1000, FlangeMm / 1000),
+            ParametricRcShape.Tee => ParametricRcSectionDefinition.Tee(WidthMm / 1000, HeightMm / 1000, WebMm / 1000, FlangeMm / 1000) with { FlangeBelow = FlangeBelow },
             ParametricRcShape.IBeam => ParametricRcSectionDefinition.IBeam(WidthMm / 1000, HeightMm / 1000, WebMm / 1000, FlangeMm / 1000),
             ParametricRcShape.Circle => ParametricRcSectionDefinition.Circle(WidthMm / 1000),
             ParametricRcShape.Annulus => ParametricRcSectionDefinition.Annulus(WidthMm / 1000, InnerDiameterMm / 1000),
@@ -546,8 +550,7 @@ public sealed class ParametricRcSectionVM : ViewModelBase
         var points = definition.Shape switch
         {
             ParametricRcShape.Rectangle => TemplatePoints.RectPoints(width, height),
-            ParametricRcShape.Tee => TemplatePoints.TeePoints(width, height,
-                definition.WebThicknessM, definition.FlangeThicknessM),
+            ParametricRcShape.Tee => ParametricRcSectionGenerator.OuterPoints(definition),
             ParametricRcShape.IBeam => TemplatePoints.IBeamPoints(height, width,
                 definition.WebThicknessM, definition.FlangeThicknessM),
             ParametricRcShape.Circle or ParametricRcShape.Annulus => TemplatePoints.CirclePoints(width),
@@ -591,7 +594,7 @@ public sealed class ParametricRcSectionVM : ViewModelBase
         var definition = Shape switch
         {
             ParametricRcShape.Rectangle => ParametricRcSectionDefinition.Rectangle(WidthMm / 1000, HeightMm / 1000),
-            ParametricRcShape.Tee => ParametricRcSectionDefinition.Tee(WidthMm / 1000, HeightMm / 1000, WebMm / 1000, FlangeMm / 1000),
+            ParametricRcShape.Tee => ParametricRcSectionDefinition.Tee(WidthMm / 1000, HeightMm / 1000, WebMm / 1000, FlangeMm / 1000) with { FlangeBelow = FlangeBelow },
             ParametricRcShape.IBeam => ParametricRcSectionDefinition.IBeam(WidthMm / 1000, HeightMm / 1000, WebMm / 1000, FlangeMm / 1000),
             ParametricRcShape.Circle => ParametricRcSectionDefinition.Circle(WidthMm / 1000),
             ParametricRcShape.Annulus => ParametricRcSectionDefinition.Annulus(WidthMm / 1000, InnerDiameterMm / 1000),
@@ -635,6 +638,7 @@ public sealed class ParametricRcSectionVM : ViewModelBase
         OnPropertyChanged(nameof(Qsw));
         OnPropertyChanged(nameof(StirrupStepWarning));
         OnPropertyChanged(nameof(ShowWebFields));
+        OnPropertyChanged(nameof(ShowFlangeBelow));
         OnPropertyChanged(nameof(ShowLayerRebarFields));
         OnPropertyChanged(nameof(IsHeightEnabled));
         OnPropertyChanged(nameof(ShowInnerDiameter));

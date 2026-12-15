@@ -23,6 +23,13 @@ public sealed class RebarDesignSectionBuilder
     public CrossSection Build(RebarDesignCandidate candidate)
     {
         ArgumentNullException.ThrowIfNull(candidate);
+        return Build(candidate.Zones.OrderBy(z => z.Key)
+            .Select(z => (z.Key, z.Value.DiameterMm, PointsFor(z.Key, z.Value.Count))));
+    }
+
+    internal CrossSection Build(IEnumerable<(RebarDesignZoneKind Kind, int DiameterMm,
+        IReadOnlyList<(double X, double Y)> Points)> rows, bool differential = true)
+    {
         var built = _model.Template.CloneForCalc();
         var host = built.Areas
             .Where(a => a.Category == AreaCategory.Region)
@@ -30,13 +37,9 @@ public sealed class RebarDesignSectionBuilder
             .FirstOrDefault();
         int nextId = built.Areas.Count == 0 ? 1 : built.Areas.Max(a => a.Id) + 1;
 
-        foreach (var kind in candidate.Zones.Keys.OrderBy(k => (int)k))
+        foreach (var (kind, diameterMm, points) in rows)
         {
-            var choice = candidate.Zones[kind];
-            if (choice.Count <= 0 || choice.DiameterMm <= 0) continue;
-            var points = PointsFor(kind, choice.Count);
-            if (points.Count == 0) continue;
-
+            if (points.Count == 0 || diameterMm <= 0) continue;
             int materialId = MaterialIdFor(kind);
             var area = new MaterialArea
             {
@@ -50,10 +53,10 @@ public sealed class RebarDesignSectionBuilder
                 RebarRepresentation = RebarRepresentation.PhysicalBars,
                 DiagrammType = DiagrammType.L2,
             };
-            double diameterM = choice.DiameterMm / 1000.0;
+            double diameterM = diameterMm / 1000.0;
             foreach (var (x, y) in points)
                 area.Fibers.Add(Fiber.CreatePoint(diameterM, x, y));
-            area.ResolveAndBuildDiagramms(0.85, pool: null, rebarDifferentialDiagram: true);
+            area.ResolveAndBuildDiagramms(0.85, pool: null, rebarDifferentialDiagram: differential);
             built.Areas.Add(area);
         }
         return built;

@@ -21,6 +21,24 @@ public class RebarDesignLayoutFactoryTests
     }
 
     [Fact]
+    public void DifferentInsets_MatchGeneratedRows()
+    {
+        var (section, d) = Rectangle();
+        d = d with
+        {
+            PerimeterRebar = null,
+            UpperRebar = ParametricLongitudinalLayer.Physical(2, 0.016, 0.21),
+            LowerRebar = ParametricLongitudinalLayer.Physical(2, 0.016, -0.19),
+        };
+        Assert.True(RebarDesignLayoutFactory.TryCreate(section, d,
+            new RebarDesignOptions { DiametersMm = [16] }, false, out var model, out var error), error);
+        var bottom = model!.Layout.Edges.Single(e => e.Kind == RebarDesignZoneKind.EdgeBottom);
+        Assert.Equal(0.18, bottom.LengthM, 9);
+        Assert.Equal(-0.09, bottom.StartX, 9);
+        Assert.Equal(0.06, bottom.CoverM, 9);
+    }
+
+    [Fact]
     public void Create_RectangleUniaxial_TopBottomEdges()
     {
         var (section, d) = Rectangle();
@@ -113,10 +131,16 @@ public class RebarDesignLayoutFactoryTests
         Assert.False(model!.Layout.IsBiaxial);
         Assert.Equal(2, model.Layout.Edges.Count);
         Assert.Equal(RebarDesignZoneKind.EdgeTop, model.Layout.Edges[0].Kind);
-        Assert.Equal(0.5 - 2 * 0.04, model.Layout.Edges[0].LengthM, 9);
-        Assert.Equal(0.2 - 2 * 0.04, model.Layout.Edges[1].LengthM, 9);
+        double centroidFromTop = (0.075 * 0.075 + 0.13 * 0.475) / 0.205;
+        Assert.Equal(0.5 - 2 * (centroidFromTop - 0.25), model.Layout.Edges[0].LengthM, 9);
+        Assert.Equal(0.2 - 2 * (0.8 - centroidFromTop - 0.38), model.Layout.Edges[1].LengthM, 9);
         Assert.Equal(0.25, model.Layout.Edges[0].StartY, 9);
         Assert.Equal(-0.38, model.Layout.Edges[1].StartY, 9);
+
+        Assert.True(RebarDesignLayoutFactory.TryCreate(section, d with { UpperRebar = null, LowerRebar = null },
+            options, false, out var fallback, out error), error);
+        Assert.Equal(0.42, fallback!.Layout.Edges[0].LengthM, 9);
+        Assert.Equal(0.12, fallback.Layout.Edges[1].LengthM, 9);
     }
 
     [Fact]

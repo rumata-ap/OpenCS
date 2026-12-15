@@ -15,6 +15,19 @@ public sealed class RebarDesignFemResultVMTests : IDisposable
     public void Dispose() => Loc.SetLanguage(null);
 
     [Fact]
+    public void FailedLayout_IsForReviewOnly()
+    {
+        var vm = RebarDesignFemResultVM.Parse("""
+            {"sections":[{"sectionId":10,"status":"not_passed",
+              "recommended":[{"kind":"edgeTop","count":2,"diameterMm":12}]}]}
+            """);
+        var row = Assert.Single(vm.Sections);
+        Assert.Single(row.Zones);
+        Assert.False(row.CanApply);
+        Assert.Equal(System.Windows.Visibility.Collapsed, vm.ApplyAllVisibility);
+    }
+
+    [Fact]
     public void Parse_MapsElementsAndSections()
     {
         const string json = """

@@ -34,6 +34,28 @@ public enum RebarDesignSymmetry
 /// </summary>
 public sealed record RebarDesignOptions
 {
+    /// <summary>Максимум рядов у каждой грани.</summary>
+    public int MaxRows { get; init; } = 1;
+    /// <summary>Минимальный просвет по вертикали, мм.</summary>
+    public double VerticalSpacingMm { get; init; } = 30;
+    /// <summary>Слой до наружной поверхности каркаса, мм. Пустое значение сохраняет оси.</summary>
+    public double? SurfaceCoverMm { get; init; }
+    /// <summary>Диаметр хомута, мм.</summary>
+    public double StirrupMm { get; init; }
+    /// <summary>Вертикальное положение стержней при бетонировании.</summary>
+    public bool VerticalCasting { get; init; }
+    /// <summary>Один диаметр во всех рядах.</summary>
+    public bool SameDiameter { get; init; }
+    /// <summary>Во внутренних рядах не увеличивать число стержней.</summary>
+    public bool NonIncreasing { get; init; }
+    /// <summary>Точный поиск без лимита оценок.</summary>
+    public bool Exact { get; init; }
+    /// <summary>Бюджет оценок быстрого поиска.</summary>
+    public int Budget { get; init; } = 400;
+    /// <summary>Количество выдаваемых раскладок.</summary>
+    public int TopK { get; init; } = 5;
+    /// <summary>Критерий area, count, diameters, practical или combined.</summary>
+    public string Objective { get; init; } = "area";
     /// <summary>Допустимые диаметры стержней, мм.</summary>
     public required IReadOnlyList<int> DiametersMm { get; init; }
 
@@ -63,6 +85,12 @@ public sealed record RebarDesignOptions
 
     /// <summary>Учитывать ли растянутый бетон при поиске НДС.</summary>
     public bool Ten { get; init; }
+
+    /// <summary>Проверять независимые сочетания на отдельных копиях сечения.</summary>
+    public bool ParallelLoads { get; init; }
+
+    /// <summary>Учитывать вытесненный арматурой бетон как в настройках проекта.</summary>
+    public bool Differential { get; init; } = true;
 
     /// <summary>Допуск решателя по невязке усилий.</summary>
     public double SolverTol { get; init; } = 0.5;

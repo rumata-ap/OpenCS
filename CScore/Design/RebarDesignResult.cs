@@ -40,7 +40,12 @@ public enum RebarDesignGoverning
 public sealed record RebarDesignZoneResult(
     RebarDesignZoneKind Kind, int Count, int DiameterMm, double AreaM2,
     IReadOnlyList<(double X, double Y)> Positions,
-    double? CenterCoordinateM, double? ClearSpacingM);
+    double? CenterCoordinateM, double? ClearSpacingM)
+{
+    /// <summary>Номер ряда от поверхности.</summary>
+    public int Row { get; init; } = 1;
+    public double? RowGapM { get; init; }
+}
 
 /// <summary>Результат проверки одного сочетания усилий.</summary>
 /// <param name="Index">Индекс сочетания (0-based).</param>
@@ -82,7 +87,15 @@ public sealed record CandidateEvaluation(
 /// </summary>
 public sealed class RebarDesignResult
 {
-    /// <summary>Итоговый статус.</summary>
+    /// <summary>Оптимум доказан для заданного пространства рядов и критериев.</summary>
+    public bool Optimal { get; init; }
+    public bool BudgetExhausted { get; init; }
+    public int Unresolved { get; init; }
+    public long Visited { get; init; }
+    public long GeometryRejected { get; init; }
+    public long BoundRejected { get; init; }
+    public bool ExplicitPositions { get; init; }
+    public IReadOnlyList<CandidateEvaluation> Alternatives { get; init; } = [];
     public required RebarDesignStatus Status { get; init; }
 
     /// <summary>Причина статуса (для NotApplicable/Error/NotPassed).</summary>

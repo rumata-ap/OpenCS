@@ -2580,8 +2580,14 @@
     <!-- Longitudinal rebar design (rebar_design / rebar_design_batch) -->
     <system:String x:Key="RebarDesignParamsHeader">Longitudinal reinforcement design</system:String>
     <system:String x:Key="RebarDesignDiametersLabel">Bar diameter range, mm</system:String>
-    <system:String x:Key="RebarDesignDiametersHint">e.g. 12, 16, 20</system:String>
-    <system:String x:Key="RebarDesignMinSpacingLabel">Minimum clear spacing, mm</system:String>
+    <system:String x:Key="RebarDesignDiametersHint">For example, 12, 16, 20. Leave blank to restore the default set.</system:String>
+    <system:String x:Key="RebarDesignErrToken">Check diameter “{0}”. Enter positive whole numbers in mm separated by spaces or commas.</system:String>
+    <system:String x:Key="RebarDesignErrPercentRange">The minimum reinforcement percentage must be between zero and the specified maximum.</system:String>
+    <system:String x:Key="RebarDesignErrMu">Effective length factors μx and μy must be positive.</system:String>
+    <system:String x:Key="RebarDesignForceHint">Use negative N for compression. Positive Mx puts the top face in tension, negative Mx the bottom face. Positive My puts the right face (+X) in tension. Nonzero My requires a rectangular section with perimeter reinforcement.</system:String>
+    <system:String x:Key="RebarDesignReviewOnly">For review only. Reinforcement must pass all design checks before it can be applied.</system:String>
+    <system:String x:Key="RebarDesignConfirmReplace">Replace the longitudinal reinforcement of section “{0}” with this layout? This replaces existing layers, perimeter reinforcement and individual bars. The change affects all tasks using this section.</system:String>
+    <system:String x:Key="RebarDesignMinSpacingLabel">Horizontal clearance, mm</system:String>
     <system:String x:Key="RebarDesignMinCountLabel">Minimum bars per zone</system:String>
     <system:String x:Key="RebarDesignMaxCountLabel">Maximum bars per zone</system:String>
     <system:String x:Key="RebarDesignSymmetryLabel">Reinforcement symmetry</system:String>
@@ -2590,14 +2596,14 @@
     <system:String x:Key="RebarDesignSymmetryMx">Symmetric about Mx</system:String>
     <system:String x:Key="RebarDesignSymmetryMy">Symmetric about My</system:String>
     <system:String x:Key="RebarDesignSymmetryBoth">Double symmetry (Mx and My)</system:String>
-    <system:String x:Key="RebarDesignUseSp63MinPercent">Minimum percentage per SP 63</system:String>
-    <system:String x:Key="RebarDesignMinPercentLabel">Minimum percentage (override), %</system:String>
+    <system:String x:Key="RebarDesignUseSp63MinPercent">Use code minimum only</system:String>
+    <system:String x:Key="RebarDesignMinPercentLabel">Additional minimum, %</system:String>
     <system:String x:Key="RebarDesignMaxPercentLabel">Maximum percentage, %</system:String>
     <system:String x:Key="RebarDesignManualForces">Forces entered manually</system:String>
     <system:String x:Key="RebarDesignErrDiametersEmpty">The diameter list is empty.</system:String>
     <system:String x:Key="RebarDesignErrDiametersPositive">Diameters must be positive.</system:String>
     <system:String x:Key="RebarDesignErrMinSpacing">Clear spacing must be positive.</system:String>
-    <system:String x:Key="RebarDesignErrCounts">Invalid bar count limits.</system:String>
+    <system:String x:Key="RebarDesignErrCounts">The minimum bar count must be nonnegative. The maximum must be at least one and at least the specified minimum.</system:String>
     <system:String x:Key="RebarDesignErrMaxPercent">Maximum percentage must be positive.</system:String>
     <system:String x:Key="RebarDesignErrSymmetry">Unknown symmetry mode.</system:String>
 
@@ -2606,7 +2612,9 @@
     <system:String x:Key="RebarDesignResultSketchTitle">Sketch of the designed reinforcement</system:String>
     <system:String x:Key="RebarDesignResultZonesTitle">Reinforcement by zone</system:String>
     <system:String x:Key="RebarDesignResultCombinationsTitle">Load combination check</system:String>
-    <system:String x:Key="RebarDesignResultSummaryFormat">ΣAs = {0} cm²; μ = {1} %; cover = {2} mm; η,max = {3}; worst combination — {4}; variants checked: {5}; elapsed: {6} ms</system:String>
+    <system:String x:Key="RebarDesignResultSummaryFormat">ΣAs = {0} cm² · μ = {1} %{2}&#10;Max utilization = {3} · governing combination #{4}&#10;Checked {5} layouts in {6} ms</system:String>
+    <system:String x:Key="RebarDesignAxisDistance"> · distance to bar centres {0:0.##} mm</system:String>
+    <system:String x:Key="RebarDesignColCoordinate">Row axis, mm</system:String>
     <system:String x:Key="RebarDesignResultNoWorst">—</system:String>
     <system:String x:Key="RebarDesignValueNone">—</system:String>
     <system:String x:Key="RebarDesignResultYes">Yes</system:String>
@@ -2617,10 +2625,10 @@
     <system:String x:Key="RebarDesignApplyNotParametric">The section is not parametric: the designed reinforcement cannot be applied.</system:String>
     <system:String x:Key="RebarDesignApplyNoZones">The design result has no reinforcement zones.</system:String>
     <system:String x:Key="RebarDesignApplyNoCorner">The design result has no corner reinforcement zone.</system:String>
-    <system:String x:Key="RebarDesignModeUniaxial">Layout: top and bottom rows</system:String>
-    <system:String x:Key="RebarDesignModeBiaxial">Layout: perimeter (corner and intermediate bars along the faces)</system:String>
-    <system:String x:Key="RebarDesignStatusOk">Reinforcement designed: all combinations and detailing limits are satisfied</system:String>
-    <system:String x:Key="RebarDesignStatusNotPassed">Reinforcement does not pass all combinations or detailing limits</system:String>
+    <system:String x:Key="RebarDesignModeUniaxial">Top and bottom rows</system:String>
+    <system:String x:Key="RebarDesignModeBiaxial">Perimeter with corner bars</system:String>
+    <system:String x:Key="RebarDesignStatusOk">All load combinations passed the section check.</system:String>
+    <system:String x:Key="RebarDesignStatusNotPassed">No feasible layout found</system:String>
     <system:String x:Key="RebarDesignStatusNotApplicable">Design is not applicable to the section</system:String>
     <system:String x:Key="RebarDesignStatusError">Design error</system:String>
     <system:String x:Key="RebarDesignZoneCorner">Corners</system:String>
@@ -2643,7 +2651,7 @@
     <system:String x:Key="RebarDesignColMx">Mx, kN·m</system:String>
     <system:String x:Key="RebarDesignColMy">My, kN·m</system:String>
     <system:String x:Key="RebarDesignColPassed">Passed</system:String>
-    <system:String x:Key="RebarDesignColUtilization">η</system:String>
+    <system:String x:Key="RebarDesignColUtilization">Utilization</system:String>
     <system:String x:Key="RebarDesignColGoverning">Criterion</system:String>
 
     <!-- Rebar design check by FE model: element rows and section summary -->
@@ -9275,4 +9283,49 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="WizardMenuCreate">Create with wizard</system:String>
    <system:String x:Key="WizardMenuBeam">Beam…</system:String>
    <system:String x:Key="WizardMenuFrame">Frame…</system:String>
+    <system:String x:Key="RebarDesignMaxRows">Rows per face, up to</system:String>
+    <system:String x:Key="RebarDesignVerticalSpacingMm">Vertical clearance, mm</system:String>
+    <system:String x:Key="RebarDesignSurfaceCoverMm">Cover to cage, mm</system:String>
+    <system:String x:Key="RebarDesignStirrupMm">Stirrup diameter, mm</system:String>
+    <system:String x:Key="RebarDesignVerticalCasting">Bars vertical during casting</system:String>
+    <system:String x:Key="RebarDesignSameDiameter">One diameter for all rows</system:String>
+    <system:String x:Key="RebarDesignNonIncreasing">No more bars in each inner row</system:String>
+    <system:String x:Key="RebarDesignExact">Exact search without budget (may take a long time)</system:String>
+    <system:String x:Key="RebarDesignBudget">Evaluation budget</system:String>
+    <system:String x:Key="RebarDesignTopK">Alternatives to show</system:String>
+    <system:String x:Key="RebarDesignObjective">Objective</system:String>
+    <system:String x:Key="RebarDesignarea">Area</system:String>
+    <system:String x:Key="RebarDesigncount">Bar count</system:String>
+    <system:String x:Key="RebarDesigndiameters">Diameter count</system:String>
+    <system:String x:Key="RebarDesignpractical">Fewer rows and diameters</system:String>
+    <system:String x:Key="RebarDesigncombined">Combined</system:String>
+    <system:String x:Key="RebarDesignAdvanced">Rows, cover and search</system:String>
+    <system:String x:Key="RebarDesignHint">Leave cover empty to retain the original axes. Specify outer cage cover for the exposure per SP 63 Table 10.1. Use at least 7 bars for circular or annular sections.</system:String>
+    <system:String x:Key="RebarDesignPreview">For Ø{0}, first row axis at {1:0.#} mm. Minimum bottom gap {2:0.#} mm, top {3:0.#} mm.</system:String>
+    <system:String x:Key="RebarDesignInvalidInput">Check material, diameters, cover and search settings. Use 1–10 rows and 1–10 alternatives. Specify cover for stirrups.</system:String>
+    <system:String x:Key="RebarDesignBudgetHit">Search budget reached. Increase the budget or use exact search.</system:String>
+    <system:String x:Key="RebarDesignUnresolved">Some analyses did not converge. Infeasibility is unproven.</system:String>
+    <system:String x:Key="RebarDesignNoGeometry">No layouts within limits. Check clearances, cover, bar counts and reinforcement ratio.</system:String>
+    <system:String x:Key="RebarDesignNoSolution">All layouts within the specified limits were rejected.</system:String>
+    <system:String x:Key="RebarDesignProgress">Layouts checked {0}</system:String>
+    <system:String x:Key="RebarDesignStale">Inputs changed or the saved input signature is missing. Run design again.</system:String>
+    <system:String x:Key="RebarDesignOptimal">Optimum proven within the specified layouts.</system:String>
+    <system:String x:Key="RebarDesignBest">Best layout found. Optimality is unproven.</system:String>
+    <system:String x:Key="RebarDesignStats">Checked {0}, unresolved {1}.</system:String>
+    <system:String x:Key="RebarDesignMass">kg/m</system:String>
+    <system:String x:Key="RebarDesignDelta">Δ steel, %</system:String>
+    <system:String x:Key="RebarDesignWorst">Combination</system:String>
+    <system:String x:Key="RebarDesignRowsLabel">Bars by row</system:String>
+    <system:String x:Key="RebarDesignCopy">Create section</system:String>
+    <system:String x:Key="RebarDesignCopyName">{0} — design {1}</system:String>
+    <system:String x:Key="RebarDesignRowGap">Row gap, mm</system:String>
+    <system:String x:Key="RebarDesignZoom">Scroll to zoom, double-click to reset</system:String>
+    <system:String x:Key="RebarDesignPolar">Circular row</system:String>
+    <system:String x:Key="RebarDesignLimits">Verify the applicability of η, exposure cover and other member detailing requirements.</system:String>
+    <system:String x:Key="RebarDesignFlangeBelow">Bottom flange</system:String>
+    <system:String x:Key="RebarDesignPercentColumn">Steel, %</system:String>
+    <system:String x:Key="RebarDesignCoverDimension">Cover to longitudinal steel {0:0.#} mm</system:String>
+    <system:String x:Key="RebarDesignRejectCounts">Branches rejected by geometry {0}, by steel limits and objective {1}.</system:String>
+    <system:String x:Key="RebarDesignScoreHint">Combined score uses Σn·d² (mm²) plus 50 per bar and 200 per distinct diameter.</system:String>
+    <system:String x:Key="RebarDesignSearchTruncated">Showing best layout found.</system:String>
 </ResourceDictionary>

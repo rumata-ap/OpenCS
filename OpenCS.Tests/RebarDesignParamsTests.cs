@@ -72,6 +72,12 @@ public sealed class RebarDesignParamsTests
     [Fact]
     public void CalcTaskAuthoring_RejectsInvalidRebarDesignParams()
     {
+        foreach (string json in new[] { """{"maxRows":0}""", """{"verticalSpacingMm":0}""",
+            """{"objective":"unknown"}""", """{"topK":0}""", """{"budget":0}""", """{"stirrupMm":8}""" })
+            Assert.NotEmpty(CalcTaskAuthoring.ValidateParams("rebar_design",json));
+        Assert.NotEmpty(CalcTaskAuthoring.ValidateParams("rebar_design", """{"maxCount":0}"""));
+        Assert.NotEmpty(CalcTaskAuthoring.ValidateParams("rebar_design_batch", """{"minPercentOverride":2,"maxPercent":1}"""));
+        Assert.NotEmpty(CalcTaskAuthoring.ValidateParams("rebar_design", """{"minPercentOverride":-1}"""));
         Assert.Contains(CalcTaskAuthoring.ValidateParams("rebar_design", """{"diametersMm":[]}"""),
             e => e.Path == "params.DiametersMm");
         Assert.Contains(CalcTaskAuthoring.ValidateParams("rebar_design", """{"diametersMm":[12,-4]}"""),

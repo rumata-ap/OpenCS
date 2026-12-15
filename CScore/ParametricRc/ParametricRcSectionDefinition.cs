@@ -109,6 +109,9 @@ public sealed record ParametricRcSectionDefinition(
     ParametricLongitudinalLayer? UpperRebar, ParametricLongitudinalLayer? LowerRebar,
     ParametricPolarRebar? PolarRebar)
 {
+    /// <summary>Расположить полку тавра внизу.</summary>
+    public bool FlangeBelow { get; init; }
+
     /// <summary>Версия JSON-контракта исходного описания.</summary>
     public const int CurrentVersion = 1;
 

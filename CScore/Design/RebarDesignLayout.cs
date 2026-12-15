@@ -51,10 +51,10 @@ public sealed record RebarDesignLayout(
 /// <param name="Template">Сечение-шаблон с бетоном и без арматуры.</param>
 public sealed record RebarDesignModel(RebarDesignLayout Layout, CrossSection Template)
 {
-    /// <summary>
-    /// Материалы продольной арматуры по <see cref="MaterialArea.MaterialId"/>:
-    /// шаблон хранит только бетон, а кандидатам нужен материал для диаграмм.
-    /// </summary>
+    /// <summary>Исходный параметрический профиль для определения границ рядов.</summary>
+    public ParametricRc.ParametricRcSectionDefinition? Definition { get; init; }
+
+    /// <summary>Материалы арматуры по идентификатору.</summary>
     public IReadOnlyDictionary<int, Material> RebarMaterials { get; init; } =
         new Dictionary<int, Material>();
 }

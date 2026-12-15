@@ -3856,7 +3856,25 @@ public class CalcTaskPropsDlgVM : ViewModelBase
           return;
        }
        if (rebarParams != null)
+       {
+          if (!rebarParams.ValidSearch())
+          {
+             _app.Notifier.Warning(Loc.S("RebarDesignInvalidInput"), Loc.S("Warning"));
+             return;
+          }
+          if (RebarDesign.InvalidDiameter is { } invalid)
+          {
+             _app.Notifier.Warning(string.Format(Loc.S("RebarDesignErrToken"), invalid), Loc.S("Warning"));
+             return;
+          }
           paramsJson = rebarParams.ToJson();
+          var errors = CalcTaskAuthoring.ValidateParams(Kind, paramsJson);
+          if (errors.Count > 0)
+          {
+             _app.Notifier.Warning(string.Join(Environment.NewLine, errors.Select(error => error.Message)), Loc.S("Warning"));
+             return;
+          }
+       }
 
       Result = new CalcTask
       {

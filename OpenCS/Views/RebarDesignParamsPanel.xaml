@@ -78,6 +78,50 @@
             <TextBox Grid.Row="8" Grid.Column="1"
                      Text="{Binding MaxPercent, UpdateSourceTrigger=PropertyChanged}"/>
          </Grid>
+         <Expander Header="{DynamicResource RebarDesignAdvanced}" Margin="0,6">
+            <StackPanel Margin="6">
+               <DockPanel Margin="0,2">
+                  <TextBlock Text="{DynamicResource RebarDesignMaxRows}" Width="196" VerticalAlignment="Center"/>
+                  <TextBox Text="{Binding MaxRows, UpdateSourceTrigger=PropertyChanged}"/>
+               </DockPanel>
+               <DockPanel Margin="0,2">
+                  <TextBlock Text="{DynamicResource RebarDesignVerticalSpacingMm}" Width="196" VerticalAlignment="Center"/>
+                  <TextBox Text="{Binding VerticalSpacingMm, UpdateSourceTrigger=PropertyChanged}"/>
+               </DockPanel>
+               <DockPanel Margin="0,2">
+                  <TextBlock Text="{DynamicResource RebarDesignSurfaceCoverMm}" Width="196" VerticalAlignment="Center"/>
+                  <TextBox Text="{Binding SurfaceCoverMm, UpdateSourceTrigger=PropertyChanged}"/>
+               </DockPanel>
+               <DockPanel Margin="0,2">
+                  <TextBlock Text="{DynamicResource RebarDesignStirrupMm}" Width="196" VerticalAlignment="Center"/>
+                  <TextBox Text="{Binding StirrupMm, UpdateSourceTrigger=PropertyChanged}"/>
+               </DockPanel>
+               <CheckBox Content="{DynamicResource RebarDesignVerticalCasting}" IsChecked="{Binding VerticalCasting}" Margin="0,3"/>
+               <CheckBox Content="{DynamicResource RebarDesignSameDiameter}" IsChecked="{Binding SameDiameter}" Margin="0,3"/>
+               <CheckBox Content="{DynamicResource RebarDesignNonIncreasing}" IsChecked="{Binding NonIncreasing}" Margin="0,3"/>
+               <CheckBox Content="{DynamicResource RebarDesignExact}" IsChecked="{Binding Exact}" Margin="0,3"/>
+               <DockPanel Margin="0,2">
+                  <TextBlock Text="{DynamicResource RebarDesignBudget}" Width="196" VerticalAlignment="Center"/>
+                  <TextBox Text="{Binding Budget, UpdateSourceTrigger=PropertyChanged}"/>
+               </DockPanel>
+               <DockPanel Margin="0,2">
+                  <TextBlock Text="{DynamicResource RebarDesignTopK}" Width="196" VerticalAlignment="Center"/>
+                  <TextBox Text="{Binding TopK, UpdateSourceTrigger=PropertyChanged}"/>
+               </DockPanel>
+               <DockPanel Margin="0,2">
+                  <TextBlock Text="{DynamicResource RebarDesignObjective}" Width="196" VerticalAlignment="Center"/>
+                  <ComboBox SelectedValuePath="Tag" SelectedValue="{Binding Objective}" ToolTip="{DynamicResource RebarDesignScoreHint}">
+                     <ComboBoxItem Tag="area" Content="{DynamicResource RebarDesignarea}"/>
+                     <ComboBoxItem Tag="count" Content="{DynamicResource RebarDesigncount}"/>
+                     <ComboBoxItem Tag="diameters" Content="{DynamicResource RebarDesigndiameters}"/>
+                     <ComboBoxItem Tag="practical" Content="{DynamicResource RebarDesignpractical}"/>
+                     <ComboBoxItem Tag="combined" Content="{DynamicResource RebarDesigncombined}"/>
+                  </ComboBox>
+               </DockPanel>
+               <TextBlock Text="{DynamicResource RebarDesignHint}" TextWrapping="Wrap" Foreground="Gray" Margin="0,5"/>
+               <TextBlock Text="{Binding Preview}" TextWrapping="Wrap" FontWeight="SemiBold"/>
+            </StackPanel>
+         </Expander>
 
          <CheckBox Content="{DynamicResource EtaEnabledLabel}"
                    IsChecked="{Binding EtaEnabled}"
@@ -127,6 +171,8 @@
                    IsChecked="{Binding UseManualForces}"
                    Visibility="{Binding AllowManualForces, Converter={StaticResource BoolToVisibility}}"
                    Margin="0,8,0,4"/>
+         <TextBlock Text="{DynamicResource RebarDesignForceHint}" TextWrapping="Wrap" Margin="0,0,0,6"
+                    Visibility="{Binding ManualForcesActive, Converter={StaticResource BoolToVisibility}}"/>
          <Grid Visibility="{Binding ManualForcesActive, Converter={StaticResource BoolToVisibility}}">
             <Grid.ColumnDefinitions>
                <ColumnDefinition Width="60"/>

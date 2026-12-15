@@ -44,6 +44,10 @@ public sealed record RebarDesignFemElementResult
     /// <summary>Процент армирования, %.</summary>
     public double Percent { get; init; }
     /// <summary>Двухосная контурная раскладка (иначе — верх/низ).</summary>
+    public bool ExplicitPositions { get; init; }
+    public bool Optimal { get; init; }
+    public bool BudgetExhausted { get; init; }
+    public int Unresolved { get; init; }
     public bool IsBiaxial { get; init; }
 }
 
@@ -52,6 +56,9 @@ public sealed record RebarDesignFemElementResult
 /// </summary>
 public sealed record RebarDesignFemSectionResult
 {
+    public string? Source { get; init; }
+    public int[] ForceSetIds { get; init; } = [];
+    public int[] ElementNumbers { get; init; } = [];
     /// <summary>Id расчётного сечения.</summary>
     public int SectionId { get; init; }
     /// <summary>Обозначение расчётного сечения.</summary>
@@ -81,6 +88,10 @@ public sealed record RebarDesignFemSectionResult
     /// <summary>Защитный слой рекомендации, м.</summary>
     public double CoverM { get; init; }
     /// <summary>Двухосная контурная раскладка (иначе — верх/низ).</summary>
+    public bool ExplicitPositions { get; init; }
+    public bool Optimal { get; init; }
+    public bool BudgetExhausted { get; init; }
+    public int Unresolved { get; init; }
     public bool IsBiaxial { get; init; }
 }
 
@@ -221,12 +232,17 @@ public static class RebarDesignFemCheckRunner
         foreach (var group in groups.Values.OrderBy(g => g.Section.Id))
         {
             ct.ThrowIfCancellationRequested();
-            sections.Add(Section(group, parameters, settings, calcType, inputs, ct, warnings));
+            sections.Add(Section(group, parameters, settings, calcType, inputs, ct, warnings) with
+            {
+                Source = RebarDesignApplyService.FemSource(group.Section,group.Loads.OrderBy(l => l.SourceElementNum)),
+                ForceSetIds = forceSets.Select(f => f.Id).ToArray(),
+                ElementNumbers = group.Elements.Where(e => e.ElemNum.HasValue).Select(e => e.ElemNum!.Value).Distinct().ToArray()
+            });
         }
 
         var applicable = rows.Where(r => r.Status != "not_applicable").ToList();
         string status = applicable.Count == 0 ? "not_applicable"
-            : applicable.All(r => r.Status == "ok") ? "ok"
+            : applicable.All(r => r.Status == "ok") && sections.All(r => r.Status == "ok") ? "ok"
             : "not_passed";
 
         var data = new RebarDesignFemCheckData
@@ -275,12 +291,13 @@ public static class RebarDesignFemCheckRunner
     {
         ElementId = element.ElemNum, ElementTag = element.Element.ElemTag,
         SectionId = section.Id > 0 ? section.Id : null, SectionTag = section.Tag,
-        Status = RebarDesignHandler.StatusText(result.Status), Reason = result.Reason,
+        Status = RebarDesignHandler.StatusText(result.Status), Reason = RebarDesignHandler.ReasonText(result.Reason),
         Utilization = Utilization(result.Utilization), Worst = WorstOf(result),
         Zones = result.Zones.Select(RebarDesignHandler.ZoneJson).ToList(),
         Combinations = loadCount, VariantsChecked = result.VariantsChecked,
         TotalAreaM2 = Math.Round(result.TotalAreaM2, 8), Percent = Math.Round(result.Percent, 6),
-        IsBiaxial = result.IsBiaxial,
+        IsBiaxial = result.IsBiaxial, ExplicitPositions = result.ExplicitPositions,
+        Optimal = result.Optimal, BudgetExhausted = result.BudgetExhausted, Unresolved = result.Unresolved,
     };
 
     /// <summary>Неприменимая строка КЭ с причиной.</summary>
@@ -325,13 +342,14 @@ public static class RebarDesignFemCheckRunner
             return new RebarDesignFemSectionResult
             {
                 SectionId = group.Section.Id, SectionTag = group.Section.Tag,
-                Status = RebarDesignHandler.StatusText(result.Status), Reason = result.Reason,
+                Status = RebarDesignHandler.StatusText(result.Status), Reason = RebarDesignHandler.ReasonText(result.Reason),
                 ElementCount = group.Elements.Count, WorstElementId = worstElement?.ElementId,
                 Utilization = Utilization(result.Utilization), Worst = WorstOf(result),
                 Recommended = result.Zones.Select(RebarDesignHandler.ZoneJson).ToList(),
                 Combinations = group.Loads.Count, VariantsChecked = result.VariantsChecked,
                 TotalAreaM2 = Math.Round(result.TotalAreaM2, 8), Percent = Math.Round(result.Percent, 6),
-                CoverM = Math.Round(result.CoverM, 6), IsBiaxial = result.IsBiaxial,
+                CoverM = Math.Round(result.CoverM, 6), IsBiaxial = result.IsBiaxial, ExplicitPositions = result.ExplicitPositions,
+        Optimal = result.Optimal, BudgetExhausted = result.BudgetExhausted, Unresolved = result.Unresolved,
             };
         }
         catch (OperationCanceledException) { throw; }

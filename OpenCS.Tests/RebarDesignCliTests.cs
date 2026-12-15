@@ -18,8 +18,28 @@ public sealed class RebarDesignCliTests : IDisposable
     /// <summary>Поля параметров, которые обязана показать справка обоих видов.</summary>
     static readonly string[] ParamFields =
     [
-        "DiametersMm", "MinSpacingMm", "MinCount", "MaxCount", "Symmetry", "MaxPercent", "UseManualForces",
+        "DiametersMm", "MinSpacingMm", "MinCount", "MaxCount", "Symmetry", "MaxPercent", "UseManualForces", "MaxRows", "Objective", "Exact", "Budget", "TopK",
     ];
+
+    [Fact]
+    public async Task CliCreatesAndRunsMultirowDesignWithAlternatives()
+    {
+        var (db,section,path) = RebarDesignTestProject.Create();
+        db.Dispose();
+        try
+        {
+            var add = await Run("add","tasks",path,"--kind","rebar_design","--section",section.Id.ToString(),
+                "--params","""{"diametersMm":[16,18],"minCount":2,"maxCount":2,"maxRows":2,"minPercentOverride":0.8,"surfaceCoverMm":25,"stirrupMm":8,"exact":true,"topK":2,"useManualForces":true,"n":-100}""",
+                "--json");
+            Assert.True(add.Code == CliExitCode.Ok,add.Err + add.Out);
+            var run = await Run("run","task",path,"--all","--in-place","--with-data","--json");
+            Assert.True(run.Code == CliExitCode.Ok,run.Err + run.Out);
+            Assert.Contains("\"alternatives\"",run.Out);
+            Assert.Contains("\"optimal\":true",run.Out.Replace(" ",""));
+            Assert.Contains("\"row\":2",run.Out.Replace(" ",""));
+        }
+        finally { RebarDesignTestProject.Delete(path); }
+    }
 
     public void Dispose() => Loc.SetLanguage(null);
 

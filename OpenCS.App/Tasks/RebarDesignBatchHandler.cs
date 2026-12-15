@@ -61,10 +61,10 @@ public sealed class RebarDesignBatchHandler : ITaskHandler
 
             var solver = new RebarDesignSolver();
             var result = solver.Solve(model!, options, loads,
-                ctx?.CancellationToken ?? CancellationToken.None);
-            ReportCombinations(ctx, result);
-            return Build(task, created, result.Status, null, result);
+                ctx?.CancellationToken ?? CancellationToken.None, (done,total) => RebarDesignHandler.Report(ctx,done,total));
+            return Build(task, created, result.Status, null, result, RebarDesignApplyService.Source(section, definition, task, loads));
         }
+        catch (OperationCanceledException) { throw; }
         catch (Exception ex)
         {
             return new CalcResult
@@ -79,21 +79,9 @@ public sealed class RebarDesignBatchHandler : ITaskHandler
         }
     }
 
-    /// <summary>
-    /// Прогресс пакета по сочетаниям после оценки финального варианта
-    /// (внутри перебора вариантов прогресс не рапортуется).
-    /// </summary>
-    static void ReportCombinations(TaskRunContext? ctx, RebarDesignResult result)
-    {
-        int done = 0;
-        int total = result.Combinations.Count;
-        for (int i = 0; i < total; i++)
-            BatchProgress.Report(ctx, ref done, total);
-    }
-
     /// <summary>Итоговый <see cref="CalcResult"/> с JSON-контрактом пакетного подбора.</summary>
     static CalcResult Build(CalcTask task, string created, RebarDesignStatus status,
-        string? reason, RebarDesignResult? result)
+        string? reason, RebarDesignResult? result, string? source = null)
     {
         string statusText = RebarDesignHandler.StatusText(status);
         IReadOnlyList<RebarDesignZoneResult> zones = result?.Zones ?? [];
@@ -101,7 +89,12 @@ public sealed class RebarDesignBatchHandler : ITaskHandler
         var data = new
         {
             Status = statusText,
-            Reason = reason ?? result?.Reason,
+            Reason = RebarDesignHandler.ReasonText(reason ?? result?.Reason),
+            Source = source, ExplicitPositions = result?.ExplicitPositions ?? false,
+            Optimal = result?.Optimal ?? false, BudgetExhausted = result?.BudgetExhausted ?? false,
+            Unresolved = result?.Unresolved ?? 0, Visited = result?.Visited ?? 0,
+            GeometryRejected = result?.GeometryRejected ?? 0, BoundRejected = result?.BoundRejected ?? 0,
+            Alternatives = RebarDesignHandler.Alternatives(result),
             Rows = rows.Select(RebarDesignHandler.CombinationJson).ToArray(),
             Zones = zones.Select(RebarDesignHandler.ZoneJson).ToArray(),
             TotalAreaM2 = Math.Round(result?.TotalAreaM2 ?? 0, 8),

@@ -28,7 +28,7 @@ public sealed record NdmCheckResult(
 
     /// <summary>Отношение ε_b/ε_b,ult (по модулю); 0 при несошедшемся НДС.</summary>
     public double ConcreteRatio => Converged && Math.Abs(EpsConcreteUlt) > 1e-12
-        ? Math.Abs(EpsConcreteCompression) / Math.Abs(EpsConcreteUlt) : 0;
+        ? Math.Max(0, -EpsConcreteCompression) / Math.Abs(EpsConcreteUlt) : 0;
 
     /// <summary>Отношение ε_s/ε_s,ult (только растяжение); 0 при несошедшемся НДС.</summary>
     public double RebarRatio => Converged && EpsRebarUlt > 1e-12
@@ -80,7 +80,7 @@ public static class NdmStrengthCheck
         double epsConcreteUlt = ResolveConcreteEpsUlt(section, calc, epsConcreteMin, epsConcreteMax);
         double epsRebarUlt = ResolveRebarEpsUlt(section, calc);
 
-        bool concreteOk = Math.Abs(epsConcreteMin) <= Math.Abs(epsConcreteUlt) + 1e-10;
+        bool concreteOk = Math.Max(0, -epsConcreteMin) <= Math.Abs(epsConcreteUlt) + 1e-10;
         bool rebarOk = epsRebarMax <= epsRebarUlt + 1e-10;
 
         return new NdmCheckResult(true, solver.Iterations, solver.Residual,

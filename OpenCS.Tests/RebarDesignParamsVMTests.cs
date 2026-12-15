@@ -32,6 +32,7 @@ public sealed class RebarDesignParamsVMTests
     public void ToParams_ParsesDiametersWithSeparatorsAndGarbage()
     {
         var vm = new RebarDesignParamsVM { DiametersText = "12, abc; 16  20, -5, 0, 16" };
+        Assert.Equal("abc", vm.InvalidDiameter);
 
         Assert.Equal([12, 16, 20], vm.ToParams().DiametersMm);
     }

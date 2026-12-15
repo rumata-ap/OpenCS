@@ -16,8 +16,25 @@
          <TextBlock Text="{Binding Reason}" Foreground="Firebrick" TextWrapping="Wrap" Margin="0,0,0,8"
                     Visibility="{Binding HasReason, Converter={StaticResource BoolToVisibility}}"/>
 
-         <GroupBox Header="{DynamicResource RebarDesignResultSketchTitle}" Margin="0,0,0,8">
-            <helpers:RebarDesignSketch x:Name="Sketch" Height="260" Background="White"/>
+         <TextBlock Text="{DynamicResource RebarDesignReviewOnly}" TextWrapping="Wrap" Margin="0,0,0,8"
+                    Visibility="{Binding ReviewOnly, Converter={StaticResource BoolToVisibility}}"/>
+         <TextBlock Text="{Binding SearchText}" TextWrapping="Wrap" Margin="0,0,0,5"/>
+         <DataGrid x:Name="Alternatives" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                   SelectionMode="Single" SelectionChanged="SelectVariant" MaxHeight="190" Margin="0,0,0,8">
+            <DataGrid.Columns>
+               <DataGridTextColumn Header="{DynamicResource RebarDesignRowsLabel}" Binding="{Binding Bars}" MinWidth="130" Width="*"/>
+               <DataGridTextColumn Header="{DynamicResource RebarDesignColArea}" Binding="{Binding Area,StringFormat=F2}"/>
+               <DataGridTextColumn Header="{DynamicResource RebarDesignPercentColumn}" Binding="{Binding Result.Percent,StringFormat=F2}"/>
+               <DataGridTextColumn Header="{DynamicResource RebarDesignMass}" Binding="{Binding Mass,StringFormat=F2}"/>
+               <DataGridTextColumn Header="{DynamicResource RebarDesignDelta}" Binding="{Binding Delta,StringFormat=F1}"/>
+               <DataGridTextColumn Header="{DynamicResource RebarDesignColUtilization}" Binding="{Binding Result.Utilization,StringFormat=F3}"/>
+               <DataGridTextColumn Header="{DynamicResource RebarDesignWorst}" Binding="{Binding Worst}"/>
+               <DataGridTextColumn Header="{DynamicResource RebarDesignColGoverning}" Binding="{Binding Criterion}"/>
+            </DataGrid.Columns>
+         </DataGrid>
+         <GroupBox Header="{DynamicResource RebarDesignResultSketchTitle}" Margin="0,0,0,8"
+                   Visibility="{Binding HasZones, Converter={StaticResource BoolToVisibility}}">
+            <helpers:RebarDesignSketch x:Name="Sketch" Height="300" Background="White" ToolTip="{DynamicResource RebarDesignZoom}"/>
          </GroupBox>
 
          <TextBlock Text="{Binding SummaryText}" TextWrapping="Wrap" Margin="0,0,0,8"/>
@@ -33,11 +50,14 @@
                   <DataGridTextColumn Header="{DynamicResource RebarDesignColDiameter}" Binding="{Binding Diameter}" Width="90"/>
                   <DataGridTextColumn Header="{DynamicResource RebarDesignColArea}" Binding="{Binding Area}" Width="100"/>
                   <DataGridTextColumn Header="{DynamicResource RebarDesignColSpacing}" Binding="{Binding Spacing}" Width="100"/>
+                  <DataGridTextColumn Header="{DynamicResource RebarDesignRowGap}" Binding="{Binding RowGap}" Width="110"/>
+                  <DataGridTextColumn Header="{DynamicResource RebarDesignColCoordinate}" Binding="{Binding Coordinate}" Width="110"/>
                </DataGrid.Columns>
             </DataGrid>
          </GroupBox>
 
          <Expander Header="{DynamicResource RebarDesignResultCombinationsTitle}" Margin="0,0,0,8"
+                   IsExpanded="{Binding HasFailures, Mode=OneTime}"
                    Visibility="{Binding HasCombinations, Converter={StaticResource BoolToVisibility}}">
             <DataGrid ItemsSource="{Binding Combinations}" AutoGenerateColumns="False" IsReadOnly="True"
                       CanUserAddRows="False" CanUserDeleteRows="False" HeadersVisibility="Column"
@@ -45,6 +65,10 @@
                <DataGrid.RowStyle>
                   <Style TargetType="DataGridRow">
                      <Style.Triggers>
+                        <DataTrigger Binding="{Binding Worst}" Value="True">
+                           <Setter Property="FontWeight" Value="Bold"/>
+                           <Setter Property="Background" Value="#FFE4F2FF"/>
+                        </DataTrigger>
                         <DataTrigger Binding="{Binding Passed}" Value="False">
                            <Setter Property="Background" Value="#FFF0E0"/>
                            <Setter Property="Foreground" Value="Firebrick"/>
@@ -65,7 +89,10 @@
             </DataGrid>
          </Expander>
 
+         <TextBlock Text="{DynamicResource RebarDesignLimits}" TextWrapping="Wrap" Foreground="Gray"/>
          <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+            <Button x:Name="CopyButton" Content="{DynamicResource RebarDesignCopy}" Click="OnApply" Padding="12,4" Margin="0,0,6,0"
+                    Visibility="{Binding CanApply, Converter={StaticResource BoolToVisibility}}"/>
             <Button x:Name="ApplyButton" Content="{DynamicResource Apply}" Click="OnApply" Padding="12,4"
                     Visibility="{Binding CanApply, Converter={StaticResource BoolToVisibility}}"/>
             <TextBlock x:Name="AppliedText" Margin="10,0,0,0" VerticalAlignment="Center" Foreground="Green"/>

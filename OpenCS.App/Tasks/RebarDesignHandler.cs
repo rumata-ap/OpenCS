@@ -60,9 +60,10 @@ public sealed class RebarDesignHandler : ITaskHandler
 
             var cancellation = ctx?.CancellationToken ?? CancellationToken.None;
             var solver = new RebarDesignSolver();
-            var result = solver.Solve(model!, options, loads, cancellation);
-            return Build(task, created, result.Status, null, result);
+            var result = solver.Solve(model!, options, loads, cancellation, (done,total) => Report(ctx,done,total));
+            return Build(task, created, result.Status, null, result, RebarDesignApplyService.Source(section, definition, task, loads));
         }
+        catch (OperationCanceledException) { throw; }
         catch (Exception ex)
         {
             return new CalcResult
@@ -78,7 +79,7 @@ public sealed class RebarDesignHandler : ITaskHandler
     }
 
     /// <summary>Усилия задачи: ручные из параметров либо строки набора усилий.</summary>
-    static List<LoadItem> ResolveLoads(RebarDesignParams parameters, CalcTask task,
+    internal static List<LoadItem> ResolveLoads(RebarDesignParams parameters, CalcTask task,
         DatabaseService database)
     {
         if (parameters.UseManualForces)
@@ -105,6 +106,17 @@ public sealed class RebarDesignHandler : ITaskHandler
         double elementLengthM = eta?.LengthM is { } length ? length : 0.0;
         return new RebarDesignOptions
         {
+            MaxRows = parameters.MaxRows,
+            VerticalSpacingMm = parameters.VerticalSpacingMm,
+            SurfaceCoverMm = parameters.SurfaceCoverMm,
+            StirrupMm = parameters.StirrupMm,
+            VerticalCasting = parameters.VerticalCasting,
+            SameDiameter = parameters.SameDiameter,
+            NonIncreasing = parameters.NonIncreasing,
+            Exact = parameters.Exact,
+            Budget = parameters.Budget,
+            TopK = parameters.TopK,
+            Objective = parameters.Objective,
             DiametersMm = parameters.DiametersMm,
             MinSpacingM = parameters.MinSpacingMm / 1000.0,
             MinCount = parameters.MinCount,
@@ -114,6 +126,7 @@ public sealed class RebarDesignHandler : ITaskHandler
             MaxPercent = parameters.MaxPercent,
             CoverFallbackM = 0.04,
             CalcType = calcType,
+            ParallelLoads = settings.BatchParallel, Differential = settings.RebarDifferentialDiagram,
             Ten = settings.ResolveConcreteTension(calcType),
             SolverTol = settings.NewtonTolerance,
             SolverMaxIter = settings.NewtonMaxIter,
@@ -144,7 +157,7 @@ public sealed class RebarDesignHandler : ITaskHandler
 
     /// <summary>Итоговый <see cref="CalcResult"/> с JSON-контрактом результата подбора.</summary>
     static CalcResult Build(CalcTask task, string created, RebarDesignStatus status,
-        string? reason, RebarDesignResult? result)
+        string? reason, RebarDesignResult? result, string? source = null)
     {
         string statusText = StatusText(status);
         IReadOnlyList<RebarDesignZoneResult> zones = result?.Zones ?? [];
@@ -152,7 +165,12 @@ public sealed class RebarDesignHandler : ITaskHandler
         var data = new
         {
             Status = statusText,
-            Reason = reason ?? result?.Reason,
+            Reason = RebarDesignHandler.ReasonText(reason ?? result?.Reason),
+            Source = source, ExplicitPositions = result?.ExplicitPositions ?? false,
+            Optimal = result?.Optimal ?? false, BudgetExhausted = result?.BudgetExhausted ?? false,
+            Unresolved = result?.Unresolved ?? 0, Visited = result?.Visited ?? 0,
+            GeometryRejected = result?.GeometryRejected ?? 0, BoundRejected = result?.BoundRejected ?? 0,
+            Alternatives = RebarDesignHandler.Alternatives(result),
             Zones = zones.Select(ZoneJson).ToArray(),
             TotalAreaM2 = Math.Round(result?.TotalAreaM2 ?? 0, 8),
             Percent = Math.Round(result?.Percent ?? 0, 6),
@@ -187,15 +205,15 @@ public sealed class RebarDesignHandler : ITaskHandler
     /// <summary>Зона раскладки в JSON: вид строкой, стержни и координаты центров.</summary>
     internal static object ZoneJson(RebarDesignZoneResult zone) => new
     {
-        Kind = Camel(zone.Kind),
+        Kind = Camel(zone.Kind), zone.Row, zone.RowGapM,
         Count = zone.Count,
         DiameterMm = zone.DiameterMm,
-        AreaM2 = Math.Round(zone.AreaM2, 8),
+        AreaM2 = zone.AreaM2,
         Positions = zone.Positions
-            .Select(point => new { X = Math.Round(point.X, 6), Y = Math.Round(point.Y, 6) })
+            .Select(point => new { X = point.X, Y = point.Y })
             .ToArray(),
-        CenterCoordinateM = zone.CenterCoordinateM is { } center ? Math.Round(center, 6) : (double?)null,
-        ClearSpacingM = zone.ClearSpacingM is { } spacing ? Math.Round(spacing, 6) : (double?)null,
+        CenterCoordinateM = zone.CenterCoordinateM,
+        ClearSpacingM = zone.ClearSpacingM,
     };
 
     /// <summary>Проверка одного сочетания в JSON.</summary>
@@ -203,14 +221,33 @@ public sealed class RebarDesignHandler : ITaskHandler
     {
         Index = combination.Index,
         Label = combination.Label,
-        N = Math.Round(combination.N, 6),
-        Mx = Math.Round(combination.Mx, 6),
-        My = Math.Round(combination.My, 6),
+        N = combination.N,
+        Mx = combination.Mx,
+        My = combination.My,
         Passed = combination.Passed,
         Utilization = Math.Round(combination.Utilization, 6),
         Governing = Camel(combination.Governing),
     };
 
     /// <summary>Имя значения перечисления в camelCase — как остальные поля JSON.</summary>
+    internal static object[] Alternatives(RebarDesignResult? result) =>
+        result?.Alternatives.Select(e => (object)new
+        {
+            Status = "ok", Zones = e.Zones.Select(ZoneJson), e.TotalAreaM2, e.Percent, e.Utilization,
+            e.WorstCombinationIndex, Combinations = e.Combinations.Select(CombinationJson),
+            Governing = Camel(e.Governing), result.IsBiaxial, result.CoverM, result.ExplicitPositions,
+            MassKgM = e.TotalAreaM2 * 7850, DeltaPercent = (e.TotalAreaM2 / result.TotalAreaM2 - 1) * 100
+        }).ToArray() ?? [];
+
+    internal static string? ReasonText(string? reason) =>
+        reason?.StartsWith("RebarDesign", StringComparison.Ordinal) == true ? Loc.S(reason) : reason;
+
+    internal static void Report(TaskRunContext? ctx, int done, int total) =>
+        ctx?.Progress?.Report(new CalcTaskProgress
+        {
+            Fraction = total > 0 ? (double)done / total : 0,
+            Message = string.Format(Loc.S("RebarDesignProgress"),done)
+        });
+
     static string Camel(Enum value) => JsonNamingPolicy.CamelCase.ConvertName(value.ToString());
 }

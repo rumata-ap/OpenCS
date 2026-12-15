@@ -8,6 +8,23 @@ namespace CScore.Tests.Design;
 public class RebarDesignSolverTests
 {
     [Fact]
+    public void SymmetricRows_CheckSpacingOnNarrowerTopEdge()
+    {
+        var model = TestModels.UniaxialRectangle();
+        var edges = model.Layout.Edges.Select(e => e.Kind == RebarDesignZoneKind.EdgeTop
+            ? e with { StartX = -0.05, EndX = 0.05, LengthM = 0.10 } : e).ToArray();
+        model = model with { Layout = model.Layout with { Edges = edges } };
+        var options = TestModels.Options() with
+        {
+            Symmetry = RebarDesignSymmetry.Mx, DiametersMm = [12, 16],
+            MinCount = 3, MaxCount = 4, MinSpacingM = 0.025, MinPercentOverride = 0.55,
+        };
+        var result = new RebarDesignSolver().Solve(model, options, [new LoadItem { N = -100 }]);
+        Assert.Equal(RebarDesignStatus.Ok, result.Status);
+        Assert.All(result.Zones, z => Assert.True(z.ClearSpacingM >= options.MinSpacingM));
+    }
+
+    [Fact]
     public void Evaluate_StrongCandidate_Passes()
     {
         var model = TestModels.UniaxialRectangle();
@@ -135,9 +152,20 @@ public class RebarDesignSolverTests
     }
 
     [Fact]
-    public void Solve_TeeUniaxial_Passes()
+    public void Solve_TeeUniaxial_RejectsCrowdedWeb()
     {
         var model = TestModels.UniaxialTee();
+        // На отметке −380 мм между крайними осями остаётся всего 17,3 мм.
+        var result = new RebarDesignSolver().Solve(model, TestModels.Options(),
+            [new LoadItem { N = -600, Mx = -120 }]);
+        Assert.Equal(RebarDesignStatus.NotPassed, result.Status);
+        Assert.Equal(0, result.VariantsChecked);
+    }
+
+    [Fact]
+    public void Solve_TeeUniaxial_Passes()
+    {
+        var model = TestModels.UniaxialTee(bottomY: -0.43);
         var result = new RebarDesignSolver().Solve(model, TestModels.Options(),
             [new LoadItem { N = -600, Mx = -120 }]);
 

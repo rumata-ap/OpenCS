@@ -54,7 +54,8 @@ public sealed class RebarDesignFemResultVM : ViewModelBase
     public Visibility DetailsVisibility => DetailsText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
     /// <summary>Есть ли сводки по сечениям (применять нечего, если нет).</summary>
-    public Visibility ApplyAllVisibility => _allSections.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility ApplyAllVisibility => _allSections.Any(row => row.CanApply && !row.Applied)
+        ? Visibility.Visible : Visibility.Collapsed;
 
     /// <summary>Применяет рекомендации всех сечений с подтверждением (кроме уже применённых).</summary>
     public ICommand ApplyAllCommand { get; }
@@ -172,7 +173,10 @@ public sealed class RebarDesignFemResultVM : ViewModelBase
     /// <returns>true — армирование применено (или уже было применено); false — причина показана пользователю.</returns>
     public bool ApplySection(RebarDesignFemSectionRow row)
     {
-        if (_app is null) return false;
+        if (_app is null || !row.CanApply) return false;
+        if (row.Applied) return true;
+        if (!_app.Notifier.Confirm(string.Format(Loc.S("RebarDesignConfirmReplace"), row.SectionText),
+                Loc.S("Confirmation"))) return false;
         if (!TryApply(row, out var section)) return false;
         RefreshAfterApply();
         _app.Notifier.Info(string.Format(Loc.S("RebarDesignResultAppliedFormat"), section!.Tag),
@@ -220,6 +224,17 @@ public sealed class RebarDesignFemResultVM : ViewModelBase
             return false;
         }
 
+        var db = ((IProjectContext)_app).Db;
+        var sets = row.ForceSetIds.Select(id => db.ForceSets.FirstOrDefault(f => f.Id == id)).OfType<ForceSet>().ToArray();
+        var loads = new List<LoadItem>();
+        foreach (int number in row.ElementNumbers)
+            foreach (var set in sets) loads.AddRange(set.BarRowsOfElements(number,number));
+        foreach (var set in sets) loads.AddRange(set.BarRowsOfElements(null,null));
+        if (sets.Length != row.ForceSetIds.Length || RebarDesignApplyService.FemSource(section,loads.OrderBy(l => l.SourceElementNum)) != row.Source)
+        {
+            _app.Notifier.Warning(Loc.S("RebarDesignStale"), Loc.S("RebarDesignResultTitle"));
+            return false;
+        }
         var result = new RebarDesignResult
         {
             Status = RebarDesignFemStatus.Parse(row.Status),
@@ -230,7 +245,7 @@ public sealed class RebarDesignFemResultVM : ViewModelBase
             Utilization = row.Utilization,
             VariantsChecked = row.VariantsChecked,
             IsBiaxial = row.IsBiaxial,
-            CoverM = row.CoverM,
+            CoverM = row.CoverM, ExplicitPositions = row.ExplicitPositions,
         };
         var service = new ParametricRcSectionProjectService(((IProjectContext)_app).Db);
         if (!RebarDesignApplyService.TryApply(section, result, service, out var error))
@@ -246,6 +261,7 @@ public sealed class RebarDesignFemResultVM : ViewModelBase
     /// <summary>Обновляет дерево сечений и помечает сечения изменёнными для сохранения проекта.</summary>
     void RefreshAfterApply()
     {
+        OnPropertyChanged(nameof(ApplyAllVisibility));
         _app!.RefreshSectionLiveCollections();
         _app.MarkDirty(SaveCategory.CrossSections);
     }
@@ -317,6 +333,9 @@ public sealed class RebarDesignFemResultVM : ViewModelBase
         var (zones, biaxial, coverM) = RecommendedOf(section);
         return new RebarDesignFemSectionRow(row => ApplySection(row))
         {
+            Source = Str(section,"source"),
+            ForceSetIds = section.TryGetProperty("forceSetIds",out var sets) ? sets.Deserialize<int[]>() ?? [] : [],
+            ElementNumbers = section.TryGetProperty("elementNumbers",out var numbers) ? numbers.Deserialize<int[]>() ?? [] : [],
             SectionId = Int(section, "sectionId"),
             SectionTag = Str(section, "sectionTag"),
             WorstElementId = NullableInt(section, "worstElementId"),
@@ -326,7 +345,7 @@ public sealed class RebarDesignFemResultVM : ViewModelBase
             Zones = zones,
             // Сводка несёт режим и защитный слой и рядом с рекомендацией, и внутри неё.
             IsBiaxial = biaxial ?? Bool(section, "isBiaxial"),
-            CoverM = coverM ?? Num(section, "coverM"),
+            ExplicitPositions = Bool(section, "explicitPositions"), CoverM = coverM ?? Num(section, "coverM"),
             TotalAreaM2 = Num(section, "totalAreaM2"),
             Percent = Num(section, "percent"),
             VariantsChecked = Int(section, "variantsChecked"),
@@ -360,7 +379,7 @@ public sealed class RebarDesignFemResultVM : ViewModelBase
                     positions.Add((Num(point, "x"), Num(point, "y")));
             zones.Add(new RebarDesignZoneResult(kind, Int(zone, "count"), Int(zone, "diameterMm"),
                 Num(zone, "areaM2"), positions,
-                NullableNum(zone, "centerCoordinateM"), NullableNum(zone, "clearSpacingM")));
+                NullableNum(zone, "centerCoordinateM"), NullableNum(zone, "clearSpacingM")) { Row = Math.Max(1,Int(zone,"row")), RowGapM = NullableNum(zone,"rowGapM") });
         }
         zones.Sort((x, y) => RebarDesignFemStatus.ZoneOrder(x.Kind).CompareTo(RebarDesignFemStatus.ZoneOrder(y.Kind)));
         return zones;
@@ -532,6 +551,9 @@ public sealed class RebarDesignFemSectionRow : ViewModelBase
     }
 
     /// <summary>Id расчётного сечения.</summary>
+    public string? Source { get; init; }
+    public int[] ForceSetIds { get; init; } = [];
+    public int[] ElementNumbers { get; init; } = [];
     public int SectionId { get; init; }
     /// <summary>Обозначение расчётного сечения.</summary>
     public string SectionTag { get; init; } = "";
@@ -549,6 +571,7 @@ public sealed class RebarDesignFemSectionRow : ViewModelBase
     public bool IsBiaxial { get; init; }
     /// <summary>Защитный слой рекомендации, м.</summary>
     public double CoverM { get; init; }
+    public bool ExplicitPositions { get; init; }
     /// <summary>Суммарная площадь продольной арматуры, м².</summary>
     public double TotalAreaM2 { get; init; }
     /// <summary>Процент армирования, %.</summary>
@@ -574,7 +597,7 @@ public sealed class RebarDesignFemSectionRow : ViewModelBase
     }
 
     /// <summary>Рекомендацию можно применить: есть зоны и подбор не ошибка.</summary>
-    public bool CanApply => Zones.Count > 0 && Status is "ok" or "not_passed";
+    public bool CanApply => Zones.Count > 0 && Status == "ok";
     /// <summary>Кнопка «Применить» видна.</summary>
     public Visibility ApplyVisibility => CanApply && !Applied ? Visibility.Visible : Visibility.Collapsed;
     /// <summary>Отметка «применено» видна.</summary>
