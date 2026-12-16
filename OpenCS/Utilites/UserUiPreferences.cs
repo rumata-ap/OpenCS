@@ -5,15 +5,23 @@ using System.Text.Json.Serialization;
 namespace OpenCS.Utilites;
 
 /// <summary>
-/// Настройки пользователя вне проекта (сейчас — язык интерфейса): файл <c>%APPDATA%\OpenCS\ui.json</c>. У одного
-/// человека проекты разные, а язык один, поэтому в базу проекта они не пишутся. Ошибки чтения и записи не мешают
-/// работе: при отказе берётся язык по умолчанию.
+/// Настройки пользователя вне проекта (язык интерфейса и список последних открытых проектов):
+/// файл <c>%APPDATA%\OpenCS\ui.json</c>. У одного человека проекты разные, а язык и история — общие,
+/// поэтому в базу проекта они не пишутся. Ошибки чтения и записи не мешают работе: при отказе
+/// берутся значения по умолчанию.
 /// </summary>
 public sealed class UserUiPreferences
 {
+    /// <summary>Сколько последних проектов хранить в меню «Файл → Последние».</summary>
+    public const int MaxRecentProjects = 10;
+
     /// <summary>Язык: «ru-RU» или «en-US»; null — по умолчанию (русский).</summary>
     [JsonPropertyName("language")]
     public string? Language { get; set; }
+
+    /// <summary>Последние открытые проекты от нового к старому (полные пути).</summary>
+    [JsonPropertyName("recentProjects")]
+    public List<string> RecentProjects { get; set; } = [];
 
     public static string DefaultPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "OpenCS", "ui.json");
@@ -24,7 +32,9 @@ public sealed class UserUiPreferences
         {
             path ??= DefaultPath;
             if (!File.Exists(path)) return new();
-            return JsonSerializer.Deserialize<UserUiPreferences>(File.ReadAllText(path)) ?? new();
+            var prefs = JsonSerializer.Deserialize<UserUiPreferences>(File.ReadAllText(path)) ?? new();
+            prefs.RecentProjects ??= [];
+            return prefs;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {

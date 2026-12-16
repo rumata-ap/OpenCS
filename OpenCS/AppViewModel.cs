@@ -52,6 +52,9 @@ namespace OpenCS
 
       readonly string databasePath;
 
+      /// <summary>Путь к файлу пользовательских настроек; null — не читать и не писать (тесты, изолированный запуск).</summary>
+      readonly string? uiPreferencesPath;
+
       /// <summary>
       /// Коллекция материалов типа «Бетон», отфильтрованная из <see cref="Materials"/>.
       /// Используется для привязки в представлениях, где требуется выбор только бетонных материалов.
@@ -139,6 +142,11 @@ namespace OpenCS
       /// Путь к текущему файлу проекта. null если проект ещё не был сохранён.
       /// </summary>
       public string? CurrentProjectPath { get; private set; }
+
+      /// <summary>
+      /// Последние открытые проекты (полные пути, от нового к старому) для меню «Файл → Последние».
+      /// </summary>
+      public ObservableCollection<string> RecentProjects { get; } = [];
 
       /// <summary>
       /// Признак несохранённых изменений (данные в памяти, требующие SaveAll).
@@ -1586,6 +1594,12 @@ namespace OpenCS
       /// </summary>
       public ICommand OpenProjectCommand { get; set; } = null!;
 
+      /// <summary>Команда открытия проекта из списка «Файл → Последние»; параметр — полный путь к файлу.</summary>
+      public ICommand OpenRecentProjectCommand { get; set; } = null!;
+
+      /// <summary>Команда очистки списка последних открытых проектов.</summary>
+      public ICommand ClearRecentProjectsCommand { get; set; } = null!;
+
       /// <summary>
       /// Команда сохранения проекта в текущий файл. Если файл не задан — выполняет SaveAs.
       /// </summary>
@@ -1727,11 +1741,13 @@ namespace OpenCS
       /// <param name="fileDialogService">Сервис файловых диалогов, инжектируемый в ViewModel.</param>
        /// <param name="notifier">Уведомления исполнителей расчётов; по умолчанию — окна сообщений WPF.</param>
        public AppViewModel(ILogService logService, IFileDialogService fileDialogService,
-                           string? databasePath = null, IUserNotifier? notifier = null)
+                           string? databasePath = null, IUserNotifier? notifier = null,
+                           string? uiPreferencesPath = null)
        {
           LogService = logService;
           FileDialogService = fileDialogService;
           Notifier = notifier ?? new WpfUserNotifier();
+          this.uiPreferencesPath = uiPreferencesPath;
           this.databasePath = string.IsNullOrWhiteSpace(databasePath)
              ? GetTempDbPath() : databasePath;
           SectionTreeItems = new System.Windows.Data.CompositeCollection
@@ -1750,6 +1766,7 @@ namespace OpenCS
           LoadSettingsFromDb();
           InitializeCollections();
            InitializeCommands();
+           LoadRecentProjects();
         }
 
       /// <summary>
@@ -2059,6 +2076,8 @@ namespace OpenCS
          DelContourCommand = new RelayCommand(DelContour);
          NewProjectCommand = new RelayCommand(NewProject);
          OpenProjectCommand = new RelayCommand(OpenProject);
+         OpenRecentProjectCommand = new RelayCommand(p => { if (p is string path) OpenRecentProject(path); });
+         ClearRecentProjectsCommand = new RelayCommand(_ => ClearRecentProjects());
          SaveProjectCommand = new RelayCommand(SaveProject);
          SaveAsProjectCommand = new RelayCommand(SaveAsProject);
           ExitCommand = new RelayCommand(Exit);
@@ -2252,16 +2271,102 @@ namespace OpenCS
          if (param == null || !int.TryParse(param.ToString(), out int lang)) return;
          SetLanguageDictionary(lang);
          // Выбор меню запоминается для следующих запусков (файл пользователя, не проект).
-         var prefs = Utilites.UserUiPreferences.Load();
+         var prefs = LoadUserPreferences();
          prefs.Language = lang == 1 ? "en-US" : "ru-RU";
-         prefs.Save();
+         SaveUserPreferences(prefs);
       }
 
       /// <summary>Язык из файла пользователя при старте; русский — словарь App.xaml по умолчанию, менять нечего.</summary>
       public void ApplyStartupLanguage()
       {
-         int lang = Utilites.UserUiPreferences.Load().LanguageIndex;
+         int lang = LoadUserPreferences().LanguageIndex;
          if (lang != 0) SetLanguageDictionary(lang);
+      }
+
+      UserUiPreferences LoadUserPreferences() =>
+         uiPreferencesPath == null ? new() : UserUiPreferences.Load(uiPreferencesPath);
+
+      void SaveUserPreferences(UserUiPreferences prefs)
+      {
+         if (uiPreferencesPath != null) prefs.Save(uiPreferencesPath);
+      }
+
+      /// <summary>Загружает сохранённый список последних проектов, нормализуя пути и отбрасывая дубликаты.</summary>
+      void LoadRecentProjects()
+      {
+         RecentProjects.Clear();
+         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+         foreach (string raw in LoadUserPreferences().RecentProjects)
+         {
+            string? path = NormalizeProjectPath(raw);
+            if (path == null || !seen.Add(path)) continue;
+            RecentProjects.Add(path);
+            if (RecentProjects.Count >= UserUiPreferences.MaxRecentProjects) break;
+         }
+      }
+
+      static string? NormalizeProjectPath(string? path)
+      {
+         if (string.IsNullOrWhiteSpace(path)) return null;
+         try { return Path.GetFullPath(path.Trim()); }
+         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException
+                                       or System.Security.SecurityException)
+         {
+            return null;
+         }
+      }
+
+      /// <summary>Сохраняет текущий список последних проектов в файл пользовательских настроек.</summary>
+      void SaveRecentProjects()
+      {
+         if (uiPreferencesPath == null) return;
+         var prefs = LoadUserPreferences();
+         prefs.RecentProjects = [.. RecentProjects];
+         SaveUserPreferences(prefs);
+      }
+
+      /// <summary>Добавляет проект в начало списка последних (без дубликатов, не длиннее лимита) и сохраняет его.</summary>
+      void RememberRecentProject(string path)
+      {
+         string? fullPath = NormalizeProjectPath(path);
+         if (fullPath == null) return;
+         for (int i = RecentProjects.Count - 1; i >= 0; i--)
+            if (string.Equals(RecentProjects[i], fullPath, StringComparison.OrdinalIgnoreCase))
+               RecentProjects.RemoveAt(i);
+         RecentProjects.Insert(0, fullPath);
+         while (RecentProjects.Count > UserUiPreferences.MaxRecentProjects)
+            RecentProjects.RemoveAt(RecentProjects.Count - 1);
+         SaveRecentProjects();
+      }
+
+      /// <summary>Открывает проект из списка последних; при ошибке предупреждает, а пропавший файл убирает из списка.</summary>
+      void OpenRecentProject(string path)
+      {
+         if (OpenProjectFromPath(path, out string? error)) return;
+         if (!File.Exists(path))
+         {
+            bool removed = RecentProjects.Remove(path);
+            if (!removed)
+               for (int i = RecentProjects.Count - 1; i >= 0; i--)
+                  if (string.Equals(RecentProjects[i], path, StringComparison.OrdinalIgnoreCase))
+                  {
+                     RecentProjects.RemoveAt(i);
+                     removed = true;
+                     break;
+                  }
+            if (removed) SaveRecentProjects();
+         }
+         if (!string.IsNullOrEmpty(error))
+            Notifier.Warning(error, Loc.S("OpenProject"));
+      }
+
+      /// <summary>Очищает список последних открытых проектов и сохраняет пустой список.</summary>
+      void ClearRecentProjects()
+      {
+         if (RecentProjects.Count == 0) return;
+         RecentProjects.Clear();
+         SaveRecentProjects();
+         LogService.Info(Loc.S("RecentProjectsCleared"));
       }
 
       /// <summary>
@@ -2945,6 +3050,7 @@ namespace OpenCS
             RefreshAfterLoad();
             LoadSettingsFromDb();
             CurrentProjectPath = path;
+            RememberRecentProject(path);
             OnPropertyChanged(nameof(ProjectTitle));
             OnPropertyChanged(nameof(ProjectFileName));
             LogService.Info(string.Format(Loc.S("ProjectOpened"), path));
@@ -2982,6 +3088,7 @@ namespace OpenCS
          {
              db.SaveAs(path);
              CurrentProjectPath = path;
+             RememberRecentProject(path);
              ClearDirty();
              OnPropertyChanged(nameof(ProjectTitle));
             OnPropertyChanged(nameof(ProjectFileName));

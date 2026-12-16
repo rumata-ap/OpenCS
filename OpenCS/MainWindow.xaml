@@ -165,6 +165,7 @@
          <MenuItem Header="{DynamicResource File}" Margin="3">
             <MenuItem Header="{DynamicResource New}" Command="{Binding NewProjectCommand}" />
             <MenuItem Header="{DynamicResource Open}" Command="{Binding OpenProjectCommand}" />
+            <MenuItem x:Name="recentProjectsMenu" Header="{DynamicResource RecentProjects}" />
             <Separator />
             <MenuItem Header="{DynamicResource Save}" Command="{Binding SaveProjectCommand}" InputGestureText="Ctrl+S" />
             <MenuItem Header="{DynamicResource SaveAs}" Command="{Binding SaveAsProjectCommand}" />

@@ -28,9 +28,12 @@ namespace OpenCS
          var logService = new LogService();
          var fileDialogService = new WpfFileDialogService();
 
-         DataContext = new AppViewModel(logService, fileDialogService);
+         DataContext = new AppViewModel(logService, fileDialogService,
+             uiPreferencesPath: Utilites.UserUiPreferences.DefaultPath);
          vm = (AppViewModel)DataContext;
          vm.ApplyStartupLanguage();
+         vm.RecentProjects.CollectionChanged += (_, _) => RebuildRecentProjectsMenu();
+         RebuildRecentProjectsMenu();
          // Горячие клавиши редактора схемы работают, где бы ни был фокус в окне (дерево, 3D, панели), кроме полей ввода.
          PreviewKeyDown += (_, e) =>
          {
@@ -63,8 +66,44 @@ namespace OpenCS
             if (e2.PropertyName == nameof(AppViewModel.CalcTasks))
                RebuildTasksRoot();
             else if (e2.PropertyName == nameof(AppViewModel.LangID))
+            {
                _tasksRoot?.RefreshLanguage();
+               RebuildRecentProjectsMenu();
+            }
          };
+      }
+
+      /// <summary>Пересобирает подменю «Файл → Последние» по текущему списку путей и языку интерфейса.</summary>
+      void RebuildRecentProjectsMenu()
+      {
+         recentProjectsMenu.Items.Clear();
+         if (vm.RecentProjects.Count == 0)
+         {
+            recentProjectsMenu.Items.Add(new MenuItem
+            {
+               Header = Utilites.Loc.S("NoRecentProjects"),
+               IsEnabled = false
+            });
+            return;
+         }
+
+         foreach (string path in vm.RecentProjects)
+         {
+            string name = System.IO.Path.GetFileName(path);
+            recentProjectsMenu.Items.Add(new MenuItem
+            {
+               Header = string.IsNullOrEmpty(name) ? path : name,
+               ToolTip = path,
+               Command = vm.OpenRecentProjectCommand,
+               CommandParameter = path
+            });
+         }
+         recentProjectsMenu.Items.Add(new Separator());
+         recentProjectsMenu.Items.Add(new MenuItem
+         {
+            Header = Utilites.Loc.S("ClearRecentProjects"),
+            Command = vm.ClearRecentProjectsCommand
+         });
       }
 
       void RebuildTasksRoot()

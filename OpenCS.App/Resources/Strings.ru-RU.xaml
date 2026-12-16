@@ -10,6 +10,10 @@
    <system:String x:Key="File">Файл</system:String>
    <system:String x:Key="New">Новый</system:String>
    <system:String x:Key="Open">Открыть</system:String>
+   <system:String x:Key="RecentProjects">Последние</system:String>
+   <system:String x:Key="NoRecentProjects">Нет последних файлов</system:String>
+   <system:String x:Key="ClearRecentProjects">Очистить список</system:String>
+   <system:String x:Key="RecentProjectsCleared">Список последних проектов очищен</system:String>
      <system:String x:Key="Save">Сохранить</system:String>
      <system:String x:Key="SaveAs">Сохранить как...</system:String>
      <system:String x:Key="Exit">Выход</system:String>

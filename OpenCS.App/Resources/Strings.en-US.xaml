@@ -10,6 +10,10 @@
    <system:String x:Key="File">File</system:String>
    <system:String x:Key="New">New</system:String>
    <system:String x:Key="Open">Open</system:String>
+   <system:String x:Key="RecentProjects">Recent</system:String>
+   <system:String x:Key="NoRecentProjects">No recent files</system:String>
+   <system:String x:Key="ClearRecentProjects">Clear list</system:String>
+   <system:String x:Key="RecentProjectsCleared">Recent projects list cleared</system:String>
    <system:String x:Key="Save">Save</system:String>
    <system:String x:Key="SaveAs">Save as...</system:String>
    <system:String x:Key="Exit">Exit</system:String>
