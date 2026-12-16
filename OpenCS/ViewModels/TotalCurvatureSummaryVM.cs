@@ -59,10 +59,10 @@ public sealed class TotalCurvatureSummaryVM : ViewModelBase
     public sealed record TotalCurvatureStiffnessRow(
         string StageLabel,
         string XcText, string YcText,
-        string EAText, string EIy0Text, string EIz0Text,
-        string EIycText, string EIzcText,
-        string EAelText, string EIyelText, string EIzelText,
-        string PhiEAText, string PhiEIyText, string PhiEIzText);
+        string EAText, string EIy0Text, string EIx0Text,
+        string EIycText, string EIxcText,
+        string EAelText, string EIyelText, string EIxelText,
+        string PhiEAText, string PhiEIyText, string PhiEIxText);
 
     public TotalCurvatureSummaryVM(
         CalcResult result,
@@ -208,15 +208,15 @@ public sealed class TotalCurvatureSummaryVM : ViewModelBase
             $"{stiffness.Yc_mm:+0.0;-0.0}  мм",
             $"{stiffness.EA_kN:F0}  кН",
             $"{stiffness.EIy0_kNm2:F2}  кН·м²",
-            $"{stiffness.EIz0_kNm2:F2}  кН·м²",
+            $"{stiffness.EIx0_kNm2:F2}  кН·м²",
             $"{stiffness.EIyc_kNm2:F2}  кН·м²",
-            $"{stiffness.EIzc_kNm2:F2}  кН·м²",
+            $"{stiffness.EIxc_kNm2:F2}  кН·м²",
             $"{stiffness.EAel_kN:F0}  кН",
             $"{stiffness.EIyel_kNm2:F2}  кН·м²",
-            $"{stiffness.EIzel_kNm2:F2}  кН·м²",
+            $"{stiffness.EIxel_kNm2:F2}  кН·м²",
             FmtRatio(stiffness.PhiEA),
             FmtRatio(stiffness.PhiEIy),
-            FmtRatio(stiffness.PhiEIz)));
+            FmtRatio(stiffness.PhiEIx)));
     }
 
     static string FmtRatio(double value) =>

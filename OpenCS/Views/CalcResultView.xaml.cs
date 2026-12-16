@@ -312,12 +312,12 @@ class FallbackSummaryVM
     public bool   HasStiffness   => false;
     public string XcText  => "—"; public string YcText  => "—";
     public string EAText  => "—"; public string EIy0Text => "—";
-    public string EIz0Text => "—"; public string EIycText => "—";
-    public string EIzcText => "—";
+    public string EIx0Text => "—"; public string EIycText => "—";
+    public string EIxcText => "—";
     public string EAelText => "—"; public string EIyelText => "—";
-    public string EIzelText => "—";
+    public string EIxelText => "—";
     public string PhiEAText => "—"; public string PhiEIyText => "—";
-    public string PhiEIzText => "—";
+    public string PhiEIxText => "—";
     public bool   HasRebar => false;
     public System.Collections.ObjectModel.ObservableCollection<StrainSummaryVM.RebarRow>
         RebarRows { get; } = [];

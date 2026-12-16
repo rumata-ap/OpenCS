@@ -54,16 +54,16 @@ public class FemSectionSummaryVM
     public string YcText => "—";
     public string EAText => "—";
     public string EIy0Text => "—";
-    public string EIz0Text => "—";
+    public string EIx0Text => "—";
     public string EIycText => "—";
-    public string EIzcText => "—";
+    public string EIxcText => "—";
 
     public string EAelText => "—";
     public string EIyelText => "—";
-    public string EIzelText => "—";
+    public string EIxelText => "—";
     public string PhiEAText => "—";
     public string PhiEIyText => "—";
-    public string PhiEIzText => "—";
+    public string PhiEIxText => "—";
 
     public bool HasRebar => RebarRows.Count > 0;
     public ObservableCollection<StrainSummaryVM.RebarRow> RebarRows { get; } = [];

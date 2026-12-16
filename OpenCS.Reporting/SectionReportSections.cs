@@ -185,12 +185,12 @@ public static class SectionReportSections
                     (IReadOnlyList<string>)["Yc", F(value.Yc_mm), "—", "мм"],
                     (IReadOnlyList<string>)["EA", F(value.EA_kN), F(value.EAel_kN), "кН"],
                     (IReadOnlyList<string>)["EIy₀", F(value.EIy0_kNm2), "—", "кН·м²"],
-                    (IReadOnlyList<string>)["EIz₀", F(value.EIz0_kNm2), "—", "кН·м²"],
+                    (IReadOnlyList<string>)["EIx₀", F(value.EIx0_kNm2), "—", "кН·м²"],
                     (IReadOnlyList<string>)["EIy (ц.т.)", F(value.EIyc_kNm2), F(value.EIyel_kNm2), "кН·м²"],
-                    (IReadOnlyList<string>)["EIz (ц.т.)", F(value.EIzc_kNm2), F(value.EIzel_kNm2), "кН·м²"],
+                    (IReadOnlyList<string>)["EIx (ц.т.)", F(value.EIxc_kNm2), F(value.EIxel_kNm2), "кН·м²"],
                     (IReadOnlyList<string>)["φEA", F(value.PhiEA), "—", "безразм."],
                     (IReadOnlyList<string>)["φEIy", F(value.PhiEIy), "—", "безразм."],
-                    (IReadOnlyList<string>)["φEIz", F(value.PhiEIz), "—", "безразм."]
+                    (IReadOnlyList<string>)["φEIx", F(value.PhiEIx), "—", "безразм."]
                 ]));
     }
 

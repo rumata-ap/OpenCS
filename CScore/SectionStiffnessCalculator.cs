@@ -4,13 +4,14 @@ using System.Linq;
 
 namespace CScore;
 
-/// <summary>Результат расчёта секущих и упругих жёсткостей сечения.</summary>
+/// <summary>Результат расчёта секущих и упругих жёсткостей сечения в осях сечения x–y:
+/// EIy — изгиб вокруг оси y (∫E·x²·dA), EIx — изгиб вокруг оси x (∫E·y²·dA).</summary>
 public readonly record struct SectionStiffnessResult(
     double Xc_mm, double Yc_mm,
-    double EA_kN, double EIy0_kNm2, double EIz0_kNm2,
-    double EIyc_kNm2, double EIzc_kNm2,
-    double EAel_kN, double EIyel_kNm2, double EIzel_kNm2,
-    double PhiEA, double PhiEIy, double PhiEIz);
+    double EA_kN, double EIy0_kNm2, double EIx0_kNm2,
+    double EIyc_kNm2, double EIxc_kNm2,
+    double EAel_kN, double EIyel_kNm2, double EIxel_kNm2,
+    double PhiEA, double PhiEIy, double PhiEIx);
 
 /// <summary>
 /// Рассчитывает жёсткости сечения по секущему модулю σ/ε.
@@ -38,8 +39,8 @@ public static class SectionStiffnessCalculator
 
         // Единицы ввода: площадь [м²], координаты [м], E [МПа=Н/мм²]
         // Единицы вывода: EA [кН], EI [кН·м²], ц.т. [мм]
-        double EA = 0, ESy = 0, ESz = 0, EIy = 0, EIz = 0;
-        double EAe = 0, ESye = 0, ESze = 0, EIye = 0, EIze = 0;
+        double EA = 0, ESy = 0, ESx = 0, EIy = 0, EIx = 0;
+        double EAe = 0, ESye = 0, ESxe = 0, EIye = 0, EIxe = 0;
 
         foreach (var (area, ka) in section.EnumerateAreas(k))
         {
@@ -62,8 +63,8 @@ public static class SectionStiffnessCalculator
                     double xMm = f.X * 1000;
                     double yMm = f.Y * 1000;
                     Acc(Es, E0, areaMm2, xMm, yMm,
-                        ref EA, ref ESy, ref ESz, ref EIy, ref EIz,
-                        ref EAe, ref ESye, ref ESze, ref EIye, ref EIze);
+                        ref EA, ref ESy, ref ESx, ref EIy, ref EIx,
+                        ref EAe, ref ESye, ref ESxe, ref EIye, ref EIxe);
                 }
             }
             else if (area.Hull != null && area.Category == AreaCategory.Region)
@@ -97,8 +98,8 @@ public static class SectionStiffnessCalculator
                     double Es = Math.Abs(eps) > 1e-9 ? Math.Abs(sig / eps) : E0;
                     double cellAreaMm2 = PolygonAreaMm2(cell);
                     Acc(Es, E0, cellAreaMm2, cxMm, cyMm,
-                        ref EA, ref ESy, ref ESz, ref EIy, ref EIz,
-                        ref EAe, ref ESye, ref ESze, ref EIye, ref EIze);
+                        ref EA, ref ESy, ref ESx, ref EIy, ref EIx,
+                        ref EAe, ref ESye, ref ESxe, ref EIye, ref EIxe);
                 }
             }
 
@@ -112,19 +113,19 @@ public static class SectionStiffnessCalculator
                 double xMm = f.X * 1000;
                 double yMm = f.Y * 1000;
                 Acc(Es, E0, areaMm2, xMm, yMm,
-                    ref EA, ref ESy, ref ESz, ref EIy, ref EIz,
-                    ref EAe, ref ESye, ref ESze, ref EIye, ref EIze);
+                    ref EA, ref ESy, ref ESx, ref EIy, ref EIx,
+                    ref EAe, ref ESye, ref ESxe, ref EIye, ref EIxe);
             }
         }
 
         if (EA < 1e-6) return null;
 
         double xc = ESy / EA;
-        double yc = ESz / EA;
+        double yc = ESx / EA;
         double EIyc = EIy - ESy * ESy / EA;
-        double EIzc = EIz - ESz * ESz / EA;
+        double EIxc = EIx - ESx * ESx / EA;
         double EIyelc = EAe > 1e-6 ? EIye - ESye * ESye / EAe : 0;
-        double EIzec = EAe > 1e-6 ? EIze - ESze * ESze / EAe : 0;
+        double EIxec = EAe > 1e-6 ? EIxe - ESxe * ESxe / EAe : 0;
 
         static double Ratio(double a, double b) =>
             b > 1e-6 ? a / b : double.NaN;
@@ -134,15 +135,15 @@ public static class SectionStiffnessCalculator
             Yc_mm: yc,
             EA_kN: EA / 1e3,
             EIy0_kNm2: EIy / 1e9,
-            EIz0_kNm2: EIz / 1e9,
+            EIx0_kNm2: EIx / 1e9,
             EIyc_kNm2: EIyc / 1e9,
-            EIzc_kNm2: EIzc / 1e9,
+            EIxc_kNm2: EIxc / 1e9,
             EAel_kN: EAe / 1e3,
             EIyel_kNm2: EIyelc / 1e9,
-            EIzel_kNm2: EIzec / 1e9,
+            EIxel_kNm2: EIxec / 1e9,
             PhiEA: Ratio(EA, EAe),
             PhiEIy: Ratio(EIyc, EIyelc),
-            PhiEIz: Ratio(EIzc, EIzec));
+            PhiEIx: Ratio(EIxc, EIxec));
     }
 
     static List<double> BuildSteps(double lo, double hi, double step)
@@ -190,20 +191,20 @@ public static class SectionStiffnessCalculator
 
     static void Acc(
         double Es, double E0, double areaMm2, double xMm, double yMm,
-        ref double EA, ref double ESy, ref double ESz,
-        ref double EIy, ref double EIz,
-        ref double EAe, ref double ESye, ref double ESze,
-        ref double EIye, ref double EIze)
+        ref double EA, ref double ESy, ref double ESx,
+        ref double EIy, ref double EIx,
+        ref double EAe, ref double ESye, ref double ESxe,
+        ref double EIye, ref double EIxe)
     {
         EA += Es * areaMm2;
         ESy += Es * areaMm2 * xMm;
-        ESz += Es * areaMm2 * yMm;
+        ESx += Es * areaMm2 * yMm;
         EIy += Es * areaMm2 * xMm * xMm;
-        EIz += Es * areaMm2 * yMm * yMm;
+        EIx += Es * areaMm2 * yMm * yMm;
         EAe += E0 * areaMm2;
         ESye += E0 * areaMm2 * xMm;
-        ESze += E0 * areaMm2 * yMm;
+        ESxe += E0 * areaMm2 * yMm;
         EIye += E0 * areaMm2 * xMm * xMm;
-        EIze += E0 * areaMm2 * yMm * yMm;
+        EIxe += E0 * areaMm2 * yMm * yMm;
     }
 }

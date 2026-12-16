@@ -105,12 +105,12 @@
                               <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding EAText}" FontFamily="Consolas" Margin="0,1"/>
                               <TextBlock Grid.Row="1" Grid.Column="2" Text="{DynamicResource TotalCurvature_StiffnessEIy0}" Foreground="Gray" Margin="0,1"/>
                               <TextBlock Grid.Row="1" Grid.Column="3" Text="{Binding EIy0Text}" FontFamily="Consolas" Margin="0,1"/>
-                              <TextBlock Grid.Row="2" Grid.Column="0" Text="{DynamicResource TotalCurvature_StiffnessEIz0}" Foreground="Gray" Margin="0,1"/>
-                              <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding EIz0Text}" FontFamily="Consolas" Margin="0,1"/>
+                              <TextBlock Grid.Row="2" Grid.Column="0" Text="{DynamicResource TotalCurvature_StiffnessEIx0}" Foreground="Gray" Margin="0,1"/>
+                              <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding EIx0Text}" FontFamily="Consolas" Margin="0,1"/>
                               <TextBlock Grid.Row="2" Grid.Column="2" Text="{DynamicResource TotalCurvature_StiffnessEIyc}" Foreground="Gray" Margin="0,1"/>
                               <TextBlock Grid.Row="2" Grid.Column="3" Text="{Binding EIycText}" FontFamily="Consolas" Margin="0,1"/>
-                              <TextBlock Grid.Row="3" Grid.Column="0" Text="{DynamicResource TotalCurvature_StiffnessEIzc}" Foreground="Gray" Margin="0,1"/>
-                              <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding EIzcText}" FontFamily="Consolas" Margin="0,1"/>
+                              <TextBlock Grid.Row="3" Grid.Column="0" Text="{DynamicResource TotalCurvature_StiffnessEIxc}" Foreground="Gray" Margin="0,1"/>
+                              <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding EIxcText}" FontFamily="Consolas" Margin="0,1"/>
                            </Grid>
                         </StackPanel>
                      </DataTemplate>
@@ -143,14 +143,14 @@
                            <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding EAelText}" FontFamily="Consolas" Margin="0,1"/>
                            <TextBlock Grid.Row="0" Grid.Column="2" Text="{DynamicResource TotalCurvature_StiffnessEIyel}" Foreground="Gray" Margin="0,1"/>
                            <TextBlock Grid.Row="0" Grid.Column="3" Text="{Binding EIyelText}" FontFamily="Consolas" Margin="0,1"/>
-                           <TextBlock Grid.Row="1" Grid.Column="0" Text="{DynamicResource TotalCurvature_StiffnessEIzel}" Foreground="Gray" Margin="0,1"/>
-                           <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding EIzelText}" FontFamily="Consolas" Margin="0,1"/>
+                           <TextBlock Grid.Row="1" Grid.Column="0" Text="{DynamicResource TotalCurvature_StiffnessEIxel}" Foreground="Gray" Margin="0,1"/>
+                           <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding EIxelText}" FontFamily="Consolas" Margin="0,1"/>
                            <TextBlock Grid.Row="1" Grid.Column="2" Text="{DynamicResource TotalCurvature_StiffnessPhiEA}" Foreground="Gray" Margin="0,1"/>
                            <TextBlock Grid.Row="1" Grid.Column="3" Text="{Binding PhiEAText}" FontFamily="Consolas" Margin="0,1"/>
                            <TextBlock Grid.Row="2" Grid.Column="0" Text="{DynamicResource TotalCurvature_StiffnessPhiEIy}" Foreground="Gray" Margin="0,1"/>
                            <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding PhiEIyText}" FontFamily="Consolas" Margin="0,1"/>
-                           <TextBlock Grid.Row="2" Grid.Column="2" Text="{DynamicResource TotalCurvature_StiffnessPhiEIz}" Foreground="Gray" Margin="0,1"/>
-                           <TextBlock Grid.Row="2" Grid.Column="3" Text="{Binding PhiEIzText}" FontFamily="Consolas" Margin="0,1"/>
+                           <TextBlock Grid.Row="2" Grid.Column="2" Text="{DynamicResource TotalCurvature_StiffnessPhiEIx}" Foreground="Gray" Margin="0,1"/>
+                           <TextBlock Grid.Row="2" Grid.Column="3" Text="{Binding PhiEIxText}" FontFamily="Consolas" Margin="0,1"/>
                         </Grid>
                      </StackPanel>
                   </DataTemplate>

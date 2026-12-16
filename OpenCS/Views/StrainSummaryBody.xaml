@@ -199,12 +199,12 @@
             <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding EAText}"   FontFamily="Consolas" Margin="0,1"/>
             <TextBlock Grid.Row="4" Grid.Column="0" Text="EIy₀" Foreground="Gray" Margin="0,1"/>
             <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding EIy0Text}" FontFamily="Consolas" Margin="0,1"/>
-            <TextBlock Grid.Row="5" Grid.Column="0" Text="EIz₀" Foreground="Gray" Margin="0,1"/>
-            <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding EIz0Text}" FontFamily="Consolas" Margin="0,1"/>
+            <TextBlock Grid.Row="5" Grid.Column="0" Text="EIx₀" Foreground="Gray" Margin="0,1"/>
+            <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding EIx0Text}" FontFamily="Consolas" Margin="0,1"/>
             <TextBlock Grid.Row="6" Grid.Column="0" Text="EIy (ц.т.)" Foreground="Gray" Margin="0,1"/>
             <TextBlock Grid.Row="6" Grid.Column="1" Text="{Binding EIycText}" FontFamily="Consolas" Margin="0,1"/>
-            <TextBlock Grid.Row="7" Grid.Column="0" Text="EIz (ц.т.)" Foreground="Gray" Margin="0,1"/>
-            <TextBlock Grid.Row="7" Grid.Column="1" Text="{Binding EIzcText}" FontFamily="Consolas" Margin="0,1"/>
+            <TextBlock Grid.Row="7" Grid.Column="0" Text="EIx (ц.т.)" Foreground="Gray" Margin="0,1"/>
+            <TextBlock Grid.Row="7" Grid.Column="1" Text="{Binding EIxcText}" FontFamily="Consolas" Margin="0,1"/>
          </Grid>
       </GroupBox>
 
@@ -230,14 +230,14 @@
             <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding EAelText}"  FontFamily="Consolas" Margin="0,1"/>
             <TextBlock Grid.Row="1" Grid.Column="0" Text="EIy,упр" Foreground="Gray" Margin="0,1"/>
             <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding EIyelText}" FontFamily="Consolas" Margin="0,1"/>
-            <TextBlock Grid.Row="2" Grid.Column="0" Text="EIz,упр" Foreground="Gray" Margin="0,1"/>
-            <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding EIzelText}" FontFamily="Consolas" Margin="0,1"/>
+            <TextBlock Grid.Row="2" Grid.Column="0" Text="EIx,упр" Foreground="Gray" Margin="0,1"/>
+            <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding EIxelText}" FontFamily="Consolas" Margin="0,1"/>
             <TextBlock Grid.Row="4" Grid.Column="0" Text="φEA"  Foreground="Gray" Margin="0,1"/>
             <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding PhiEAText}"  FontFamily="Consolas" Margin="0,1"/>
             <TextBlock Grid.Row="5" Grid.Column="0" Text="φEIy" Foreground="Gray" Margin="0,1"/>
             <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding PhiEIyText}" FontFamily="Consolas" Margin="0,1"/>
-            <TextBlock Grid.Row="6" Grid.Column="0" Text="φEIz" Foreground="Gray" Margin="0,1"/>
-            <TextBlock Grid.Row="6" Grid.Column="1" Text="{Binding PhiEIzText}" FontFamily="Consolas" Margin="0,1"/>
+            <TextBlock Grid.Row="6" Grid.Column="0" Text="φEIx" Foreground="Gray" Margin="0,1"/>
+            <TextBlock Grid.Row="6" Grid.Column="1" Text="{Binding PhiEIxText}" FontFamily="Consolas" Margin="0,1"/>
          </Grid>
       </GroupBox>
 

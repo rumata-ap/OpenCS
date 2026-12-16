@@ -65,18 +65,18 @@ namespace OpenCS.ViewModels
         public string YcText   { get; }
         public string EAText   { get; }
         public string EIy0Text { get; }
-        public string EIz0Text { get; }
+        public string EIx0Text { get; }
         public string EIycText { get; }
-        public string EIzcText { get; }
+        public string EIxcText { get; }
         public bool   HasStiffness { get; }
 
         // ── Упругие жёсткости ─────────────────────────────────────────
         public string EAelText   { get; }
         public string EIyelText  { get; }
-        public string EIzelText  { get; }
+        public string EIxelText  { get; }
         public string PhiEAText  { get; }
         public string PhiEIyText { get; }
-        public string PhiEIzText { get; }
+        public string PhiEIxText { get; }
 
         // ── Арматура ──────────────────────────────────────────────────
         public ObservableCollection<RebarRow> RebarRows { get; } = [];
@@ -221,20 +221,20 @@ namespace OpenCS.ViewModels
                 YcText   = $"{value.Yc_mm:+0.0;-0.0}  мм";
                 EAText   = $"{value.EA_kN:F0}  кН";
                 EIy0Text = $"{value.EIy0_kNm2:F2}  кН·м²";
-                EIz0Text = $"{value.EIz0_kNm2:F2}  кН·м²";
+                EIx0Text = $"{value.EIx0_kNm2:F2}  кН·м²";
                 EIycText = $"{value.EIyc_kNm2:F2}  кН·м²";
-                EIzcText = $"{value.EIzc_kNm2:F2}  кН·м²";
+                EIxcText = $"{value.EIxc_kNm2:F2}  кН·м²";
                 EAelText   = $"{value.EAel_kN:F0}  кН";
                 EIyelText  = $"{value.EIyel_kNm2:F2}  кН·м²";
-                EIzelText  = $"{value.EIzel_kNm2:F2}  кН·м²";
+                EIxelText  = $"{value.EIxel_kNm2:F2}  кН·м²";
                 PhiEAText  = FmtRatio(value.PhiEA);
                 PhiEIyText = FmtRatio(value.PhiEIy);
-                PhiEIzText = FmtRatio(value.PhiEIz);
+                PhiEIxText = FmtRatio(value.PhiEIx);
             }
             else
             {
-                XcText = YcText = EAText = EIy0Text = EIz0Text = EIycText = EIzcText = "—";
-                EAelText = EIyelText = EIzelText = PhiEAText = PhiEIyText = PhiEIzText = "—";
+                XcText = YcText = EAText = EIy0Text = EIx0Text = EIycText = EIxcText = "—";
+                EAelText = EIyelText = EIxelText = PhiEAText = PhiEIyText = PhiEIxText = "—";
             }
 
             // Арматура — точечные фибры
@@ -340,8 +340,8 @@ namespace OpenCS.ViewModels
         {
             // Единицы ввода: площадь [м²], координаты [м], E [МПа=Н/мм²]
             // Единицы вывода: EA [кН], EI [кН·м²], ц.т. [мм]
-            double EA  = 0, ESy = 0, ESz = 0, EIy = 0, EIz = 0;
-            double EAe = 0, ESye= 0, ESze= 0, EIye= 0, EIze= 0;
+            double EA  = 0, ESy = 0, ESx = 0, EIy = 0, EIx = 0;
+            double EAe = 0, ESye= 0, ESxe= 0, EIye= 0, EIxe= 0;
 
             foreach (var (area, ka) in section.EnumerateAreas(k))
             {
@@ -362,8 +362,8 @@ namespace OpenCS.ViewModels
                         double xmm  = f.X * 1000;
                         double ymm  = f.Y * 1000;
                         Acc(Es, E0, amm2, xmm, ymm,
-                            ref EA, ref ESy, ref ESz, ref EIy, ref EIz,
-                            ref EAe, ref ESye, ref ESze, ref EIye, ref EIze);
+                            ref EA, ref ESy, ref ESx, ref EIy, ref EIx,
+                            ref EAe, ref ESye, ref ESxe, ref EIye, ref EIxe);
                     }
                 }
                 else if (area.Hull != null && area.Category == AreaCategory.Region)
@@ -394,8 +394,8 @@ namespace OpenCS.ViewModels
                         double Es = Math.Abs(eps_c) > 1e-9 ? Math.Abs(sig_c / eps_c) : E0;
                         double cellAmm2 = PolygonAreaMm2(cell);
                         Acc(Es, E0, cellAmm2, cx_mm, cy_mm,
-                            ref EA, ref ESy, ref ESz, ref EIy, ref EIz,
-                            ref EAe, ref ESye, ref ESze, ref EIye, ref EIze);
+                            ref EA, ref ESy, ref ESx, ref EIy, ref EIx,
+                            ref EAe, ref ESye, ref ESxe, ref EIye, ref EIxe);
                     }
                 }
 
@@ -407,19 +407,19 @@ namespace OpenCS.ViewModels
                     double xmm  = f.X * 1000;
                     double ymm  = f.Y * 1000;
                     Acc(Es, E0, amm2, xmm, ymm,
-                        ref EA, ref ESy, ref ESz, ref EIy, ref EIz,
-                        ref EAe, ref ESye, ref ESze, ref EIye, ref EIze);
+                        ref EA, ref ESy, ref ESx, ref EIy, ref EIx,
+                        ref EAe, ref ESye, ref ESxe, ref EIye, ref EIxe);
                 }
             }
 
             if (EA < 1e-6) return null;
 
             double xc = ESy / EA;
-            double yc = ESz / EA;
+            double yc = ESx / EA;
             double EIyc = EIy - ESy * ESy / EA;
-            double EIzc = EIz - ESz * ESz / EA;
+            double EIxc = EIx - ESx * ESx / EA;
             double EIyec = EAe > 1e-6 ? EIye - ESye * ESye / EAe : 0;
-            double EIzec = EAe > 1e-6 ? EIze - ESze * ESze / EAe : 0;
+            double EIxec = EAe > 1e-6 ? EIxe - ESxe * ESxe / EAe : 0;
 
             static double Ratio(double a, double b) =>
                 b > 1e-6 ? a / b : double.NaN;
@@ -429,15 +429,15 @@ namespace OpenCS.ViewModels
                 Yc_mm:      yc,
                 EA_kN:      EA   / 1e3,
                 EIy0_kNm2:  EIy  / 1e9,
-                EIz0_kNm2:  EIz  / 1e9,
+                EIx0_kNm2:  EIx  / 1e9,
                 EIyc_kNm2:  EIyc / 1e9,
-                EIzc_kNm2:  EIzc / 1e9,
+                EIxc_kNm2:  EIxc / 1e9,
                 EAel_kN:    EAe   / 1e3,
                 EIyel_kNm2: EIyec / 1e9,
-                EIzel_kNm2: EIzec / 1e9,
+                EIxel_kNm2: EIxec / 1e9,
                 PhiEA:      Ratio(EA,   EAe),
                 PhiEIy:     Ratio(EIyc, EIyec),
-                PhiEIz:     Ratio(EIzc, EIzec));
+                PhiEIx:     Ratio(EIxc, EIxec));
         }
 
         static List<double> BuildSteps(double lo, double hi, double step)
@@ -482,28 +482,28 @@ namespace OpenCS.ViewModels
         }
 
         static void Acc(double Es, double E0, double amm2, double xmm, double ymm,
-            ref double EA,  ref double ESy,  ref double ESz,
-            ref double EIy, ref double EIz,
-            ref double EAe, ref double ESye, ref double ESze,
-            ref double EIye, ref double EIze)
+            ref double EA,  ref double ESy,  ref double ESx,
+            ref double EIy, ref double EIx,
+            ref double EAe, ref double ESye, ref double ESxe,
+            ref double EIye, ref double EIxe)
         {
             EA  += Es * amm2;
             ESy += Es * amm2 * xmm;
-            ESz += Es * amm2 * ymm;
+            ESx += Es * amm2 * ymm;
             EIy += Es * amm2 * xmm * xmm;
-            EIz += Es * amm2 * ymm * ymm;
+            EIx += Es * amm2 * ymm * ymm;
             EAe  += E0 * amm2;
             ESye += E0 * amm2 * xmm;
-            ESze += E0 * amm2 * ymm;
+            ESxe += E0 * amm2 * ymm;
             EIye += E0 * amm2 * xmm * xmm;
-            EIze += E0 * amm2 * ymm * ymm;
+            EIxe += E0 * amm2 * ymm * ymm;
         }
 
         record StiffnessResult(
             double Xc_mm, double Yc_mm,
-            double EA_kN, double EIy0_kNm2, double EIz0_kNm2,
-            double EIyc_kNm2, double EIzc_kNm2,
-            double EAel_kN, double EIyel_kNm2, double EIzel_kNm2,
-            double PhiEA, double PhiEIy, double PhiEIz);
+            double EA_kN, double EIy0_kNm2, double EIx0_kNm2,
+            double EIyc_kNm2, double EIxc_kNm2,
+            double EAel_kN, double EIyel_kNm2, double EIxel_kNm2,
+            double PhiEA, double PhiEIy, double PhiEIx);
     }
 }
