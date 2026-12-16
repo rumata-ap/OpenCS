@@ -2065,6 +2065,9 @@
    <system:String x:Key="StrainStateBatch_StatusNotConverged">No</system:String>
    <system:String x:Key="StrainStateBatch_StatusNotApplicable">Not applicable</system:String>
     <system:String x:Key="CalcTaskKind_strength_ndm_batch">Strength check (full set)</system:String>
+    <system:String x:Key="CalcTaskKind_rebar_design">Longitudinal reinforcement design (nonlinear deformation model)</system:String>
+    <system:String x:Key="CalcTaskKind_rebar_design_batch">Longitudinal reinforcement design (nonlinear deformation model, full set)</system:String>
+    <system:String x:Key="RebarDesignSectionHint">Select a parametric reinforced concrete section for reinforcement design.</system:String>
     <system:String x:Key="StrengthNDMBatch_TabRows">Set rows</system:String>
     <system:String x:Key="StrengthNDMBatch_SummaryFormat">Total: {0}, passed: {1}, failed: {2}, not converged: {3}</system:String>
     <system:String x:Key="StrengthNDM_Passed">Yes</system:String>
@@ -2612,7 +2615,8 @@
     <system:String x:Key="RebarDesignResultSketchTitle">Sketch of the designed reinforcement</system:String>
     <system:String x:Key="RebarDesignResultZonesTitle">Reinforcement by zone</system:String>
     <system:String x:Key="RebarDesignResultCombinationsTitle">Load combination check</system:String>
-    <system:String x:Key="RebarDesignResultSummaryFormat">ΣAs = {0} cm² · μ = {1} %{2}&#10;Max utilization = {3} · governing combination #{4}&#10;Checked {5} layouts in {6} ms</system:String>
+    <system:String x:Key="RebarDesignResultSummaryFormat">ΣAs = {0} cm² · μ = {1} % · Max utilization = {3}{2} · {4} layouts in {5} ms</system:String>
+    <system:String x:Key="RebarDesignGoverningSummary">Governing combination #{0}</system:String>
     <system:String x:Key="RebarDesignAxisDistance"> · distance to bar centres {0:0.##} mm</system:String>
     <system:String x:Key="RebarDesignColCoordinate">Row axis, mm</system:String>
     <system:String x:Key="RebarDesignResultNoWorst">—</system:String>
@@ -9319,7 +9323,7 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="RebarDesignCopy">Create section</system:String>
     <system:String x:Key="RebarDesignCopyName">{0} — design {1}</system:String>
     <system:String x:Key="RebarDesignRowGap">Row gap, mm</system:String>
-    <system:String x:Key="RebarDesignZoom">Scroll to zoom, double-click to reset</system:String>
+    <system:String x:Key="RebarDesignZoom">Ctrl + wheel to zoom · Double-click to reset</system:String>
     <system:String x:Key="RebarDesignPolar">Circular row</system:String>
     <system:String x:Key="RebarDesignLimits">Verify the applicability of η, exposure cover and other member detailing requirements.</system:String>
     <system:String x:Key="RebarDesignFlangeBelow">Bottom flange</system:String>

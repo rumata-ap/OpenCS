@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using CScore;
 using OpenCS.Utilites;
@@ -32,16 +33,17 @@ public sealed class RebarDesignSketch : Canvas
     List<IReadOnlyList<(double X, double Y)>> _contours = [];
     List<RebarDesignSketchZone> _zones = [];
 
-    /// <summary>Создаёт пустой холст эскиза.</summary>
     double zoom = 1;
     Vector offset;
     Point? drag;
 
+    /// <summary>Колесо прокручивает страницу, масштаб меняется только с Ctrl.</summary>
     public RebarDesignSketch()
     {
         ClipToBounds = true;
         MouseWheel += (_, e) =>
         {
+            if ((Keyboard.Modifiers & ModifierKeys.Control) == 0) return;
             double next = Math.Clamp(zoom*Math.Pow(1.15,e.Delta/120.0),1,12);
             var cursor = e.GetPosition(this) - new Point(ActualWidth/2, ActualHeight/2);
             offset = next == 1 ? default : cursor - (cursor-offset)*(next/zoom);
@@ -101,8 +103,8 @@ public sealed class RebarDesignSketch : Canvas
         double minX = points.Min(point => point.X), maxX = points.Max(point => point.X);
         double minY = points.Min(point => point.Y), maxY = points.Max(point => point.Y);
         double width = Math.Max(maxX - minX, 1e-6), height = Math.Max(maxY - minY, 1e-6);
-        const double pad = 36;
-        double scale = zoom * Math.Min((ActualWidth - 2 * pad) / width, (ActualHeight - 2 * pad) / height);
+        const double side = 52, vertical = 34;
+        double scale = zoom * Math.Min((ActualWidth - 2 * side) / width, (ActualHeight - 2 * vertical) / height);
         if (!double.IsFinite(scale) || scale <= 0) return;
 
         double left = (ActualWidth - width * scale) / 2, top = (ActualHeight - height * scale) / 2;
@@ -133,33 +135,42 @@ public sealed class RebarDesignSketch : Canvas
             double cover = _zones.Min(z => z.Positions.Min(p =>
                 _contours.Min(contour => DistanceToContour(contour,p))) - z.DiameterM/2);
             var label = Formatted(string.Format(Loc.S("RebarDesignCoverDimension"),cover*1000));
-            dc.DrawText(label,new Point((ActualWidth-label.Width)/2,1));
+            label.MaxTextWidth = ActualWidth - 4;
+            label.TextAlignment = TextAlignment.Center;
+            dc.DrawText(label,new Point(2,1));
         }
 
-        var center = Map(((minX + maxX) / 2, (minY + maxY) / 2));
+        var labels = new List<(Point Anchor, FormattedText Text)>();
         foreach (var zone in _zones)
         {
             double radius = Math.Max(2.5, zone.DiameterM * scale / 2);
             foreach (var position in zone.Positions)
                 dc.DrawEllipse(RebarBrush, OutlinePen, Map(position), radius, radius);
 
-            if (!string.IsNullOrWhiteSpace(zone.Label))
-                DrawLabel(dc, Map(Centroid(zone.Positions)), center, Formatted(zone.Label));
+            if (string.IsNullOrWhiteSpace(zone.Label)) continue;
+            var end = zone.Positions.MaxBy(p => p.X);
+            labels.Add((Map(end), Formatted(zone.Label)));
+        }
+        DrawLabels(dc, labels, Map((maxX,maxY)).X + 10);
+    }
+
+    /// <summary>Разносит выноски рядов по высоте за контуром, отдельно от размеров и защитного слоя.</summary>
+    void DrawLabels(DrawingContext dc, List<(Point Anchor, FormattedText Text)> labels, double x)
+    {
+        labels.Sort((a,b) => a.Anchor.Y.CompareTo(b.Anchor.Y));
+        double next = 22;
+        double remaining = labels.Sum(item => item.Text.Height + 2);
+        foreach (var (anchor, text) in labels)
+        {
+            double y = Math.Max(next, Math.Min(anchor.Y - text.Height / 2, ActualHeight - remaining));
+            dc.DrawLine(DimensionLeader, anchor, new Point(x - 2, y + text.Height / 2));
+            dc.DrawText(text, new Point(x, y));
+            next = y + text.Height + 2;
+            remaining -= text.Height + 2;
         }
     }
 
-    /// <summary>Подпись зоны сдвигается от центра сечения наружу, чтобы не перекрыть стержни.</summary>
-    static void DrawLabel(DrawingContext dc, Point anchor, Point center, FormattedText text)
-    {
-        Vector direction = anchor - center;
-        if (direction.Length < 1e-6) direction = new Vector(0, -1);
-        direction.Normalize();
-        Point origin = anchor + direction * (12 + Math.Max(text.Width, text.Height) / 2)
-            - new Vector(text.Width / 2, text.Height / 2);
-        var background = new Rect(origin.X - 2, origin.Y - 1, text.Width + 4, text.Height + 2);
-        dc.DrawRectangle(LabelBackground, null, background);
-        dc.DrawText(text, origin);
-    }
+    static readonly Pen DimensionLeader = Freeze(new Pen(Brushes.SlateGray, .75));
 
     static double DistanceToContour(IReadOnlyList<(double X,double Y)> contour, (double X,double Y) point)
     {
@@ -178,9 +189,6 @@ public sealed class RebarDesignSketch : Canvas
         }
         return min;
     }
-
-    static (double X, double Y) Centroid(IReadOnlyList<(double X, double Y)> points) =>
-        (points.Average(point => point.X), points.Average(point => point.Y));
 
     static FormattedText Formatted(string text) => new(
         text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,

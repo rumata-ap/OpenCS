@@ -48,7 +48,20 @@ public partial class RebarDesignResultView : UserControl
     {
         if (Alternatives.SelectedItem is not RebarDesignResultVM vm) return;
         DataContext = _vm = vm;
+        AppliedText.Visibility = Visibility.Collapsed;
         Sketch.SetData(ContoursOf(_section),vm.SketchZones);
+    }
+
+    // В узкой области результатов освобождаем всю ширину для таблиц.
+    void LayoutDetails(object sender, SizeChangedEventArgs e)
+    {
+        if (!e.WidthChanged) return;
+        bool stacked = e.NewSize.Width < 900;
+        Grid.SetRow(PreviewBox, stacked ? 0 : 1);
+        Grid.SetColumnSpan(PreviewBox, stacked ? 2 : 1);
+        Grid.SetColumn(Tables, stacked || !_vm.HasZones ? 0 : 1);
+        Grid.SetColumnSpan(Tables, stacked || !_vm.HasZones ? 2 : 1);
+        PreviewBox.Margin = stacked ? new Thickness(0,0,0,6) : new Thickness(0,0,6,0);
     }
 
     /// <summary>Применяет подобранное армирование к сечению задачи и обновляет дерево проекта.</summary>
@@ -75,6 +88,7 @@ public partial class RebarDesignResultView : UserControl
 
         _app.RefreshSectionLiveCollections();
         _app.MarkDirty(SaveCategory.CrossSections);
+        AppliedText.Visibility = Visibility.Visible;
         if (copy)
         {
             AppliedText.Text = db.CrossSections.Last().Tag;
@@ -165,8 +179,10 @@ public sealed class RebarDesignResultVM : ViewModelBase
     public string Reason { get; }
     /// <summary>Есть ли причина для показа.</summary>
     public bool HasReason => !string.IsNullOrWhiteSpace(Reason);
-    /// <summary>Итоговая строка: ΣAs, процент, защитный слой, Кисп, худшее сочетание.</summary>
+    /// <summary>Площадь, процент армирования, Кисп и время поиска.</summary>
     public string SummaryText { get; }
+    /// <summary>Номер и название определяющего сочетания.</summary>
+    public string WorstCombinationText { get; }
     /// <summary>Зоны армирования.</summary>
     public ObservableCollection<RebarDesignZoneRow> Zones { get; } = [];
     /// <summary>Есть ли зоны.</summary>
@@ -314,12 +330,12 @@ public sealed class RebarDesignResultVM : ViewModelBase
                 + (string.IsNullOrWhiteSpace(label) ? "" : $" — {label}");
         }
 
+        WorstCombinationText = string.Format(ci, Loc.S("RebarDesignGoverningSummary"), worst);
         SummaryText = zones.Count == 0 ? "" : string.Format(ci, Loc.S("RebarDesignResultSummaryFormat"),
             (Result.TotalAreaM2 * Cm2).ToString("F2", ci),
             Result.Percent.ToString("F2", ci),
             Result.IsBiaxial && Result.CoverM > 0 ? string.Format(ci, Loc.S("RebarDesignAxisDistance"), Result.CoverM * 1000.0) : "",
             UtilizationText(Result.Utilization, ci),
-            worst,
             Result.VariantsChecked.ToString(ci),
             Result.Elapsed.TotalMilliseconds.ToString("F0", ci));
 

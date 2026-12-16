@@ -149,6 +149,8 @@
          <TextBlock Text="{DynamicResource CalcTaskNoSteelSections}" Foreground="DarkOrange"
                     TextWrapping="Wrap" Margin="0,2,0,0"
                     Visibility="{Binding ShowNoSteelSectionsHint, Converter={StaticResource BoolToVisibility}}"/>
+         <TextBlock Text="{DynamicResource RebarDesignSectionHint}" TextWrapping="Wrap" Margin="0,2,0,0"
+                    Visibility="{Binding IsRebarDesign, Converter={StaticResource BoolToVisibility}}"/>
       </StackPanel>
 
       <!-- Узел продавливания (вместо сечения). Только чтение из VM: выбор применяет JointCombo_SelectionChanged (вопрос, откат при «Нет»). -->

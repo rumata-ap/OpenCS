@@ -1756,8 +1756,13 @@ namespace OpenCS
       /// Временная база нового проекта — своя у каждого процесса: общий файл пересоздавался вторым
       /// экземпляром под первым («attempt to write a readonly database»). Файлы завершённых процессов удаляются.
       /// </summary>
-      internal static string GetTempDbPath() => GetTempDbPath([Path.GetTempPath(),
-         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OpenCS", "Temp")]);
+      internal static string GetTempDbPath() => GetTempDbPath(Path.GetTempPath(),
+         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppContext.BaseDirectory);
+
+      /// <summary>При ограниченном доступе к профилю пробуем отдельную папку в доступной для записи сборке.</summary>
+      internal static string GetTempDbPath(string temp, string localAppData, string appDirectory) =>
+         GetTempDbPath([temp, Path.Combine(localAppData, "OpenCS", "Temp"),
+            Path.Combine(appDirectory, "OpenCS.Temp", Environment.UserName)]);
 
       /// <summary>
       /// Первая доступная папка из <paramref name="candidates"/>: системная TEMP процесса бывает чужой
@@ -1771,11 +1776,12 @@ namespace OpenCS
             try
             {
                Directory.CreateDirectory(dir);
-               CleanStale(dir);
-               // Проба записи: базу в этой папке нужно создать.
-               string probe = Path.Combine(dir, $"opencs_probe_{Environment.ProcessId}.tmp");
-               File.WriteAllText(probe, "");
-               File.Delete(probe);
+               // Временная папка может разрешать создание файлов, но запрещать просмотр содержимого.
+               string probe = Path.Combine(dir, $"opencs_probe_{Guid.NewGuid():N}.tmp");
+               using (new FileStream(probe, FileMode.CreateNew, FileAccess.Write, FileShare.None,
+                  1, FileOptions.DeleteOnClose)) { }
+               try { CleanStale(dir); }
+               catch (Exception e) when (e is UnauthorizedAccessException or IOException or System.Security.SecurityException) { }
                return Path.Combine(dir, $"opencs_new_{Environment.ProcessId}.db");
             }
             catch (Exception e) when (e is UnauthorizedAccessException or IOException or System.Security.SecurityException)

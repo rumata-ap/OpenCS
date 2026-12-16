@@ -2065,6 +2065,9 @@
    <system:String x:Key="StrainStateBatch_StatusNotConverged">Нет</system:String>
    <system:String x:Key="StrainStateBatch_StatusNotApplicable">Неприменимо</system:String>
     <system:String x:Key="CalcTaskKind_strength_ndm_batch">Проверка прочности (весь набор)</system:String>
+    <system:String x:Key="CalcTaskKind_rebar_design">Подбор продольной арматуры по НДМ</system:String>
+    <system:String x:Key="CalcTaskKind_rebar_design_batch">Подбор продольной арматуры по НДМ (весь набор)</system:String>
+    <system:String x:Key="RebarDesignSectionHint">Для подбора арматуры выберите параметрическое железобетонное сечение.</system:String>
     <system:String x:Key="StrengthNDMBatch_TabRows">Строки набора</system:String>
     <system:String x:Key="StrengthNDMBatch_SummaryFormat">Всего: {0}, прошло: {1}, не прошло: {2}, не сошлось: {3}</system:String>
     <system:String x:Key="StrengthNDM_Passed">Да</system:String>
@@ -2612,7 +2615,8 @@
     <system:String x:Key="RebarDesignResultSketchTitle">Эскиз подобранного армирования</system:String>
     <system:String x:Key="RebarDesignResultZonesTitle">Армирование по зонам</system:String>
     <system:String x:Key="RebarDesignResultCombinationsTitle">Проверка сочетаний усилий</system:String>
-    <system:String x:Key="RebarDesignResultSummaryFormat">ΣAs = {0} см² · μ = {1} %{2}&#10;Кисп,max = {3} · определяющее сочетание № {4}&#10;Проверено вариантов {5} за {6} мс</system:String>
+    <system:String x:Key="RebarDesignResultSummaryFormat">ΣAs = {0} см² · μ = {1} % · Кисп,max = {3}{2} · Вариантов проверено {4} за {5} мс</system:String>
+    <system:String x:Key="RebarDesignGoverningSummary">Определяющее сочетание № {0}</system:String>
     <system:String x:Key="RebarDesignAxisDistance"> · до оси стержней {0:0.##} мм</system:String>
     <system:String x:Key="RebarDesignColCoordinate">Ось ряда, мм</system:String>
     <system:String x:Key="RebarDesignResultNoWorst">—</system:String>
@@ -9319,7 +9323,7 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="RebarDesignCopy">Создать сечение</system:String>
     <system:String x:Key="RebarDesignCopyName">{0} — подбор {1}</system:String>
     <system:String x:Key="RebarDesignRowGap">Между рядами, мм</system:String>
-    <system:String x:Key="RebarDesignZoom">Колесо мыши меняет масштаб, двойной щелчок возвращает исходный вид</system:String>
+    <system:String x:Key="RebarDesignZoom">Ctrl + колесо — масштаб · Двойной щелчок — сброс</system:String>
     <system:String x:Key="RebarDesignPolar">Кольцевой ряд</system:String>
     <system:String x:Key="RebarDesignLimits">Проверьте условия применения η, защитный слой по среде и прочие требования к конструированию элемента.</system:String>
     <system:String x:Key="RebarDesignFlangeBelow">Полка снизу</system:String>

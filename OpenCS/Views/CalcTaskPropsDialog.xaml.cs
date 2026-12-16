@@ -2044,6 +2044,8 @@ public class CalcTaskPropsDlgVM : ViewModelBase
       new() { Id = "limit_axial_batch",        Label = Loc.S("CalcTaskKind_limit_axial_batch"),        GroupKey = "uls",   Group = Loc.S("CalcTaskGroupUls") },
       new() { Id = "limit_surface",            Label = Loc.S("CalcTaskKind_limit_surface"),            GroupKey = "uls",   Group = Loc.S("CalcTaskGroupUls") },
       new() { Id = "strength_ndm_batch",       Label = Loc.S("CalcTaskKind_strength_ndm_batch"),       GroupKey = "uls",   Group = Loc.S("CalcTaskGroupUls") },
+      new() { Id = "rebar_design",             Label = Loc.S("CalcTaskKind_rebar_design"),             GroupKey = "uls",   Group = Loc.S("CalcTaskGroupUls") },
+      new() { Id = "rebar_design_batch",       Label = Loc.S("CalcTaskKind_rebar_design_batch"),       GroupKey = "uls",   Group = Loc.S("CalcTaskGroupUls") },
       new() { Id = "shell_simpl_wa_uls",       Label = Loc.S("CalcTaskKind_shell_simpl_wa_uls"),       GroupKey = "uls",   Group = Loc.S("CalcTaskGroupUls") },
       new() { Id = "shell_simpl_wa_uls_batch", Label = Loc.S("CalcTaskKind_shell_simpl_wa_uls_batch"), GroupKey = "uls",   Group = Loc.S("CalcTaskGroupUls") },
       new() { Id = "shell_simpl_capri_uls",    Label = Loc.S("CalcTaskKind_shell_simpl_capri_uls"),    GroupKey = "uls",   Group = Loc.S("CalcTaskGroupUls") },
@@ -3845,6 +3847,11 @@ public class CalcTaskPropsDlgVM : ViewModelBase
 
        // Подбор продольной арматуры: параметры панели; набор усилий нужен, если усилия не вводятся вручную.
        RebarDesignParams? rebarParams = IsRebarDesign ? RebarDesign.ToParams() : null;
+       if (rebarParams != null && !new ParametricRcSectionProjectService(_app.db).TryGetDefinition(SelectedSection, out _))
+       {
+          _app.Notifier.Warning(Loc.S("RebarDesignSectionHint"), Loc.S("Warning"));
+          return;
+       }
        if (rebarParams is { UseManualForces: false } && SelectedForceSet == null)
        {
           _app.Notifier.Warning(Loc.S("CalcTaskNeedForceSet"), Loc.S("Warning"));

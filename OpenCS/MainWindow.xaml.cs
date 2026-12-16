@@ -573,8 +573,8 @@ namespace OpenCS
 
       void Window_Closing(object sender, CancelEventArgs e)
       {
-         // Финальный проход после освобождения ресурсов — пропускаем.
-         if (allowFinalClose)
+         // WPF закрывает окно и при сбое конструктора до создания модели.
+         if (vm is null || allowFinalClose)
             return;
 
          // Повторный вход во время асинхронного teardown — только отменяем событие.

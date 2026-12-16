@@ -20,21 +20,7 @@ static class RebarDesignTestProject
         var db = new DatabaseService(path);
         try
         {
-            var concrete = Concrete();
-            var rebar = Rebar();
-            db.AddMaterial(concrete);
-            db.AddMaterial(rebar);
-
-            var definition = ParametricRcSectionDefinition.Rectangle(0.30, 0.50) with
-            {
-                ConcreteMaterialId = concrete.Id,
-                LongitudinalMaterialId = rebar.Id,
-                PerimeterRebar = new ParametricPerimeterRebar(0.016, 0.016, 0.04, 1, 1),
-            };
-            var section = new CrossSection();
-            var generated = new ParametricRcSectionProjectService(db).GenerateAndSave(section, definition);
-            if (generated.Diagnostics.Count != 0)
-                throw new InvalidOperationException(string.Join("; ", generated.Diagnostics));
+            var section = CreateSection(db);
             return (db, section, path);
         }
         catch
@@ -43,6 +29,27 @@ static class RebarDesignTestProject
             Delete(path);
             throw;
         }
+    }
+
+    /// <summary>Создаёт параметрическое сечение в открытом проекте.</summary>
+    public static CrossSection CreateSection(DatabaseService db)
+    {
+        var concrete = Concrete();
+        var rebar = Rebar();
+        db.AddMaterial(concrete);
+        db.AddMaterial(rebar);
+
+        var definition = ParametricRcSectionDefinition.Rectangle(0.30, 0.50) with
+        {
+            ConcreteMaterialId = concrete.Id,
+            LongitudinalMaterialId = rebar.Id,
+            PerimeterRebar = new ParametricPerimeterRebar(0.016, 0.016, 0.04, 1, 1),
+        };
+        var section = new CrossSection();
+        var generated = new ParametricRcSectionProjectService(db).GenerateAndSave(section, definition);
+        if (generated.Diagnostics.Count != 0)
+            throw new InvalidOperationException(string.Join("; ", generated.Diagnostics));
+        return section;
     }
 
     /// <summary>Освобождает пул соединений SQLite и удаляет файл проекта после теста.</summary>
