@@ -21,14 +21,21 @@ public sealed class PandocReportSourceRenderer
         Directory.CreateDirectory(assets);
         var markdown = new StringBuilder();
         markdown.Append("% ").Append(EscapeText(document.Title)).Append("\n\n");
+        if (document.HasSteelChecks)
+            markdown.AppendLine(SteelLayout).AppendLine();
         var assetPaths = new List<string>();
         int imageOrdinal = 0;
 
         foreach (ReportBlock block in document.Blocks)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            bool steelStep = block is ReportCalculationStep step && step.StepId.StartsWith("steel-", StringComparison.Ordinal);
+            if (steelStep)
+                markdown.Append("```{=typst}\n#block(breakable: false)[\n```\n\n");
             imageOrdinal = await RenderBlockAsync(markdown, block, assets, assetPaths,
                 imageOrdinal, cancellationToken).ConfigureAwait(false);
+            if (steelStep)
+                markdown.Append("```{=typst}\n]\n```\n\n");
         }
 
         string markdownPath = Path.Combine(root, "report.md");
@@ -59,7 +66,7 @@ public sealed class PandocReportSourceRenderer
                     table.Rows.Select(row => (IReadOnlyList<string>)[row.Key, row.Value]).ToList());
                 break;
             case ReportTable table:
-                RenderTable(markdown, table.Headers, table.Rows);
+                RenderTable(markdown, table.Headers, table.Rows, table is { Headers.Count: 4 } && table.Headers[0] == "№");
                 break;
             case ReportFormula formula:
                 markdown.Append("> **").Append(EscapeText(formula.Reference)).Append("**\n>\n")
@@ -72,8 +79,9 @@ public sealed class PandocReportSourceRenderer
                 if (!string.IsNullOrWhiteSpace(step.Reference))
                     markdown.Append(" (").Append(EscapeText(step.Reference)).Append(')');
                 markdown.Append("\n\n");
-                AppendMath(markdown, step.Formula);
-                AppendMath(markdown, step.Substitution);
+                bool display = step.StepId.StartsWith("steel-", StringComparison.Ordinal);
+                AppendMath(markdown, step.Formula, display: display);
+                AppendMath(markdown, step.Substitution, display: display);
                 AppendMath(markdown, step.Result, step.Unit);
                 if (!string.IsNullOrWhiteSpace(step.Note))
                     markdown.Append(EscapeText(step.Note)).Append("\n\n");
@@ -110,7 +118,7 @@ public sealed class PandocReportSourceRenderer
         return imageOrdinal;
     }
 
-    static void AppendMath(StringBuilder markdown, ReportMathExpression expression, string? unit = null)
+    static void AppendMath(StringBuilder markdown, ReportMathExpression expression, string? unit = null, bool display = false)
     {
         if (string.IsNullOrWhiteSpace(expression.Source)
             && string.IsNullOrWhiteSpace(expression.FallbackText))
@@ -118,6 +126,7 @@ public sealed class PandocReportSourceRenderer
 
         string value = expression.SourceKind switch
         {
+            MathSourceKind.Latex when display => "$$" + expression.Source + "$$",
             MathSourceKind.Latex => "$" + expression.Source + "$",
             MathSourceKind.InlineMarkup => ConvertInlineMarkup(expression.Source),
             _ => EscapeText(expression.FallbackText ?? expression.Source)
@@ -151,14 +160,33 @@ public sealed class PandocReportSourceRenderer
     }
 
     static void RenderTable(StringBuilder markdown, IReadOnlyList<string> headers,
-        IReadOnlyList<IReadOnlyList<string>> rows)
+        IReadOnlyList<IReadOnlyList<string>> rows, bool checkSummary = false)
     {
+        var separators = checkSummary
+            ? new[] { "------", new string('-', 48), new string('-', 11), new string('-', 25) }
+            : headers.Select(_ => "---");
         markdown.Append("| ").Append(string.Join(" | ", headers.Select(EscapeCell))).Append(" |\n")
-            .Append("| ").Append(string.Join(" | ", headers.Select(_ => "---"))).Append(" |\n");
+            .Append("| ").Append(string.Join(" | ", separators)).Append(" |\n");
         foreach (IReadOnlyList<string> row in rows)
             markdown.Append("| ").Append(string.Join(" | ", row.Select(EscapeCell))).Append(" |\n");
         markdown.Append('\n');
     }
+
+    // Pandoc передаёт этот статический блок только движку Typst. Данные проекта идут через EscapeText.
+    const string SteelLayout = """
+        ```{=typst}
+        #set text(fill: rgb("#18354a"))
+        #set par(justify: false)
+        #show heading.where(level: 1): set text(size: 15pt, fill: rgb("#15455a"))
+        #show heading.where(level: 2): set text(size: 12pt, fill: rgb("#08786f"))
+        #show heading.where(level: 3): set text(size: 11pt, fill: rgb("#15455a"))
+        #show table: set text(size: 9pt)
+        #set table(stroke: 0.4pt + rgb("#bdcfd9"), inset: (x: 5pt, y: 4pt),
+          fill: (_, y) => if y == 0 { rgb("#dcebec") } else if calc.odd(y) { rgb("#f4f8fa") })
+        #show math.equation.where(block: true): set text(size: 11pt)
+        #show quote: set text(fill: rgb("#165971"), weight: "bold")
+        ```
+        """;
 
     static string EscapeText(string? value)
         => string.Join("  \n", (value ?? "").Replace("\r\n", "\n").Replace('\r', '\n')

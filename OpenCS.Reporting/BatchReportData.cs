@@ -22,6 +22,9 @@ public sealed class BatchReportData
     /// <summary>Номер определяющей строки (наибольший Кисп); null — Кисп нет ни у одной.</summary>
     public int? GoverningNum { get; private init; }
 
+    /// <summary>Сохранённая трассировка определяющей строки СП 16, если она есть.</summary>
+    internal (string Status, string Json)? SteelDetail { get; private init; }
+
     /// <summary>Ключи усилий, найденные в строках (подмножество известных, в их порядке).</summary>
     public IReadOnlyList<string> ForceKeys { get; private init; } = [];
 
@@ -61,6 +64,10 @@ public sealed class BatchReportData
         {
             Rows = rows,
             GoverningNum = g is { } gi ? rows[gi].Num : null,
+            SteelDetail = kind == "steel_check_batch" && g is int index && rows[index].Num == Int(root, "governing_num")
+                && root.TryGetProperty("governing_detail", out var detail) && detail.ValueKind == JsonValueKind.Object
+                && detail.TryGetProperty("data", out var single) && single.ValueKind == JsonValueKind.Object
+                ? (Str(detail, "status"), single.GetRawText()) : null,
             ForceKeys = KnownForces.Where(keys.Contains).ToList(),
         };
     }

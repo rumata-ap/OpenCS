@@ -48,6 +48,8 @@ public sealed class SteelCheckBatchHandler : ITaskHandler
             HashSet<string>? notes = null;
             var noteOrder = new List<string>();
             var gate = new object();
+            int? governingIndex = null;
+            CalcResult? governing = null;
 
             BatchProgress.ForEachRow(items.Count, settings, ctx, i =>
             {
@@ -62,6 +64,12 @@ public sealed class SteelCheckBatchHandler : ITaskHandler
                 rows[i] = row;
                 lock (gate)
                 {
+                    // Сохраняем один полный расчёт, не накапливая трассировки всех строк пакета.
+                    if (BatchVerdictSummary.IsGoverning(verdicts, i, governingIndex))
+                    {
+                        governingIndex = i;
+                        governing = r;
+                    }
                     context ??= rowContext;
                     if (steelTag.Length == 0 && rowSteel != null) steelTag = rowSteel;
                     if (verdicts[i].Status != BatchRowStatus.Error)
@@ -77,7 +85,7 @@ public sealed class SteelCheckBatchHandler : ITaskHandler
             });
 
             var nums = items.Select(fi => fi.Num).ToList();
-            int? g = BatchVerdictSummary.GoverningIndex(verdicts);
+            int? g = governingIndex;
             var data = new
             {
                 schemaVersion = 1,
@@ -85,6 +93,11 @@ public sealed class SteelCheckBatchHandler : ITaskHandler
                 notes = noteOrder.Where(n => notes?.Contains(n) == true).ToArray(),
                 total = items.Count,
                 governing_num = g is { } gi ? nums[gi] : (int?)null,
+                governing_detail = governing == null ? null : new
+                {
+                    status = governing.Status,
+                    data = JsonSerializer.Deserialize<JsonElement>(governing.DataJson)
+                },
                 verdict_summary = BatchVerdictSummary.ToJson(verdicts, nums),
                 rows
             };

@@ -19,7 +19,7 @@ public sealed class HeadlessProjectContext : IProjectContext, IDisposable
     public ILogService LogService { get; }
     public IUserNotifier Notifier { get; }
     public IBusyHost Busy { get; }
-    public ReportProviderRegistry ReportProviders { get; } = ReportProviderRegistry.CreateDefault();
+    public ReportProviderRegistry ReportProviders { get; } = ReportProviderRegistry.CreateDefault(Loc.S);
 
     HeadlessProjectContext(DatabaseService db, ILogService log, IUserNotifier notifier, IBusyHost busy)
     {

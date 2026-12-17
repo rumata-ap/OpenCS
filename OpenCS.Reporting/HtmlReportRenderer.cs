@@ -17,6 +17,8 @@ public sealed class HtmlReportRenderer
         html.Append("<title>").Append(E(document.Title)).AppendLine("</title>");
         html.AppendLine("<style>");
         html.AppendLine(Css);
+        if (document.HasSteelChecks)
+            html.AppendLine(SteelCss);
         html.AppendLine("</style></head><body><main class=\"report\">");
         html.Append("<header class=\"report-header\"><h1>").Append(E(document.Title));
         html.AppendLine("</h1></header>");
@@ -159,6 +161,47 @@ public sealed class HtmlReportRenderer
     }
 
     static string E(string? value) => WebUtility.HtmlEncode(value ?? "");
+
+    const string SteelCss = """
+        :root { --ink:#172e42; --line:#d6e1e7; --muted:#455f72; --accent:#08786f; --soft:#f3f8fa; }
+        .report { counter-reset:section; font-variant-numeric:tabular-nums; max-width:100%; }
+        .report-header { border-top:5px solid var(--accent); padding-top:16px; }
+        .report-header h1 { font-size:26px; font-weight:650; letter-spacing:-.02em; text-wrap:balance; }
+        .report > h1 { font-size:19px; margin:30px 0 12px; padding-bottom:7px; border-bottom:1px solid var(--line); }
+        .report > h1::before { counter-increment:section; content:counter(section,decimal-leading-zero); margin-right:12px; font-size:15px; color:var(--accent); }
+        .report h2 { font-size:16px; }
+        .report h1,.report h2,.report h3,thead { break-after:avoid; }
+        th,td { border-width:0 0 1px; padding:7px 10px; }
+        .report-table thead th { background:#173850; color:#fff; font-weight:600; }
+        .report-table tbody tr:nth-child(even) { background:#f3f7fa; }
+        .report-table.compact { font-size:12px; }
+        .key-values tbody th { color:#405c6b; font-weight:500; }
+        .report-header + .report-table td { background:#e9f4f3; font-weight:600; vertical-align:middle; }
+        .report-header + .report-table td:nth-child(2) { font-size:22px; color:#133951; }
+        .report-table:not(.compact) tr > :first-child { white-space:nowrap; }
+        .calculation-step { padding:15px 18px; border-radius:0 5px 5px 0; margin:22px 0 8px; }
+        .formula-title { font-size:16px; line-height:1.35; }
+        .formula-title .formula-ref { display:block; float:none; margin:4px 0 12px; font-size:12px; font-weight:500; }
+        .formula-expression,.formula-substitution { font-family:"Cambria Math",Georgia,serif; padding:6px 0; overflow-wrap:anywhere; }
+        .formula-expression { font-size:18px; }
+        .math-script { display:inline; }
+        .math-script sub { vertical-align:sub; }
+        .math-script sup { vertical-align:super; }
+        .formula-substitution { font-size:15px; }
+        .formula-result { margin:13px 0 5px; font-size:16px; }
+        .calculation-step:has(.status-failed) { border-color:#af3329; background:#fff5f1; }
+        .calculation-step:has(.status-failed) .formula-result { color:#a83226; }
+        .calculation-step + .key-values { margin-top:0; font-size:13px; }
+        .calculation-step + .key-values :is(th,td) { padding:4px 10px; }
+        .report > h1 + p:last-child { padding:13px 16px; border-left:4px solid var(--accent); background:#e9f4f3; }
+        @media print {
+            @page { size:A4; margin:15mm; }
+            .report { width:100%; padding:0; print-color-adjust:exact; }
+            table { break-inside:auto; page-break-inside:auto; }
+            tr { break-inside:avoid; }
+            .formula-substitution { font-size:10pt; }
+        }
+        """;
 
     const string Css = """
         :root { color-scheme: light; --ink:#1f2937; --muted:#64748b; --line:#d9e1ea; --accent:#1769aa; --soft:#f5f8fb; }

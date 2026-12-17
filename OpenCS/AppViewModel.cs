@@ -48,7 +48,7 @@ namespace OpenCS
       /// <see cref="OpenCS.Reporting.ReportProviderRegistry.CreateDefault"/>.
       /// </summary>
       public OpenCS.Reporting.ReportProviderRegistry ReportProviders { get; } =
-         OpenCS.Reporting.ReportProviderRegistry.CreateDefault();
+         OpenCS.Reporting.ReportProviderRegistry.CreateDefault(Loc.S);
 
       readonly string databasePath;
 

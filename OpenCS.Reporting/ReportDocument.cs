@@ -41,6 +41,10 @@ public sealed record ReportPageBreak : ReportBlock;
 /// <summary>Нейтральное представление отчёта, не зависящее от HTML, DOCX или PDF.</summary>
 public sealed class ReportDocument
 {
+    /// <summary>Применять оформление подробных проверок СП 16, в том числе внутри пакета.</summary>
+    internal bool HasSteelChecks => Blocks.OfType<ReportCalculationStep>()
+        .Any(s => s.StepId.StartsWith("steel-", StringComparison.Ordinal));
+
     /// <summary>Заголовок документа.</summary>
     public string Title { get; }
 

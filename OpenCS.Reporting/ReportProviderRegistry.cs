@@ -24,8 +24,9 @@ public sealed class ReportProviderRegistry
     }
 
     /// <summary>Реестр со всеми поставщиками отчётов OpenCS — общий для WPF-оболочки и консоли.</summary>
-    public static ReportProviderRegistry CreateDefault() =>
+    public static ReportProviderRegistry CreateDefault(Func<string, string>? localize = null) =>
         new([
+            new SteelReportProvider(localize),
             new StrainStateReportProvider(),
             new LimitForceReportProvider(),
             new CrackingReportProvider(),
@@ -40,7 +41,7 @@ public sealed class ReportProviderRegistry
             new Sp63DeflectionReportProvider(),
             new ShellLayeredCrackWidthReportProvider(),
             new LoadHistoryReportProvider(),
-            new BatchReportProvider()
+            new BatchReportProvider(localize)
         ]);
 
     /// <summary>Пытается подобрать поставщика; false, если для задачи его нет.</summary>

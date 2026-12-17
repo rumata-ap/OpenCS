@@ -3,6 +3,7 @@ using System.Text.Json;
 using CScore;
 using CScore.Batch;
 using CScore.ParametricSteel;
+using OpenCS.Reporting;
 using OpenCS.Tasks;
 using OpenCS.Utilites;
 using Xunit;
@@ -47,6 +48,29 @@ public sealed class SteelCheckBatchHandlerTests
         ]
     };
 
+    [Theory]
+    [InlineData("steel_check", -176, -96.901, 24.202)]
+    [InlineData("steel_central_compression", -200, 0, 0)]
+    [InlineData("steel_central_tension", 200, 0, 0)]
+    [InlineData("steel_bending", 0, 50, 20)]
+    [InlineData("steel_shear", 0, 0, 50)]
+    [InlineData("steel_compression_bending", -200, 50, 0)]
+    [InlineData("steel_tension_bending", 200, 50, 0)]
+    [InlineData("steel_constructive", -200, 0, 0)]
+    public void SteelReport_RealSectionHasTraceAndSummary(string kind, double n, double mx, double vy)
+    {
+        var section = Column();
+        var task = new CalcTask { Kind = kind, ParamsJson = Params, CalcType = CalcType.C };
+        var result = TaskRunner.Run(task, section, new LoadItem { N = n, Mx = mx, Vy = vy });
+        var report = ReportProviderRegistry.CreateDefault().Resolve(task).Build(new ReportContext(task, result, section));
+        Assert.IsType<ReportTable>(report.Blocks.First());
+        var applicable = report.Blocks.OfType<ReportCalculationStep>()
+            .Where(s => s.Status != ReportCalculationStatus.NotApplicable).ToArray();
+        Assert.NotEmpty(applicable);
+        Assert.All(applicable, step => Assert.False(string.IsNullOrEmpty(step.Substitution.Source), step.Reference));
+        Assert.Contains("30К1", new HtmlReportRenderer().Render(report));
+    }
+
     [Fact]
     public void RowsMatchSingleChecksAndGoverningIsOverloadedRow()
     {
@@ -69,6 +93,9 @@ public sealed class SteelCheckBatchHandlerTests
             var rows = root.GetProperty("rows").EnumerateArray().ToList();
             Assert.Equal(3, rows.Count);
             Assert.Equal(3, root.GetProperty("governing_num").GetInt32());
+            var report = new BatchReportProvider().Build(new ReportContext(batch, result, section));
+            Assert.Contains(report.Blocks.OfType<ReportCalculationStep>(), step => step.Substitution.Source.Contains("4000"));
+            Assert.True(report.Blocks.OfType<ReportImage>().Count() >= 2);
             Assert.Equal("30К1", root.GetProperty("sectionTag").GetString());
             Assert.Equal(6, root.GetProperty("context").GetProperty("lefX").GetDouble());
             // Примечания пакета — только общие для всех строк: профиль из параметрики, без построчных φe.

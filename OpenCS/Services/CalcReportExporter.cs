@@ -107,7 +107,7 @@ static class CalcReportExporter
             var context = new ReportContext(task, result, section, plateSection,
                 Images(provider, task, result), parametricSection, parametricSectionWarning);
             ReportDocument document;
-            if (provider is BatchReportProvider batchProvider)
+            if (provider is BatchReportProvider batchProvider && task.Kind != "steel_check_batch")
             {
                 var detail = await GoverningRowReportAsync(app, task, result, section, plateSection, Images);
                 document = batchProvider.Build(context, detail);

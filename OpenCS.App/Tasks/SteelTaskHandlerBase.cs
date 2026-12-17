@@ -59,10 +59,17 @@ public abstract class SteelTaskHandlerBase : ITaskHandler
             if (torsion != 0) report.Notes.Add(Loc.S("Sp16TorsionIgnored"));
             bool any = report.Results.Any(r => r.Status != CheckStatus.NotApplicable);
             var accepted = report.Forces;
+            var s = member.S;
             var data = new
             {
                 schemaVersion = 2, utilization = Finite(report.Utilization), passed = report.Passed,
                 sectionTag = section.Tag, steelTag = area.Material!.Tag,
+                properties = new
+                {
+                    area = s.A, inertiaX = s.Ix, inertiaY = s.Iy, inertiaXY = s.Poly.Ixy,
+                    width = s.XRight + s.XLeft, height = s.YTop + s.YBottom,
+                    ry = mat.Ry, ru = Finite(mat.Ru), rs = mat.Rs, e = mat.E
+                },
                 requestedKind = Kind, effectiveKind = Sp16Checker.KindCode(report.Kind), notes = report.Notes,
                 context = new { lefX = p.LefX, lefY = p.LefY, lefB = p.LefBOrY, gammaC = p.GammaC },
                 forces = new { name = item?.Label ?? "", n = accepted.N, mx = accepted.Mx, my = accepted.My,

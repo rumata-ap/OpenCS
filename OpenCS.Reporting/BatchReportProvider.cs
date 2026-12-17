@@ -8,7 +8,7 @@ namespace OpenCS.Reporting;
 /// и подробный ход определяющей строки — отчёт её одиночной задачи, если его передал вызывающий
 /// (<see cref="Build(ReportContext, ReportDocument?)"/>; Reporting не считает задачи сам).
 /// </summary>
-public sealed class BatchReportProvider : IReportProvider
+public sealed class BatchReportProvider(Func<string, string>? localize = null) : IReportProvider
 {
     /// <summary>Строк в полной таблице; больше — только не прошедшие, не сошедшиеся, ошибки и наибольшие Кисп.</summary>
     public const int FullTableLimit = 500;
@@ -108,6 +108,13 @@ public sealed class BatchReportProvider : IReportProvider
                 "«Не сошлось» — решатель не нашёл напряжённо-деформированное состояние; проверка для такой строки не выполнена, это не вывод «не проходит»."));
 
         AddTable(document, data);
+        if (data.SteelDetail is { } saved)
+        {
+            var task = new CalcTask { Kind = "steel_check", Num = context.Task.Num,
+                Tag = $"{context.Task.Tag} / № {data.GoverningNum}", CalcType = context.Task.CalcType };
+            var result = new CalcResult { Status = saved.Status, Created = context.Result.Created, DataJson = saved.Json };
+            governingDetail = new SteelReportProvider(localize).Build(new ReportContext(task, result, context.Section));
+        }
         AddGoverning(document, data, governingDetail);
         return document;
     }

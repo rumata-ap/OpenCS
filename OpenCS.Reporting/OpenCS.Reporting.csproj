@@ -8,6 +8,9 @@
 
   <ItemGroup>
     <ProjectReference Include="..\CScore\CScore.csproj" />
+    <!-- Русский словарь для автономного экспорта без хоста OpenCS.App. -->
+    <EmbeddedResource Include="..\OpenCS.App\Resources\Strings.ru-RU.xaml" LogicalName="OpenCS.Reporting.Strings.xaml" WithCulture="false" />
+    <Compile Include="..\OpenCS.App\Utilites\XamlStringDictionaryReader.cs" Link="XamlStringDictionaryReader.cs" />
   </ItemGroup>
 
   <ItemGroup>

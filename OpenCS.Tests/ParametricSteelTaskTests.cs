@@ -2,6 +2,7 @@ using System.Text.Json;
 using CScore;
 using CScore.ParametricSteel;
 using CScore.Sp16;
+using OpenCS.Reporting;
 using OpenCS.Tasks;
 using OpenCS.Utilites;
 using Xunit;
@@ -46,6 +47,20 @@ public sealed class ParametricSteelTaskTests
 
     static bool HasNote(JsonElement detail, string text) =>
         detail.GetProperty("notes").EnumerateArray().Any(n => n.GetString()!.Contains(text));
+
+    [Fact]
+    public void SteelReport_UsesSavedCompressionForcesAndDrawsSection()
+    {
+        var section = BentChannel(true);
+        var result = Run(section);
+        var task = new CalcTask { Kind = Kind };
+        var doc = ReportProviderRegistry.CreateDefault().Resolve(task).Build(new ReportContext(task, result, section));
+        Assert.True(doc.Blocks.OfType<ReportImage>().Count() >= 2);
+        var steps = doc.Blocks.OfType<ReportCalculationStep>().ToArray();
+        Assert.Contains(steps, s => s.Reference.Contains("(5)") && s.Substitution.Source.Contains("100"));
+        Assert.Contains(steps, s => s.Reference.Contains("(7)") && s.Substitution.Source.Contains("100"));
+        Assert.DoesNotContain(doc.Blocks.OfType<ReportWarning>(), w => w.Text.Contains("неполны"));
+    }
 
     [Fact]
     public void BoundBentChannelUsesExplicitProfile()
