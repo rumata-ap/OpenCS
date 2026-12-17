@@ -61,7 +61,8 @@ public sealed class RebarDesignHandler : ITaskHandler
             var cancellation = ctx?.CancellationToken ?? CancellationToken.None;
             var solver = new RebarDesignSolver();
             var result = solver.Solve(model!, options, loads, cancellation, (done,total) => Report(ctx,done,total));
-            return Build(task, created, result.Status, null, result, RebarDesignApplyService.Source(section, definition, task, loads));
+            return Build(task, created, result.Status, null, result, RebarDesignApplyService.Source(section, definition, task, loads),
+                RebarDesignHandler.ReportData(model!, options, result, loads));
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex)
@@ -157,7 +158,7 @@ public sealed class RebarDesignHandler : ITaskHandler
 
     /// <summary>Итоговый <see cref="CalcResult"/> с JSON-контрактом результата подбора.</summary>
     static CalcResult Build(CalcTask task, string created, RebarDesignStatus status,
-        string? reason, RebarDesignResult? result, string? source = null)
+        string? reason, RebarDesignResult? result, string? source = null, object? report = null)
     {
         string statusText = StatusText(status);
         IReadOnlyList<RebarDesignZoneResult> zones = result?.Zones ?? [];
@@ -166,7 +167,7 @@ public sealed class RebarDesignHandler : ITaskHandler
         {
             Status = statusText,
             Reason = RebarDesignHandler.ReasonText(reason ?? result?.Reason),
-            Source = source, ExplicitPositions = result?.ExplicitPositions ?? false,
+            Report = report, Source = source, ExplicitPositions = result?.ExplicitPositions ?? false,
             Optimal = result?.Optimal ?? false, BudgetExhausted = result?.BudgetExhausted ?? false,
             Unresolved = result?.Unresolved ?? 0, Visited = result?.Visited ?? 0,
             GeometryRejected = result?.GeometryRejected ?? 0, BoundRejected = result?.BoundRejected ?? 0,
@@ -201,6 +202,39 @@ public sealed class RebarDesignHandler : ITaskHandler
         RebarDesignStatus.NotApplicable => "not_applicable",
         _ => "error",
     };
+
+    /// <summary>Снимок входных данных и состояния определяющего сочетания.</summary>
+    internal static object ReportData(RebarDesignModel model, RebarDesignOptions options,
+        RebarDesignResult result, IReadOnlyList<LoadItem> loads)
+    {
+        var concrete = model.Template.Areas.Where(a => a.Material?.Type == MatType.Concrete);
+        var row = result.Combinations.FirstOrDefault(c => c.Index == result.WorstCombinationIndex);
+        var check = row?.Check;
+        return new
+        {
+            model.Layout.Tag, model.Layout.ConcreteAreaM2, options.Objective, options.MinPercentOverride,
+            result.MinimumChecks,
+            UncheckedLoads = result.Combinations.Count == 0
+                ? loads.Select((l, index) => new { Index = index, l.Label, l.N, l.Mx, l.My }) : null,
+            Concrete = concrete.Select(a => a.Material!.Tag).Distinct(),
+            Steel = model.RebarMaterials.Values.Select(m => m.Tag).Distinct(),
+            Holes = concrete.SelectMany(a => a.Holes)
+                .Select(h => h.X.Zip(h.Y, (x, y) => new { X = x, Y = y })),
+            Contours = concrete.Where(a => a.Hull != null)
+                .Select(a => a.Hull!.X.Zip(a.Hull.Y, (x, y) => new { X = x, Y = y })),
+            options.DiametersMm, options.MaxRows, options.MinSpacingM, options.VerticalSpacingMm,
+            options.SurfaceCoverMm, options.StirrupMm, options.MaxPercent, options.EtaEnabled,
+            options.Ten, options.SolverTol, options.Exact, options.Budget,
+            Symmetry = options.Symmetry.ToString(), CalcType = options.CalcType.ToString(),
+            Trace = check == null || row == null ? null : new
+            {
+                row.Index, InitialMx = loads[row.Index].Mx, InitialMy = loads[row.Index].My,
+                check.Iterations, check.Residual, check.EpsConcreteCompression, check.EpsConcreteUlt,
+                check.EpsRebarTension, check.EpsRebarUlt, check.ConcreteOk, check.RebarOk,
+                check.Strain.e0, check.Strain.ky, check.Strain.kz
+            }
+        };
+    }
 
     /// <summary>Зона раскладки в JSON: вид строкой, стержни и координаты центров.</summary>
     internal static object ZoneJson(RebarDesignZoneResult zone) => new

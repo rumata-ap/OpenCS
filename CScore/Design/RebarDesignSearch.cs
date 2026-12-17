@@ -103,12 +103,16 @@ internal sealed class RebarDesignSearch(RebarDesignModel model, RebarDesignOptio
         var selected = best.FirstOrDefault() ?? rejected;
         if (best.Count == 0 && selected != null && selected.Combinations.Count != loads.Count)
             selected = RebarDesignSolver.EvaluateRows(model,o,selected.Zones,loads,token);
+        var minimumChecks = new List<RebarDesignResult.MinimumCheck>();
+        if (selected != null)
+            RebarDesignSolver.AreaAllowed(model, o, loads, selected.Zones, minimumChecks);
         progress?.Invoke(evaluated,evaluated);
         return new()
         {
             Status = best.Count > 0 ? RebarDesignStatus.Ok : RebarDesignStatus.NotPassed,
             Reason = best.Count > 0 ? null : stopped ? "RebarDesignBudgetHit" : unresolved > 0 ?
                 "RebarDesignUnresolved" : evaluated == 0 ? "RebarDesignNoGeometry" : "RebarDesignNoSolution",
+            MinimumChecks = minimumChecks,
             Zones = selected?.Zones ?? [], TotalAreaM2 = selected?.TotalAreaM2 ?? 0,
             Percent = selected?.Percent ?? 0, Utilization = selected?.Utilization ?? 0,
             WorstCombinationIndex = selected?.WorstCombinationIndex, Combinations = selected?.Combinations ?? [],

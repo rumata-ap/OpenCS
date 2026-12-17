@@ -12,18 +12,7 @@ public sealed partial class SteelReportProvider(Func<string, string>? localize =
     public IReadOnlyCollection<string> SupportedKinds { get; } =
         Enum.GetValues<Sp16TaskKind>().Select(Sp16Checker.KindCode).ToArray();
 
-    static readonly Lazy<Dictionary<string, string>> Russian = new(() =>
-    {
-        const string name = "OpenCS.Reporting.Strings.xaml";
-        using var stream = typeof(SteelReportProvider).Assembly.GetManifestResourceStream(name)!;
-        return Utilites.XamlStringDictionaryReader.Read(stream, name);
-    });
-
-    string Text(string key)
-    {
-        var value = localize?.Invoke(key);
-        return value == null || value == key ? Russian.Value[key] : value;
-    }
+    string Text(string key) => ReportStrings.Get(key, localize);
 
     string S(string key) => Text("SteelReport" + key);
 
@@ -173,7 +162,7 @@ public sealed partial class SteelReportProvider(Func<string, string>? localize =
         string ratio = c.Applicable && c.Ratio != null ? $"{S("Ratio")} = {c.RatioText} {comparison} 1" : "";
         doc.Add(new ReportCalculationStep
         {
-            StepId = $"steel-{index}", Title = $"{index}. {c.Description}", Reference = c.Reference,
+            DisplayMath = true, StepId = $"steel-{index}", Title = $"{index}. {c.Description}", Reference = c.Reference,
             Formula = expression != null ? ReportMathExpression.Latex("K = " + expression.Symbols)
                 : ReportMathExpression.Plain(c.Applicable ? $"{S("Ratio")} ≤ 1" : ""),
             Substitution = expression != null ? ReportMathExpression.Latex("K = " + expression.Values)

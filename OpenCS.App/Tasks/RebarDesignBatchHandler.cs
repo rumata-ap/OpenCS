@@ -62,7 +62,8 @@ public sealed class RebarDesignBatchHandler : ITaskHandler
             var solver = new RebarDesignSolver();
             var result = solver.Solve(model!, options, loads,
                 ctx?.CancellationToken ?? CancellationToken.None, (done,total) => RebarDesignHandler.Report(ctx,done,total));
-            return Build(task, created, result.Status, null, result, RebarDesignApplyService.Source(section, definition, task, loads));
+            return Build(task, created, result.Status, null, result, RebarDesignApplyService.Source(section, definition, task, loads),
+                RebarDesignHandler.ReportData(model!, options, result, loads));
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex)
@@ -81,7 +82,7 @@ public sealed class RebarDesignBatchHandler : ITaskHandler
 
     /// <summary>Итоговый <see cref="CalcResult"/> с JSON-контрактом пакетного подбора.</summary>
     static CalcResult Build(CalcTask task, string created, RebarDesignStatus status,
-        string? reason, RebarDesignResult? result, string? source = null)
+        string? reason, RebarDesignResult? result, string? source = null, object? report = null)
     {
         string statusText = RebarDesignHandler.StatusText(status);
         IReadOnlyList<RebarDesignZoneResult> zones = result?.Zones ?? [];
@@ -90,7 +91,7 @@ public sealed class RebarDesignBatchHandler : ITaskHandler
         {
             Status = statusText,
             Reason = RebarDesignHandler.ReasonText(reason ?? result?.Reason),
-            Source = source, ExplicitPositions = result?.ExplicitPositions ?? false,
+            Report = report, Source = source, ExplicitPositions = result?.ExplicitPositions ?? false,
             Optimal = result?.Optimal ?? false, BudgetExhausted = result?.BudgetExhausted ?? false,
             Unresolved = result?.Unresolved ?? 0, Visited = result?.Visited ?? 0,
             GeometryRejected = result?.GeometryRejected ?? 0, BoundRejected = result?.BoundRejected ?? 0,

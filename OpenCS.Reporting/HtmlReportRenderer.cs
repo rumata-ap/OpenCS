@@ -17,8 +17,8 @@ public sealed class HtmlReportRenderer
         html.Append("<title>").Append(E(document.Title)).AppendLine("</title>");
         html.AppendLine("<style>");
         html.AppendLine(Css);
-        if (document.HasSteelChecks)
-            html.AppendLine(SteelCss);
+        if (document.HasDisplayMath)
+            html.AppendLine(MathCss);
         html.AppendLine("</style></head><body><main class=\"report\">");
         html.Append("<header class=\"report-header\"><h1>").Append(E(document.Title));
         html.AppendLine("</h1></header>");
@@ -162,7 +162,7 @@ public sealed class HtmlReportRenderer
 
     static string E(string? value) => WebUtility.HtmlEncode(value ?? "");
 
-    const string SteelCss = """
+    const string MathCss = """
         :root { --ink:#172e42; --line:#d6e1e7; --muted:#455f72; --accent:#08786f; --soft:#f3f8fa; }
         .report { counter-reset:section; font-variant-numeric:tabular-nums; max-width:100%; }
         .report-header { border-top:5px solid var(--accent); padding-top:16px; }

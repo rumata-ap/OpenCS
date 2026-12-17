@@ -65,7 +65,7 @@ public sealed class RebarDesignSolver
             if (!check.Converged || !double.IsFinite(check.Utilization))
                 return Row(false,double.MaxValue,RebarDesignGoverning.None);
             return Row(check.StrengthOk && check.Utilization <= 1 + options.UtilizationTolerance,
-                check.Utilization,GoverningOf(check));
+                check.Utilization,GoverningOf(check)) with { Check = check };
         }
 
         (double,double,double) Key(int i) => (loads[i].N,loads[i].Mx,loads[i].My);
@@ -136,7 +136,8 @@ public sealed class RebarDesignSolver
 
     /// <summary>Ограничения проекта и проверка минимальной площади по п. 10.3.6 СП 63.</summary>
     internal static bool AreaAllowed(RebarDesignModel model, RebarDesignOptions o,
-        IReadOnlyList<LoadItem> loads, IReadOnlyList<RebarDesignZoneResult> zones)
+        IReadOnlyList<LoadItem> loads, IReadOnlyList<RebarDesignZoneResult> zones,
+        List<RebarDesignResult.MinimumCheck>? trace = null)
     {
         const double tol = 1e-12;
         var layout = model.Layout;
@@ -155,7 +156,11 @@ public sealed class RebarDesignSolver
         double ratio = minimum / 100;
         if (zones.Any(z => z.Kind == RebarDesignZoneKind.Corner) ||
             loads.Any(l => l.N > 0 && l.Mx == 0 && l.My == 0))
-            return area + tol >= 2 * ratio * ac;
+        {
+            double required = 2 * ratio * ac;
+            trace?.Add(new(null, minimum, null, null, area, required, area + tol >= required));
+            return area + tol >= required;
+        }
         var d = model.Definition;
         double b = d?.WebThicknessM > 0 ? d.WebThicknessM : layout.WidthM;
         var hull = model.Template.Areas.FirstOrDefault(a => a.Material?.Type == MatType.Concrete)?.Hull;
@@ -171,7 +176,10 @@ public sealed class RebarDesignSolver
             if (b > .15 && rows.Sum(z => z.Count) < 2 &&
                 loads.Any(l => lower ? l.Mx < 0 : l.Mx > 0)) return false;
             double y = rows.Sum(z => z.AreaM2 * z.Positions.Average(p => p.Y)) / a;
-            if (a + tol < ratio * b * (lower ? top-y : y-bottom)) return false;
+            double depth = lower ? top-y : y-bottom;
+            double required = ratio * b * depth;
+            trace?.Add(new(face.ToString(), minimum, b, depth, a, required, a + tol >= required));
+            if (a + tol < required) return false;
         }
         return true;
     }

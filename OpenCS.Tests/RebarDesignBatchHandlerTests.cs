@@ -47,6 +47,16 @@ public sealed class RebarDesignBatchHandlerTests
             Assert.Equal("ok", result.Status);
             Assert.Equal(2, result.TaskId);
             Assert.Equal("rebar_design_batch", result.TaskKind);
+            var report = new OpenCS.Reporting.RebarDesignReportProvider().Build(new(task, result));
+            Assert.Equal(2, report.Blocks.OfType<OpenCS.Reporting.ReportImage>().Count());
+            Assert.Contains(report.Blocks.OfType<OpenCS.Reporting.ReportCalculationStep>(), s => s.StepId == "ndm-max");
+            var steps = report.Blocks.OfType<OpenCS.Reporting.ReportCalculationStep>().ToArray();
+            Assert.Contains(steps, s => s.StepId.StartsWith("ndm-minimum-"));
+            Assert.Contains(steps, s => s.StepId == "ndm-plane-b");
+            Assert.Contains(steps, s => s.StepId == "ndm-plane-s");
+            Assert.Contains(steps, s => s.Reference.Contains("8.37"));
+            Assert.Contains(steps, s => s.Reference.Contains("8.38"));
+            Assert.DoesNotContain(report.Blocks, b => b is OpenCS.Reporting.ReportWarning);
 
             using var document = JsonDocument.Parse(result.DataJson);
             var root = document.RootElement;

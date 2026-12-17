@@ -12,7 +12,7 @@ public sealed class PandocRealExportTests
     {
         string runtimeBase = Path.GetFullPath(Path.Combine(
             AppContext.BaseDirectory, "..", "..", "..", "..",
-            "OpenCS", "bin", "Debug", "net9.0-windows"));
+            "OpenCS", "bin", "Debug", "net10.0-windows"));
         if (!File.Exists(Path.Combine(runtimeBase, "Tools", "Pandoc", "pandoc.exe")))
             return;
 

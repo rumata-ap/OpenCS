@@ -21,20 +21,20 @@ public sealed class PandocReportSourceRenderer
         Directory.CreateDirectory(assets);
         var markdown = new StringBuilder();
         markdown.Append("% ").Append(EscapeText(document.Title)).Append("\n\n");
-        if (document.HasSteelChecks)
-            markdown.AppendLine(SteelLayout).AppendLine();
+        if (document.HasDisplayMath)
+            markdown.AppendLine(MathLayout).AppendLine();
         var assetPaths = new List<string>();
         int imageOrdinal = 0;
 
         foreach (ReportBlock block in document.Blocks)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            bool steelStep = block is ReportCalculationStep step && step.StepId.StartsWith("steel-", StringComparison.Ordinal);
-            if (steelStep)
+            bool displayStep = block is ReportCalculationStep step && step.DisplayMath;
+            if (displayStep)
                 markdown.Append("```{=typst}\n#block(breakable: false)[\n```\n\n");
             imageOrdinal = await RenderBlockAsync(markdown, block, assets, assetPaths,
                 imageOrdinal, cancellationToken).ConfigureAwait(false);
-            if (steelStep)
+            if (displayStep)
                 markdown.Append("```{=typst}\n]\n```\n\n");
         }
 
@@ -79,7 +79,7 @@ public sealed class PandocReportSourceRenderer
                 if (!string.IsNullOrWhiteSpace(step.Reference))
                     markdown.Append(" (").Append(EscapeText(step.Reference)).Append(')');
                 markdown.Append("\n\n");
-                bool display = step.StepId.StartsWith("steel-", StringComparison.Ordinal);
+                bool display = step.DisplayMath;
                 AppendMath(markdown, step.Formula, display: display);
                 AppendMath(markdown, step.Substitution, display: display);
                 AppendMath(markdown, step.Result, step.Unit);
@@ -173,7 +173,7 @@ public sealed class PandocReportSourceRenderer
     }
 
     // Pandoc передаёт этот статический блок только движку Typst. Данные проекта идут через EscapeText.
-    const string SteelLayout = """
+    const string MathLayout = """
         ```{=typst}
         #set text(fill: rgb("#18354a"))
         #set par(justify: false)

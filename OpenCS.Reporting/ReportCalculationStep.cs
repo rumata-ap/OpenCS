@@ -25,7 +25,10 @@ public enum ReportCalculationStatus
 /// <summary>Именованный блок одного шага расчётной трассировки.</summary>
 public sealed record ReportCalculationStep : ReportBlock
 {
-    /// <summary>Стабильный идентификатор шага.</summary>
+    /// <summary>Выносить формулы на отдельные строки и сохранять шаг на одной странице при печати.</summary>
+    public bool DisplayMath { get; init; }
+
+    /// <summary>Идентификатор шага.</summary>
     public required string StepId { get; init; }
 
     /// <summary>Пункт нормативного документа.</summary>

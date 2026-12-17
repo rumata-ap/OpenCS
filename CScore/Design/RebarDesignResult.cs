@@ -58,7 +58,11 @@ public sealed record RebarDesignZoneResult(
 /// <param name="Governing">Определяющий критерий.</param>
 public sealed record RebarDesignCombinationResult(
     int Index, string Label, double N, double Mx, double My,
-    bool Passed, double Utilization, RebarDesignGoverning Governing);
+    bool Passed, double Utilization, RebarDesignGoverning Governing)
+{
+    /// <summary>Состояние при проверке сочетания для трассировки без повторного решения.</summary>
+    public NdmCheckResult? Check { get; init; }
+}
 
 /// <summary>Оценка варианта армирования по набору сочетаний.</summary>
 /// <param name="Passed">Проходит ли вариант все сочетания.</param>
@@ -87,6 +91,13 @@ public sealed record CandidateEvaluation(
 /// </summary>
 public sealed class RebarDesignResult
 {
+    /// <summary>Минимум для грани или всего сечения. Размеры в метрах.</summary>
+    public sealed record MinimumCheck(string? Face, double Percent, double? WidthM,
+        double? EffectiveDepthM, double ActualM2, double RequiredM2, bool Passed);
+
+    /// <summary>Проверки минимальной площади показанного варианта по п. 10.3.6.</summary>
+    public IReadOnlyList<MinimumCheck> MinimumChecks { get; init; } = [];
+
     /// <summary>Оптимум доказан для заданного пространства рядов и критериев.</summary>
     public bool Optimal { get; init; }
     public bool BudgetExhausted { get; init; }
