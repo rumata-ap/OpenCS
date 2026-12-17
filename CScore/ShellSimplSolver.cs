@@ -80,8 +80,21 @@ namespace CScore
         Constraints
     }
 
+    public sealed record StripPlane(double Eps0, double Kappa, double Z, bool Ultimate);
+    public sealed record CrackedProperties(double Alpha, double Yc, double Area, double Inertia, double Moment);
+
     public class ShellSimplStripResult
     {
+        /// <summary>Промежуточные величины для воспроизведения подстановок без повторного решения.</summary>
+        public StripPlane? Plane { get; set; }
+        public CrackedProperties? CrackedSection { get; set; }
+        public double? Wred { get; set; }
+        public double? Ared { get; set; }
+        public double? HBt { get; set; }
+        public bool Opposite { get; set; }
+        public double? StateMoment { get; set; }
+        public string? CapacityBranch { get; set; }
+        public double? CompressionAreaUsed { get; set; }
         public string Name { get; set; } = "";
         /// <summary>Модель полосы: "formulas" | "ndm".</summary>
         public string Model { get; set; } = "formulas";
@@ -153,6 +166,11 @@ namespace CScore
             double Qy = 0.0
         );
 
+        /// <summary>Сечение и характеристики полос на момент расчёта, м и кПа.</summary>
+        public sealed record WaSnapshot(string Tag, string Concrete, string Steel, double H,
+            double Rb, double Rbt, double Rs, double Rsc, double Es, double Eb,
+            double CoverTop, double CoverBot, double[] Areas, double[] NxCandidates, double[] NyCandidates);
+
         public sealed record SolveResult(
             string Method,
             string CalcType,
@@ -163,7 +181,7 @@ namespace CScore
             ShellSimplDirectionResult? CriticalBot,
             double? EtaMax,
             IReadOnlyList<ShellSimpl.CapraMauryConstraintFacet>? CapriConstraints = null,
-            ShellSimpl.PlateShearResult? Shear = null
+            ShellSimpl.PlateShearResult? Shear = null, WaSnapshot? Report = null
         );
 
         public static SolveResult Solve(
@@ -199,6 +217,7 @@ namespace CScore
             double? etaMax = null;
             IReadOnlyList<ShellSimpl.CapraMauryConstraintFacet>? capriConstraints = null;
 
+            WaSnapshot? snapshot = null;
             if (isWa)
             {
                 WaFace(p.Mx, p.My, p.Mxy, true, out double Mx_top, out double My_top);
@@ -207,6 +226,10 @@ namespace CScore
                 double[] nxCands = WaMembraneCandidates(Nxr, p.Nx, p.Nxy);
                 double[] nyCands = WaMembraneCandidates(Nyr, p.Ny, p.Nxy);
 
+                snapshot = new(section.Tag, concreteMat.Tag, rebarMat.Tag, h,
+                    Math.Abs(concreteChars.Fc), Math.Abs(concreteChars.Ft), Math.Abs(rebarChars.Ft),
+                    rebarChars.GetRscOrLegacyFc(), rebarChars.E, concreteChars.E, ct, cb,
+                    [As_x_top, As_x_bot, As_y_top, As_y_bot], nxCands, nyCands);
                 waStrips = new List<ShellSimplStripResult>(4);
 
                 if (isSls && ndm != null)
@@ -225,6 +248,10 @@ namespace CScore
                         var bot = sTop.Rows[1].AcrcMm > sBot.Rows[1].AcrcMm
                             ? ndm.FromSls(dir + ", низ", sTop, 1, mBot, n, ds)
                             : ndm.FromSls(dir + ", низ", sBot, 1, mBot, n, ds);
+                        top.Opposite = sBot.Rows[0].AcrcMm > sTop.Rows[0].AcrcMm;
+                        bot.Opposite = sTop.Rows[1].AcrcMm > sBot.Rows[1].AcrcMm;
+                        top.StateMoment = top.Opposite ? -mBot : mTop;
+                        bot.StateMoment = bot.Opposite ? mTop : -mBot;
                         return [top, bot];
                     }
                     waStrips.AddRange(Pair("x", Mx_top, Mx_bot, nxCands[0], As_x_top, As_x_bot, ds_x));
@@ -376,7 +403,7 @@ namespace CScore
             return new SolveResult(
                 isWa ? "wa" : "capri",
                 isSls ? "sls" : "uls",
-                p, waStrips, capriDirs, critTop, critBot, etaMax, capriConstraints, shear
+                p, waStrips, capriDirs, critTop, critBot, etaMax, capriConstraints, shear, snapshot
             );
         }
 
@@ -616,7 +643,7 @@ namespace CScore
         internal static double SigmaSByClause8216(
             double m, double N_des, double h, double h0, double a_prime,
             double As_t, double As_c, double alpha, double Rs_ser,
-            bool oppositeRow = false)
+            bool oppositeRow = false, ShellSimplStripResult? trace = null)
         {
             double xM = NeutralAxis(h0, a_prime, As_t, As_c, alpha);
             FullSectionProps(h, h0, a_prime, As_t, As_c, alpha,
@@ -655,6 +682,7 @@ namespace CScore
                     + alpha * As_t * (h0 - yc) * (h0 - yc)
                     + alpha * As_c * (yc - a_prime) * (yc - a_prime);
                 double mCrc = m + N_des * (h / 2.0 - yc);
+                if (trace != null) trace.CrackedSection = new(alpha, yc, aCrc, iCrc, mCrc);
                 return ComputeSigmaSCrackedSection(mCrc, N_des, h0, yc, aCrc, iCrc, alpha, Rs_ser);
             }
 
@@ -747,6 +775,7 @@ namespace CScore
                 concrete, rebar, phi1, phi2, acrcLimMm, sigmaSCrcMethod, wplGamma);
             if (fromOpposite.Acrc_mm <= own.Acrc_mm) return own;
             fromOpposite.Name = own.Name;
+            fromOpposite.Opposite = true;
             return fromOpposite;
         }
 
@@ -800,6 +829,8 @@ namespace CScore
             double ycFull = S_red / A_red;
             double yt = h - ycFull;
             double Wred = I_red / yt;
+            r.Wred = Wred;
+            r.Ared = A_red;
             double gamma = ResolveWplGamma(wplGamma, As_t, b, h);
             r.Gamma = gamma;
             double Wpl = gamma * Wred;
@@ -834,7 +865,7 @@ namespace CScore
             double armSls = h0 - a_prime;
 
             double SigmaSAtMoment(double m) => SigmaSByClause8216(
-                m, N_des, h, h0, a_prime, As_t, As_c, alpha, Rs_ser, oppositeRow);
+                m, N_des, h, h0, a_prime, As_t, As_c, alpha, Rs_ser, oppositeRow, m == M_des ? r : null);
 
             double xm;
             if (M_des > 1e-9) xm = xM - I_red_s1 * N_des / (A_red_s1 * M_des);
@@ -853,6 +884,7 @@ namespace CScore
             double a_tens = h - h0;
             double xtCrc = Math.Max(0.0, yt);   // yt = h − ycFull, ось сечения БЕЗ трещины
             double h_bt = Math.Min(Math.Max(xtCrc, 2.0 * a_tens), h0 / 2.0);
+            r.HBt = h_bt;
             double Abt = b * h_bt;
             double lsRaw = 0.5 * Abt / As_t * ds;
             double lsMin = Math.Max(10.0 * ds, 0.10);
@@ -933,6 +965,8 @@ namespace CScore
             double arm = h0 - a_prime;
 
             const double N_THRESHOLD = 1e-3;
+            r.CapacityBranch = "block";
+            r.CompressionAreaUsed = As_c;
             double x, m_ult, demand;
             string caseStr;
 
@@ -971,6 +1005,7 @@ namespace CScore
                     {
                         m_ult = mNoCompression;
                         x = xNoCompression;
+                        r.CompressionAreaUsed = 0;
                         compressionRebarExcluded = true;
                     }
                 }
@@ -1003,6 +1038,7 @@ namespace CScore
                 if (x <= 2.0 * a_prime)
                 {
                     double xNoCompression = Rs * As_t / (Rb * b);
+                    r.CapacityBranch = "symmetric";
                     m_ult = Sp63.Normal.Sp63NormalFormulas.SymmetricMoment(
                         Rs, As_t, h0, a_prime, xNoCompression, compressionRebarWasExcluded: true);
                     // Отчётная высота сжатой зоны — та, что отвечает принятому равновесию.
@@ -1036,11 +1072,13 @@ namespace CScore
                     double eta_c = M_c > 1e-9 ? dem_c / M_c : double.MaxValue;
                     if (eta_c >= eta_t)
                     {
+                        r.CapacityBranch = "row";
                         demand = dem_c; m_ult = M_c;
                         caseStr = "Внецентр. растяж., N·e' ≤ M'_ult (§8.1.19а)";
                     }
                     else
                     {
+                        r.CapacityBranch = "opposite";
                         demand = dem_t; m_ult = M_t;
                         caseStr = "Внецентр. растяж., N·e ≤ M_ult (§8.1.19а)";
                     }
@@ -1049,6 +1087,7 @@ namespace CScore
                 else if (e0 < half && As_c <= 1e-12)
                 {
                     m_ult = Rs * As_t * arm;
+                    r.CapacityBranch = "central";
                     demand = N_des * half;
                     caseStr = "Центр. растяж., N ≤ N_ult (§8.1.18)";
                     x = 0.0;
@@ -1067,6 +1106,7 @@ namespace CScore
                         // двух растянутых рядов.
                         x = 0.0;
                         m_ult = Rs * As_t * arm;
+                        r.CapacityBranch = "row";
                         demand = N_des * (e0 + half);
                         caseStr = "Внецентр. растяж., нет сжатой зоны, N·e' ≤ M'_ult (§8.1.19, ф. 8.21)";
 
@@ -1084,6 +1124,7 @@ namespace CScore
                         {
                             x = xNoCompression;
                             m_ult = Rs * As_t * (h0 - 0.5 * x);
+                            r.CapacityBranch = "short";
                             demand = N_des * (e0 + half + a_prime - 0.5 * x);
                             caseStr = "Внецентр. растяж., x < 2a′, без A′s, N·e″ ≤ Rs·As·(h0−x/2) (§8.1.19, §8.1.13)";
                         }
@@ -1104,6 +1145,7 @@ namespace CScore
                             {
                                 m_ult = mNoCompression;
                                 x = xNoCompression;
+                                r.CompressionAreaUsed = 0;
                                 caseStr = "Внецентр. растяж., x ≤ 2a′, без A′s, N·e ≤ M_ult (§8.1.19б)";
                             }
                         }

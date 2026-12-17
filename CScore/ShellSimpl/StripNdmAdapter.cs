@@ -100,15 +100,16 @@ internal sealed class StripNdmAdapter
         }
         st ??= u.Ultimate;
         string where = u.Eta <= 1.0 && st != u.Ultimate ? "НДС при заданных усилиях" : "предельная плоскость";
-        if (st != null) Fill(r, st, zT, zC);
+        if (st != null) Fill(r, st, zT, zC, st == u.Ultimate);
         r.Case = u.Pivot == StripNdmPivot.None
             ? $"НДМ полосы: {(string.IsNullOrEmpty(u.Reason) ? "предел не найден" : u.Reason)}"
             : $"НДМ полосы (п. 8.1.30), шарнир {PivotText(u.Pivot)}, λ = {u.Lambda:F3}; εb, εs — {where}";
         return r;
     }
 
-    void Fill(ShellSimplStripResult r, StripNdmState st, double zT, double zC)
+    void Fill(ShellSimplStripResult r, StripNdmState st, double zT, double zC, bool ultimate = false)
     {
+        r.Plane = new(st.Eps0, st.Kappa, zT, ultimate);
         r.EpsB = Math.Min(st.EpsAt(_h / 2), st.EpsAt(-_h / 2));
         r.EpsS_t = st.EpsAt(zT);
         r.EpsS_c = st.EpsAt(zC);
@@ -141,7 +142,7 @@ internal sealed class StripNdmAdapter
             Sigma_s_MPa = own.SigmaS / 1000.0,
             Sigma_s_crc_MPa = own.SigmaSCrc / 1000.0,
             Psi_s = own.SigmaS > 0.0 ? own.PsiS : 1.0,
-            Ls_m = own.LsM,
+            HBt = own.HBt, Ls_m = own.LsM,
             Acrc_mm = own.AcrcMm,
         };
         if (s.State != null)

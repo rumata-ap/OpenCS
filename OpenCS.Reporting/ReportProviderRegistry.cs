@@ -26,6 +26,7 @@ public sealed class ReportProviderRegistry
     /// <summary>Реестр со всеми поставщиками отчётов OpenCS — общий для WPF-оболочки и консоли.</summary>
     public static ReportProviderRegistry CreateDefault(Func<string, string>? localize = null) =>
         new([
+            new WoodArmerReportProvider(localize),
             new SteelReportProvider(localize),
             new RebarDesignReportProvider(localize),
             new StrainStateReportProvider(),

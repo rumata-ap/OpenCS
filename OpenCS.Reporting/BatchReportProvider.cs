@@ -76,6 +76,8 @@ public sealed class BatchReportProvider(Func<string, string>? localize = null) :
             throw new ArgumentException("Поставщик не поддерживает данный тип задачи.", nameof(context));
 
         string kind = context.Task.Kind;
+        if (WoodArmerReportProvider.IsBatch(kind))
+            return new WoodArmerReportProvider(localize).BuildBatch(context);
         string tag = string.IsNullOrWhiteSpace(context.Task.Tag) ? "без метки" : context.Task.Tag;
         var document = new ReportDocument($"Пакетный расчёт: {Titles[kind]} — {tag}");
         var data = BatchReportData.Parse(kind, context.Result.DataJson);

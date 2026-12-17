@@ -45,7 +45,7 @@ static class CalcReportExporter
             : null;
         // Продавливание не ссылается на сечение: всё нужное отчёту — в DataJson.
         if (section == null && plateSection == null && !PunchingBatchRunner.IsPunchingKind(task.Kind)
-            && task.Kind != PunchingFemCheckParams.NormCode) return;
+            && task.Kind != PunchingFemCheckParams.NormCode && !task.Kind.StartsWith("shell_simpl_wa_", StringComparison.Ordinal)) return;
 
         CScore.ParametricRc.ParametricRcSectionDefinition? parametricSection = null;
         string? parametricSectionWarning = null;
@@ -107,7 +107,8 @@ static class CalcReportExporter
             var context = new ReportContext(task, result, section, plateSection,
                 Images(provider, task, result), parametricSection, parametricSectionWarning);
             ReportDocument document;
-            if (provider is BatchReportProvider batchProvider && task.Kind != "steel_check_batch")
+            if (provider is BatchReportProvider batchProvider && task.Kind != "steel_check_batch"
+                && !WoodArmerReportProvider.IsBatch(task.Kind))
             {
                 var detail = await GoverningRowReportAsync(app, task, result, section, plateSection, Images);
                 document = batchProvider.Build(context, detail);

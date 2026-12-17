@@ -155,6 +155,11 @@ public abstract class ShellSimplBatchHandlerBase : ITaskHandler
             var passed = new bool[total];
             var verdicts = new BatchRowVerdict[total];
 
+            bool wa = SolverKind.StartsWith("shell_simpl_wa_", StringComparison.Ordinal);
+            object gate = new();
+            int? best = null;
+            ShellSimplSolver.SolveResult? detail = null;
+
             // Строки независимы: решатель только читает плиту и материалы (диаграммы строятся на каждый вызов).
             void SolveRow(int i)
             {
@@ -188,6 +193,17 @@ public abstract class ShellSimplBatchHandlerBase : ITaskHandler
 
                 passed[i] = ok;
                 verdicts[i] = verdict;
+                if (wa)
+                {
+                    lock (gate)
+                    {
+                        if (BatchVerdictSummary.IsGoverning(verdicts, i, best))
+                        {
+                            best = i;
+                            detail = result;
+                        }
+                    }
+                }
                 rows[i] = new
                 {
                     num = si.Num,
@@ -206,6 +222,8 @@ public abstract class ShellSimplBatchHandlerBase : ITaskHandler
             bool allOk = convergedCount == total;
             var data = new
             {
+                governing_num = best is int index ? items[index].Num : (int?)null,
+                governing_detail = detail,
                 all_ok = allOk,
                 converged_count = convergedCount,
                 total,
