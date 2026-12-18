@@ -9610,4 +9610,30 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="FireReportBalance">Equilibrium at ultimate load</system:String>
     <system:String x:Key="FireReportIntegral">Stress integral</system:String>
     <system:String x:Key="FireReportPartial">Consecutive snapshots failed to converge. The estimate of R needs verification.</system:String>
+
+    <!-- SP 63.13330 Appendix I: confined concrete diagram -->
+    <system:String x:Key="Sp63IndirectButton">Confined (App. I)…</system:String>
+    <system:String x:Key="Sp63IndirectTitle">Indirect reinforcement (SP 63, App. I)</system:String>
+    <system:String x:Key="Sp63IndirectBaseConcrete">Base concrete</system:String>
+    <system:String x:Key="Sp63IndirectCalcType">Calculation type</system:String>
+    <system:String x:Key="Sp63IndirectDiagramType">Diagram type</system:String>
+    <system:String x:Key="Sp63IndirectModeDirect">Direct μxy input</system:String>
+    <system:String x:Key="Sp63IndirectModeMesh">From mesh (eq. 8.86)</system:String>
+    <system:String x:Key="Sp63IndirectMuXy">Ratio μxy</system:String>
+    <system:String x:Key="Sp63IndirectRsxyMPa">Rs,xy, MPa</system:String>
+    <system:String x:Key="Sp63IndirectNx">Bars nx</system:String>
+    <system:String x:Key="Sp63IndirectAsxMm2">Asx, mm²</system:String>
+    <system:String x:Key="Sp63IndirectLxMm">lx, mm</system:String>
+    <system:String x:Key="Sp63IndirectNy">Bars ny</system:String>
+    <system:String x:Key="Sp63IndirectAsyMm2">Asy, mm²</system:String>
+    <system:String x:Key="Sp63IndirectLyMm">ly, mm</system:String>
+    <system:String x:Key="Sp63IndirectAreaEfMm2">Ab,loc,ef, mm²</system:String>
+    <system:String x:Key="Sp63IndirectSpacingMm">Mesh spacing s, mm</system:String>
+    <system:String x:Key="Sp63IndirectPreviewHeader">Calculated parameters (I.7–I.13)</system:String>
+    <system:String x:Key="Sp63IndirectRbRedCapped"> (capped at 2·Rb)</system:String>
+    <system:String x:Key="Sp63IndirectRbRedLabel">Rb,red, MPa:</system:String>
+    <system:String x:Key="Sp63IndirectBuild">Build</system:String>
+    <system:String x:Key="Sp63IndirectNoConcrete">Project has no concrete materials to build the diagram from.</system:String>
+    <system:String x:Key="Sp63IndirectNoChars">Selected concrete has no properties for this calculation type.</system:String>
+    <system:String x:Key="Sp63IndirectTagFormat">{0} (confined, μxy={1:0.####}, {2})</system:String>
 </ResourceDictionary>

@@ -9610,4 +9610,30 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="FireReportBalance">Равновесие при предельной нагрузке</system:String>
     <system:String x:Key="FireReportIntegral">По напряжениям</system:String>
     <system:String x:Key="FireReportPartial">Несколько снимков подряд не сошлись. Предел R требует уточнения.</system:String>
+
+    <!-- СП 63.13330 Приложение И: диаграмма бетона с косвенным армированием -->
+    <system:String x:Key="Sp63IndirectButton">Косв. арм. (прил. И)…</system:String>
+    <system:String x:Key="Sp63IndirectTitle">Косвенное армирование (СП 63, прил. И)</system:String>
+    <system:String x:Key="Sp63IndirectBaseConcrete">Исходный бетон</system:String>
+    <system:String x:Key="Sp63IndirectCalcType">Вид расчёта</system:String>
+    <system:String x:Key="Sp63IndirectDiagramType">Тип диаграммы</system:String>
+    <system:String x:Key="Sp63IndirectModeDirect">Прямой ввод μxy</system:String>
+    <system:String x:Key="Sp63IndirectModeMesh">По сетке (ф. 8.86)</system:String>
+    <system:String x:Key="Sp63IndirectMuXy">Коэффициент μxy</system:String>
+    <system:String x:Key="Sp63IndirectRsxyMPa">Rs,xy, МПа</system:String>
+    <system:String x:Key="Sp63IndirectNx">Число стержней nx</system:String>
+    <system:String x:Key="Sp63IndirectAsxMm2">Asx, мм²</system:String>
+    <system:String x:Key="Sp63IndirectLxMm">lx, мм</system:String>
+    <system:String x:Key="Sp63IndirectNy">Число стержней ny</system:String>
+    <system:String x:Key="Sp63IndirectAsyMm2">Asy, мм²</system:String>
+    <system:String x:Key="Sp63IndirectLyMm">ly, мм</system:String>
+    <system:String x:Key="Sp63IndirectAreaEfMm2">Ab,loc,ef, мм²</system:String>
+    <system:String x:Key="Sp63IndirectSpacingMm">Шаг сеток s, мм</system:String>
+    <system:String x:Key="Sp63IndirectPreviewHeader">Расчётные параметры (И.7–И.13)</system:String>
+    <system:String x:Key="Sp63IndirectRbRedCapped"> (ограничено 2·Rb)</system:String>
+    <system:String x:Key="Sp63IndirectRbRedLabel">Rb,red, МПа:</system:String>
+    <system:String x:Key="Sp63IndirectBuild">Построить</system:String>
+    <system:String x:Key="Sp63IndirectNoConcrete">В проекте нет бетонов для построения диаграммы.</system:String>
+    <system:String x:Key="Sp63IndirectNoChars">Для выбранного бетона нет характеристик на этот вид расчёта.</system:String>
+    <system:String x:Key="Sp63IndirectTagFormat">{0} (косв. арм., μxy={1:0.####}, {2})</system:String>
 </ResourceDictionary>

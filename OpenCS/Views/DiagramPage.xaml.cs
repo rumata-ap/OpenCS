@@ -100,6 +100,19 @@ namespace OpenCS.Views
         void Fit_Click(object sender, RoutedEventArgs e)
             => diagCanvas.FitToView();
 
+        void Sp63Indirect_Click(object sender, RoutedEventArgs e)
+        {
+            var dlg = new Sp63IndirectReinforcementDialog(_mvm.Materials, _vm.CalcType)
+            {
+                Owner = Window.GetWindow(this)
+            };
+            if (dlg.ShowDialog() == true && dlg.BuiltDiagram != null)
+            {
+                _vm.ApplyDiagram(dlg.BuiltDiagram, dlg.BuiltTag, dlg.BuiltCalcType);
+                diagCanvas.FitToView();
+            }
+        }
+
         void Delete_Click(object sender, RoutedEventArgs e)
         {
             var d = _vm.Diagram;

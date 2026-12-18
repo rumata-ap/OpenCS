@@ -29,14 +29,20 @@ namespace CScore
       }
 
       /// <summary>
-      /// Восходящая ветвь сжатия: η от 0 до 1, формулы Г.2, Г.5, Г.6.
+      /// Восходящая ветвь сжатия: η от 0 до 1, формулы Г.2, Г.5, Г.6 (и И.13 для косвенного армирования).
       /// Возвращает три списка: деформации, напряжения, нули (d не используется).
       /// </summary>
-      internal static List<double>[] UpBranch(MaterialChars beton, double lambda = 1)
+      /// <param name="nu0">Начальный коэффициент секущего модуля ν₀ (1.0 для обычного бетона, Rb/Rb,red по (И.13)).</param>
+      /// <param name="eps0Override">Явное положительное значение ε̂_b (например εb0,red по (И.8)), минуя формулу (Г.8).</param>
+      internal static List<double>[] UpBranch(
+         MaterialChars beton,
+         double lambda = 1,
+         double nu0 = 1.0,
+         double? eps0Override = null)
       {
          double E      = beton.E;
          double Rb     = Math.Abs(beton.Fc);
-         double e0     = GetEps0(beton, lambda);
+         double e0     = eps0Override.HasValue ? Math.Abs(eps0Override.Value) : GetEps0(beton, lambda);
          double nu_hat = Rb / (e0 * E);          // ν̂_b
          double w1     = 2.0 - 2.5 * nu_hat;    // ω₁ (восходящая)
          double w2     = 1.0 - w1;               // ω₂
@@ -51,8 +57,8 @@ namespace CScore
             if (i == 0) { eps.Add(0); sig.Add(0); dum.Add(0); continue; }
 
             // inner = (1-η)(1+ω₂·η) — гарантированно ≥ 0 при η∈[0,1]
-            double inner = (1.0 - eta) * (1.0 + w2 * eta);
-            double nu    = nu_hat + (1.0 - nu_hat) * Math.Sqrt(inner);
+            double inner = Math.Max(0.0, (1.0 - eta) * (1.0 + w2 * eta));
+            double nu    = nu_hat + (nu0 - nu_hat) * Math.Sqrt(inner);
             nu = Math.Max(nu, 1e-12);
 
             double s = eta * Rb;
@@ -69,11 +75,16 @@ namespace CScore
       /// формулы Г.2, Г.5, Г.7. СП 63.13330 п. Г.1: нисходящая ветвь допустима до η ≥ 0.85.
       /// </summary>
       /// <param name="etaMin">Нижняя граница нисходящей ветви (0 &lt; etaMin &lt; 1, рекомендуется 0.85 по СП 63).</param>
-      internal static List<double>[] DownBranch(MaterialChars beton, double lambda = 1, double etaMin = 0.85)
+      /// <param name="eps0Override">Явное положительное значение ε̂_b (например εb0,red по (И.8)), минуя формулу (Г.8).</param>
+      internal static List<double>[] DownBranch(
+         MaterialChars beton,
+         double lambda = 1,
+         double etaMin = 0.85,
+         double? eps0Override = null)
       {
          double E      = beton.E;
          double Rb     = Math.Abs(beton.Fc);
-         double e0     = GetEps0(beton, lambda);
+         double e0     = eps0Override.HasValue ? Math.Abs(eps0Override.Value) : GetEps0(beton, lambda);
          double nu_hat = Rb / (e0 * E);
          double nu_0   = 2.05 * nu_hat;          // ν₀ (нисходящая)
          double w1     = 1.95 * nu_hat - 0.138;  // ω₁ (нисходящая)

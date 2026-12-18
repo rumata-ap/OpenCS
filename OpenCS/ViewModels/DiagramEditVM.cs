@@ -241,6 +241,22 @@ namespace OpenCS.ViewModels
          return sb.ToString();
       }
 
+      /// <summary>Заполняет черновик точками готовой диаграммы (например, из Приложения И СП 63).</summary>
+      public void ApplyDiagram(Diagramm source, string tag, CalcType calcType)
+      {
+         _tag = tag;
+         _calcType = calcType;
+         _materialType = source.MaterialType;
+         _diagram.Type = source.Type;
+         Points.Clear();
+         foreach (var p in DiagramAuthoring.ToPoints(source))
+            Points.Add(new DiagramPoint { Eps = p.Eps, Sig = p.Sig / KPaPerMPa });
+         OnPropertyChanged(nameof(Tag));
+         OnPropertyChanged(nameof(CalcType));
+         OnPropertyChanged(nameof(MaterialType));
+         Touch();
+      }
+
       /// <summary>Добавить новую точку (0, 0) в конец коллекции.</summary>
       public void AddPoint() => Points.Add(new DiagramPoint { Eps = 0, Sig = 0 });
 
