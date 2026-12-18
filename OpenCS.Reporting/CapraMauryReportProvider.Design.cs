@@ -318,7 +318,7 @@ public abstract partial class ShellSimplReportProvider
     /// </summary>
     string MeshAreaChart(CapraMauryDesignResult d)
     {
-        var svg = Canvas(380);
+        var svg = Canvas(392);
         double maxArea = Math.Max(1.0, d.Facets.SelectMany(f => new[]
         {
             f.AsTop, f.AsBot, f.AsNTop, f.AsNBot
@@ -330,14 +330,14 @@ public abstract partial class ShellSimplReportProvider
             var active = mesh.ActiveThetas?.ToHashSet() ?? [];
             double x1 = x0 + w;
             double X(double deg) => x0 + deg * w / 180.0;
-            double Y(double cm2) => 305.0 - 235.0 * Math.Max(0, cm2) / maxArea;
+            double Y(double cm2) => 315.0 - 235.0 * Math.Max(0, cm2) / maxArea;
 
-            svg.Append($"<text x='{F(x0)}' y='28' font-weight='bold' fill='#1c3442'>{SecurityElement.Escape(T(top ? "CapriDesignTop" : "CapriDesignBottom"))}</text>");
-            svg.Append($"<text x='{F(x1)}' y='28' text-anchor='end' fill='#4e6675'>As,x = {F(mesh.Asx * 1e4)} · As,y = {F(mesh.Asy * 1e4)}</text>");
+            svg.Append($"<text x='{F(x0)}' y='26' font-weight='bold' fill='#1c3442'>{SecurityElement.Escape(T(top ? "CapriDesignTop" : "CapriDesignBottom"))}</text>");
+            svg.Append($"<text x='{F(x0)}' y='50' fill='#4e6675' font-size='20'>As,x = {F(Math.Round(mesh.Asx * 1e4, 2))} · As,y = {F(Math.Round(mesh.Asy * 1e4, 2))} {SecurityElement.Escape(S("Area"))}</text>");
 
             // Сетка
             for (int deg = 0; deg <= 180; deg += 45)
-                svg.Append($"<path d='M{F(X(deg))} 60V305' stroke='#dbe6ea'/><text x='{F(X(deg))}' y='328' text-anchor='middle' fill='#4e6675'>{deg}°</text>");
+                svg.Append($"<path d='M{F(X(deg))} 70V315' stroke='#dbe6ea'/><text x='{F(X(deg))}' y='338' text-anchor='middle' fill='#4e6675'>{deg}°</text>");
             for (int k = 0; k <= 4; k++)
             {
                 double val = maxArea * k / 4.0;
@@ -345,7 +345,7 @@ public abstract partial class ShellSimplReportProvider
                 svg.Append($"<path d='M{F(x0)} {F(y)}H{F(x1)}' stroke='#dbe6ea'/>");
                 svg.Append($"<text x='{F(x0 - 8)}' y='{F(y + 4)}' text-anchor='end' fill='#4e6675'>{F(Math.Round(val, 2))}</text>");
             }
-            svg.Append($"<path d='M{F(x0)} 60V305H{F(x1)}' fill='none' stroke='#647e8e' stroke-width='2'/>");
+            svg.Append($"<path d='M{F(x0)} 70V315H{F(x1)}' fill='none' stroke='#647e8e' stroke-width='2'/>");
 
             // Обеспечиваемая сеткой кривая As,n(θ) = Asx·cos²θ + Asy·sin²θ
             var provPts = Enumerable.Range(0, 73).Select(i =>
@@ -379,12 +379,12 @@ public abstract partial class ShellSimplReportProvider
 
         Panel(true, 70, 385);
         Panel(false, 525, 385);
-        svg.Append($"<line x1='70' y1='356' x2='100' y2='356' stroke='#1d6fa5' stroke-width='2.5'/>" +
-                   $"<text x='108' y='361' fill='#1c3442'>r(θ) · {SecurityElement.Escape(S("Area"))}</text>" +
-                   $"<line x1='290' y1='356' x2='320' y2='356' stroke='#d97706' stroke-width='3'/>" +
-                   $"<text x='328' y='361' fill='#1c3442'>As,n(θ) · {SecurityElement.Escape(S("Area"))}</text>" +
-                   $"<circle cx='535' cy='356' r='6.5' fill='none' stroke='#be462d' stroke-width='2.2'/>" +
-                   $"<text x='549' y='361' fill='#1c3442'>{SecurityElement.Escape(T("CapriDesignActive"))}</text>");
+        svg.Append($"<line x1='70' y1='368' x2='100' y2='368' stroke='#1d6fa5' stroke-width='2.5'/>" +
+                   $"<text x='108' y='373' fill='#1c3442'>r(θ) · {SecurityElement.Escape(S("Area"))}</text>" +
+                   $"<line x1='290' y1='368' x2='320' y2='368' stroke='#d97706' stroke-width='3'/>" +
+                   $"<text x='328' y='373' fill='#1c3442'>As,n(θ) · {SecurityElement.Escape(S("Area"))}</text>" +
+                   $"<circle cx='535' cy='368' r='6.5' fill='none' stroke='#be462d' stroke-width='2.2'/>" +
+                   $"<text x='549' y='373' fill='#1c3442'>{SecurityElement.Escape(T("CapriDesignActive"))}</text>");
         return svg.Append("</g></svg>").ToString();
     }
 }
