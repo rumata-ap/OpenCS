@@ -5,7 +5,7 @@ using static CScore.ShellSimplSolver;
 
 namespace OpenCS.Reporting;
 
-public sealed partial class WoodArmerReportProvider
+public abstract partial class ShellSimplReportProvider
 {
     static StringBuilder Canvas(int h) => new StringBuilder()
         .Append($"<svg xmlns='http://www.w3.org/2000/svg' width='960' height='{h}' viewBox='0 0 960 {h}'>")

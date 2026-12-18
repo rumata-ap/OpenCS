@@ -2257,12 +2257,12 @@
     <!-- Shell simpl -->
     <system:String x:Key="CalcTaskKind_shell_simpl_wa_sls">Plate: cracks (Wood &amp; Armer)</system:String>
     <system:String x:Key="CalcTaskKind_shell_simpl_wa_uls">Plate: strength (Wood &amp; Armer)</system:String>
-    <system:String x:Key="CalcTaskKind_shell_simpl_capri_sls">Plate: cracks (Capri-Mori)</system:String>
-    <system:String x:Key="CalcTaskKind_shell_simpl_capri_uls">Plate: strength (Capri-Mori)</system:String>
+    <system:String x:Key="CalcTaskKind_shell_simpl_capri_sls">Plate: cracks (Capra–Maury)</system:String>
+    <system:String x:Key="CalcTaskKind_shell_simpl_capri_uls">Plate: strength (Capra–Maury)</system:String>
     <system:String x:Key="CalcTaskKind_shell_simpl_wa_sls_batch">Plate: cracks WA (batch)</system:String>
     <system:String x:Key="CalcTaskKind_shell_simpl_wa_uls_batch">Plate: strength WA (batch)</system:String>
-    <system:String x:Key="CalcTaskKind_shell_simpl_capri_sls_batch">Plate: cracks Capri-Mori (batch)</system:String>
-    <system:String x:Key="CalcTaskKind_shell_simpl_capri_uls_batch">Plate: strength Capri-Mori (batch)</system:String>
+    <system:String x:Key="CalcTaskKind_shell_simpl_capri_sls_batch">Plate: cracks Capra–Maury (batch)</system:String>
+    <system:String x:Key="CalcTaskKind_shell_simpl_capri_uls_batch">Plate: strength Capra–Maury (batch)</system:String>
     <system:String x:Key="CalcTaskKind_cracking">Cracking moment</system:String>
     <system:String x:Key="CalcTaskKind_cracking_batch">Cracking moment (whole set)</system:String>
     <system:String x:Key="CalcTaskKind_crack_width">Crack width</system:String>
@@ -9345,6 +9345,27 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="WaReportFlexure">Bending and membrane forces</system:String>
     <system:String x:Key="WaReportPassedRows">Rows passed</system:String>
     <system:String x:Key="WaReportResult">Result</system:String>
+    <system:String x:Key="CmReportDirectional">Directional check</system:String>
+    <system:String x:Key="CmReportDirect">Direct check</system:String>
+    <system:String x:Key="CmReportConstraints">Constraint check</system:String>
+    <system:String x:Key="CmReportDemandS">The nonlinear model gives r for a_crc ≤ a_crc,ult with the opposite row provided. The check compares areas, η = r / As,n.</system:String>
+    <system:String x:Key="CmReportDemandU">The nonlinear model gives demand r allowing for the opposite row. For each face η = r / As,n.</system:String>
+    <system:String x:Key="CmReportTarget">Nonlinear check at the design areas</system:String>
+    <system:String x:Key="CmReportAngles">Utilization by direction</system:String>
+    <system:String x:Key="CmReportWidth">Each angle shows the face with the largest crack width, η = a_crc / a_crc,ult.</system:String>
+    <system:String x:Key="CmReportStrength">The sign of Mn selects the face. The overall check includes the angular maximum and shear.</system:String>
+    <system:String x:Key="CmReportImpossible">No solution at the maximum area. Check slab thickness.</system:String>
+    <system:String x:Key="CmReportEmpty">Reinforcement required with zero projected mesh area.</system:String>
+    <system:String x:Key="CmReportChart">Utilization η versus angle α. Rings mark face maxima, triangles indicate unavailable finite values.</system:String>
+    <system:String x:Key="CmReportPeaks">Critical directions by face</system:String>
+    <system:String x:Key="CmReportRotation">Angle α runs from X towards Y. Actions are projected onto the normal n. Both X and Y rows contribute to the projected mesh area.</system:String>
+    <system:String x:Key="CmReportProjection">Strip action</system:String>
+    <system:String x:Key="CmReportProvided">Projected mesh area</system:String>
+    <system:String x:Key="CmReportDemand">Required area</system:String>
+    <system:String x:Key="CmReportNotRequired">No reinforcement required</system:String>
+    <system:String x:Key="CmReportTensionOnly">Tension row sufficient</system:String>
+    <system:String x:Key="CmReportWithCompression">Both rows required</system:String>
+    <system:String x:Key="CmReportOther">Crack width governs on the face opposite to that selected by the moment sign.</system:String>
     <system:String x:Key="WaReportTop">Top</system:String>
     <system:String x:Key="WaReportBottom">Bottom</system:String>
     <system:String x:Key="WaReportShort">All unsuccessful rows and the 20 highest utilization ratios are shown.</system:String>

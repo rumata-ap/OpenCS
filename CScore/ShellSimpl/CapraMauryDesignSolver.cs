@@ -27,6 +27,9 @@ public sealed record CapraMauryDesignFacet(double ThetaDeg, double N, double M, 
 public sealed record CapraMauryConstraintFacet(double ThetaDeg, double N, double M, double RTop, double RBot,
     double AsNTop, double AsNBot, StripNdmDesignStatus Status)
 {
+    /// <summary>Площади и достигнутый критерий НДМ до исключения обеспеченного второго ряда.</summary>
+    public StripNdmDesignResult? Design { get; init; }
+
     /// <summary>r/As_n верхнего ряда; 0 — требования нет, 1e9 — требование при пустой сетке.</summary>
     public double EtaTop => Ratio(RTop, AsNTop);
     public double EtaBot => Ratio(RBot, AsNBot);
@@ -230,7 +233,8 @@ public static class CapraMauryDesignSolver
             double other = r.Status is StripNdmDesignStatus.WithCompression or StripNdmDesignStatus.Impossible
                 ? r.AsCompression : 0.0;
             list.Add(new CapraMauryConstraintFacet(theta, n, m,
-                tensionTop ? r.AsTension : other, tensionTop ? other : r.AsTension, pTop, pBot, r.Status));
+                tensionTop ? r.AsTension : other, tensionTop ? other : r.AsTension, pTop, pBot, r.Status)
+                { Design = double.IsFinite(r.Value) ? r : null });
         }
         return list;
     }
@@ -258,7 +262,8 @@ public static class CapraMauryDesignSolver
             var r = ctx.Adapter.RequiredSls(n, m, ctx.ZTop, ctx.ZBot, pOther, ctx.AcrcLimMm, ds);
             double other = r.AsCompression > pOther * (1 + 1e-9) + 1e-12 ? r.AsCompression : 0.0;
             list.Add(new CapraMauryConstraintFacet(theta, n, m,
-                tensionTop ? r.AsTension : other, tensionTop ? other : r.AsTension, pTop, pBot, r.Status));
+                tensionTop ? r.AsTension : other, tensionTop ? other : r.AsTension, pTop, pBot, r.Status)
+                { Design = double.IsFinite(r.Value) ? r : null });
         }
         return list;
     }

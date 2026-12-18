@@ -4,7 +4,7 @@ using static CScore.ShellSimplSolver;
 
 namespace OpenCS.Reporting;
 
-public sealed partial class WoodArmerReportProvider
+public abstract partial class ShellSimplReportProvider
 {
     static string B(double x) => x < 0 ? $"({F(x)})" : F(x);
 
@@ -13,7 +13,7 @@ public sealed partial class WoodArmerReportProvider
     {
         doc.Add(new ReportCalculationStep
         {
-            StepId = "wa-" + id, DisplayMath = true, Title = title,
+            StepId = (Capra ? "cm-" : "wa-") + id, DisplayMath = true, Title = title,
             Reference = clause == "" ? "" : S("Code") + " · " + clause,
             Formula = ReportMathExpression.Latex(formula),
             Substitution = ReportMathExpression.Latex(numbers),
@@ -43,50 +43,54 @@ public sealed partial class WoodArmerReportProvider
         bool previousLong = false;
         foreach (int i in Enumerable.Range(0,4).OrderByDescending(j => ratios[j]))
         {
-            var r = d.WaStrips[i];
+            var r = d.WaStrips![i];
             bool longStrip = sls && r.Cracked && r.CrackedSection != null && r.Acrc_mm < Unbounded;
             if (position > 0 && (previousLong || longStrip || !sls && position == 2 && d.Report != null && p.Model == StripModel.Formulas))
                 doc.Add(new ReportPageBreak());
             previousLong = longStrip;
             position++;
             string id = $"s{i}-";
-            doc.Add(new ReportHeading(2, Face(i) + (i == worst ? " · " + S("Worst") : "")))
-                .Add(new ReportParagraph($"N = {F(r.N_des)} {S("N")}   ·   M = {F(r.M_des)} {S("M")}   ·   h₀ = {F(r.H0)}   ·   a′ = {F(r.A_prime)} {Common("LengthUnit")}"))
-                .Add(new ReportParagraph($"As = {F(r.As_t*1e4)}   ·   A′s = {F(r.As_c*1e4)} {S("Area")}"));
-            if (r.Opposite) doc.Add(new ReportParagraph(S("Opposite") +
-                (r.StateMoment is double m ? $" M = {F(m)} {S("M")}" : "")));
-            if (r.NoRebar)
-                doc.Add(new ReportParagraph($"{S(r.Cracked ? "Bare" : "Plain")} · Mcrc = {F(r.Mcrc)} {S("M")}"));
-            else if (r.Model == "ndm")
-                doc.Add(new ReportParagraph($"εb = {F(r.EpsB)}   ·   εs = {F(r.EpsS_t)}   ·   ε′s = {F(r.EpsS_c)}   ·   σs = {F(r.Sigma_s_MPa)} {S("MPa")}"));
-
-            if (r.Plane is { } plane)
-                Step(doc, id+"plane", S(plane.Ultimate ? "Ultimate" : "Actual"),
-                    @"\varepsilon_s=\varepsilon_0+\kappa z_s",
-                    $@"\varepsilon_s={F(plane.Eps0)}+{B(plane.Kappa)}\cdot {B(plane.Z)}",
-                    $"εs = {F(r.EpsS_t)}", sls ? "8.2.14–8.2.18" : "8.1.30");
-            double k = ratios[i];
-            bool combined = sls
-                ? Crack(doc, id, r, d.Report, p, k)
-                : Strength(doc, id, r, d.Report);
-            if (combined) continue;
-            if (k >= Unbounded) continue;
-            if (sls)
-                Step(doc, id+"limit", S("Width"), @"\eta_a=\frac{a_{crc}}{a_{crc,ult}}",
-                    $@"\eta_a=\frac{{{F(r.Acrc_mm)}}}{{{F(p.AcrcLimMm)}}}",
-                    $"{F(r.Acrc_mm)} {(k > 1 ? ">" : "≤")} {F(p.AcrcLimMm)} {S("Mm")} · η = {K(k)}", "8.2.6 (8.118)", k <= 1);
-            else if (r.Model == "ndm" && !r.NoRebar)
-            {
-                if (r.Lambda > 0)
-                    Step(doc, id+"factor", S("Factor") + " · " + r.Pivot,
-                        @"(N_u,M_u)=\lambda(N,M),\quad\eta=1/\lambda",
-                        $@"\eta=1/{F(r.Lambda)}", $"η = {K(k)}{Compare(k)}", "8.1.30", k <= 1);
-                else doc.Add(new ReportParagraph($"η = {K(k)} · {Verdict(k <= 1)}"));
-            }
-            else if (r.M_ult > 0)
-                Step(doc, id+"limit", S("Strength"), @"\eta=D/M_{ult}", $@"\eta=\frac{{{F(r.Demand)}}}{{{F(r.M_ult)}}}",
-                    $"{F(r.Demand)} {(k > 1 ? ">" : "≤")} {F(r.M_ult)} {S("M")} · η = {K(k)}", "", k <= 1);
+            doc.Add(new ReportHeading(2, Face(i) + (i == worst ? " · " + S("Worst") : "")));
+            StripTrace(doc, id, r, d, sls, ratios[i]);
         }
+    }
+
+    void StripTrace(ReportDocument doc, string id, ShellSimplStripResult r, SolveResult d, bool sls, double k)
+    {
+        var p = d.Forces;
+        doc.Add(new ReportParagraph($"N = {F(r.N_des)} {S("N")}   ·   M = {F(r.M_des)} {S("M")}   ·   h₀ = {F(r.H0)}   ·   a′ = {F(r.A_prime)} {Common("LengthUnit")}"))
+            .Add(new ReportParagraph($"As = {F(r.As_t*1e4)}   ·   A′s = {F(r.As_c*1e4)} {S("Area")}"));
+        if (r.Opposite) doc.Add(new ReportParagraph(S("Opposite") +
+            (r.StateMoment is double m ? $" M = {F(m)} {S("M")}" : "")));
+        if (r.NoRebar)
+            doc.Add(new ReportParagraph($"{S(r.Cracked ? "Bare" : "Plain")} · Mcrc = {F(r.Mcrc)} {S("M")}"));
+        else if (r.Model == "ndm")
+            doc.Add(new ReportParagraph($"εb = {F(r.EpsB)}   ·   εs = {F(r.EpsS_t)}   ·   ε′s = {F(r.EpsS_c)}   ·   σs = {F(r.Sigma_s_MPa)} {S("MPa")}"));
+
+        if (r.Plane is { } plane)
+            Step(doc, id+"plane", S(plane.Ultimate ? "Ultimate" : "Actual"),
+                @"\varepsilon_s=\varepsilon_0+\kappa z_s",
+                $@"\varepsilon_s={F(plane.Eps0)}+{B(plane.Kappa)}\cdot {B(plane.Z)}",
+                $"εs = {F(r.EpsS_t)}", sls ? "8.2.14–8.2.18" : "8.1.30");
+        bool combined = sls
+            ? Crack(doc, id, r, d.Report, p, k)
+            : Strength(doc, id, r, d.Report);
+        if (combined || k >= Unbounded) return;
+        if (sls)
+            Step(doc, id+"limit", S("Width"), @"\eta_a=\frac{a_{crc}}{a_{crc,ult}}",
+                $@"\eta_a=\frac{{{F(r.Acrc_mm)}}}{{{F(p.AcrcLimMm)}}}",
+                $"{F(r.Acrc_mm)} {(k > 1 ? ">" : "≤")} {F(p.AcrcLimMm)} {S("Mm")} · η = {K(k)}", "8.2.6 (8.118)", k <= 1);
+        else if (r.Model == "ndm" && !r.NoRebar)
+        {
+            if (r.Lambda > 0)
+                Step(doc, id+"factor", S("Factor") + " · " + r.Pivot,
+                    @"(N_u,M_u)=\lambda(N,M),\quad\eta=1/\lambda",
+                    $@"\eta=1/{F(r.Lambda)}", $"η = {K(k)}{Compare(k)}", "8.1.30", k <= 1);
+            else doc.Add(new ReportParagraph($"η = {K(k)} · {Verdict(k <= 1)}"));
+        }
+        else if (r.M_ult > 0)
+            Step(doc, id+"limit", S("Strength"), @"\eta=D/M_{ult}", $@"\eta=\frac{{{F(r.Demand)}}}{{{F(r.M_ult)}}}",
+                $"{F(r.Demand)} {(k > 1 ? ">" : "≤")} {F(r.M_ult)} {S("M")} · η = {K(k)}", "", k <= 1);
     }
 
     void Pair(ReportDocument doc, string id, string title, string symbol, double x, double y, double t)

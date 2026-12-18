@@ -217,7 +217,11 @@ namespace CScore
             double? etaMax = null;
             IReadOnlyList<ShellSimpl.CapraMauryConstraintFacet>? capriConstraints = null;
 
-            WaSnapshot? snapshot = null;
+            WaSnapshot Snapshot(double[] nx, double[] ny) => new(section.Tag, concreteMat.Tag, rebarMat.Tag, h,
+                Math.Abs(concreteChars.Fc), Math.Abs(concreteChars.Ft), Math.Abs(rebarChars.Ft),
+                rebarChars.GetRscOrLegacyFc(), rebarChars.E, concreteChars.E, ct, cb,
+                [As_x_top, As_x_bot, As_y_top, As_y_bot], nx, ny);
+            WaSnapshot? snapshot = isCapri ? Snapshot([], []) : null;
             if (isWa)
             {
                 WaFace(p.Mx, p.My, p.Mxy, true, out double Mx_top, out double My_top);
@@ -226,10 +230,7 @@ namespace CScore
                 double[] nxCands = WaMembraneCandidates(Nxr, p.Nx, p.Nxy);
                 double[] nyCands = WaMembraneCandidates(Nyr, p.Ny, p.Nxy);
 
-                snapshot = new(section.Tag, concreteMat.Tag, rebarMat.Tag, h,
-                    Math.Abs(concreteChars.Fc), Math.Abs(concreteChars.Ft), Math.Abs(rebarChars.Ft),
-                    rebarChars.GetRscOrLegacyFc(), rebarChars.E, concreteChars.E, ct, cb,
-                    [As_x_top, As_x_bot, As_y_top, As_y_bot], nxCands, nyCands);
+                snapshot = Snapshot(nxCands, nyCands);
                 waStrips = new List<ShellSimplStripResult>(4);
 
                 if (isSls && ndm != null)

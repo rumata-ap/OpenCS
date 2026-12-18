@@ -155,7 +155,6 @@ public abstract class ShellSimplBatchHandlerBase : ITaskHandler
             var passed = new bool[total];
             var verdicts = new BatchRowVerdict[total];
 
-            bool wa = SolverKind.StartsWith("shell_simpl_wa_", StringComparison.Ordinal);
             object gate = new();
             int? best = null;
             ShellSimplSolver.SolveResult? detail = null;
@@ -193,15 +192,12 @@ public abstract class ShellSimplBatchHandlerBase : ITaskHandler
 
                 passed[i] = ok;
                 verdicts[i] = verdict;
-                if (wa)
+                lock (gate)
                 {
-                    lock (gate)
+                    if (BatchVerdictSummary.IsGoverning(verdicts, i, best))
                     {
-                        if (BatchVerdictSummary.IsGoverning(verdicts, i, best))
-                        {
-                            best = i;
-                            detail = result;
-                        }
+                        best = i;
+                        detail = result;
                     }
                 }
                 rows[i] = new

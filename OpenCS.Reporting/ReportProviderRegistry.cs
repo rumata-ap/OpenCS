@@ -27,6 +27,7 @@ public sealed class ReportProviderRegistry
     public static ReportProviderRegistry CreateDefault(Func<string, string>? localize = null) =>
         new([
             new WoodArmerReportProvider(localize),
+            new CapraMauryReportProvider(localize),
             new SteelReportProvider(localize),
             new RebarDesignReportProvider(localize),
             new StrainStateReportProvider(),

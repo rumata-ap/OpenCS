@@ -13,9 +13,10 @@ public sealed class WoodArmerReportProviderTests
 {
     const string Uls = "shell_simpl_wa_uls", Sls = "shell_simpl_wa_sls";
     static string Root => Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../.."));
-    static SolveResult Example(string kind, bool bare = false, double shear = 0, bool ndm = false)
+    internal static SolveResult Example(string kind, bool bare = false, double shear = 0, bool ndm = false,
+        CapriCheckMode mode = CapriCheckMode.Direct)
     {
-        bool sls = kind == Sls;
+        bool sls = kind.EndsWith("_sls", StringComparison.Ordinal);
         var ct = sls ? CalcType.N : CalcType.C;
         var concrete = new Material { Tag = "B25", Type = MatType.Concrete, E = 30e6 };
         var steel = new Material { Tag = "A500", Type = MatType.ReSteelF, E = 200e6 };
@@ -38,10 +39,10 @@ public sealed class WoodArmerReportProviderTests
                 Asx = 0.000754, Asy = 0.000565
             }).ToList() };
         return Solve(new(-55, 10, -8, 41, -21, 6, kind, Qx: shear, Qy: shear/2,
-            Model: ndm ? StripModel.Ndm : StripModel.Formulas), plate, concrete, steel, ct);
+            CapriMode: mode, Model: ndm ? StripModel.Ndm : StripModel.Formulas), plate, concrete, steel, ct);
     }
 
-    static ReportDocument Build(string kind, string json, Func<string,string>? loc = null)
+    internal static ReportDocument Build(string kind, string json, Func<string,string>? loc = null)
     {
         var task = new CalcTask { Num = 7, Kind = kind };
         return ReportProviderRegistry.CreateDefault(loc).Resolve(task).Build(new(task,

@@ -12,6 +12,8 @@ public sealed class ShellSimplBatchSingleTaskTests
     [Theory]
     [InlineData("shell_simpl_wa_uls_batch", true)]
     [InlineData("shell_simpl_wa_sls_batch", false)]
+    [InlineData("shell_simpl_capri_uls_batch", true)]
+    [InlineData("shell_simpl_capri_sls_batch", false)]
     public void StoredDetailMatchesGoverningRow(string kind, bool parallel)
     {
         using var db = new DatabaseService(":memory:");
@@ -26,7 +28,13 @@ public sealed class ShellSimplBatchSingleTaskTests
         db.ForceSets.Add(new ForceSet { Id = 4, ShellItems =
             [new() { Num = 4, Mx = 5 }, new() { Num = 8, Mx = 35 }, new() { Num = 9, Mx = 35 }] });
         var task = new CalcTask { Kind = kind, SectionId = 3, ForceSetId = 4, CalcType = ct, ParamsJson = "{}" };
-        ShellSimplBatchHandlerBase handler = parallel ? new ShellSimplWaUlsBatchHandler() : new ShellSimplWaSlsBatchHandler();
+        ShellSimplBatchHandlerBase handler = kind switch
+        {
+            "shell_simpl_capri_uls_batch" => new ShellSimplCapriUlsBatchHandler(),
+            "shell_simpl_capri_sls_batch" => new ShellSimplCapriSlsBatchHandler(),
+            "shell_simpl_wa_uls_batch" => new ShellSimplWaUlsBatchHandler(),
+            _ => new ShellSimplWaSlsBatchHandler()
+        };
         var result = handler.Run(task, null!, new LoadItem(), new CalcSettings { BatchParallel = parallel },
             new TaskRunContext { Database = db });
         Assert.True(result.Status != "error", result.DataJson);
@@ -37,7 +45,8 @@ public sealed class ShellSimplBatchSingleTaskTests
         Assert.Equal(kind[..^6], saved.Forces.Kind);
         Assert.Equal(35, saved.Forces.Mx);
         Assert.Equal(0.2, saved.Report!.H);
-        Assert.Equal(4, saved.WaStrips!.Count);
+        if (kind.Contains("capri")) Assert.NotEmpty(saved.CapriDirs!);
+        else Assert.Equal(4, saved.WaStrips!.Count);
     }
 
     [Fact]

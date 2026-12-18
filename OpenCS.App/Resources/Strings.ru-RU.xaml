@@ -2257,12 +2257,12 @@
     <!-- Shell simpl -->
     <system:String x:Key="CalcTaskKind_shell_simpl_wa_sls">Пластина: трещины (Wood &amp; Armer)</system:String>
     <system:String x:Key="CalcTaskKind_shell_simpl_wa_uls">Пластина: прочность (Wood &amp; Armer)</system:String>
-    <system:String x:Key="CalcTaskKind_shell_simpl_capri_sls">Пластина: трещины (Капри-Мори)</system:String>
-    <system:String x:Key="CalcTaskKind_shell_simpl_capri_uls">Пластина: прочность (Капри-Мори)</system:String>
+    <system:String x:Key="CalcTaskKind_shell_simpl_capri_sls">Пластина: трещины (Капра–Мори)</system:String>
+    <system:String x:Key="CalcTaskKind_shell_simpl_capri_uls">Пластина: прочность (Капра–Мори)</system:String>
     <system:String x:Key="CalcTaskKind_shell_simpl_wa_sls_batch">Пластина: трещины WA (набор)</system:String>
     <system:String x:Key="CalcTaskKind_shell_simpl_wa_uls_batch">Пластина: прочность WA (набор)</system:String>
-    <system:String x:Key="CalcTaskKind_shell_simpl_capri_sls_batch">Пластина: трещины Капри-Мори (набор)</system:String>
-    <system:String x:Key="CalcTaskKind_shell_simpl_capri_uls_batch">Пластина: прочность Капри-Мори (набор)</system:String>
+    <system:String x:Key="CalcTaskKind_shell_simpl_capri_sls_batch">Пластина: трещины Капра–Мори (набор)</system:String>
+    <system:String x:Key="CalcTaskKind_shell_simpl_capri_uls_batch">Пластина: прочность Капра–Мори (набор)</system:String>
     <system:String x:Key="CalcTaskKind_cracking">Момент трещинообразования</system:String>
     <system:String x:Key="CalcTaskKind_cracking_batch">Момент трещинообразования (весь набор)</system:String>
     <system:String x:Key="CalcTaskKind_crack_width">Ширина раскрытия трещин</system:String>
@@ -9345,6 +9345,27 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="WaReportFlexure">Изгиб и мембранные силы</system:String>
     <system:String x:Key="WaReportPassedRows">Прошли проверку</system:String>
     <system:String x:Key="WaReportResult">Результат</system:String>
+    <system:String x:Key="CmReportDirectional">По направлению</system:String>
+    <system:String x:Key="CmReportDirect">Прямая проверка</system:String>
+    <system:String x:Key="CmReportConstraints">Проверка по ограничениям</system:String>
+    <system:String x:Key="CmReportDemandS">По НДМ найдена площадь r для a_crc ≤ a_crc,ult при заданном втором ряде. Сравниваются площади, η = r / As,n.</system:String>
+    <system:String x:Key="CmReportDemandU">НДМ определяет требование r к ряду с учётом второго ряда. Для каждой грани η = r / As,n.</system:String>
+    <system:String x:Key="CmReportTarget">Проверка НДМ при найденных площадях</system:String>
+    <system:String x:Key="CmReportAngles">Коэффициенты использования по направлениям</system:String>
+    <system:String x:Key="CmReportWidth">На каждом угле показана грань с наибольшим раскрытием, η = a_crc / a_crc,ult.</system:String>
+    <system:String x:Key="CmReportStrength">Грань выбрана по знаку Mn. Итог учитывает максимум по углам и поперечную силу.</system:String>
+    <system:String x:Key="CmReportImpossible">При предельной площади решения нет. Проверьте толщину плиты.</system:String>
+    <system:String x:Key="CmReportEmpty">Требуется арматура при нулевой проекции сетки.</system:String>
+    <system:String x:Key="CmReportChart">Огибающая η по углу α. Кольца отмечают максимумы граней, треугольники — отсутствие конечной оценки.</system:String>
+    <system:String x:Key="CmReportPeaks">Критические направления граней</system:String>
+    <system:String x:Key="CmReportRotation">Угол α отсчитывается от X к Y. Усилия проецируются на нормаль n. В площадь сетки входят проекции рядов X и Y.</system:String>
+    <system:String x:Key="CmReportProjection">Усилие в полосе</system:String>
+    <system:String x:Key="CmReportProvided">Проекция сетки</system:String>
+    <system:String x:Key="CmReportDemand">Требуемая площадь</system:String>
+    <system:String x:Key="CmReportNotRequired">Арматура не требуется</system:String>
+    <system:String x:Key="CmReportTensionOnly">Достаточно растянутого ряда</system:String>
+    <system:String x:Key="CmReportWithCompression">Необходимы оба ряда</system:String>
+    <system:String x:Key="CmReportOther">По раскрытию трещин определяет грань, противоположная выбранной по знаку момента.</system:String>
     <system:String x:Key="WaReportTop">Верх</system:String>
     <system:String x:Key="WaReportBottom">Низ</system:String>
     <system:String x:Key="WaReportShort">Показаны все проблемные строки и 20 наибольших коэффициентов использования.</system:String>

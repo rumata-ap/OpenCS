@@ -7,12 +7,19 @@ using static CScore.ShellSimplSolver;
 namespace OpenCS.Reporting;
 
 /// <summary>Проверка четырёх полос по сохранённому результату Вуда–Армера.</summary>
-public sealed partial class WoodArmerReportProvider(Func<string, string>? localize = null) : IReportProvider
+public sealed class WoodArmerReportProvider(Func<string, string>? localize = null) : ShellSimplReportProvider(localize)
 {
-    public string TaskKind => "shell_simpl_wa_uls";
-    public IReadOnlyCollection<string> SupportedKinds { get; } = ["shell_simpl_wa_uls", "shell_simpl_wa_sls"];
+    public override string TaskKind => "shell_simpl_wa_uls";
+    public override IReadOnlyCollection<string> SupportedKinds { get; } = ["shell_simpl_wa_uls", "shell_simpl_wa_sls"];
     public static bool IsBatch(string kind) => kind is "shell_simpl_wa_uls_batch" or "shell_simpl_wa_sls_batch";
+}
 
+/// <summary>Общая печать сохранённых проверок полос плиты.</summary>
+public abstract partial class ShellSimplReportProvider(Func<string, string>? localize) : IReportProvider
+{
+    public abstract string TaskKind { get; }
+    public abstract IReadOnlyCollection<string> SupportedKinds { get; }
+    bool Capra => this is CapraMauryReportProvider;
     string T(string key) => ReportStrings.Get(key, localize);
     string S(string key) => T("WaReport" + key);
     string Common(string key) => T("SteelReport" + key);
@@ -53,7 +60,7 @@ public sealed partial class WoodArmerReportProvider(Func<string, string>? locali
             }
             doc.Add(new ReportTable(["№", Common("Load"), S("Reason"), "η", S("Result")],
                 rows.Select(r => new[] { r.Num.ToString(), r.Label,
-                    r.Verdict.Code switch { "eta_m" => S("Flexure"), "eta_q" => S("Shear"), "acrc" => S("Width"), _ => "—" },
+                    r.Verdict.Code switch { "eta_m" when Capra => C("Directional"), "eta_m" => S("Flexure"), "eta_q" => S("Shear"), "acrc" => S("Width"), _ => "—" },
                     r.Verdict.Util is double u ? K(u) : "—",
                     r.Verdict.Status switch { BatchRowStatus.Ok => Verdict(true), BatchRowStatus.NotPassed => Verdict(false),
                         _ => Common("Failure") } }).ToArray()));
@@ -105,6 +112,7 @@ public sealed partial class WoodArmerReportProvider(Func<string, string>? locali
     {
         bool sls = kind.EndsWith("_sls", StringComparison.Ordinal);
         var d = root.Deserialize<SolveResult>();
+        if (Capra) return AppendCapra(doc, root, d, kind, created, expected);
         if (d is not { Method: "wa", WaStrips: { Count: 4 } strips, Forces: { } p } ||
             p.Kind != kind || d.CalcType != (sls ? "sls" : "uls") ||
             !Has(root.GetProperty("Forces"), "Mx", "My", "Mxy", "Nx", "Ny", "Nxy") ||
@@ -153,8 +161,15 @@ public sealed partial class WoodArmerReportProvider(Func<string, string>? locali
             .Add(new ReportTable([S("Strip"), "N", "M", "h₀", "As", sls ? "σs" : "D", sls ? "a_crc" : "Mult", "η"],
                 strips.Select((r,j) => new[] { Face(j), F(r.N_des), F(r.M_des), F(1000*r.H0), F(1e4*r.As_t),
                     F(sls ? r.Sigma_s_MPa : r.Demand), V(sls ? r.Acrc_mm : r.M_ult), K(ratios[j]) }).ToArray()))
-            .Add(new ReportParagraph(S(sls ? "UnitsS" : "UnitsU")))
-            .Add(new ReportHeading(1, Common("Inputs")))
+            .Add(new ReportParagraph(S(sls ? "UnitsS" : "UnitsU")));
+        Inputs(doc, p, a, sls);
+        Trace(doc, d, sls, i, ratios);
+        return doc.Add(new ReportHeading(1, Common("Conclusion"))).Add(new ReportParagraph($"{Verdict(max <= 1)} · {summary}"));
+    }
+
+    void Inputs(ReportDocument doc, SolveParams p, WaSnapshot? a, bool sls)
+    {
+        doc.Add(new ReportHeading(1, Common("Inputs")))
             .Add(new ReportParagraph(S("Signs")))
             .Add(new ReportTable(["Nx", "Ny", "Nxy", "Mx", "My", "Mxy", "Qx", "Qy"],
                 [[F(p.Nx), F(p.Ny), F(p.Nxy), F(p.Mx), F(p.My), F(p.Mxy), F(p.Qx), F(p.Qy)]]));
@@ -165,7 +180,5 @@ public sealed partial class WoodArmerReportProvider(Func<string, string>? locali
                 .Add(new ReportParagraph($"Eb = {F(a.Eb/1000)}   ·   Es = {F(a.Es/1000)} {S("MPa")}"));
         }
         if (sls) doc.Add(new ReportParagraph($"φ₁ = {F(p.Phi1)}   ·   φ₂ = {F(p.Phi2)}   ·   a_crc,ult = {F(p.AcrcLimMm)} {S("Mm")}"));
-        Trace(doc, d, sls, i, ratios);
-        return doc.Add(new ReportHeading(1, Common("Conclusion"))).Add(new ReportParagraph($"{Verdict(max <= 1)} · {summary}"));
     }
 }
