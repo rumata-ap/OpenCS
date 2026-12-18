@@ -87,7 +87,7 @@ public abstract partial class ShellSimplReportProvider(Func<string, string>? loc
             if (root.TryGetProperty("error", out var err) && err.ValueKind == JsonValueKind.String)
                 return doc.Add(new ReportWarning(err.GetString()!));
             if (CapraMauryReportProvider.IsDesign(c.Task.Kind))
-                return DesignReport(doc, root, c.Task.Kind.EndsWith("_batch", StringComparison.Ordinal));
+                return DesignReport(doc, root, c.Task.Kind);
             return c.Result.Status is null or "" or "ok"
                 ? Append(doc, root, c.Task.Kind, c.Result.Created) : Invalid(doc);
         }

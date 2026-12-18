@@ -9358,6 +9358,14 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="CmReportMeshChart">Utilization of the designed meshes by direction, η = r / As,n.</system:String>
     <system:String x:Key="CmReportMeshLimit">Provided versus required area</system:String>
     <system:String x:Key="CmReportDesignFailed">Design failed for some directions. The areas are unverified.</system:String>
+    <system:String x:Key="CmReportLegacySls">Legacy SLS design snapshot: φ₁, φ₂, and d_s were not saved and are omitted from the report.</system:String>
+    <system:String x:Key="CmReportSlsWithUls">As,c initialized from ULS of the same facet</system:String>
+    <system:String x:Key="CmReportSlsNoUls">As,c from ULS not used</system:String>
+    <system:String x:Key="CmReportSlsCriterion">Strip crack width criterion</system:String>
+    <system:String x:Key="CmReportUlsCriterion">Strip strength criterion (NDM)</system:String>
+    <system:String x:Key="CmReportGovShearFail">selected by shear failure (8.55)</system:String>
+    <system:String x:Key="CmReportGovInfeasible">selected by the highest number of infeasible facets</system:String>
+    <system:String x:Key="CmReportGovMaxArea">selected by the largest total mesh area</system:String>
     <system:String x:Key="CmReportAngles">Utilization by direction</system:String>
     <system:String x:Key="CmReportWidth">Each angle shows the face with the largest crack width, η = a_crc / a_crc,ult.</system:String>
     <system:String x:Key="CmReportStrengthNoQ">The sign of Mn selects the face. The maximum over all directions governs.</system:String>

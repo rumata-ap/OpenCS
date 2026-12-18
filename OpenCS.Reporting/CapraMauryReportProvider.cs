@@ -10,8 +10,11 @@ public sealed class CapraMauryReportProvider(Func<string, string>? localize = nu
 {
     const string Uls = "shell_simpl_capri_uls", Sls = "shell_simpl_capri_sls";
     public override string TaskKind => Uls;
-    public override IReadOnlyCollection<string> SupportedKinds { get; } = [Uls, Sls, "shell_simpl_capri_design_uls"];
-    public static bool IsDesign(string kind) => kind is "shell_simpl_capri_design_uls" or "shell_simpl_capri_design_uls_batch";
+    public override IReadOnlyCollection<string> SupportedKinds { get; } =
+        [Uls, Sls, "shell_simpl_capri_design_uls", "shell_simpl_capri_design_sls"];
+    public static bool IsDesign(string kind) => kind is
+        "shell_simpl_capri_design_uls" or "shell_simpl_capri_design_uls_batch" or
+        "shell_simpl_capri_design_sls" or "shell_simpl_capri_design_sls_batch";
     public static bool IsCheck(string kind) => kind is Uls or Sls or Uls + "_batch" or Sls + "_batch";
 }
 

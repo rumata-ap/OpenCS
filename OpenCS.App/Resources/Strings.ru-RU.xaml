@@ -9358,6 +9358,14 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="CmReportMeshChart">Использование подобранных сеток по направлениям, η = r / As,n.</system:String>
     <system:String x:Key="CmReportMeshLimit">Обеспечение требуемой площади</system:String>
     <system:String x:Key="CmReportDesignFailed">Для части направлений подбор невозможен. Площади не подтверждены.</system:String>
+    <system:String x:Key="CmReportLegacySls">Старый снимок подбора по ПС2: параметры φ₁, φ₂ и d_s не сохранены и в отчёт не подставляются.</system:String>
+    <system:String x:Key="CmReportSlsWithUls">As,c принята не меньше ПС1 той же фасетки</system:String>
+    <system:String x:Key="CmReportSlsNoUls">As,c из ПС1 не учитывалась</system:String>
+    <system:String x:Key="CmReportSlsCriterion">Условие раскрытия трещин полосы</system:String>
+    <system:String x:Key="CmReportUlsCriterion">Условие прочности полосы (НДМ)</system:String>
+    <system:String x:Key="CmReportGovShearFail">выбрана по отказу поперечной силы (8.55)</system:String>
+    <system:String x:Key="CmReportGovInfeasible">выбрана по наибольшему числу невыполнимых фасеток</system:String>
+    <system:String x:Key="CmReportGovMaxArea">выбрана по наибольшей суммарной площади сеток</system:String>
     <system:String x:Key="CmReportAngles">Коэффициенты использования по направлениям</system:String>
     <system:String x:Key="CmReportWidth">На каждом угле показана грань с наибольшим раскрытием, η = a_crc / a_crc,ult.</system:String>
     <system:String x:Key="CmReportStrengthNoQ">Грань выбрана по знаку Mn. Итог определяет максимум по направлениям.</system:String>

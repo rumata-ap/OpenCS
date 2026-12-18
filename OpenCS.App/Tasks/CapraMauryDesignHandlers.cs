@@ -25,7 +25,7 @@ static class CapraMauryDesignTaskSupport
     /// ПС1 — диаграммы вида расчёта задачи; ПС2 — диаграммы вида N, предел и параметры трещин из
     /// параметров задачи, отправная As_c — из ПС1 той же фасетки.
     /// </summary>
-    public static (PlateSection Section, double ZTop, double ZBot, DesignRow Design, ShearRow Shear) Prepare(
+    public static (PlateSection Section, double ZTop, double ZBot, double? DsM, bool WithUls, DesignRow Design, ShearRow Shear) Prepare(
         CalcTask task, TaskRunContext? ctx, bool sls, ShellSimplParams p)
     {
         if (ctx?.Database is null)
@@ -39,12 +39,12 @@ static class CapraMauryDesignTaskSupport
         if (sls)
         {
             var c = CapraMauryDesignSolver.CreateSls(plate, concrete, rebar, p.AcrcLimMm, p.Phi1, p.Phi2, p.SigmaSCrc);
-            return (plate, c.ZTop, c.ZBot,
+            return (plate, c.ZTop, c.ZBot, c.Ds, c.WithUls,
                 (nx, ny, nxy, mx, my, mxy, step) => CapraMauryDesignSolver.DesignSls(c, nx, ny, nxy, mx, my, mxy, step),
                 (_, _, _, _, _, _, _, _, _) => null);
         }
         var u = CapraMauryDesignSolver.CreateUls(plate, concrete, rebar, task.CalcType);
-        return (plate, u.ZTop, u.ZBot,
+        return (plate, u.ZTop, u.ZBot, null, false,
             (nx, ny, nxy, mx, my, mxy, step) => CapraMauryDesignSolver.DesignUls(u, nx, ny, nxy, mx, my, mxy, step),
             (qx, qy, nx, ny, nxy, mx, my, mxy, d) =>
             {
@@ -53,6 +53,56 @@ static class CapraMauryDesignTaskSupport
                 double asN = (d.Top.Asx + d.Bottom.Asx) * c2 + (d.Top.Asy + d.Bottom.Asy) * s2;
                 return PlateShearCheck.Check(qx, qy, nx, ny, nxy, mx, my, mxy, plate, concrete, rebar, task.CalcType, asN);
             });
+    }
+
+    /// <summary>Снимок одиночного подбора Капра–Мори (общий для одиночного расчёта и определяющей строки пакета).</summary>
+    public static object BuildSnapshot(bool sls, ShellSimplParams p, double h, double zTop, double zBot,
+        double? dsM, bool withUls, double nx, double ny, double nxy, double mx, double my, double mxy,
+        double qx, double qy, CapraMauryDesignResult design, PlateShearResult? shear)
+    {
+        var forces = new { nx, ny, nxy, mx, my, mxy, qx, qy };
+        if (sls)
+            return new
+            {
+                forces,
+                h, z_top = zTop, z_bot = zBot,
+                ignore_shear = false,
+                phi1 = p.Phi1,
+                phi2 = p.Phi2,
+                ds_m = dsM,
+                with_uls = withUls,
+                design,
+                shear,
+            };
+        return new
+        {
+            forces,
+            h, z_top = zTop, z_bot = zBot,
+            ignore_shear = p.IgnoreShear,
+            design,
+            shear,
+        };
+    }
+
+    /// <summary>
+    /// Ранг строки пакета для выбора определяющей до округления:
+    /// отказ по срезу (8.55) → отказ по подбору полосы → максимальная суммарная площадь сеток.
+    /// </summary>
+    public static (int Priority, double Primary, double Secondary, string Reason) GoverningRank(
+        bool sls, CapraMauryDesignResult r, PlateShearResult? shear)
+    {
+        if (shear is { EtaStrip: > 1.0 })
+            return (3, shear.EtaStrip, r.Top.Asx + r.Top.Asy + r.Bottom.Asx + r.Bottom.Asy, "shear_fail");
+        if (!r.Feasible)
+        {
+            int failed = r.Facets.Count(f => f.Status == StripNdmDesignStatus.Impossible);
+            double ratio = sls && r.AcrcLimMm > 0
+                ? r.Facets.Max(f => double.IsFinite(f.AcrcMm) ? f.AcrcMm / r.AcrcLimMm : 0.0)
+                : r.Facets.Max(f => double.IsFinite(f.Eta) ? f.Eta : 0.0);
+            return (2, failed, ratio, "infeasible");
+        }
+        double total = r.Top.Asx + r.Top.Asy + r.Bottom.Asx + r.Bottom.Asy;
+        return (1, total, shear?.AswPerSw ?? 0.0, "max_area");
     }
 
     public static CalcResult Error(CalcTask task, string created, Exception ex) => new()
@@ -78,17 +128,11 @@ public abstract class CapraMauryDesignHandlerBase(bool sls) : ITaskHandler
         try
         {
             var p = ShellSimplParams.Parse(task.ParamsJson);
-            var (plate, zTop, zBot, design, shearRow) = CapraMauryDesignTaskSupport.Prepare(task, ctx, sls, p);
+            var (plate, zTop, zBot, dsM, withUls, design, shearRow) = CapraMauryDesignTaskSupport.Prepare(task, ctx, sls, p);
             var r = design(p.Nx, p.Ny, p.Nxy, p.Mx, p.My, p.Mxy, p.StepDeg);
             var shear = shearRow(p.Qx, p.Qy, p.Nx, p.Ny, p.Nxy, p.Mx, p.My, p.Mxy, r);
-            var data = new
-            {
-                forces = new { nx = p.Nx, ny = p.Ny, nxy = p.Nxy, mx = p.Mx, my = p.My, mxy = p.Mxy, qx = p.Qx, qy = p.Qy },
-                h = plate.H, z_top = zTop, z_bot = zBot,
-                ignore_shear = !sls && p.IgnoreShear,
-                design = r,
-                shear,
-            };
+            var data = CapraMauryDesignTaskSupport.BuildSnapshot(sls, p, plate.H, zTop, zBot, dsM, withUls,
+                p.Nx, p.Ny, p.Nxy, p.Mx, p.My, p.Mxy, p.Qx, p.Qy, r, shear);
             // (8.55) не выполняется — поперечная арматура не помогает, подбор неполон.
             bool ok = r.Feasible && (shear == null || shear.EtaStrip <= 1.0);
             return new CalcResult
@@ -132,7 +176,7 @@ public abstract class CapraMauryDesignBatchHandlerBase(bool sls) : ITaskHandler
         try
         {
             var p = ShellSimplParams.Parse(task.ParamsJson);
-            var (plate, _, _, design, shearRow) = CapraMauryDesignTaskSupport.Prepare(task, ctx, sls, p);
+            var (plate, zTop, zBot, dsM, withUls, design, shearRow) = CapraMauryDesignTaskSupport.Prepare(task, ctx, sls, p);
             var forceSet = ctx!.Database!.ForceSets.FirstOrDefault(fs => fs.Id == task.ForceSetId)
                 ?? throw new InvalidOperationException($"Набор усилий id={task.ForceSetId} не найден.");
             if (forceSet.ShellItems.Count == 0)
@@ -141,6 +185,16 @@ public abstract class CapraMauryDesignBatchHandlerBase(bool sls) : ITaskHandler
             // Контекст подбора неизменяем — строки считаются независимо (параллельно при включённой настройке).
             var items = forceSet.ShellItems;
             var rowArr = new CapraMauryDesignBatchRow[items.Count];
+            object govLock = new();
+            int bestIdx = -1;
+            int bestPriority = int.MinValue;
+            double bestPrimary = double.NegativeInfinity;
+            double bestSecondary = double.NegativeInfinity;
+            string bestReason = "";
+            CapraMauryDesignResult? bestDesign = null;
+            PlateShearResult? bestShear = null;
+            (double Nx, double Ny, double Nxy, double Mx, double My, double Mxy, double Qx, double Qy) bestForces = default;
+
             BatchProgress.ForEachRow(items.Count, settings, ctx, i =>
             {
                 var si = items[i];
@@ -159,8 +213,40 @@ public abstract class CapraMauryDesignBatchHandlerBase(bool sls) : ITaskHandler
                     Feasible = r.Feasible && (shear == null || shear.EtaStrip <= 1.0),
                     Diagnostics = string.Join("; ", diagnostics),
                 };
+
+                var (priority, primary, secondary, reason) = CapraMauryDesignTaskSupport.GoverningRank(sls, r, shear);
+                lock (govLock)
+                {
+                    bool better = bestIdx < 0
+                        || priority > bestPriority
+                        || (priority == bestPriority && primary > bestPrimary)
+                        || (priority == bestPriority && primary == bestPrimary && secondary > bestSecondary)
+                        || (priority == bestPriority && primary == bestPrimary && secondary == bestSecondary && i < bestIdx);
+                    if (better)
+                    {
+                        bestIdx = i;
+                        bestPriority = priority;
+                        bestPrimary = primary;
+                        bestSecondary = secondary;
+                        bestReason = reason;
+                        bestDesign = r;
+                        bestShear = shear;
+                        bestForces = (nx, ny, nxy, si.Mx, si.My, si.Mxy, si.Qx, si.Qy);
+                    }
+                }
             });
             var rows = rowArr.ToList();
+
+            JsonElement? govDetail = null;
+            int? govNum = null;
+            if (bestIdx >= 0 && bestDesign != null)
+            {
+                govNum = rowArr[bestIdx].Num;
+                var snapshot = CapraMauryDesignTaskSupport.BuildSnapshot(sls, p, plate.H, zTop, zBot, dsM, withUls,
+                    bestForces.Nx, bestForces.Ny, bestForces.Nxy, bestForces.Mx, bestForces.My, bestForces.Mxy,
+                    bestForces.Qx, bestForces.Qy, bestDesign, bestShear);
+                govDetail = JsonSerializer.SerializeToElement(snapshot);
+            }
 
             var data = new CapraMauryDesignBatchData
             {
@@ -173,6 +259,9 @@ public abstract class CapraMauryDesignBatchHandlerBase(bool sls) : ITaskHandler
                 Rows = rows,
                 Envelope = CapraMauryDesignBatchData.BuildEnvelope(rows),
                 EnvelopeAsw = CapraMauryDesignBatchData.BuildAswEnvelope(rows),
+                GoverningNum = govNum,
+                GoverningReason = bestIdx >= 0 ? bestReason : null,
+                GoverningDetail = govDetail,
             };
             return new CalcResult
             {
@@ -249,6 +338,12 @@ public sealed class CapraMauryDesignBatchData
     public List<CapraMauryDesignEnvelopeItem> Envelope { get; set; } = [];
     /// <summary>Наибольшая требуемая Asw/sw (м²/м²) с управляющей строкой; null — ни в одной строке не требуется.</summary>
     public CapraMauryDesignEnvelopeItem? EnvelopeAsw { get; set; }
+    /// <summary>Номер определяющей строки (выбрана до округления); null — в старых снимках.</summary>
+    public int? GoverningNum { get; set; }
+    /// <summary>Причина выбора определяющей строки: shear_fail, infeasible, max_area.</summary>
+    public string? GoverningReason { get; set; }
+    /// <summary>Снимок одиночного подбора определяющей строки (печать без повторного решения).</summary>
+    public JsonElement? GoverningDetail { get; set; }
 
     /// <summary>Огибающая поперечной арматуры по строкам с решением.</summary>
     public static CapraMauryDesignEnvelopeItem? BuildAswEnvelope(IReadOnlyList<CapraMauryDesignBatchRow> rows)

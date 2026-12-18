@@ -323,9 +323,147 @@ public sealed class CapraMauryDesignHandlerTests
         Assert.Equal(OpenCS.ViewModels.CalcTaskGroups.Uls, OpenCS.ViewModels.CalcTaskGroups.Classify("shell_simpl_capri_design_uls_batch"));
         Assert.True(CalcTaskForceHelper.UsesDummyForceItem(new CalcTask { Kind = "shell_simpl_capri_design_uls" }));
         Assert.Contains("shell_simpl_capri_design_sls", TaskRunner.KindList);
-        Assert.Contains("shell_simpl_capri_design_sls_batch", TaskRunner.KindList);
+            Assert.Contains("shell_simpl_capri_design_sls_batch", TaskRunner.KindList);
         Assert.Equal(OpenCS.ViewModels.CalcTaskGroups.Sls, OpenCS.ViewModels.CalcTaskGroups.Classify("shell_simpl_capri_design_sls"));
         Assert.Equal(OpenCS.ViewModels.CalcTaskGroups.Sls, OpenCS.ViewModels.CalcTaskGroups.Classify("shell_simpl_capri_design_sls_batch"));
         Assert.True(CalcTaskForceHelper.UsesDummyForceItem(new CalcTask { Kind = "shell_simpl_capri_design_sls_batch" }));
+    }
+
+    [Theory]
+    [InlineData("shell_simpl_capri_design_sls")]
+    [InlineData("shell_simpl_capri_design_sls_batch")]
+    [InlineData("shell_simpl_capri_design_uls")]
+    [InlineData("shell_simpl_capri_design_uls_batch")]
+    public async Task DesignReports_ContainChartsTracesAndRealExport(string kind)
+    {
+        bool sls = kind.Contains("_design_sls", StringComparison.Ordinal);
+        bool batch = kind.EndsWith("_batch", StringComparison.Ordinal);
+        string path = TempPath();
+        try
+        {
+            using var database = Seed(path);
+            if (!sls)
+                database.ForceSets.Single().ShellItems[1].Qy = 150.0;
+            var task = new CalcTask
+            {
+                Id = 11, Kind = kind, CalcType = sls ? CalcType.N : CalcType.C,
+                SectionId = 7, ForceSetId = batch ? 9 : 0,
+                ParamsJson = JsonSerializer.Serialize(new ShellSimplParams
+                {
+                    Mx = 30.0, My = 10.0, Mxy = 8.0,
+                    Qx = sls ? 0.0 : 120.0,
+                    AcrcLimMm = 0.25, Phi1 = 1.0, Phi2 = 0.5, StepDeg = 15.0
+                }),
+            };
+            ITaskHandler handler = kind switch
+            {
+                "shell_simpl_capri_design_sls" => new CapraMauryDesignSlsHandler(),
+                "shell_simpl_capri_design_sls_batch" => new CapraMauryDesignSlsBatchHandler(),
+                "shell_simpl_capri_design_uls" => new CapraMauryDesignUlsHandler(),
+                _ => new CapraMauryDesignUlsBatchHandler()
+            };
+            var result = handler.Run(task, null!, new LoadItem(), CalcSettings.Default,
+                new TaskRunContext { Database = database });
+            Assert.True(result.Status == "ok", $"status={result.Status}, data={result.DataJson}");
+
+            using var json = JsonDocument.Parse(result.DataJson);
+            var root = json.RootElement;
+            if (batch)
+            {
+                Assert.True(root.TryGetProperty("GoverningNum", out var gn) && gn.ValueKind == JsonValueKind.Number);
+                Assert.Equal("max_area", root.GetProperty("GoverningReason").GetString());
+                Assert.Equal(JsonValueKind.Object, root.GetProperty("GoverningDetail").ValueKind);
+                if (sls) Assert.True(root.GetProperty("GoverningDetail").TryGetProperty("ds_m", out _));
+            }
+            else if (sls)
+            {
+                Assert.Equal(1.0, root.GetProperty("phi1").GetDouble());
+                Assert.Equal(0.5, root.GetProperty("phi2").GetDouble());
+                Assert.True(root.GetProperty("ds_m").GetDouble() > 0.0);
+                Assert.True(root.GetProperty("with_uls").GetBoolean());
+            }
+
+            var doc = ReportProviderRegistry.CreateDefault().Resolve(task).Build(new(task, result));
+            Assert.Equal(2, doc.Blocks.OfType<ReportImage>().Count());
+            foreach (var img in doc.Blocks.OfType<ReportImage>())
+                System.Xml.Linq.XElement.Parse(img.Svg);
+            var steps = doc.Blocks.OfType<ReportCalculationStep>().ToArray();
+            Assert.Contains(steps, s => s.StepId.EndsWith("-N"));
+            Assert.Contains(steps, s => s.StepId.EndsWith("-M"));
+            Assert.Contains(steps, s => s.StepId.EndsWith(sls ? "-acrc" : "-eta"));
+            Assert.Contains(steps, s => s.StepId == "cm-top" || s.StepId == "cm-bottom");
+
+            // EN-локализация
+            string repoRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../.."));
+            var enStrings = System.Xml.Linq.XDocument.Load(Path.Combine(repoRoot, "OpenCS.App/Resources/Strings.en-US.xaml"))
+                .Root!.Elements().Where(e => e.Name.LocalName == "String")
+                .ToDictionary(e => e.Attributes().First(a => a.Name.LocalName == "Key").Value, e => e.Value);
+            var enDoc = ReportProviderRegistry.CreateDefault(k => enStrings[k]).Resolve(task).Build(new(task, result));
+            Assert.Contains(enDoc.Blocks.OfType<ReportCalculationStep>(), s =>
+                s.Title.Contains(sls ? "crack width" : "strength", StringComparison.OrdinalIgnoreCase));
+
+            // Совместимость со старыми снимками
+            if (batch)
+            {
+                var node = System.Text.Json.Nodes.JsonNode.Parse(result.DataJson)!.AsObject();
+                node.Remove("GoverningDetail");
+                var legacyResult = new CalcResult { Status = result.Status, Created = result.Created, DataJson = node.ToJsonString() };
+                var legacyDoc = ReportProviderRegistry.CreateDefault().Resolve(task).Build(new(task, legacyResult));
+                Assert.NotEmpty(legacyDoc.Blocks.OfType<ReportTable>());
+                Assert.Empty(legacyDoc.Blocks.OfType<ReportCalculationStep>());
+                Assert.NotEmpty(legacyDoc.Blocks.OfType<ReportWarning>());
+            }
+            else if (sls)
+            {
+                var node = System.Text.Json.Nodes.JsonNode.Parse(result.DataJson)!.AsObject();
+                node.Remove("phi1"); node.Remove("phi2"); node.Remove("ds_m"); node.Remove("with_uls");
+                var legacyResult = new CalcResult { Status = result.Status, Created = result.Created, DataJson = node.ToJsonString() };
+                var legacyDoc = ReportProviderRegistry.CreateDefault().Resolve(task).Build(new(task, legacyResult));
+                Assert.Equal(2, legacyDoc.Blocks.OfType<ReportImage>().Count());
+                Assert.Contains(legacyDoc.Blocks.OfType<ReportWarning>(), w => w.Text.Contains("φ₁"));
+            }
+
+            if (Environment.GetEnvironmentVariable("OPENCS_CM_DESIGN_SAMPLES") is { Length: > 0 } dir)
+            {
+                Directory.CreateDirectory(dir);
+                var service = new ReportExportService(pandocExporter: new PandocReportExporter(
+                    runtimeBaseDirectory: Path.Combine(repoRoot, "OpenCS/bin/Debug/net10.0-windows")));
+                foreach (var (suffix, d) in new[] { ("_ru", doc), ("_en", enDoc) })
+                {
+                    string outBase = Path.Combine(dir, kind + suffix);
+                    await File.WriteAllTextAsync(outBase + ".json", result.DataJson);
+                    foreach (string ext in new[] { ".html", ".pdf", ".docx" })
+                        await service.ExportAsync(d, outBase + ext);
+                }
+            }
+        }
+        finally { TryDelete(path); }
+    }
+
+    [Fact]
+    public void Batch_WithShearFailure_SelectsFailedRowAsGoverning()
+    {
+        string path = TempPath();
+        try
+        {
+            using var database = Seed(path);
+            database.ForceSets.Single().ShellItems[2].Qx = 900.0;
+            var task = new CalcTask
+            {
+                Id = 12, Kind = "shell_simpl_capri_design_uls_batch", CalcType = CalcType.C, SectionId = 7, ForceSetId = 9,
+                ParamsJson = JsonSerializer.Serialize(new ShellSimplParams { StripModel = "ndm" }),
+            };
+            var result = new CapraMauryDesignUlsBatchHandler().Run(task, null!, new LoadItem(), CalcSettings.Default,
+                new TaskRunContext { Database = database });
+            var data = JsonSerializer.Deserialize<CapraMauryDesignBatchData>(result.DataJson)!;
+            Assert.Equal(3, data.GoverningNum);
+            Assert.Equal("shear_fail", data.GoverningReason);
+            Assert.NotNull(data.GoverningDetail);
+
+            var doc = ReportProviderRegistry.CreateDefault().Resolve(task).Build(new(task, result));
+            Assert.Contains(doc.Blocks.OfType<ReportParagraph>(), p => p.Text.Contains("8.55"));
+            Assert.Contains(doc.Blocks.OfType<ReportCalculationStep>(), s => s.StepId.StartsWith("cm-q"));
+        }
+        finally { TryDelete(path); }
     }
 }
