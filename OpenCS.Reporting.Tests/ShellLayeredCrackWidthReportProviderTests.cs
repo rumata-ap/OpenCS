@@ -53,4 +53,36 @@ public sealed class ShellLayeredCrackWidthReportProviderTests
       Assert.Throws<ArgumentException>(() =>
          new ShellLayeredCrackWidthReportProvider().Build(new ReportContext(task, result)));
    }
+
+   [Theory]
+   [InlineData("shell_layered_uls_batch")]
+   [InlineData("shell_layered_sls_batch")]
+   [InlineData("shell_strain_state_batch")]
+   public void OldBatchIsSummaryOnly(string kind)
+   {
+      var task = new CalcTask { Kind = kind };
+      var result = new CalcResult { TaskKind = kind, DataJson = """
+         {"total":2,"rows":[{"num":12,"status":"ok"},{"num":18,"status":"not_converged"}]}
+         """ };
+      var doc = ReportProviderRegistry.CreateDefault().Resolve(task).Build(new ReportContext(task,result));
+      Assert.Equal(2,Assert.Single(doc.Blocks.OfType<ReportTable>()).Rows.Count);
+      Assert.Single(doc.Blocks.OfType<ReportWarning>());
+      Assert.Empty(doc.Blocks.OfType<ReportCalculationStep>());
+   }
+
+   [Theory]
+   [InlineData("shell_layered_uls", """{"converged":false,"residual":0.07,"iterations":8}""")]
+   [InlineData("shell_layered_sls", """{"Converged":false,"Passed":true}""")]
+   [InlineData("shell_layered_sls", """{"Converged":true,"Passed":true}""")]
+   [InlineData("shell_strain_state", """{"Trace":{"State":[1,2],"Converged":true}}""")]
+   [InlineData("shell_layered_uls", "{")]
+   public void NoVerdictFromInvalidOrUnsolvedData(string kind, string json)
+   {
+      var task = new CalcTask { Kind = kind };
+      var result = new CalcResult { TaskKind = kind, DataJson = json };
+      var doc = ReportProviderRegistry.CreateDefault().Resolve(task).Build(new ReportContext(task,result));
+      Assert.Single(doc.Blocks.OfType<ReportWarning>());
+      Assert.Empty(doc.Blocks.OfType<ReportCalculationStep>());
+      Assert.Empty(doc.Blocks.OfType<ReportHeading>());
+   }
 }

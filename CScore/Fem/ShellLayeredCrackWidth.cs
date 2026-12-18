@@ -42,6 +42,16 @@ public sealed class ShellCrackStripResult
     public double Phi3 { get; init; }
     /// <summary>Расстояние между трещинами (п. 8.2.17), м.</summary>
     public double LsM { get; init; }
+    /// <summary>Данные для подстановки в (8.136) и формулу раскрытия, в м и кПа.</summary>
+    public double Es { get; init; }
+    public double Diameter { get; init; }
+    public double Area { get; init; }
+    public double Hbt { get; init; }
+    public double? Kcrc { get; init; }
+    public double RsSer { get; init; }
+    public double Rbt { get; init; }
+    public double Wpl { get; init; }
+    public double Ex { get; init; }
     /// <summary>Ширина раскрытия трещины, мм.</summary>
     public double AcrcMm { get; init; }
     /// <summary>Угол трещины относительно оси X, (-90°, 90°]. По направлению главной
@@ -241,7 +251,7 @@ public static class ShellLayeredCrackWidth
         double sigmaS = 0.0;
         double sigmaSCrc = 0.0;
         double psiS = 0.0;
-        double lsM = 0.0;
+        double lsM = 0.0, hBt = 0.0;
         double phi3 = 0.0;
         double acrcMm = 0.0;
 
@@ -255,7 +265,7 @@ public static class ShellLayeredCrackWidth
                 // с ограничениями 2a ≤ h_bt ≤ 0,5·h0. Из состояния при M = M_crc, когда оно
                 // найдено; иначе геометрически, от нейтральной оси сечения без трещин.
                 double xt = ndm?.TensionZone ?? yt;
-                double hBt = Math.Min(Math.Max(xt, 2.0 * aPrime), h0 / 2.0);
+                hBt = Math.Min(Math.Max(xt, 2.0 * aPrime), h0 / 2.0);
                 double lsRaw = 0.5 * hBt / asT * ds;
                 double lsMin = Math.Max(10.0 * ds, 0.10);
                 double lsMax = Math.Min(40.0 * ds, 0.40);
@@ -307,7 +317,8 @@ public static class ShellLayeredCrackWidth
             Phi1 = phi1,
             Phi2 = phi2,
             Phi3 = phi3,
-            LsM = lsM,
+            RsSer = rsSer, Rbt = rbt, Wpl = wPl, Ex = ex,
+            LsM = lsM, Es = es, Diameter = ds, Area = asT, Hbt = hBt, Kcrc = ndm?.K,
             AcrcMm = acrcMm,
             CrackAngleDeg = crackAngleDeg,
         };

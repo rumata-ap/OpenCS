@@ -48,6 +48,24 @@ public sealed class ShellStrainBatchHandler : ITaskHandler
             var rebar    = ctx.Database.Materials.FirstOrDefault(m => m.Id == plate.RebarMaterialId);
 
             var items = forceSet.ShellItems;
+            int best = -1;
+            ShellStrainSolverResult? selected = null;
+            double[]? target = null;
+            var gate = new object();
+            void Save(int i, double[] loads, ShellStrainSolverResult r)
+            {
+                lock (gate)
+                {
+                    if (selected == null || (!r.Converged && selected.Converged) ||
+                        r.Converged == selected.Converged && (r.Residual > selected.Residual ||
+                        r.Residual == selected.Residual && i < best))
+                    {
+                        best = i;
+                        selected = r;
+                        target = loads;
+                    }
+                }
+            }
             int total = items.Count;
             var rows = new object[total];
             var converged = new bool[total];
@@ -69,6 +87,7 @@ public sealed class ShellStrainBatchHandler : ITaskHandler
                         tensionOverride: tensionOverride)
                         .SolveRobust(tgt, concrete, rebar, task.CalcType);
                     converged[i] = r.Converged;
+                    Save(i, tgt, r);
                     rows[i] = BuildRow(si.Num, si.Label, r);
                     BatchProgress.Report(ctx, ref done, total);
                 });
@@ -90,6 +109,7 @@ public sealed class ShellStrainBatchHandler : ITaskHandler
                 for (int i = 0; i < total; i++)
                 {
                     converged[i] = results[i].Converged;
+                    Save(i, targets[i], results[i]);
                     rows[i] = BuildRow(items[i].Num, items[i].Label, results[i]);
                     BatchProgress.Report(ctx, ref done, total);
                 }
@@ -109,6 +129,7 @@ public sealed class ShellStrainBatchHandler : ITaskHandler
                     double[] tgt = { nx, ny, nxy, si.Mx, si.My, si.Mxy };
                     var r = solver.SolveRobust(tgt, concrete, rebar, task.CalcType);
                     converged[i] = r.Converged;
+                    Save(i, tgt, r);
                     rows[i] = BuildRow(si.Num, si.Label, r);
                     BatchProgress.Report(ctx, ref done, total);
                 }
@@ -119,6 +140,9 @@ public sealed class ShellStrainBatchHandler : ITaskHandler
 
             var data = new
             {
+                governing_num = items[best].Num,
+                governing_detail = new { Trace = ShellSectionTrace.Capture(plate, concrete, rebar,
+                    cDiag, rDiag, layerDiags, tensionOverride, target!, selected!) },
                 all_converged = allOk,
                 converged_count = convergedCount,
                 total,

@@ -17,6 +17,16 @@ public sealed class ShellLayeredUlsHandler : ITaskHandler
 {
     public string Kind => "shell_layered_uls";
 
+    internal static ShellSectionTrace Snapshot(PlateSection plate, Material concrete, Material steel,
+        CalcType type, bool? tension, ShellLoadItem load, ShellLayeredCheck.Result check,
+        ShellStrainState state, ShellResult forces, ShellSecantStiffness secant)
+    {
+        var (cd, rd) = ShellLayeredCheck.ResolveDiagrams(concrete, steel, type, plate.ConcreteDiagramType);
+        return ShellSectionTrace.Capture(plate, concrete, steel, cd, rd, null, tension,
+            [load.Nx, load.Ny, load.Nxy, load.Mx, load.My, load.Mxy],
+            new ShellStrainSolverResult { StrainState = state, Forces = forces, Iterations = check.Iterations,
+                Residual = check.Residual, Converged = check.Converged }, secant, check.Trace);
+    }
     public CalcResult Run(CalcTask task, CrossSection section, LoadItem item,
                           CalcSettings settings, TaskRunContext? ctx = null)
     {
@@ -53,6 +63,7 @@ public sealed class ShellLayeredUlsHandler : ITaskHandler
 
             var data = new
             {
+                Trace = Snapshot(plate, concreteMat, rebarMat, task.CalcType, settings.ConsiderConcreteTensionUls, shell, chk, st, f, sec),
                 converged = chk.Converged, iterations = chk.Iterations,
                 residual = Math.Round(chk.Residual, 6),
                 section_h = plate.H,
@@ -139,6 +150,8 @@ public sealed class ShellLayeredUlsBatchHandler : ITaskHandler
             var rows = new object[items.Count];
             var passedArr = new bool[items.Count];
             var verdicts = new BatchRowVerdict[items.Count];
+            int? best = null;
+            Func<object>? detail = null;
 
             BatchProgress.ForEachRow(items.Count, settings, ctx, i =>
             {
@@ -154,7 +167,7 @@ public sealed class ShellLayeredUlsBatchHandler : ITaskHandler
 
                 var chk = ShellLayeredCheck.CheckUls(plate, resolved, concreteMat, rebarMat,
                     task.CalcType, plate.ConcreteDiagramType,
-                    out _, out _, out _,
+                    out var st, out var f, out var sec,
                     tensionOverride: settings.ConsiderConcreteTensionUls);
 
                 bool passed = chk.Converged && chk.Passed;
@@ -162,6 +175,19 @@ public sealed class ShellLayeredUlsBatchHandler : ITaskHandler
                 string rowStatus = !chk.Converged ? "not_converged"
                                  : passed ? "ok" : "not_passed";
                 verdicts[i] = ShellLayeredBatchVerdicts.Uls(chk);
+                lock (verdicts)
+                {
+                    if (BatchVerdictSummary.IsGoverning(verdicts, i, best))
+                    {
+                        best = i;
+                        detail = () => new
+                        {
+                            Trace = ShellLayeredUlsHandler.Snapshot(plate, concreteMat, rebarMat, task.CalcType,
+                                settings.ConsiderConcreteTensionUls, resolved, chk, st, f, sec),
+                            check = new { passed, utilization = chk.Utilization },
+                        };
+                    }
+                }
 
                 rows[i] = new
                 {
@@ -170,6 +196,7 @@ public sealed class ShellLayeredUlsBatchHandler : ITaskHandler
                     elem = si.SourceElementNum,
                     status = rowStatus,
                     passed,
+                    compression_omitted = chk.Trace?.CompressionOmitted == true,
                     formula = chk.Formula,
                     note = chk.Description,
                     iterations = chk.Iterations,
@@ -185,6 +212,8 @@ public sealed class ShellLayeredUlsBatchHandler : ITaskHandler
                 all_ok = allOk,
                 converged_count = passedCount,
                 total = rows.Length,
+                governing_num = best is int index ? items[index].Num : (int?)null,
+                governing_detail = detail?.Invoke(),
                 verdict_summary = BatchVerdictSummary.ToJson(verdicts, items.Select(si => si.Num).ToList()),
                 rows,
             };
@@ -225,6 +254,7 @@ public sealed class ShellLayeredSlsCombination
 /// (все полосы), не только победившая.</summary>
 public sealed class ShellLayeredSlsResultData
 {
+    public ShellSectionTrace? Trace { get; set; }
     public List<ShellCrackStripResult> Strips { get; set; } = [];
     /// <summary>Индекс победившей записи в Strips; -1, если ни одна не растрескалась.</summary>
     public int GoverningIndex { get; set; } = -1;
@@ -347,6 +377,7 @@ public sealed class ShellLayeredSlsHandler : ITaskHandler
 
             var data = new ShellLayeredSlsResultData
             {
+                Trace = ShellSectionTrace.Capture(plate, concreteMat, rebarMat, cDiag, rDiag, null, null, target, solveResult, sec),
                 StrainState = [st.Eps0x, st.Eps0y, st.Gamma0xy, st.Kx, st.Ky, st.Kxy],
                 ZcxSecMm = sec.ZcxMm,
                 ZcySecMm = sec.ZcyMm,
@@ -394,7 +425,7 @@ public sealed class ShellLayeredSlsHandler : ITaskHandler
 }
 
 /// <summary>Задача «Ширина раскрытия трещин слоистой пластины» (SLS), по набору усилий.
-/// На строку — только победившая полоса (ComputeWorst), чтобы не раздувать DataJson.</summary>
+/// На строку — только победившая полоса, детализация — только для определяющей строки, чтобы не раздувать DataJson.</summary>
 public sealed class ShellLayeredSlsBatchHandler : ITaskHandler
 {
     public string Kind => "shell_layered_sls_batch";
@@ -434,6 +465,8 @@ public sealed class ShellLayeredSlsBatchHandler : ITaskHandler
             var rows = new object[items.Count];
             var okArr = new bool[items.Count];
             var verdicts = new BatchRowVerdict[items.Count];
+            int? best = null;
+            Func<object>? detail = null;
             BatchProgress.ForEachRow(items.Count, settings, ctx, i =>
             {
                 var si = items[i];
@@ -450,6 +483,7 @@ public sealed class ShellLayeredSlsBatchHandler : ITaskHandler
                 var solver = new ShellStrainSolver(plate, cDiag, rDiag);
                 double[] target = [shell.Nx, shell.Ny, shell.Nxy, shell.Mx, shell.My, shell.Mxy];
                 var solveResult = solver.Solve(target);
+                IReadOnlyList<ShellCrackStripResult> strips = [];
                 string rowStatus;
                 double? acrcMm = null;
                 double? angle = null;
@@ -462,10 +496,11 @@ public sealed class ShellLayeredSlsBatchHandler : ITaskHandler
                 }
                 else
                 {
-                    var worst = ShellLayeredCrackWidth.ComputeWorst(
+                    strips = ShellLayeredCrackWidth.ComputeAll(
                         plate, shell, solveResult.StrainState, cCh, rCh,
                         p.Phi1, p.Phi2, p.SigmaSCrc, p.WplGamma,
                         (t, alongX) => crackingSolver.Solve(t, alongX));
+                    var worst = strips.Where(s => s.Cracked).MaxBy(s => s.AcrcMm);
                     acrcMm = worst?.AcrcMm ?? 0.0;
                     angle = worst?.CrackAngleDeg;
                     direction = worst?.Direction ?? "";
@@ -479,6 +514,21 @@ public sealed class ShellLayeredSlsBatchHandler : ITaskHandler
                 okArr[i] = rowStatus == "ok";
                 verdicts[i] = ShellLayeredBatchVerdicts.Sls(solveResult.Converged, solveResult.Residual,
                     acrcMm ?? 0.0, p.AcrcLimMm, direction, face);
+                lock (verdicts)
+                {
+                    if (BatchVerdictSummary.IsGoverning(verdicts, i, best))
+                    {
+                        best = i;
+                        detail = () => new ShellLayeredSlsResultData
+                        {
+                            Trace = ShellSectionTrace.Capture(plate, concreteMat, rebarMat, cDiag, rDiag, null, null, target, solveResult),
+                            Strips = strips.ToList(),
+                            GoverningIndex = strips.ToList().FindIndex(s => s.Cracked && s.AcrcMm == acrcMm),
+                            AcrcMaxMm = acrcMm!.Value, AcrcLimMm = p.AcrcLimMm,
+                            Utilization = verdicts[i].Util!.Value, Passed = rowStatus == "ok",
+                        };
+                    }
+                }
                 rows[i] = new
                 {
                     num = si.Num,
@@ -499,6 +549,8 @@ public sealed class ShellLayeredSlsBatchHandler : ITaskHandler
             {
                 all_ok = allOk, ok_count = okCount, total = rows.Length,
                 acrc_lim_mm = p.AcrcLimMm,
+                governing_num = best is int index ? items[index].Num : (int?)null,
+                governing_detail = detail?.Invoke(),
                 verdict_summary = BatchVerdictSummary.ToJson(verdicts, items.Select(si => si.Num).ToList()),
                 rows,
             };

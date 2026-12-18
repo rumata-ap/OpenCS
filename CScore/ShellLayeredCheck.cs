@@ -38,18 +38,7 @@ public static class ShellLayeredCheck
         out ShellSecantStiffness secant,
         bool? tensionOverride = null)
     {
-        var diagCalcType = calcType;   // ULS: C или CL
-
-        var cDiag = concreteMat.GetDiagramms(concreteDiagType)?[diagCalcType]
-            ?? concreteMat.GetDiagramms(DiagrammType.L3)?[diagCalcType]
-            ?? throw new InvalidOperationException("Диаграмма бетона не построена");
-
-        // Для арматуры с условным пределом текучести двухлинейной диаграммы не существует —
-        // тип приводится к допустимому (L3), см. DiagrammCompatibility.
-        var rDiag = rebarMat.GetDiagramms(
-                DiagrammCompatibility.Coerce(rebarMat.Type, DiagrammType.L2))?[diagCalcType]
-            ?? throw new InvalidOperationException("Диаграмма арматуры не построена");
-
+        var (cDiag, rDiag) = ResolveDiagrams(concreteMat, rebarMat, calcType, concreteDiagType);
         double[] target = [shell.Nx, shell.Ny, shell.Nxy, shell.Mx, shell.My, shell.Mxy];
         var (res, solved) = SolveWithFallback(section, cDiag, rDiag, target, concreteMat, rebarMat, calcType,
             tensionOverride);
@@ -113,14 +102,33 @@ public static class ShellLayeredCheck
         double util = Math.Max(utilC, utilS);
         bool passed = util <= 1.0;
 
+        var limits = new Limits(epsB0, epsB2, epsBUlt, epsSUlt, utilC, utilS, section.NLayers, eps2 >= 0 && eps1 < 0);
         if (utilC >= utilS)
             return new Result(passed, util, "п. 8.1.24, (8.37); εb,ult — п. 8.1.30",
                 epsBDesc + $", ε={Batch.BatchVerdictText.N(Math.Abs(eps2), 3)}" + refinedNote,
-                true, res.Iterations, res.Residual);
+                true, res.Iterations, res.Residual) { Trace = limits };
         else
             return new Result(passed, util, "п. 8.1.24, (8.38); εs,ult — п. 8.1.30",
                 $"εs={Batch.BatchVerdictText.N(utilS * epsSUlt, 3)}, εs,ult={Batch.BatchVerdictText.N(epsSUlt, 3)}" + refinedNote,
-                true, res.Iterations, res.Residual);
+                true, res.Iterations, res.Residual) { Trace = limits };
+    }
+
+    public static (Diagramm, Diagramm) ResolveDiagrams(Material concreteMat, Material rebarMat,
+        CalcType calcType, DiagrammType concreteDiagType)
+    {
+        var diagCalcType = calcType;   // ULS: C или CL
+
+        var cDiag = concreteMat.GetDiagramms(concreteDiagType)?[diagCalcType]
+            ?? concreteMat.GetDiagramms(DiagrammType.L3)?[diagCalcType]
+            ?? throw new InvalidOperationException("Диаграмма бетона не построена");
+
+        // Для арматуры с условным пределом текучести двухлинейной диаграммы не существует —
+        // тип приводится к допустимому (L3), см. DiagrammCompatibility.
+        var rDiag = rebarMat.GetDiagramms(
+                DiagrammCompatibility.Coerce(rebarMat.Type, DiagrammType.L2))?[diagCalcType]
+            ?? throw new InvalidOperationException("Диаграмма арматуры не построена");
+
+        return (cDiag, rDiag);
     }
 
     /// <summary>Число слоёв, на которое измельчается сечение, когда на заданном разбиении НДС не находится.</summary>
@@ -161,7 +169,7 @@ public static class ShellLayeredCheck
     public static string RefinedNote(PlateSection given, PlateSection solved) =>
         ReferenceEquals(given, solved) ? "" : $"; слоёв по толщине {solved.NLayers} (при {given.NLayers} решения нет)";
 
-    static double MinPrincipalStrain(double ex, double ey, double gxy)
+    public static double MinPrincipalStrain(double ex, double ey, double gxy)
     {
         double avg = (ex + ey) / 2.0;
         double r   = Math.Sqrt((ex - ey) * (ex - ey) / 4.0 + gxy * gxy / 4.0);
@@ -190,5 +198,12 @@ public static class ShellLayeredCheck
         string Description,
         bool   Converged,
         int    Iterations,
-        double Residual);
+        double Residual)
+    {
+        public Limits? Trace { get; init; }
+    }
+
+    /// <summary>Пределы и коэффициенты фактически проверенного сечения, включая уточнение сетки.</summary>
+    public sealed record Limits(double B0, double B2, double BUlt, double SUlt,
+        double Concrete, double Steel, int Layers, bool CompressionOmitted);
 }

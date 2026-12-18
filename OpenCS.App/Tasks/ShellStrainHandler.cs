@@ -52,6 +52,7 @@ public sealed class ShellStrainHandler : ITaskHandler
 
             var data = new
             {
+                Trace = ShellSectionTrace.Capture(plate, concrete, rebar, cDiag, rDiag, layerDiags, tensionOverride, target, r, sec),
                 converged = r.Converged, iterations = r.Iterations,
                 total_iterations = r.TotalIterations,
                 solve_strategy = r.Strategy,

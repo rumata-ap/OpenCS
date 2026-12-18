@@ -42,7 +42,8 @@ public sealed class ReportProviderRegistry
             new PunchingFemCheckReportProvider(),
             new Sp63CrackWidthReportProvider(),
             new Sp63DeflectionReportProvider(),
-            new ShellLayeredCrackWidthReportProvider(),
+            new ShellLayeredReportProvider(localize),
+            new ShellLayeredCrackWidthReportProvider(localize),
             new LoadHistoryReportProvider(),
             new BatchReportProvider(localize)
         ]);
