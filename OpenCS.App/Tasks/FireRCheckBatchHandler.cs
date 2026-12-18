@@ -45,9 +45,12 @@ public sealed class FireRCheckBatchHandler : ITaskHandler
             int snapshotIndex = FireThermalReference.ResolveSnapshotIndex(thermal, p.SnapshotTimeMin, p.SnapshotIndex);
 
             var items = forceSet.Items;
+            if (items.Count == 0) throw new InvalidOperationException(Loc.S("TotalCurvature_ForceSetEmpty"));
             var rows = new object[items.Count];
             var passedArr = new bool[items.Count];
-            var margins = new double[items.Count];
+            var gate = new object();
+            int worst = -1;
+            FireCheckResult? governing = null;
             var verdicts = new BatchRowVerdict[items.Count];
 
             BatchProgress.ForEachRow(items.Count, settings, ctx, i =>
@@ -71,7 +74,15 @@ public sealed class FireRCheckBatchHandler : ITaskHandler
                     ctx?.Database?.Diagrams, settings.EkbDescEtaMin);
 
                 passedArr[i] = check.Passed;
-                margins[i] = check.Margin;
+                lock (gate)
+                {
+                    if (governing == null || check.Margin < governing.Margin ||
+                        (check.Margin == governing.Margin && i < worst))
+                    {
+                        worst = i;
+                        governing = check;
+                    }
+                }
                 verdicts[i] = RowVerdict(check);
 
                 rows[i] = new
@@ -79,6 +90,8 @@ public sealed class FireRCheckBatchHandler : ITaskHandler
                     force_item_id = fi.Id,
                     num = fi.Num,
                     label = fi.Label,
+                    N_target = fi.N, Mx_target = fi.Mx, My_target = fi.My,
+                    converged = check.Details["converged"],
                     passed = check.Passed,
                     margin = check.Margin,
                     factor = check.Details.GetValueOrDefault("factor"),
@@ -88,15 +101,15 @@ public sealed class FireRCheckBatchHandler : ITaskHandler
             });
 
             bool allPassed = passedArr.All(x => x);
-            double worstMargin = double.PositiveInfinity;
-            foreach (double m in margins)
-                if (m < worstMargin) worstMargin = m;
 
             var data = new
             {
                 criterion = "R",
                 passed = allPassed,
-                worst_margin = worstMargin,
+                worst_margin = governing!.Margin,
+                governing_index = worst,
+                governing_detail = governing.Details,
+                field = FireRCheckHandler.Field(thermal, snapshotIndex),
                 thermal_result_id = reference.ResultId,
                 thermal_input_hash = reference.InputHash,
                 mesh_warning = FireMeshWarning.Text(section, fireDef),

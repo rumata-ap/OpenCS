@@ -1,6 +1,7 @@
 using CScore;
 using CScore.Fire.Entities;
 using CSfea.Thermal;
+using CSfea.Thermal.Bc;
 
 namespace CScore.Fire;
 
@@ -60,7 +61,8 @@ public sealed class FireFiberSection : ILimitSection, ISectionCutStressSource
         }
 
         foreach (var edge in FireBoundaryMapper.MapEdges(def, _thermal.MeshInfo, _thermal.FireCurve))
-            yield return Midpoint(mesh, edge.NodeA, edge.NodeB);
+            if (edge.BcType == HeatBoundaryBcType.Fire)
+                yield return Midpoint(mesh, edge.NodeA, edge.NodeB);
     }
 
     static FireEdgeMidpoint Midpoint(HeatMesh mesh, int nodeA, int nodeB)

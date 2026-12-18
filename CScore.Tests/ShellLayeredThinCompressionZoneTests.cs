@@ -110,4 +110,28 @@ public class ShellLayeredThinCompressionZoneTests
         Assert.DoesNotContain("слоёв по толщине", fine.Description);
         Assert.Equal(fine.Utilization, coarse.Utilization, 6);
     }
+
+    [Theory]
+    [InlineData(6, 0, 0)]
+    [InlineData(-6, 0, 0)]
+    [InlineData(0, -100, 0)]
+    [InlineData(1, -200, 0)]
+    [InlineData(0, 30, 0)]
+    [InlineData(0, 0, 10)]
+    public void CompressionUsesMostCompressedFace(double moment, double membrane, double shear)
+    {
+        var load = new ShellLoadItem { Mx = moment, My = moment, Nx = membrane, Ny = membrane, Nxy = shear };
+        var r = ShellLayeredCheck.CheckUls(Section(40), load, Concrete(), Rebar(), CalcType.C,
+            DiagrammType.L3, out var state, out _, out _);
+        Assert.True(r.Converged, r.Description);
+        var a = Assert.IsType<ShellLayeredCheck.Limits>(r.Trace);
+        double Face(double z) => ShellLayeredCheck.MinPrincipalStrain(state.EpsX(z), state.EpsY(z), state.GammaXY(z));
+        double low = Math.Min(Face(H/2), Face(-H/2)), high = Math.Max(Face(H/2), Face(-H/2));
+        Assert.Equal(membrane <= 0, low < 0);
+        double limit = high < 0 ? a.B2 - (a.B2 - a.B0) * high / low : a.B2;
+        Assert.Equal(limit, a.BUlt, 10);
+        Assert.Equal(Math.Max(0, -low)/limit, a.Concrete, 9);
+        Assert.Equal(Math.Max(a.Concrete, a.Steel), r.Utilization, 9);
+        Assert.False(a.CompressionOmitted);
+    }
 }

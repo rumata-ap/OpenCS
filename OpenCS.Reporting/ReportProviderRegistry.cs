@@ -28,6 +28,7 @@ public sealed class ReportProviderRegistry
         new([
             new WoodArmerReportProvider(localize),
             new CapraMauryReportProvider(localize),
+            new FireReportProvider(localize),
             new SteelReportProvider(localize),
             new RebarDesignReportProvider(localize),
             new StrainStateReportProvider(),

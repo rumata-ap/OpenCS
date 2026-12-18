@@ -234,9 +234,9 @@ public partial class ShellLayeredReportProvider(Func<string, string>? localize =
     void Strength(ReportDocument d, ShellSectionTrace t, ShellStrainState s, ShellLayeredCheck.Limits a)
     {
         d.Add(new ReportPageBreak()).Add(new ReportHeading(1,L("Strength")))
-            .Add(new ReportParagraph(L("Selection")));
+            .Add(new ReportParagraph(L(a.CompressionOmitted ? "LegacySelection" : "Selection")));
         double b=Min(s,t.H/2)*1000, other=Min(s,-t.H/2)*1000;
-        bool top=Math.Abs(b)>=Math.Abs(other);
+        bool top = a.CompressionOmitted ? Math.Abs(b)>=Math.Abs(other) : b<=other;
         if (!top) (b,other)=(other,b);
         bool full = b<0 && other<0;
         Step(d,"limit",L("Limit")+" · "+Side(top),

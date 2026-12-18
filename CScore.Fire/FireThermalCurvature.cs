@@ -65,7 +65,15 @@ public sealed record FireThermalCurvatureResult(
     double ProfileQuality,
     string? DUnsupportedReasonKey,
     IReadOnlyList<FireProfileBand> Profile,
-    IReadOnlyList<FireRebarTemperatureDetail> RebarDetails);
+    IReadOnlyList<FireRebarTemperatureDetail> RebarDetails)
+{
+    /// <summary>Параметры для трассировки ξR и высоты сжатой зоны. Напряжения в Па, ширина в м.</summary>
+    public double RsntPa { get; init; }
+    public double EpsB2 { get; init; }
+    public double EpsSel { get; init; }
+    public double? WidthM { get; init; }
+    public double? RbntPa { get; init; }
+}
 
 /// <summary>
 /// Температурная кривизна, удлинение оси и жёсткость нагретого сечения
@@ -139,7 +147,7 @@ public static class FireThermalCurvature
         double xiR = FireCompressionZone.XiRFromStrain(equivalent.EpsSel, epsB2);
 
         FireCompressionZoneResult zone = ResolveCompressionZone(
-            input, fiber, profile, equivalent.RsntPa, asTotal, h0, xiR);
+            input, fiber, profile, equivalent.RsntPa, asTotal, h0, xiR, out var web);
 
         double phi1 = Phi1(input.NormalizedLimitMin);
         double? d = zone.Supported
@@ -177,7 +185,11 @@ public static class FireThermalCurvature
             ProfileQuality: profile.Quality,
             DUnsupportedReasonKey: zone.Supported ? null : zone.UnsupportedReasonKey,
             Profile: profile.Bands,
-            RebarDetails: equivalent.Details);
+            RebarDetails: equivalent.Details)
+        {
+            RsntPa = equivalent.RsntPa, EpsB2 = epsB2, EpsSel = equivalent.EpsSel,
+            WidthM = web?.WidthM, RbntPa = web?.RbntPa
+        };
     }
 
     static FireCompressionZoneResult ResolveCompressionZone(
@@ -187,8 +199,9 @@ public static class FireThermalCurvature
         double rsntPa,
         double asM2,
         double h0,
-        double xiR)
+        double xiR, out (double WidthM, double RbntPa)? web)
     {
+        web = null;
         string method = (input.CompressionZoneMethod ?? "auto").Trim().ToLowerInvariant();
         double tensionForceN = rsntPa * asM2;
 
@@ -201,7 +214,10 @@ public static class FireThermalCurvature
             rsntPa, asM2, rbntPa, widthM, h0, xiR);
 
         if (byFormula.Supported || method == "sp468_8_11")
+        {
+            if (byFormula.Supported) web = (widthM, rbntPa);
             return byFormula;
+        }
 
         return FireCompressionZone.ByFiberEquilibrium(
             fiber, profile.AxisX, profile.AxisY, tensionForceN, h0, xiR);

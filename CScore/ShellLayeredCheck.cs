@@ -66,7 +66,7 @@ public static class ShellLayeredCheck
         double eps2B = MinPrincipalStrain(st.EpsX(-h / 2), st.EpsY(-h / 2), st.GammaXY(-h / 2));
 
         double eps2, eps1;
-        if (Math.Abs(eps2T) >= Math.Abs(eps2B)) { eps2 = eps2T; eps1 = eps2B; }
+        if (eps2T <= eps2B) { eps2 = eps2T; eps1 = eps2B; }
         else                                    { eps2 = eps2B; eps1 = eps2T; }
 
         double epsBUlt; string epsBDesc;
@@ -102,7 +102,7 @@ public static class ShellLayeredCheck
         double util = Math.Max(utilC, utilS);
         bool passed = util <= 1.0;
 
-        var limits = new Limits(epsB0, epsB2, epsBUlt, epsSUlt, utilC, utilS, section.NLayers, eps2 >= 0 && eps1 < 0);
+        var limits = new Limits(epsB0, epsB2, epsBUlt, epsSUlt, utilC, utilS, section.NLayers, CompressionOmitted: false);
         if (utilC >= utilS)
             return new Result(passed, util, "п. 8.1.24, (8.37); εb,ult — п. 8.1.30",
                 epsBDesc + $", ε={Batch.BatchVerdictText.N(Math.Abs(eps2), 3)}" + refinedNote,

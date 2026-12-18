@@ -149,9 +149,19 @@ public sealed class ShellLayeredSlsBatchHandlerTests
                     .Root!.Elements().Where(e => e.Name.LocalName == "String")
                     .ToDictionary(e => e.Attributes().First(a => a.Name.LocalName == "Key").Value, e => e.Value);
                 var doc = ReportProviderRegistry.CreateDefault(k=>strings[k]).Resolve(task).Build(new ReportContext(task,result));
-                if (kind.Contains("uls"))
-                    Assert.Contains(doc.Blocks.OfType<ReportWarning>(),w=>w.Text.Contains(strings["LayerReportOmitted"]));
-                else Assert.Empty(doc.Blocks.OfType<ReportWarning>());
+                Assert.Empty(doc.Blocks.OfType<ReportWarning>());
+                if (kind == "shell_layered_uls")
+                {
+                    var legacy = System.Text.Json.Nodes.JsonNode.Parse(result.DataJson)!;
+                    var limits = legacy["Trace"]!["Limits"]!;
+                    Assert.InRange(limits["Concrete"]!.GetValue<double>(), 0.069, 0.071);
+                    limits["CompressionOmitted"] = true;
+                    limits["Concrete"] = 0;
+                    legacy["check"]!["utilization"] = limits["Steel"]!.GetValue<double>();
+                    var old = new CalcResult { Status = "ok", DataJson = legacy.ToJsonString() };
+                    var saved = ReportProviderRegistry.CreateDefault(k=>strings[k]).Resolve(task).Build(new ReportContext(task,old));
+                    Assert.Contains(saved.Blocks.OfType<ReportWarning>(),w=>w.Text.Contains(strings["LayerReportOmitted"]));
+                }
                 Assert.Contains(doc.Blocks.OfType<ReportParagraph>(), x=>x.Text.Contains("h = 200"));
                 var images = doc.Blocks.OfType<ReportImage>().ToList();
                 Assert.Equal(2,images.Count);

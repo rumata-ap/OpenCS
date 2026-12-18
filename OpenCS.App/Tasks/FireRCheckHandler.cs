@@ -38,6 +38,19 @@ public sealed class FireRCheckHandler : ITaskHandler
 {
     public string Kind => "fire_r_check";
 
+    // Общий снимок для всего пакета. Индекс −1 означает последнее поле.
+    internal static object Field(FireThermalResult thermal, int index)
+    {
+        var info = thermal.MeshInfo;
+        var mesh = info.Mesh;
+        return new
+        {
+            x = mesh.X, y = mesh.Y, triangles = mesh.Elements,
+            temperature = thermal.Snapshots[index < 0 ? thermal.Snapshots.Length - 1 : index],
+            bars = info.Rebars.Select(b => new { x = b.X, y = b.Y })
+        };
+    }
+
     public CalcResult Run(CalcTask task, CrossSection section, LoadItem item, CalcSettings settings, TaskRunContext? ctx = null)
     {
         var created = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
@@ -84,6 +97,7 @@ public sealed class FireRCheckHandler : ITaskHandler
                 thermal_result_id = reference.ResultId,
                 thermal_input_hash = reference.InputHash,
                 mesh_warning = FireMeshWarning.Text(section, fireDef),
+                field = Field(thermal, snapshotIndex),
                 details = check.Details
             };
 
