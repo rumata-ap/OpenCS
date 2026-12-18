@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Text.Json;
 using System.Threading;
@@ -750,6 +750,8 @@ public class CalcTaskPropsDlgVM : ViewModelBase
            OnPropertyChanged(nameof(ShowShellSimplStripModel));
            OnPropertyChanged(nameof(ShowShellSimplCapriCheckMode));
            OnPropertyChanged(nameof(ShowShellSimplShear));
+           OnPropertyChanged(nameof(ShowCapraShearOption));
+           OnPropertyChanged(nameof(ShearInputsEnabled));
            OnPropertyChanged(nameof(IsShellStrain));
            OnPropertyChanged(nameof(IsShellStrainBatch));
            OnPropertyChanged(nameof(IsShellLayered));
@@ -875,6 +877,8 @@ public class CalcTaskPropsDlgVM : ViewModelBase
            OnPropertyChanged(nameof(ShowShellSimplStripModel));
            OnPropertyChanged(nameof(ShowShellSimplCapriCheckMode));
            OnPropertyChanged(nameof(ShowShellSimplShear));
+           OnPropertyChanged(nameof(ShowCapraShearOption));
+           OnPropertyChanged(nameof(ShearInputsEnabled));
            OnPropertyChanged(nameof(IsShellStrain));
            OnPropertyChanged(nameof(IsShellStrainBatch));
            OnPropertyChanged(nameof(IsShellLayered));
@@ -1043,6 +1047,19 @@ public class CalcTaskPropsDlgVM : ViewModelBase
    /// <summary>Проверка Капри-Мори: выбор «по фасеткам / через ограничения».</summary>
    public bool ShowShellSimplCapriCheckMode => IsShellSimplCapri && !IsShellSimplDesign;
    /// <summary>Поля Qx/Qy: поперечная сила проверяется в задачах ПС1 (проверка и подбор).</summary>
+   public bool ShowCapraShearOption => IsShellSimplCapri && !IsShellSimplSls;
+   public bool ShearInputsEnabled => !ShowCapraShearOption || IncludeCapraShear;
+   bool includeCapraShear = true;
+   public bool IncludeCapraShear
+   {
+       get => includeCapraShear;
+       set
+       {
+           includeCapraShear = value;
+           OnPropertyChanged();
+           OnPropertyChanged(nameof(ShearInputsEnabled));
+       }
+   }
    public bool ShowShellSimplShear => IsShellSimpl && !IsShellSimplSls;
    public bool IsShellSimplSls   => Kind is "shell_simpl_wa_sls" or "shell_simpl_capri_sls"
         or "shell_simpl_wa_sls_batch" or "shell_simpl_capri_sls_batch"
@@ -2328,6 +2345,7 @@ public class CalcTaskPropsDlgVM : ViewModelBase
              ShellSimplPhi1 = sp.Phi1.ToString("G6", inv);
              ShellSimplPhi2 = sp.Phi2.ToString("G6", inv);
              ShellSimplStripModelIndex = sp.Model == CScore.StripModel.Ndm ? 0 : 1;
+             IncludeCapraShear = !sp.IgnoreShear;
              ShellSimplCapriCheckModeIndex = sp.CapriMode == CScore.CapriCheckMode.Constraints ? 1 : 0;
              SelectedShellSimplSection = ShellSimplSections.FirstOrDefault(s => s.Id == existing.SectionId);
              if (existing.ForceSetId != 0)
@@ -3359,6 +3377,7 @@ public class CalcTaskPropsDlgVM : ViewModelBase
                       Phi1 = phi1, Phi2 = phi2,
                       AutoStressToForce = AutoStressToForce,
                       StripModel = ShellSimplStripModelKey,
+                      IgnoreShear = ShowCapraShearOption && !IncludeCapraShear,
                       CapriCheckMode = ShellSimplCapriCheckModeKey
                   })
               };
@@ -3392,6 +3411,7 @@ public class CalcTaskPropsDlgVM : ViewModelBase
                   Phi1 = phi1, Phi2 = phi2,
                   AutoStressToForce = AutoStressToForce,
                   StripModel = ShellSimplStripModelKey,
+                      IgnoreShear = ShowCapraShearOption && !IncludeCapraShear,
                       CapriCheckMode = ShellSimplCapriCheckModeKey
               })
           };

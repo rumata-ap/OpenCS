@@ -163,7 +163,8 @@ namespace CScore
             StripModel Model = StripModel.Formulas,
             CapriCheckMode CapriMode = CapriCheckMode.Direct,
             double Qx = 0.0,
-            double Qy = 0.0
+            double Qy = 0.0,
+            bool IgnoreShear = false
         );
 
         /// <summary>Сечение и характеристики полос на момент расчёта, м и кПа.</summary>
@@ -394,7 +395,7 @@ namespace CScore
 
             // Поперечная сила (спека, раздел 8) — проверка ПС1: Кисп,Q входит в общий Кисп,max.
             ShellSimpl.PlateShearResult? shear = null;
-            if (!isSls)
+            if (!isSls && !(isCapri && p.IgnoreShear))
             {
                 shear = ShellSimpl.PlateShearCheck.Check(p.Qx, p.Qy, p.Nx, p.Ny, p.Nxy, p.Mx, p.My, p.Mxy,
                     section, concreteMat, rebarMat, calcType);

@@ -14,6 +14,9 @@
    </UserControl.Resources>
    <ScrollViewer VerticalScrollBarVisibility="Auto">
       <StackPanel Margin="8">
+         <TextBlock DockPanel.Dock="Top" Text="{DynamicResource CmReportIgnoreShear}" TextWrapping="Wrap"
+                    Visibility="{Binding ShearExcluded, Converter={StaticResource BoolToVisibility}}"
+                    FontWeight="SemiBold" Margin="0,0,0,6"/>
          <TextBlock FontWeight="Bold" FontSize="14" Text="{Binding Title}" Margin="0,0,0,4"/>
 
          <Border CornerRadius="4" Padding="8,6" Margin="0,0,0,8"

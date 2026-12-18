@@ -40,7 +40,7 @@ public abstract class ShellSimplHandlerBase : ITaskHandler
             var sp = new ShellSimplSolver.SolveParams(
                 p.Nx, p.Ny, p.Nxy, p.Mx, p.My, p.Mxy,
                 KindId, p.StepDeg, p.AcrcLimMm, p.Phi1, p.Phi2, p.SigmaSCrc, p.WplGamma, p.Model, p.CapriMode,
-                p.Qx, p.Qy
+                p.Qx, p.Qy, p.IgnoreShear && KindId == "shell_simpl_capri_uls"
             );
 
             var result = ShellSimplSolver.Solve(sp, plateSection, concreteMat, rebarMat, task.CalcType);
@@ -167,7 +167,7 @@ public abstract class ShellSimplBatchHandlerBase : ITaskHandler
                 var solveParams = new ShellSimplSolver.SolveParams(
                     nx, ny, nxy, si.Mx, si.My, si.Mxy,
                     SolverKind, sp.StepDeg, sp.AcrcLimMm, sp.Phi1, sp.Phi2, sp.SigmaSCrc, sp.WplGamma, sp.Model, sp.CapriMode,
-                    si.Qx, si.Qy
+                    si.Qx, si.Qy, sp.IgnoreShear && SolverKind == "shell_simpl_capri_uls"
                 );
                 var result = ShellSimplSolver.Solve(
                     solveParams, plateSection, concreteMat, rebarMat, task.CalcType);
@@ -218,6 +218,7 @@ public abstract class ShellSimplBatchHandlerBase : ITaskHandler
             bool allOk = convergedCount == total;
             var data = new
             {
+                ignore_shear = sp.IgnoreShear && SolverKind == "shell_simpl_capri_uls",
                 governing_num = best is int index ? items[index].Num : (int?)null,
                 governing_detail = detail,
                 all_ok = allOk,

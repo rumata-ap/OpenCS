@@ -2472,8 +2472,8 @@
     <system:String x:Key="ShellSimplColEpsS">εs, ‰</system:String>
     <system:String x:Key="ShellSimplModelNdmNote">Модель полосы — НДМ: Кисп = 1/λ, λ — предельный множитель нагрузки по лучу (N, M) до деформаций п. 8.1.30; шарнир A — растянутый ряд на εs,ult, B — сжатая грань на εb2, C — однозначное сжатие.</system:String>
     <system:String x:Key="ShellSimplModelFormulasNote">Модель полосы — формулы СП 63.</system:String>
-    <system:String x:Key="CalcTaskKind_shell_simpl_capri_design_uls">Пластина: подбор сеток Капри-Мори (ПС1)</system:String>
-    <system:String x:Key="CalcTaskKind_shell_simpl_capri_design_uls_batch">Пластина: подбор сеток Капри-Мори, ПС1 (набор)</system:String>
+    <system:String x:Key="CalcTaskKind_shell_simpl_capri_design_uls">Пластина: подбор сеток Капра–Мори (ПС1)</system:String>
+    <system:String x:Key="CalcTaskKind_shell_simpl_capri_design_uls_batch">Пластина: подбор сеток Капра–Мори, ПС1 (набор)</system:String>
     <system:String x:Key="CalcTaskKind_shell_simpl_capri_design_sls">Пластина: подбор сеток Капри-Мори (ПС2)</system:String>
     <system:String x:Key="CalcTaskKind_shell_simpl_capri_design_sls_batch">Пластина: подбор сеток Капри-Мори, ПС2 (набор)</system:String>
     <system:String x:Key="CapriDesignDialogNote">Подбор — по НДМ полосы. Из сечения берутся толщина, привязки рядов и материалы; заданные площади арматуры не используются.</system:String>
@@ -9351,8 +9351,16 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="CmReportDemandS">По НДМ найдена площадь r для a_crc ≤ a_crc,ult при заданном втором ряде. Сравниваются площади, η = r / As,n.</system:String>
     <system:String x:Key="CmReportDemandU">НДМ определяет требование r к ряду с учётом второго ряда. Для каждой грани η = r / As,n.</system:String>
     <system:String x:Key="CmReportTarget">Проверка НДМ при найденных площадях</system:String>
+    <system:String x:Key="CmIncludeShear">Учитывать поперечные силы Qx и Qy</system:String>
+    <system:String x:Key="CmReportIgnoreShear">По выбору пользователя Qx и Qy исключены. Прочность по поперечной силе не проверена, поперечная арматура не подбиралась.</system:String>
+    <system:String x:Key="CmShearOptionTip">Снимите флажок для расчёта только по N и M. Значения Qx и Qy сохранятся.</system:String>
+    <system:String x:Key="CmReportMesh">Подобранные продольные сетки</system:String>
+    <system:String x:Key="CmReportMeshChart">Использование подобранных сеток по направлениям, η = r / As,n.</system:String>
+    <system:String x:Key="CmReportMeshLimit">Обеспечение требуемой площади</system:String>
+    <system:String x:Key="CmReportDesignFailed">Для части направлений подбор невозможен. Площади не подтверждены.</system:String>
     <system:String x:Key="CmReportAngles">Коэффициенты использования по направлениям</system:String>
     <system:String x:Key="CmReportWidth">На каждом угле показана грань с наибольшим раскрытием, η = a_crc / a_crc,ult.</system:String>
+    <system:String x:Key="CmReportStrengthNoQ">Грань выбрана по знаку Mn. Итог определяет максимум по направлениям.</system:String>
     <system:String x:Key="CmReportStrength">Грань выбрана по знаку Mn. Итог учитывает максимум по углам и поперечную силу.</system:String>
     <system:String x:Key="CmReportImpossible">При предельной площади решения нет. Проверьте толщину плиты.</system:String>
     <system:String x:Key="CmReportEmpty">Требуется арматура при нулевой проекции сетки.</system:String>

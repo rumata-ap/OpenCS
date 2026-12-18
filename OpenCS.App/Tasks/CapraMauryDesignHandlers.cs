@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
@@ -48,6 +48,7 @@ static class CapraMauryDesignTaskSupport
             (nx, ny, nxy, mx, my, mxy, step) => CapraMauryDesignSolver.DesignUls(u, nx, ny, nxy, mx, my, mxy, step),
             (qx, qy, nx, ny, nxy, mx, my, mxy, d) =>
             {
+                if (p.IgnoreShear) return null;
                 double t = Math.Atan2(qy, qx), c2 = Math.Cos(t) * Math.Cos(t), s2 = 1.0 - c2;
                 double asN = (d.Top.Asx + d.Bottom.Asx) * c2 + (d.Top.Asy + d.Bottom.Asy) * s2;
                 return PlateShearCheck.Check(qx, qy, nx, ny, nxy, mx, my, mxy, plate, concrete, rebar, task.CalcType, asN);
@@ -84,6 +85,7 @@ public abstract class CapraMauryDesignHandlerBase(bool sls) : ITaskHandler
             {
                 forces = new { nx = p.Nx, ny = p.Ny, nxy = p.Nxy, mx = p.Mx, my = p.My, mxy = p.Mxy, qx = p.Qx, qy = p.Qy },
                 h = plate.H, z_top = zTop, z_bot = zBot,
+                ignore_shear = !sls && p.IgnoreShear,
                 design = r,
                 shear,
             };
@@ -162,6 +164,7 @@ public abstract class CapraMauryDesignBatchHandlerBase(bool sls) : ITaskHandler
 
             var data = new CapraMauryDesignBatchData
             {
+                IgnoreShear = !sls && p.IgnoreShear,
                 Limit = sls ? "sls" : "uls",
                 AcrcLimMm = sls ? p.AcrcLimMm : 0.0,
                 Total = rows.Count,
@@ -236,6 +239,7 @@ public sealed class CapraMauryDesignBatchData
 {
     /// <summary>"uls" — подбор по ПС1, "sls" — по ПС2.</summary>
     public string Limit { get; set; } = "uls";
+    public bool IgnoreShear { get; set; }
     /// <summary>ПС2: предельная ширина раскрытия трещин, мм.</summary>
     public double AcrcLimMm { get; set; }
     public int Total { get; set; }

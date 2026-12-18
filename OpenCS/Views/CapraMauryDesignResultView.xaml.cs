@@ -73,12 +73,14 @@ public sealed class CapraMauryDesignResultVM : ViewModelBase
     public bool HasDiagnostics => Diagnostics.Count > 0;
     /// <summary>Поперечная сила при подобранных сетках (ПС1); null — Qx = Qy = 0 или подбор по ПС2.</summary>
     public PlateShearBlock? Shear { get; }
+    public bool ShearExcluded { get; }
     public bool HasShear => Shear != null;
 
     public CapraMauryDesignResultVM(CalcResult result, CalcTask task)
     {
         Title = task.Tag;
         var doc = JsonSerializer.Deserialize<JsonElement>(result.DataJson);
+        ShearExcluded = doc.TryGetProperty("ignore_shear", out var skip) && skip.ValueKind == JsonValueKind.True;
         if (doc.TryGetProperty("error", out var err))
         {
             StatusText = err.GetString() ?? "";

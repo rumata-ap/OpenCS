@@ -105,12 +105,14 @@ public class ShellSimplBatchResultVM : ViewModelBase
     public Brush StatusBrush { get; }
     public ObservableCollection<ShellSimplBatchRow> Rows { get; } = [];
     /// <summary>Хотя бы в одной строке проверена поперечная сила.</summary>
+    public bool ShearExcluded { get; }
     public bool HasShear => Rows.Any(r => r.EtaQ.HasValue);
 
     public ShellSimplBatchResultVM(CalcResult result, CalcTask task)
     {
         Title = task.Tag;
         var doc = JsonSerializer.Deserialize<JsonElement>(result.DataJson);
+        ShearExcluded = doc.TryGetProperty("ignore_shear", out var skip) && skip.ValueKind == JsonValueKind.True;
 
         int total = doc.GetProperty("total").GetInt32();
         int okCount = doc.GetProperty("converged_count").GetInt32();

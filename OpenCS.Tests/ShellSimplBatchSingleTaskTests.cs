@@ -55,7 +55,7 @@ public sealed class ShellSimplBatchSingleTaskTests
         var batch = new ShellSimplParams
         {
             StepDeg = 5.0, AcrcLimMm = 0.2, Phi1 = 1.4, Phi2 = 0.3, StripModel = "ndm",
-            CapriCheckMode = "constraints", SigmaSCrcMethod = "moment", AutoStressToForce = true,
+            IgnoreShear = true, CapriCheckMode = "constraints", SigmaSCrcMethod = "moment", AutoStressToForce = true,
         };
         var row = new ShellLoadItem { Num = 3, Nx = 1, Ny = 2, Nxy = 3, Mx = 10, My = 20, Mxy = 5, SigmaX = 1000.0 };
 
@@ -73,5 +73,7 @@ public sealed class ShellSimplBatchSingleTaskTests
         Assert.Equal(0.0, p.Ny, 9);
         Assert.Equal((10.0, 20.0, 5.0), (p.Mx, p.My, p.Mxy));
         Assert.False(p.AutoStressToForce);
+        Assert.True(p.IgnoreShear);
+        Assert.False(ShellSimplParams.Parse("{}").IgnoreShear);
     }
 }

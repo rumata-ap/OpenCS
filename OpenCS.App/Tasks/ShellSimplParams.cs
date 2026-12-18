@@ -14,6 +14,9 @@ public sealed class ShellSimplParams
     /// <summary>Поперечные силы, кН/м: проверка (8.55), (8.60) в задачах ПС1 и подборе; 0 — без проверки.</summary>
     [JsonPropertyName("qx")]   public double Qx { get; set; }
     [JsonPropertyName("qy")]   public double Qy { get; set; }
+    /// <summary>ПС1 Капра–Мори: исключить проверку Q и подбор хомутов, сохранив исходные усилия.</summary>
+    [JsonPropertyName("ignore_shear")]
+    public bool IgnoreShear { get; set; }
     [JsonPropertyName("auto_stress_to_force")]
     public bool AutoStressToForce { get; set; } = true;
     [JsonPropertyName("step_deg")]    public double StepDeg { get; set; } = 10.0;

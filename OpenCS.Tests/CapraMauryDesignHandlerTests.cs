@@ -2,6 +2,8 @@ using System.Text.Json;
 using CScore;
 using CScore.ShellSimpl;
 using OpenCS.Tasks;
+using OpenCS.Reporting;
+using OpenCS.Reporting.Pandoc;
 using OpenCS.Utilites;
 using Xunit;
 
@@ -54,6 +56,72 @@ public sealed class CapraMauryDesignHandlerTests
             ],
         });
         return database;
+    }
+
+    [Theory]
+    [InlineData("shell_simpl_capri_design_uls")]
+    [InlineData("shell_simpl_capri_design_uls_batch")]
+    [InlineData("shell_simpl_capri_uls")]
+    [InlineData("shell_simpl_capri_uls_batch")]
+    public async Task ExcludingShearRetainsForcesAndRemovesShearFailure(string kind)
+    {
+        using var db = Seed(":memory:");
+        var ctx = new TaskRunContext { Database = db };
+        foreach (var layer in db.PlateSections.Single().RebarLayers)
+            layer.Asx = layer.Asy = 0.0015;
+        db.ForceSets.Single().ShellItems[0].Qx = 900;
+        ITaskHandler handler = kind switch
+        {
+            "shell_simpl_capri_design_uls" => new CapraMauryDesignUlsHandler(),
+            "shell_simpl_capri_design_uls_batch" => new CapraMauryDesignUlsBatchHandler(),
+            "shell_simpl_capri_uls" => new ShellSimplCapriUlsHandler(),
+            _ => new ShellSimplCapriUlsBatchHandler()
+        };
+        bool batch = kind.EndsWith("_batch"), design = kind.Contains("design");
+        foreach (bool skip in new[] { false, true })
+        {
+            var task = new CalcTask { Id = 7, Kind = kind, CalcType = CalcType.C, SectionId = 7, ForceSetId = batch ? 9 : 0,
+                ParamsJson = JsonSerializer.Serialize(new ShellSimplParams { IgnoreShear = skip, Mx = 30, My = 10, Mxy = 8, Qx = 900 }) };
+            var result = handler.Run(task, null!, new LoadItem(), CalcSettings.Default, ctx);
+            Assert.True(result.Status != "error", result.DataJson);
+            using var json = JsonDocument.Parse(result.DataJson);
+            var root = json.RootElement;
+            if (design && batch)
+            {
+                var data = root.Deserialize<CapraMauryDesignBatchData>()!;
+                Assert.Equal(skip, data.IgnoreShear);
+                Assert.Equal(900, data.Rows[0].Qx);
+                Assert.Equal(skip, data.Rows[0].Feasible);
+                if (skip) Assert.Null(data.EnvelopeAsw);
+            }
+            else if (design)
+            {
+                Assert.Equal(900, root.GetProperty("forces").GetProperty("qx").GetDouble());
+                Assert.Equal(skip, root.GetProperty("shear").ValueKind == JsonValueKind.Null);
+                Assert.Equal(skip ? "ok" : "partial", result.Status);
+            }
+            else
+            {
+                var detail = (batch ? root.GetProperty("governing_detail") : root).Deserialize<ShellSimplSolver.SolveResult>()!;
+                Assert.Equal(skip, detail.Forces.IgnoreShear);
+                Assert.Equal(skip, detail.Shear == null);
+                Assert.Equal(skip, detail.EtaMax <= 1);
+                if (!batch) Assert.Equal(900, detail.Forces.Qx);
+                else Assert.Equal(skip, root.GetProperty("rows")[0].GetProperty("eta_q").ValueKind == JsonValueKind.Null);
+            }
+            var doc = ReportProviderRegistry.CreateDefault().Resolve(task).Build(new(task, result));
+            Assert.NotEmpty(doc.Blocks.OfType<ReportTable>());
+            Assert.Equal(skip, doc.Blocks.OfType<ReportWarning>().Any(w => w.Text.Contains("Qx")));
+            if (skip) Assert.DoesNotContain(doc.Blocks.OfType<ReportCalculationStep>(), s => s.StepId.StartsWith("cm-q"));
+            if (Environment.GetEnvironmentVariable("OPENCS_CM_SHEAR_SAMPLES") is { Length: > 0 } dir)
+            {
+                Directory.CreateDirectory(dir);
+                string path = Path.Combine(dir, kind+(skip ? "_no_q" : "_with_q"));
+                var service = new ReportExportService(pandocExporter: new PandocReportExporter(
+                    runtimeBaseDirectory: Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../OpenCS/bin/Debug/net10.0-windows"))));
+                foreach (string ext in new[] { ".html", ".pdf", ".docx" }) await service.ExportAsync(doc, path+ext);
+            }
+        }
     }
 
     [Fact]

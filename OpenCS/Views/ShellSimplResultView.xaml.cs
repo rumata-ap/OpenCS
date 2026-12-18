@@ -198,6 +198,7 @@ public class ShellSimplResultVM : ViewModelBase
 
     /// <summary>Поперечная сила (ПС1); null — Qx = Qy = 0 или задача ПС2.</summary>
     public PlateShearBlock? Shear { get; }
+    public bool ShearExcluded { get; }
     public bool HasShear => Shear != null;
 
     public bool OverallOk { get; set; }
@@ -213,6 +214,7 @@ public class ShellSimplResultVM : ViewModelBase
 
         var doc = JsonSerializer.Deserialize<JsonElement>(result.DataJson);
         var forces = doc.GetProperty("Forces");
+        ShearExcluded = forces.TryGetProperty("IgnoreShear", out var skip) && skip.ValueKind == JsonValueKind.True;
 
         Nx = forces.GetProperty("Nx").GetDouble();
         Ny = forces.GetProperty("Ny").GetDouble();

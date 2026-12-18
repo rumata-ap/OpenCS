@@ -1038,6 +1038,7 @@
                              ToolTip="{DynamicResource ShellSimplShearTip}"
                              Visibility="{Binding ShowShellSimplShear, Converter={StaticResource BoolToVisibility}}"/>
                   <TextBox   Grid.Row="2" Grid.Column="1"
+                             IsEnabled="{Binding ShearInputsEnabled}"
                              Text="{Binding ShellSimplQx, UpdateSourceTrigger=PropertyChanged}"
                              ToolTip="{DynamicResource ShellSimplShearTip}"
                              Visibility="{Binding ShowShellSimplShear, Converter={StaticResource BoolToVisibility}}"
@@ -1047,11 +1048,16 @@
                              ToolTip="{DynamicResource ShellSimplShearTip}"
                              Visibility="{Binding ShowShellSimplShear, Converter={StaticResource BoolToVisibility}}"/>
                   <TextBox   Grid.Row="2" Grid.Column="3"
+                             IsEnabled="{Binding ShearInputsEnabled}"
                              Text="{Binding ShellSimplQy, UpdateSourceTrigger=PropertyChanged}"
                              ToolTip="{DynamicResource ShellSimplShearTip}"
                              Visibility="{Binding ShowShellSimplShear, Converter={StaticResource BoolToVisibility}}"
                              Margin="0,0,8,4"/>
                </Grid>
+               <CheckBox Content="{DynamicResource CmIncludeShear}" Margin="0,6,0,4"
+                         ToolTip="{DynamicResource CmShearOptionTip}"
+                         IsChecked="{Binding IncludeCapraShear}"
+                         Visibility="{Binding ShowCapraShearOption, Converter={StaticResource BoolToVisibility}}"/>
                <TextBlock Text="{DynamicResource CapriDesignDialogNote}" TextWrapping="Wrap" Margin="0,4,0,0"
                           Visibility="{Binding IsShellSimplDesign, Converter={StaticResource BoolToVisibility}}"/>
                <StackPanel Orientation="Horizontal" Margin="0,4,0,0"

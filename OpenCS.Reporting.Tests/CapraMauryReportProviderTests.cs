@@ -58,6 +58,22 @@ public sealed class CapraMauryReportProviderTests
         }
     }
 
+    [Theory]
+    [InlineData(CapriCheckMode.Direct)]
+    [InlineData(CapriCheckMode.Constraints)]
+    public void ShearExclusionIsExplicit(CapriCheckMode mode)
+    {
+        var d = Example(Uls, shear: 900, mode: mode, ignoreShear: true);
+        Assert.Null(d.Shear);
+        Assert.Equal(900, d.Forces.Qx);
+        Assert.Equal(Example(Uls, mode: mode).EtaMax, d.EtaMax);
+        var doc = Build(Uls, JsonSerializer.Serialize(d));
+        Assert.Contains(doc.Blocks.OfType<ReportWarning>(), w => w.Text.Contains("Qx"));
+        Assert.DoesNotContain(doc.Blocks.OfType<ReportCalculationStep>(), s => s.StepId.StartsWith("cm-q"));
+        var incomplete = d with { Forces = d.Forces with { IgnoreShear = false } };
+        Assert.IsType<ReportWarning>(Assert.Single(Build(Uls, JsonSerializer.Serialize(incomplete)).Blocks));
+    }
+
     [Fact]
     public void MissingDataAndLegacy()
     {

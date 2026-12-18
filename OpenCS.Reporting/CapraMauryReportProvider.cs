@@ -10,7 +10,8 @@ public sealed class CapraMauryReportProvider(Func<string, string>? localize = nu
 {
     const string Uls = "shell_simpl_capri_uls", Sls = "shell_simpl_capri_sls";
     public override string TaskKind => Uls;
-    public override IReadOnlyCollection<string> SupportedKinds { get; } = [Uls, Sls];
+    public override IReadOnlyCollection<string> SupportedKinds { get; } = [Uls, Sls, "shell_simpl_capri_design_uls"];
+    public static bool IsDesign(string kind) => kind is "shell_simpl_capri_design_uls" or "shell_simpl_capri_design_uls_batch";
     public static bool IsCheck(string kind) => kind is Uls or Sls or Uls + "_batch" or Sls + "_batch";
 }
 
@@ -79,7 +80,7 @@ public abstract partial class ShellSimplReportProvider
         double max = shear ? q!.Eta : worst.Ratio;
         bool width = sls && !constraints;
         if (!double.IsFinite(max) || (!width && d.EtaMax != max) || expected is double u && u != Math.Round(max, 4) ||
-            !sls && (Math.Sqrt(p.Qx*p.Qx + p.Qy*p.Qy) > PlateShearCheck.ZeroShear) != (q != null) ||
+            !sls && (!p.IgnoreShear && Math.Sqrt(p.Qx*p.Qx + p.Qy*p.Qy) > PlateShearCheck.ZeroShear) != (q != null) ||
             q != null && (sls || q.Qx != p.Qx || q.Qy != p.Qy || q.H0 <= 0 ||
                 !Has(root.GetProperty("Shear"), "Q0", "EtaStrip", "EtaConcrete", "QStrip", "Qb1", "PhiN")))
             return Invalid(doc);
@@ -96,7 +97,8 @@ public abstract partial class ShellSimplReportProvider
         doc.Add(new ReportHeading(1, Verdict(max <= 1)))
             .Add(new ReportParagraph($"{Common("Governs")} · {summary}"))
             .Add(new ReportParagraph($"{a?.Tag}   ·   {created}   ·   {C(constraints ? "Constraints" : "Direct")}   ·   {S(constraints || p.Model == StripModel.Ndm ? "Ndm" : "Formula")}".Trim(' ', '·')))
-            .Add(new ReportParagraph($"Δα = {F(p.StepDeg)}°   ·   n = {dirs.Count}   ·   {C(constraints ? sls ? "DemandS" : "DemandU" : sls ? "Width" : "Strength")}"));
+            .Add(new ReportParagraph($"Δα = {F(p.StepDeg)}°   ·   n = {dirs.Count}   ·   {C(constraints ? sls ? "DemandS" : "DemandU" : sls ? "Width" : p.IgnoreShear ? "StrengthNoQ" : "Strength")}"));
+        if (!sls && p.IgnoreShear) doc.Add(new ReportWarning(C("IgnoreShear")));
         if (a == null) doc.Add(new ReportWarning(S("Legacy")));
         if (q?.EtaStrip > 1) doc.Add(new ReportWarning(S("Thicker")));
         if (q?.EtaConcrete > 1) doc.Add(new ReportWarning(S("Stirrups")));

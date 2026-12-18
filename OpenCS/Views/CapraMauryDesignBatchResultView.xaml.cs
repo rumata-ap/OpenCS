@@ -82,6 +82,7 @@ public sealed class CapraMauryDesignBatchResultVM : ViewModelBase
     public ObservableCollection<CapraMauryDesignBatchRowVM> Rows { get; } = [];
     public ObservableCollection<CapraMauryDesignEnvelopeRowVM> Envelope { get; } = [];
     /// <summary>В наборе есть строки с поперечной силой.</summary>
+    public bool ShearExcluded { get; }
     public bool HasShear { get; }
 
     public CapraMauryDesignBatchResultVM(CalcResult result, CalcTask task)
@@ -95,6 +96,7 @@ public sealed class CapraMauryDesignBatchResultVM : ViewModelBase
             return;
         }
         var data = JsonSerializer.Deserialize<CapraMauryDesignBatchData>(result.DataJson) ?? new CapraMauryDesignBatchData();
+        ShearExcluded = data.IgnoreShear;
         if (data.Limit == "sls")
             ModelNote = string.Format(CultureInfo.CurrentCulture, Loc.S("CapriDesignModelNoteSls"), data.AcrcLimMm);
         foreach (var r in data.Rows) Rows.Add(new CapraMauryDesignBatchRowVM { Source = r });
@@ -113,7 +115,7 @@ public sealed class CapraMauryDesignBatchResultVM : ViewModelBase
                 Row = e.Num > 0 || !string.IsNullOrEmpty(e.Label) ? $"{e.Num} — {e.Label}" : "—",
             });
         }
-        HasShear = data.Rows.Any(r => r.Qx != 0.0 || r.Qy != 0.0);
+        HasShear = !ShearExcluded && data.Limit == "uls" && data.Rows.Any(r => r.Qx != 0.0 || r.Qy != 0.0);
         if (data.EnvelopeAsw is { } asw)
             Envelope.Add(new CapraMauryDesignEnvelopeRowVM
             {

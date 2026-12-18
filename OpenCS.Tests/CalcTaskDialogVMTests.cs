@@ -107,6 +107,37 @@ public class CalcTaskDialogVMTests
         Assert.Null(vm.Result);
     });
 
+    [Theory]
+    [InlineData("shell_simpl_capri_uls")]
+    [InlineData("shell_simpl_capri_design_uls")]
+    [InlineData("shell_simpl_capri_uls_batch")]
+    [InlineData("shell_simpl_capri_design_uls_batch")]
+    public void CapraShearOption_RoundTrip(string kind) => WithDialog((app, vm, notifier, accepted) =>
+    {
+        Assert.Empty(ForceSetAuthoring.Save(app.db, ForceSetAuthoringTests.Shell("РСУ плиты")));
+        vm.Kind = kind;
+        vm.SelectedShellSimplSection = app.PlateSections[0];
+        vm.SelectedShellForceSet = app.ShellForceSets.Single();
+        Assert.True(vm.ShowCapraShearOption);
+        Assert.True(vm.IncludeCapraShear);
+        vm.ShellSimplQx = "900";
+        vm.IncludeCapraShear = false;
+        Assert.False(vm.ShearInputsEnabled);
+        vm.OkCommand.Execute(null);
+        Assert.True(accepted(), string.Join("; ", notifier.Warnings));
+        var task = vm.Result!;
+        Assert.Empty(CalcTaskAuthoring.Save(app.db, task));
+        var edit = new CalcTaskPropsDlgVM(app, task, new Window());
+        Assert.False(edit.IncludeCapraShear);
+        edit.IncludeCapraShear = true;
+        Assert.True(edit.ShearInputsEnabled);
+        if (!kind.EndsWith("_batch")) Assert.Equal("900", edit.ShellSimplQx);
+        edit.Kind = "shell_simpl_capri_sls";
+        Assert.False(edit.ShowCapraShearOption);
+        edit.Kind = "shell_simpl_wa_uls";
+        Assert.False(edit.ShowCapraShearOption);
+    });
+
     [Fact]
     public void Plate_CommaDecimal_Saved() => WithDialog((app, vm, notifier, accepted) =>
     {

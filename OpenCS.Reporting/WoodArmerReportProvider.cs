@@ -49,6 +49,8 @@ public abstract partial class ShellSimplReportProvider(Func<string, string>? loc
             if (saved != null && worst?.Verdict.Util != data.Rows.Max(r => r.Verdict.Util)) return Invalid(doc);
             doc.Add(new ReportHeading(1, Common("Summary")))
                 .Add(new ReportParagraph($"{S("PassedRows")} · {data.Count(BatchRowStatus.Ok)} / {data.Rows.Count}"));
+            if (Capra && root.TryGetProperty("ignore_shear", out var skip) && skip.ValueKind == JsonValueKind.True)
+                doc.Add(new ReportWarning(C("IgnoreShear")));
             if (worst != null)
                 doc.Add(new ReportParagraph($"{Common("Governs")} · № {worst.Num} · {worst.Label}".TrimEnd(' ', '·')));
             var rows = data.Rows.AsEnumerable();
@@ -84,10 +86,13 @@ public abstract partial class ShellSimplReportProvider(Func<string, string>? loc
             if (root.ValueKind != JsonValueKind.Object) return Invalid(doc);
             if (root.TryGetProperty("error", out var err) && err.ValueKind == JsonValueKind.String)
                 return doc.Add(new ReportWarning(err.GetString()!));
+            if (CapraMauryReportProvider.IsDesign(c.Task.Kind))
+                return DesignReport(doc, root, c.Task.Kind.EndsWith("_batch", StringComparison.Ordinal));
             return c.Result.Status is null or "" or "ok"
                 ? Append(doc, root, c.Task.Kind, c.Result.Created) : Invalid(doc);
         }
-        catch (JsonException) { return Invalid(doc); }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException or KeyNotFoundException or FormatException)
+        { return Invalid(doc); }
     }
 
     static bool Has(JsonElement obj, params string[] keys) => obj.ValueKind == JsonValueKind.Object &&

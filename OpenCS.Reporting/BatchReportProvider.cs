@@ -76,6 +76,8 @@ public sealed class BatchReportProvider(Func<string, string>? localize = null) :
             throw new ArgumentException("Поставщик не поддерживает данный тип задачи.", nameof(context));
 
         string kind = context.Task.Kind;
+        if (CapraMauryReportProvider.IsDesign(kind))
+            return new CapraMauryReportProvider(localize).Build(context);
         if (CapraMauryReportProvider.IsCheck(kind))
             return new CapraMauryReportProvider(localize).BuildBatch(context);
         if (WoodArmerReportProvider.IsBatch(kind))

@@ -18,6 +18,9 @@
 
       <!-- Таблица строк -->
       <DockPanel Grid.Row="1">
+         <TextBlock DockPanel.Dock="Top" Text="{DynamicResource CmReportIgnoreShear}" TextWrapping="Wrap"
+                    Visibility="{Binding ShearExcluded, Converter={StaticResource BoolToVisibility}}"
+                    FontWeight="SemiBold" Margin="0,0,0,6"/>
          <v:BatchVerdictFilterBar DockPanel.Dock="Top" Target="{Binding ElementName=RowsGrid}"/>
          <DataGrid x:Name="RowsGrid" RowStyle="{StaticResource BatchVerdictRowStyle}" ItemsSource="{Binding Rows}" AutoGenerateColumns="False"
                    IsReadOnly="True" GridLinesVisibility="Horizontal"
