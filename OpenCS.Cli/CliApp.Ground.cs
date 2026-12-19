@@ -1,0 +1,242 @@
+using System.CommandLine;
+using CSground.Domain;
+using OpenCS.Services;
+using OpenCS.Services.Ground;
+using OpenCS.Utilites;
+
+namespace OpenCS.Cli;
+
+/// <summary>
+/// Команды подсистемы «Грунт»: <c>ground list</c>, <c>ground import-sld</c>, <c>ground export-sld</c>,
+/// <c>ground import-csv</c>, <c>ground import-dxf</c>, <c>ground export-csv</c>, <c>ground interpolate</c>.
+/// </summary>
+sealed partial class CliApp
+{
+    readonly Argument<string> _groundFile = new("file");
+    readonly Option<string?> _groundSite = new("--site");
+    readonly Option<string?> _groundSiteName = new("--site-name");
+    readonly Option<string> _groundKind = new("--kind") { Required = true };
+    readonly Option<string?> _groundOutFile = new("--out");
+    readonly Option<double?> _groundX = new("--x");
+    readonly Option<double?> _groundY = new("--y");
+    readonly Option<bool> _groundAllFoundations = new("--all-foundations");
+    readonly Option<int?> _groundTarget = new("--target");
+    readonly Option<string?> _groundLayer = new("--layer");
+
+    void DescribeGroundOptions()
+    {
+        _groundFile.Description = Loc.S("CliArgGroundFile");
+        _groundSite.Description = Loc.S("CliOptGroundSite");
+        _groundSiteName.Description = Loc.S("CliOptGroundSiteName");
+        _groundKind.Description = Loc.S("CliOptGroundKind");
+        _groundOutFile.Description = Loc.S("CliOptGroundOutFile");
+        _groundX.Description = Loc.S("CliOptGroundX");
+        _groundY.Description = Loc.S("CliOptGroundY");
+        _groundAllFoundations.Description = Loc.S("CliOptGroundAllFoundations");
+        _groundTarget.Description = Loc.S("CliOptGroundTarget");
+        _groundLayer.Description = Loc.S("CliOptGroundLayer");
+    }
+
+    Command BuildGroundCommand()
+    {
+        var list = new Command("list", Loc.S("CliCmdGroundList")) { _project, _groundSite };
+        list.SetAction((p, ct) => Handle(p, ct, GroundListAsync));
+
+        var importSld = EditCommand("import-sld", "CliCmdGroundImportSld", GroundImportSldAsync, _groundFile, _groundSiteName);
+
+        var exportSld = new Command("export-sld", Loc.S("CliCmdGroundExportSld")) { _project, _groundSite, _groundOutFile };
+        exportSld.SetAction((p, ct) => Handle(p, ct, GroundExportSldAsync));
+
+        var importCsv = EditCommand("import-csv", "CliCmdGroundImportCsv", GroundImportCsvAsync, _groundSite, _groundKind, _groundFile);
+
+        var importDxf = EditCommand("import-dxf", "CliCmdGroundImportDxf", GroundImportDxfAsync, _groundSite, _groundLayer, _groundFile);
+
+        var exportCsv = new Command("export-csv", Loc.S("CliCmdGroundExportCsv"))
+        {
+            _project, _groundSite, _groundKind, _groundTarget, _groundX, _groundY, _groundOutFile
+        };
+        exportCsv.SetAction((p, ct) => Handle(p, ct, GroundExportCsvAsync));
+
+        var interp = new Command("interpolate", Loc.S("CliCmdGroundInterpolate"))
+        {
+            _project, _groundSite, _groundX, _groundY, _groundAllFoundations
+        };
+        interp.SetAction((p, ct) => Handle(p, ct, GroundInterpolateAsync));
+
+        return new Command("ground", Loc.S("CliCmdGround"))
+        {
+            list, importSld, exportSld, importCsv, importDxf, exportCsv, interp
+        };
+    }
+
+    static GroundSite RequireGroundSite(DatabaseService db, string? siteRef)
+    {
+        var svc = new GroundProjectService(db);
+        var site = svc.ResolveSite(siteRef);
+        return site ?? throw new CliException(CliExitCode.Usage, string.Format(Loc.S("CliErrGroundSiteNotFound"), siteRef ?? ""));
+    }
+
+    Task<int> GroundListAsync(CliCall call)
+    {
+        using var session = call.OpenProject();
+        var db = session.Context.Db;
+        var siteRef = call.Parse.GetValue(_groundSite);
+        var sites = string.IsNullOrWhiteSpace(siteRef)
+            ? db.GetGroundSites()
+            : [RequireGroundSite(db, siteRef)];
+
+        var rows = sites.Select(s =>
+        {
+            var bundle = GroundSiteBundle.Load(db, s.Id)!;
+            return new
+            {
+                s.Id,
+                s.Num,
+                s.Name,
+                Strategy = s.InterpStrategy.ToString(),
+                IgeCount = bundle.Iges.Count,
+                BoreCount = bundle.Bores.Count,
+                SectionCount = bundle.Sections.Count,
+                FoundationCount = bundle.AllFoundations.Count,
+                CalcResultCount = bundle.CalcResults.Count
+            };
+        }).ToList();
+
+        if (call.Json)
+            CliOutput.WriteJson(call.Out, rows);
+        else
+            CliOutput.WriteTable(call.Out,
+                [Loc.S("CliColId"), Loc.S("CliColGroundName"), Loc.S("CliColGroundStrategy"), Loc.S("CliColGroundIges"), Loc.S("CliColGroundBores"), Loc.S("CliColGroundFoundations"), Loc.S("CliColGroundSections")],
+                rows.Select(r => new[] { r.Id.ToString(), r.Name, r.Strategy, r.IgeCount.ToString(), r.BoreCount.ToString(), r.FoundationCount.ToString(), r.SectionCount.ToString() }));
+
+        return Task.FromResult(CliExitCode.Ok);
+    }
+
+    Task<int> GroundImportSldAsync(CliCall call) => Edit(call, session =>
+    {
+        var file = call.Parse.GetValue(_groundFile)!;
+        var siteName = call.Parse.GetValue(_groundSiteName);
+        var db = session.Context.Db;
+        var site = new GroundSldService(db).ImportSld(file, siteName);
+        var bundle = GroundSiteBundle.Load(db, site.Id)!;
+
+        if (call.Json)
+            CliOutput.WriteJson(call.Out, new
+            {
+                site.Id,
+                site.Num,
+                site.Name,
+                IgeCount = bundle.Iges.Count,
+                BoreCount = bundle.Bores.Count,
+                FoundationCount = bundle.AllFoundations.Count
+            });
+        else
+            call.Out.WriteLine(string.Format(Loc.S("CliGroundImportedSld"), site.Id, site.Name, bundle.Iges.Count, bundle.Bores.Count, bundle.AllFoundations.Count));
+    });
+
+    Task<int> GroundExportSldAsync(CliCall call)
+    {
+        var outPath = call.Parse.GetValue(_groundOutFile);
+        if (string.IsNullOrWhiteSpace(outPath))
+            throw new CliException(CliExitCode.Usage, Loc.S("CliErrGroundOutRequired"));
+
+        using var session = call.OpenProject();
+        var db = session.Context.Db;
+        var site = RequireGroundSite(db, call.Parse.GetValue(_groundSite));
+        new GroundSldService(db).ExportSld(site.Id, outPath);
+
+        if (call.Json)
+            CliOutput.WriteJson(call.Out, new { site.Id, site.Name, OutPath = Path.GetFullPath(outPath) });
+        else
+            call.Out.WriteLine(string.Format(Loc.S("CliGroundExportedSld"), site.Name, Path.GetFullPath(outPath)));
+        return Task.FromResult(CliExitCode.Ok);
+    }
+
+    Task<int> GroundImportCsvAsync(CliCall call) => Edit(call, session =>
+    {
+        var db = session.Context.Db;
+        var site = RequireGroundSite(db, call.Parse.GetValue(_groundSite));
+        var kind = call.Parse.GetValue(_groundKind)!;
+        var file = call.Parse.GetValue(_groundFile)!;
+        var count = new GroundCsvCodec(db).Import(site.Id, kind, file);
+
+        if (call.Json)
+            CliOutput.WriteJson(call.Out, new { site.Id, Kind = kind, ImportedCount = count });
+        else
+            call.Out.WriteLine(string.Format(Loc.S("CliGroundImportedRows"), kind, count));
+    });
+
+    Task<int> GroundImportDxfAsync(CliCall call) => Edit(call, session =>
+    {
+        var db = session.Context.Db;
+        var site = RequireGroundSite(db, call.Parse.GetValue(_groundSite));
+        var file = call.Parse.GetValue(_groundFile)!;
+        var layer = call.Parse.GetValue(_groundLayer);
+        var count = new GroundCadService(db).ImportBores(site.Id, file, new CadBoreImportOptions(LayerFilter: layer));
+
+        if (call.Json)
+            CliOutput.WriteJson(call.Out, new { site.Id, Kind = "bores_cad", ImportedCount = count });
+        else
+            call.Out.WriteLine(string.Format(Loc.S("CliGroundImportedRows"), "bores", count));
+    });
+
+    Task<int> GroundExportCsvAsync(CliCall call)
+    {
+        var outPath = call.Parse.GetValue(_groundOutFile);
+        if (string.IsNullOrWhiteSpace(outPath))
+            throw new CliException(CliExitCode.Usage, Loc.S("CliErrGroundOutRequired"));
+
+        using var session = call.OpenProject();
+        var db = session.Context.Db;
+        var site = RequireGroundSite(db, call.Parse.GetValue(_groundSite));
+        var kind = call.Parse.GetValue(_groundKind)!;
+        var target = call.Parse.GetValue(_groundTarget);
+        var x = call.Parse.GetValue(_groundX);
+        var y = call.Parse.GetValue(_groundY);
+        new GroundCsvCodec(db).Export(site.Id, kind, outPath, target, x, y);
+
+        if (call.Json)
+            CliOutput.WriteJson(call.Out, new { site.Id, Kind = kind, OutPath = Path.GetFullPath(outPath) });
+        else
+            call.Out.WriteLine(string.Format(Loc.S("CliGroundExportedCsv"), kind, Path.GetFullPath(outPath)));
+        return Task.FromResult(CliExitCode.Ok);
+    }
+
+    Task<int> GroundInterpolateAsync(CliCall call)
+    {
+        using var session = call.OpenProject();
+        var db = session.Context.Db;
+        var site = RequireGroundSite(db, call.Parse.GetValue(_groundSite));
+        var interp = new GroundInterpolationService(db);
+
+        var all = call.Parse.GetValue(_groundAllFoundations);
+        var x = call.Parse.GetValue(_groundX);
+        var y = call.Parse.GetValue(_groundY);
+
+        if (all)
+        {
+            var results = interp.InterpolateFoundations(site.Id);
+            if (call.Json)
+                CliOutput.WriteJson(call.Out, results);
+            else
+                CliOutput.WriteTable(call.Out,
+                    ["Foundation", "X", "Y", "ZTop", "Layers"],
+                    results.Select(r => new[] { r.FoundationName, $"{r.CentroidX:F2}", $"{r.CentroidY:F2}", $"{r.Borehole.ZTop:F2}", r.Borehole.Layers.Count.ToString() }));
+            return Task.FromResult(CliExitCode.Ok);
+        }
+
+        if (x is double px && y is double py)
+        {
+            var vb = interp.InterpolatePoint(site.Id, px, py);
+            if (call.Json)
+                CliOutput.WriteJson(call.Out, vb);
+            else
+                CliOutput.WriteTable(call.Out,
+                    ["IGE", "AbsTop", "AbsBot", "Thickness"],
+                    vb.Layers.Select(l => new[] { l.Name, $"{l.AbsTop:F2}", $"{l.AbsBot:F2}", $"{l.Thickness:F2}" }));
+            return Task.FromResult(CliExitCode.Ok);
+        }
+
+        throw new CliException(CliExitCode.Usage, Loc.S("CliErrGroundNeedPointOrAll"));
+    }
+}

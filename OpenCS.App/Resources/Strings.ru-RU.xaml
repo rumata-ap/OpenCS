@@ -9974,4 +9974,45 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="BiaxReport_N">ПС2, кратковременные</system:String>
     <system:String x:Key="BiaxReport_NL">ПС2, длительные</system:String>
     <system:String x:Key="BiaxReport_PostRay">Направление предельной ветви задано моментами точки 2. Компоненты, отсутствующие во входном векторе, обнулены.</system:String>
+
+    <!-- Подсистема «Грунт» (общие и CLI) -->
+    <system:String x:Key="GroundDefaultSiteName">Площадка {0}</system:String>
+    <system:String x:Key="GroundDefaultStructureName">Сооружение {0}</system:String>
+    <system:String x:Key="GroundErrSiteNotFound">Площадка не найдена.</system:String>
+    <system:String x:Key="GroundErrSectionNotFound">Геологический разрез не найден.</system:String>
+    <system:String x:Key="GroundErrStructureNotFound">Сооружение площадки не найдено.</system:String>
+    <system:String x:Key="GroundErrIgeInUse">ИГЭ используется в слоях скважин и не может быть удалён.</system:String>
+    <system:String x:Key="GroundErrCadFormatUnsupported">Формат файла CAD '{0}' не поддерживается.</system:String>
+    <system:String x:Key="CliCmdGround">Работа с грунтами и фундаментами (площадки, ИГЭ, скважины, .sld, CSV, DXF, интерполяция)</system:String>
+    <system:String x:Key="CliCmdGroundList">Показать список площадок и состав грунтовых данных</system:String>
+    <system:String x:Key="CliCmdGroundImportSld">Импортировать файл ЛИРА-ГРУНТ (.sld) в новую площадку</system:String>
+    <system:String x:Key="CliCmdGroundExportSld">Экспортировать площадку в файл ЛИРА-ГРУНТ (.sld)</system:String>
+    <system:String x:Key="CliCmdGroundImportCsv">Импортировать таблицу грунтовых данных из CSV</system:String>
+    <system:String x:Key="CliCmdGroundImportDxf">Импортировать скважины из DXF/DWG чертежа</system:String>
+    <system:String x:Key="CliCmdGroundExportCsv">Экспортировать таблицу, виртуальную скважину или разрез в CSV</system:String>
+    <system:String x:Key="CliCmdGroundInterpolate">Интерполировать геологию (S2/S3) в точке или под фундаменты</system:String>
+    <system:String x:Key="CliOptGroundSite">Идентификатор или имя площадки</system:String>
+    <system:String x:Key="CliOptGroundSiteName">Имя создаваемой площадки</system:String>
+    <system:String x:Key="CliOptGroundKind">Вид данных (iges, bores, layers, foundations, loads, piles, virtual, section)</system:String>
+    <system:String x:Key="CliArgGroundFile">Путь к входному файлу</system:String>
+    <system:String x:Key="CliOptGroundOutFile">Путь к выходному файлу</system:String>
+    <system:String x:Key="CliOptGroundX">Координата X (м)</system:String>
+    <system:String x:Key="CliOptGroundY">Координата Y (м)</system:String>
+    <system:String x:Key="CliOptGroundAllFoundations">Интерполировать под центроиды всех фундаментов площадки</system:String>
+    <system:String x:Key="CliOptGroundTarget">Идентификатор целевого объекта (например, разреза)</system:String>
+    <system:String x:Key="CliOptGroundLayer">Фильтр по имени слоя CAD</system:String>
+    <system:String x:Key="CliErrGroundSiteNotFound">Площадка '{0}' не найдена.</system:String>
+    <system:String x:Key="CliErrGroundInvalidKind">Неизвестный вид грунтовых данных: '{0}'.</system:String>
+    <system:String x:Key="CliErrGroundNeedPointOrAll">Укажите координаты --x и --y либо флаг --all-foundations.</system:String>
+    <system:String x:Key="CliErrGroundOutRequired">Укажите выходной файл через --out.</system:String>
+    <system:String x:Key="CliGroundImportedSld">Импортирована площадка #{0} «{1}» (ИГЭ: {2}, скважин: {3}, фундаментов: {4}).</system:String>
+    <system:String x:Key="CliGroundExportedSld">Площадка «{0}» экспортирована в {1}.</system:String>
+    <system:String x:Key="CliGroundImportedRows">Импортировано записей ({0}): {1}.</system:String>
+    <system:String x:Key="CliGroundExportedCsv">Данные ({0}) экспортированы в {1}.</system:String>
+    <system:String x:Key="CliColGroundName">Имя</system:String>
+    <system:String x:Key="CliColGroundIges">ИГЭ</system:String>
+    <system:String x:Key="CliColGroundBores">Скв.</system:String>
+    <system:String x:Key="CliColGroundFoundations">Фунд.</system:String>
+    <system:String x:Key="CliColGroundSections">Разр.</system:String>
+    <system:String x:Key="CliColGroundStrategy">Стратегия</system:String>
 </ResourceDictionary>

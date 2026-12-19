@@ -9974,4 +9974,45 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="BiaxReport_N">SLS, short-term</system:String>
     <system:String x:Key="BiaxReport_NL">SLS, long-term</system:String>
     <system:String x:Key="BiaxReport_PostRay">The moments at point 2 define the final branch. Components absent from the input vector are set to zero.</system:String>
+
+    <!-- Ground subsystem (common and CLI) -->
+    <system:String x:Key="GroundDefaultSiteName">Site {0}</system:String>
+    <system:String x:Key="GroundDefaultStructureName">Structure {0}</system:String>
+    <system:String x:Key="GroundErrSiteNotFound">Ground site not found.</system:String>
+    <system:String x:Key="GroundErrSectionNotFound">Geological section not found.</system:String>
+    <system:String x:Key="GroundErrStructureNotFound">Site structure not found.</system:String>
+    <system:String x:Key="GroundErrIgeInUse">IGE is referenced by borehole layers and cannot be deleted.</system:String>
+    <system:String x:Key="GroundErrCadFormatUnsupported">CAD file format '{0}' is not supported.</system:String>
+    <system:String x:Key="CliCmdGround">Work with soils and foundations (sites, IGEs, bores, .sld, CSV, DXF, interpolation)</system:String>
+    <system:String x:Key="CliCmdGroundList">List ground sites and data summary</system:String>
+    <system:String x:Key="CliCmdGroundImportSld">Import a LIRA-GROUND (.sld) file into a new site</system:String>
+    <system:String x:Key="CliCmdGroundExportSld">Export a site to a LIRA-GROUND (.sld) file</system:String>
+    <system:String x:Key="CliCmdGroundImportCsv">Import ground data table from CSV</system:String>
+    <system:String x:Key="CliCmdGroundImportDxf">Import boreholes from a DXF/DWG drawing</system:String>
+    <system:String x:Key="CliCmdGroundExportCsv">Export table, virtual borehole or section profile to CSV</system:String>
+    <system:String x:Key="CliCmdGroundInterpolate">Interpolate geology (S2/S3) at a point or under all foundations</system:String>
+    <system:String x:Key="CliOptGroundSite">Site id or name</system:String>
+    <system:String x:Key="CliOptGroundSiteName">Name for the created site</system:String>
+    <system:String x:Key="CliOptGroundKind">Data kind (iges, bores, layers, foundations, loads, piles, virtual, section)</system:String>
+    <system:String x:Key="CliArgGroundFile">Input file path</system:String>
+    <system:String x:Key="CliOptGroundOutFile">Output file path</system:String>
+    <system:String x:Key="CliOptGroundX">X coordinate (m)</system:String>
+    <system:String x:Key="CliOptGroundY">Y coordinate (m)</system:String>
+    <system:String x:Key="CliOptGroundAllFoundations">Interpolate under centroids of all site foundations</system:String>
+    <system:String x:Key="CliOptGroundTarget">Target object id (e.g. section id)</system:String>
+    <system:String x:Key="CliOptGroundLayer">CAD layer name filter</system:String>
+    <system:String x:Key="CliErrGroundSiteNotFound">Site '{0}' not found.</system:String>
+    <system:String x:Key="CliErrGroundInvalidKind">Unknown ground data kind: '{0}'.</system:String>
+    <system:String x:Key="CliErrGroundNeedPointOrAll">Specify --x and --y coordinates or --all-foundations.</system:String>
+    <system:String x:Key="CliErrGroundOutRequired">Specify an output file with --out.</system:String>
+    <system:String x:Key="CliGroundImportedSld">Imported site #{0} '{1}' (IGEs: {2}, bores: {3}, foundations: {4}).</system:String>
+    <system:String x:Key="CliGroundExportedSld">Exported site '{0}' to {1}.</system:String>
+    <system:String x:Key="CliGroundImportedRows">Imported records ({0}): {1}.</system:String>
+    <system:String x:Key="CliGroundExportedCsv">Exported data ({0}) to {1}.</system:String>
+    <system:String x:Key="CliColGroundName">Name</system:String>
+    <system:String x:Key="CliColGroundIges">IGEs</system:String>
+    <system:String x:Key="CliColGroundBores">Bores</system:String>
+    <system:String x:Key="CliColGroundFoundations">Founds</system:String>
+    <system:String x:Key="CliColGroundSections">Sections</system:String>
+    <system:String x:Key="CliColGroundStrategy">Strategy</system:String>
 </ResourceDictionary>
