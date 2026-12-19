@@ -5,6 +5,10 @@ using System.Windows;
 using System.Windows.Threading;
 using CScore;
 using OpenCS.Reporting;
+using OpenCS.Reporting.Pandoc;
+using OpenCS.Tasks;
+using OpenCS.Utilites;
+using System.Xml.Linq;
 using OpenCS.Services;
 using OpenCS.ViewModels;
 using Xunit;
@@ -101,6 +105,52 @@ public sealed class ReportExportAcceptanceTests : IDisposable
             images[request.Key] = svgExporter.Render(plot, request.Title);
         }
         return resolved.Build(new ReportContext(task, result, section, images));
+    }
+
+    [Fact]
+    public async Task NormalSections_SavedResults_DisplaySummaryAndMaps()
+    {
+        string root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../.."));
+        var dir = Environment.GetEnvironmentVariable("OPENCS_NORMAL_SAMPLES");
+        ITaskHandler[] handlers = [new StrainStateHandler(), new LimitForceHandler(), new CrackingHandler(),
+            new CrackWidthHandler(), new TotalCurvatureHandler()];
+        foreach (var handler in handlers)
+        {
+            var task = new CalcTask { Id = 1, Kind = handler.Kind, Tag = "B-17", ParamsJson = "{}",
+                CalcType = handler is StrainStateHandler or LimitForceHandler ? CalcType.C : CalcType.N };
+            var section = ReportFixtures.BuildSurfaceBeam();
+            section.Areas[0].Hull = section.Areas[0].Contours[0];
+            foreach (var bar in section.Areas[1].Fibers)
+                bar.Diameter = bar.Y < 0 ? 0.028 : 0.016;
+            var result = handler.Run(task, section, new LoadItem { Mx = -100 }, CalcSettings.Default);
+            Assert.True(result.Status != "error", result.DataJson);
+            foreach (var lang in new[] { "ru-RU", "en-US" })
+            {
+                var strings = XDocument.Load(Path.Combine(root, $"OpenCS.App/Resources/Strings.{lang}.xaml"))
+                    .Root!.Elements().Where(e => e.Name.LocalName == "String")
+                    .ToDictionary(e => e.Attributes().First(a => a.Name.LocalName == "Key").Value, e => e.Value);
+                var provider = ReportProviderRegistry.CreateDefault(k => strings[k]).Resolve(task);
+                var maps = new Dictionary<string, string>();
+                foreach (var request in provider.DescribeImages(task, result))
+                {
+                    section.SetEps(request.Plane, request.Calc, ten: false);
+                    var mode = request.Mode == ReportImageMode.Stress ? SectionPlotMode.Stress : SectionPlotMode.Strain;
+                    maps[request.Key] = new SectionStateSvgExporter().Render(
+                        new SectionPlotVM(section, request.Plane, request.Calc, mode), request.Title);
+                }
+                var doc = provider.Build(new ReportContext(task, result, section, maps));
+                Assert.Equal(strings["NormalReport_Summary"], Assert.IsType<ReportHeading>(doc.Blocks[0]).Text);
+                Assert.True(doc.Blocks.OfType<ReportCalculationStep>().Any(s => s.DisplayMath), task.Kind + result.DataJson);
+                Assert.NotEmpty(doc.Blocks.OfType<ReportImage>());
+                if (string.IsNullOrEmpty(dir)) continue;
+                Directory.CreateDirectory(dir);
+                string path = Path.Combine(dir, task.Kind + "-" + lang);
+                await File.WriteAllTextAsync(path + ".json", result.DataJson);
+                var service = new ReportExportService(pandocExporter: new PandocReportExporter(
+                    runtimeBaseDirectory: Path.Combine(root, "OpenCS/bin/Debug/net10.0-windows")));
+                foreach (string ext in new[] { ".pdf", ".docx", ".html" }) await service.ExportAsync(doc, path + ext);
+            }
+        }
     }
 
     [Fact]

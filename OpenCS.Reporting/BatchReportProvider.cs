@@ -89,9 +89,6 @@ public sealed class BatchReportProvider(Func<string, string>? localize = null) :
         var document = new ReportDocument($"Пакетный расчёт: {Titles[kind]} — {tag}");
         var data = BatchReportData.Parse(kind, context.Result.DataJson);
 
-        SectionReportSections.Identification(document, context,
-            "усилия — кН, кН·м (пластины — на 1 м); Кисп — безразмерный; ширина трещин — мм");
-
         if (data.Error.Length > 0)
         {
             document.Add(new ReportWarning($"Расчёт пакета завершился ошибкой: {data.Error}"));
@@ -116,6 +113,9 @@ public sealed class BatchReportProvider(Func<string, string>? localize = null) :
             document.Add(new ReportParagraph(
                 "«Не сошлось» — решатель не нашёл напряжённо-деформированное состояние; проверка для такой строки не выполнена, это не вывод «не проходит»."));
 
+        AddUtilization(document, data);
+        SectionReportSections.Identification(document, context,
+            "усилия — кН, кН·м (пластины — на 1 м); Кисп — безразмерный; ширина трещин — мм");
         AddTable(document, data);
         if (data.SteelDetail is { } saved)
         {
@@ -126,6 +126,45 @@ public sealed class BatchReportProvider(Func<string, string>? localize = null) :
         }
         AddGoverning(document, data, governingDetail);
         return document;
+    }
+
+    void AddUtilization(ReportDocument document, BatchReportData data)
+    {
+        if (data.GoverningNum is not int num) return;
+        var rows = data.Rows.Where(r => r.Verdict.Util is >= 0)
+            .OrderByDescending(r => r.Verdict.Util).Take(8).ToArray();
+        if (rows.Length == 0 || rows[0].Num != num || rows[0].Verdict.Util is not double max ||
+            !double.IsFinite(max)) return;
+        string title = ReportStrings.Get("BatchReport_Utilization", localize);
+        static string F(double value) => value.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture);
+        document.Add(new ReportCalculationStep
+        {
+            StepId = "batch-util", DisplayMath = true, Title = title,
+            Formula = ReportMathExpression.Latex(@"K_{\max}=\max_i K_i"),
+            Substitution = ReportMathExpression.Latex($"K_{{{num}}}={F(max)}"),
+            Result = ReportMathExpression.Latex(@"K_{\max}" + (max > 1 ? ">1" : @"\le 1")),
+            Note = rows[0].Verdict.Text, Reference = rows[0].Verdict.Ref,
+            Status = ReportCalculationStatus.Informational
+        });
+        if (rows.Length < 2) return;
+        int height = 50 + 32 * rows.Length;
+        double scale = 520 / Math.Max(1, max);
+        var svg = new System.Text.StringBuilder(
+            $"<svg xmlns='http://www.w3.org/2000/svg' width='740' height='{height}' viewBox='0 0 740 {height}'>" +
+            $"<rect width='740' height='{height}' fill='#F5F8FB'/><g font-family='Arial' font-size='16' fill='#183A55'>");
+        for (int i = 0; i < rows.Length; i++)
+        {
+            double u = rows[i].Verdict.Util!.Value;
+            int y = 34 + i * 32;
+            string color = u > 1 ? "#B6492E" : "#087E82";
+            svg.Append($"<text x='90' y='{y+15}' text-anchor='end'>№ {rows[i].Num}</text>")
+                .Append($"<rect x='100' y='{y}' width='{F(u*scale)}' height='18' fill='{color}'/>")
+                .Append($"<text x='725' y='{y+15}' text-anchor='end'>{F(u)}</text>");
+        }
+        string x = F(100 + scale);
+        svg.Append($"<text x='{x}' y='22' text-anchor='middle'>K = 1</text>" +
+            $"<path d='M{x} 27 V{height-10}' stroke='#183A55' stroke-width='2' stroke-dasharray='4 3'/></g></svg>");
+        document.Add(new ReportImage(title, svg.ToString()));
     }
 
     static string Governing(BatchReportData data, int num)

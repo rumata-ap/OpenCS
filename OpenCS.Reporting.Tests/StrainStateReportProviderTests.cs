@@ -6,6 +6,25 @@ namespace OpenCS.Reporting.Tests;
 
 public sealed class StrainStateReportProviderTests
 {
+    [Theory]
+    [InlineData("strain_state")]
+    [InlineData("limit_force")]
+    [InlineData("cracking")]
+    [InlineData("crack_width")]
+    [InlineData("total_curvature")]
+    public void MissingSnapshot_DoesNotProduceMapsOrZeroChecks(string kind)
+    {
+        var task = new CalcTask { Kind = kind };
+        var provider = ReportProviderRegistry.CreateDefault().Resolve(task);
+        foreach (var json in new[] { "{}", """{"error":"diagnostic"}""" })
+        {
+            var result = new CalcResult { TaskKind = kind, DataJson = json };
+            Assert.Empty(provider.DescribeImages(task, result));
+            var document = provider.Build(new ReportContext(task, result));
+            Assert.IsType<ReportWarning>(Assert.Single(document.Blocks));
+        }
+    }
+
     [Fact]
     public void Provider_BuildsSp63SectionsAndFormulas()
     {

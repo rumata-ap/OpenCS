@@ -3,7 +3,7 @@ using CScore;
 namespace OpenCS.Reporting;
 
 /// <summary>Поставщик отчёта по раскрытию нормальных трещин.</summary>
-public sealed class CrackWidthReportProvider : IReportProvider
+public sealed class CrackWidthReportProvider(Func<string, string>? localize = null) : IReportProvider
 {
     /// <inheritdoc/>
     public string TaskKind => "crack_width";
@@ -20,6 +20,7 @@ public sealed class CrackWidthReportProvider : IReportProvider
         ArgumentNullException.ThrowIfNull(task);
         ArgumentNullException.ThrowIfNull(result);
         var data = CrackWidthReportData.Parse(result.DataJson);
+        if (!data.Cracked || !data.PlaneConverged || data.E0 == null || data.Ky == null || data.Kz == null) return [];
         var plane = new Kurvature { e0 = data.E0 ?? 0, ky = data.Ky ?? 0, kz = data.Kz ?? 0 };
         return [new("strain", "Карта деформаций ε при длительной нагрузке",
             plane, CalcType.N, ReportImageMode.Strain)];
@@ -35,6 +36,9 @@ public sealed class CrackWidthReportProvider : IReportProvider
         var data = CrackWidthReportData.Parse(context.Result.DataJson);
         string tag = string.IsNullOrWhiteSpace(context.Task.Tag) ? "без метки" : context.Task.Tag;
         var document = new ReportDocument($"Расчёт по раскрытию нормальных трещин — {tag}");
+        var summary = new NormalSectionSummary(document, context, localize);
+        if (summary.HasError()) return document;
+        bool complete = summary.Write(data);
         SectionReportSections.Identification(document, context,
             "координаты и размеры — м; координаты стержней и ширины трещин — мм; площади As,tens и Abt — см²; ε — безразмерная; κ — 1/м; σ — МПа; N — кН; M — кН·м");
 
@@ -51,6 +55,7 @@ public sealed class CrackWidthReportProvider : IReportProvider
             ], "Параметр", "Значение"))
             .Add(new ReportHeading(1, "Проверка образования трещин"));
 
+        if (!complete) return document;
         if (data.CentralTension)
         {
             // Центральное растяжение: Mcrc при заданной N вырожден — проверка по продольной силе.

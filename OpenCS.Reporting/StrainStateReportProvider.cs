@@ -4,7 +4,7 @@ using CScore;
 namespace OpenCS.Reporting;
 
 /// <summary>Поставщик расчётного отчёта одиночной задачи strain_state.</summary>
-public sealed class StrainStateReportProvider : IReportProvider
+public sealed class StrainStateReportProvider(Func<string, string>? localize = null) : IReportProvider
 {
     /// <inheritdoc/>
     public string TaskKind => "strain_state";
@@ -21,6 +21,7 @@ public sealed class StrainStateReportProvider : IReportProvider
         ArgumentNullException.ThrowIfNull(task);
         ArgumentNullException.ThrowIfNull(result);
         var data = StrainStateReportData.Parse(result.DataJson);
+        if (!data.Converged || !NormalSectionSummary.HasPlane(result.DataJson)) return [];
         var plane = new Kurvature { e0 = data.E0, ky = data.Ky, kz = data.Kz };
         return
         [
@@ -43,6 +44,9 @@ public sealed class StrainStateReportProvider : IReportProvider
             : $"Расчётное обоснование НДС — {task.Tag}";
 
         var document = new ReportDocument(title);
+        var summary = new NormalSectionSummary(document, context, localize);
+        if (summary.HasError()) return document;
+        summary.Write(data);
         SectionReportSections.Identification(document, context,
             "координаты и размеры — м; координаты арматуры — мм; площади — м²; ε — безразмерная; κ — 1/м; σ и E — МПа; N — кН; M — кН·м; D — кН·м²/кН");
         document

@@ -107,6 +107,8 @@ public sealed class CrackWidthReportData
     [JsonPropertyName("kz")] public double? Kz { get; set; }
     /// <summary>Сходимость плоскости длительной нагрузки.</summary>
     [JsonPropertyName("plane_converged")] public bool PlaneConverged { get; set; }
+    /// <summary>Сходимость при полной нагрузке. В старых снимках признак отсутствует.</summary>
+    [JsonPropertyName("total_converged")] public bool? TotalConverged { get; set; }
     /// <summary>Расчёт ψs и ширины в точках стержней.</summary>
     [JsonPropertyName("acrc_by_rebar")] public List<CrackWidthRebarData> AcrcByRebar { get; set; } = [];
     /// <summary>Данные поправки прогиба η.</summary>

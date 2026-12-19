@@ -3,7 +3,7 @@ using CScore;
 namespace OpenCS.Reporting;
 
 /// <summary>Поставщик отчёта по прочности нормального сечения для трёх limit_* видов.</summary>
-public sealed class LimitForceReportProvider : IReportProvider
+public sealed class LimitForceReportProvider(Func<string, string>? localize = null) : IReportProvider
 {
     /// <inheritdoc/>
     public string TaskKind => "limit_moment";
@@ -20,6 +20,7 @@ public sealed class LimitForceReportProvider : IReportProvider
         ArgumentNullException.ThrowIfNull(task);
         ArgumentNullException.ThrowIfNull(result);
         var data = LimitForceReportData.Parse(result.DataJson);
+        if (!data.Converged || !NormalSectionSummary.HasPlane(result.DataJson)) return [];
         var plane = new Kurvature { e0 = data.E0, ky = data.Ky, kz = data.Kz };
         return
         [
@@ -38,6 +39,9 @@ public sealed class LimitForceReportProvider : IReportProvider
         var data = LimitForceReportData.Parse(context.Result.DataJson);
         string tag = string.IsNullOrWhiteSpace(context.Task.Tag) ? "без метки" : context.Task.Tag;
         var document = new ReportDocument($"Расчёт по прочности нормального сечения — {tag}");
+        var summary = new NormalSectionSummary(document, context, localize);
+        if (summary.HasError()) return document;
+        summary.Write(data);
         SectionReportSections.Identification(document, context,
             "координаты и размеры — м; координаты арматуры — мм; площади — м²; ε — безразмерная; κ — 1/м; σ и E — МПа; N — кН; M — кН·м");
 

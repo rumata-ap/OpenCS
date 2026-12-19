@@ -6,6 +6,8 @@ using OpenCS.Tasks;
 using OpenCS.Utilites;
 using System.Text.Json;
 using System.Xml.Linq;
+using System.Windows;
+using System.Windows.Controls;
 using Xunit;
 
 namespace OpenCS.Tests;
@@ -99,7 +101,38 @@ public sealed class FireReportIntegrationTests
                         Assert.Contains(report.Blocks.OfType<ReportCalculationStep>(), s => s.StepId == "fire-chi");
                         Assert.DoesNotContain(report.Blocks.OfType<ReportCalculationStep>(), s => s.StepId == "fire-D");
                     }
-                    if (kind == "fire_r_time") Assert.Contains(steps, x => x.StepId == "fire-time");
+                    if (kind == "fire_r_time")
+                    {
+                        StaThread.RunWithApp(app =>
+                        {
+                            var old = app.Resources["BoolToVisibility"];
+                            app.Resources["BoolToVisibility"] = new BooleanToVisibilityConverter();
+                            try
+                            {
+                                var view = new Views.FireRTimeResultView(result, null!, task);
+                                view.Resources["FireRTime_MapNote"] = strings["FireRTime_MapNote"];
+                                view.Measure(new Size(780, 620));
+                                view.Arrange(new Rect(0, 0, 780, 620));
+                                view.UpdateLayout();
+                                var vm = Assert.IsType<ViewModels.FireRTimeResultVM>(view.DataContext);
+                                Assert.True(vm.HasFactorChart);
+                                Assert.Equal(9, vm.Rows.Count);
+                                Assert.NotEmpty(vm.RefinementText);
+                                var grid = Assert.IsType<Grid>(view.Content);
+                                var note = grid.Children.OfType<StackPanel>().Single().Children.OfType<TextBlock>().Last();
+                                Assert.Equal(strings["FireRTime_MapNote"], note.Text);
+                                Assert.True(note.ActualHeight > 0);
+                                Assert.Equal(9, grid.Children.OfType<DataGrid>().Single().Items.Count);
+                            }
+                            finally
+                            {
+                                if (old == null) app.Resources.Remove("BoolToVisibility");
+                                else app.Resources["BoolToVisibility"] = old;
+                            }
+                        });
+                        Assert.Contains(steps, x => x.StepId == "fire-time");
+                        Assert.Contains(doc.Blocks.OfType<ReportParagraph>(), x => x.Text == strings["FireRTime_MapNote"]);
+                    }
                     if (!string.IsNullOrEmpty(dir))
                     {
                         var service = new ReportExportService(pandocExporter: new PandocReportExporter(

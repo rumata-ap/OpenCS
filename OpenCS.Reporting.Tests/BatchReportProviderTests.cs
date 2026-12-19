@@ -50,6 +50,10 @@ public sealed class BatchReportProviderTests
     public void Build_TableHasAllRowsAndGoverningMark()
     {
         var doc = new BatchReportProvider().Build(Ctx());
+        Assert.True(Assert.Single(doc.Blocks.OfType<ReportCalculationStep>()).DisplayMath);
+        var svg = System.Xml.Linq.XDocument.Parse(Assert.Single(doc.Blocks.OfType<ReportImage>()).Svg);
+        Assert.Contains("№ 2", svg.Root!.Value);
+        Assert.DoesNotContain("№ 3", svg.Root.Value);
         var table = doc.Blocks.OfType<ReportTable>().Single();
         Assert.Equal(3, table.Rows.Count);
         Assert.Contains(table.Rows, r => r[0].Contains("★") && r[0].Contains('2'));

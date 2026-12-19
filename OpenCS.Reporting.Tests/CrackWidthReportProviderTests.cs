@@ -78,7 +78,14 @@ public sealed class CrackWidthReportProviderTests
     public void Provider_HandlesNoCracksAndFailedChecks()
     {
         var task = new CalcTask { Kind = "crack_width", CalcType = CalcType.N };
-        var noCracks = CrackWidthJson.Replace("\"cracked\":true", "\"cracked\":false");
+        var conflict = CrackWidthJson.Replace("\"cracked\":true", "\"cracked\":false");
+        var inconsistent = new CalcResult { TaskKind = task.Kind, DataJson = conflict };
+        var provider = new CrackWidthReportProvider();
+        Assert.Empty(provider.DescribeImages(task, inconsistent));
+        var report = provider.Build(new ReportContext(task, inconsistent));
+        Assert.Contains(report.Blocks.OfType<ReportWarning>(), w => w.Text.Contains("Mcrc"));
+        Assert.DoesNotContain(documentBlock(report), p => p.Contains("не образуются"));
+        var noCracks = conflict.Replace("\"Mcrc\":27.5", "\"Mcrc\":70");
         var noCracksDocument = new CrackWidthReportProvider().Build(new ReportContext(task,
             new CalcResult { TaskKind = task.Kind, DataJson = noCracks }));
         Assert.Contains(documentBlock(noCracksDocument), x =>
@@ -92,6 +99,18 @@ public sealed class CrackWidthReportProviderTests
             new CalcResult { TaskKind = task.Kind, DataJson = failed }))
             .Blocks.OfType<ReportWarning>().Where(x => x.Text.Contains("раскрытия")).ToList();
         Assert.Equal(2, warnings.Count);
+    }
+
+    [Fact]
+    public void FullLoadFailure_DoesNotClaimExcessWidth()
+    {
+        var task = new CalcTask { Kind = "crack_width" };
+        var json = CrackWidthJson.Replace("\"cracked\":true", "\"cracked\":true,\"total_converged\":false")
+            .Replace("\"passed_short\":true", "\"passed_short\":false");
+        var doc = new CrackWidthReportProvider().Build(new ReportContext(task, new CalcResult { DataJson = json }));
+        Assert.Contains(doc.Blocks.OfType<ReportWarning>(), w => w.Text.Contains("полной нагрузке"));
+        Assert.DoesNotContain(doc.Blocks.OfType<ReportWarning>(), w => w.Text.Contains("превышает"));
+        Assert.Single(doc.Blocks.OfType<ReportCalculationStep>());
     }
 
     static IEnumerable<string> documentBlock(ReportDocument document)

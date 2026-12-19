@@ -4,7 +4,7 @@ using CScore;
 namespace OpenCS.Reporting;
 
 /// <summary>Поставщик отчёта по полной кривизне нормального сечения.</summary>
-public sealed class TotalCurvatureReportProvider : IReportProvider
+public sealed class TotalCurvatureReportProvider(Func<string, string>? localize = null) : IReportProvider
 {
     /// <inheritdoc/>
     public string TaskKind => "total_curvature";
@@ -38,6 +38,9 @@ public sealed class TotalCurvatureReportProvider : IReportProvider
         var data = TotalCurvatureReportData.Parse(context.Result.DataJson);
         string tag = string.IsNullOrWhiteSpace(context.Task.Tag) ? "без метки" : context.Task.Tag;
         var document = new ReportDocument($"Расчёт кривизны — {tag}");
+        var summary = new NormalSectionSummary(document, context, localize);
+        if (summary.HasError()) return document;
+        summary.Write(data);
         SectionReportSections.Identification(document, context,
             "координаты и размеры — м; координаты стержней в таблицах ψs — м; площади — м²; ε — безразмерная; κ — 1/м; σ — МПа; N — кН; M — кН·м");
 
@@ -173,7 +176,7 @@ public sealed class TotalCurvatureReportProvider : IReportProvider
     static void AddImageRequest(List<ReportImageRequest> requests, string key, string title,
         TotalCurvatureStageData? stage)
     {
-        if (stage == null) return;
+        if (stage is not { Converged: true, E0: not null, Ky: not null, Kz: not null }) return;
         requests.Add(new ReportImageRequest(key, title, StagePlane(stage), CalcTypeFor(stage.CalcType), ReportImageMode.Strain));
     }
 

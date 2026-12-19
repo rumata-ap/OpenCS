@@ -53,18 +53,21 @@ public sealed class MaterialDiagramSvgRenderer
             .Append(Path(compression, Map)).AppendLine("\"/>");
         svg.Append("<polyline fill=\"none\" stroke=\"#dc2626\" stroke-width=\"2.2\" points=\"")
             .Append(Path(tension, Map)).AppendLine("\"/>");
+        // Полное название остаётся в title и подписи рисунка. Справа над полем графика — легенда.
+        string heading = title.Length > 54 ? title.Split(" — ", 2)[0] : title;
+        if (heading.Length > 54) heading = heading[..53] + "…";
         svg.Append("<g font-family=\"Segoe UI,Arial,sans-serif\" font-size=\"12\" fill=\"#334155\">")
             .Append("<text x=\"18\" y=\"26\" font-size=\"16\" font-weight=\"600\">")
-            .Append(E(title)).AppendLine("</text>")
+            .Append(E(heading)).AppendLine("</text>")
             .Append("<text data-axis-title=\"x\" x=\"").Append(F(PaddingLeft + plotWidth / 2))
             .Append("\" y=\"").Append(F(Height - 10)).AppendLine("\" text-anchor=\"middle\">ε, безразмерная</text>")
             .Append("<text data-axis-title=\"y\" x=\"18\" y=\"").Append(F(PaddingTop + plotHeight / 2))
             .Append("\" text-anchor=\"middle\" transform=\"rotate(-90 18 ").Append(F(PaddingTop + plotHeight / 2))
             .AppendLine(")\">σ, МПа</text>")
-            .Append("<line x1=\"720\" y1=\"28\" x2=\"745\" y2=\"28\" stroke=\"#2563eb\" stroke-width=\"2.2\"/>")
-            .Append("<text x=\"752\" y=\"32\">сжатие</text>")
-            .Append("<line x1=\"720\" y1=\"48\" x2=\"745\" y2=\"48\" stroke=\"#dc2626\" stroke-width=\"2.2\"/>")
-            .AppendLine("<text x=\"752\" y=\"52\">растяжение</text></g></svg>");
+            .Append("<line x1=\"720\" y1=\"14\" x2=\"745\" y2=\"14\" stroke=\"#2563eb\" stroke-width=\"2.2\"/>")
+            .Append("<text x=\"752\" y=\"18\">сжатие</text>")
+            .Append("<line x1=\"720\" y1=\"34\" x2=\"745\" y2=\"34\" stroke=\"#dc2626\" stroke-width=\"2.2\"/>")
+            .AppendLine("<text x=\"752\" y=\"38\">растяжение</text></g></svg>");
         return svg.ToString();
     }
 

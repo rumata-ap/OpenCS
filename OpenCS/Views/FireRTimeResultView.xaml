@@ -24,8 +24,11 @@
       <TextBlock Grid.Row="1" Text="{Binding StatusNote}" Foreground="DarkRed"
                  TextWrapping="Wrap" Margin="0,0,0,6"
                  Visibility="{Binding HasStatusNote, Converter={StaticResource BoolToVisibility}}"/>
-      <TextBlock Grid.Row="2" Text="{Binding RefinementText}" Foreground="Gray"
-                 TextWrapping="Wrap" Margin="0,0,0,6"/>
+      <StackPanel Grid.Row="2" Margin="0,0,0,6">
+         <TextBlock Text="{Binding RefinementText}" Foreground="Gray" TextWrapping="Wrap"/>
+         <TextBlock Text="{DynamicResource FireRTime_MapNote}" TextWrapping="Wrap"
+                    Visibility="{Binding HasFactorChart, Converter={StaticResource BoolToVisibility}}"/>
+      </StackPanel>
 
       <Grid Grid.Row="3" Margin="0,0,0,8"
             Visibility="{Binding HasFactorChart, Converter={StaticResource BoolToVisibility}}">

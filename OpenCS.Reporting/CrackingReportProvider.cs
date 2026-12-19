@@ -3,7 +3,7 @@ using CScore;
 namespace OpenCS.Reporting;
 
 /// <summary>Поставщик отчёта по образованию трещин в нормальном сечении.</summary>
-public sealed class CrackingReportProvider : IReportProvider
+public sealed class CrackingReportProvider(Func<string, string>? localize = null) : IReportProvider
 {
     /// <inheritdoc/>
     public string TaskKind => "cracking";
@@ -20,6 +20,7 @@ public sealed class CrackingReportProvider : IReportProvider
         ArgumentNullException.ThrowIfNull(task);
         ArgumentNullException.ThrowIfNull(result);
         var data = CrackingReportData.Parse(result.DataJson);
+        if (!data.Converged || !data.PlaneConverged || !NormalSectionSummary.HasPlane(result.DataJson)) return [];
         var plane = new Kurvature { e0 = data.E0 ?? 0, ky = data.Ky ?? 0, kz = data.Kz ?? 0 };
         return [new("strain", "Карта деформаций ε в момент образования трещины",
             plane, task.CalcType, ReportImageMode.Strain)];
@@ -35,6 +36,9 @@ public sealed class CrackingReportProvider : IReportProvider
         var data = CrackingReportData.Parse(context.Result.DataJson);
         string tag = string.IsNullOrWhiteSpace(context.Task.Tag) ? "без метки" : context.Task.Tag;
         var document = new ReportDocument($"Расчёт по образованию трещин — {tag}");
+        var summary = new NormalSectionSummary(document, context, localize);
+        if (summary.HasError()) return document;
+        summary.Write(data);
         SectionReportSections.Identification(document, context,
             "координаты и размеры — м; координаты арматуры — мм; площади — м²; ε — безразмерная; κ — 1/м; σ и E — МПа; N — кН; M — кН·м");
 

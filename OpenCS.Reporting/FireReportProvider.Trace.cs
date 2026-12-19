@@ -28,6 +28,7 @@ public sealed partial class FireReportProvider
             d.Add(new ReportWarning(string.Format(T("FireRTime_Unreliable"),
                 string.Join(", ", rows.Where(x => !B(x, "converged")).Select(x => S(x, "snapshot_index"))))));
         d.Add(new ReportImage(T("FireRTime_ColFactor"), Plot(points, T("FireRTime_ColTime"), "λ", crossing: r)));
+        d.Add(new ReportParagraph(T("FireRTime_MapNote")));
         if (usable.Length > 0)
         {
             var p = bound ? usable[^1] : usable.FirstOrDefault(x => x.Y < 1, usable[^1]);
