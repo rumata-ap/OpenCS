@@ -273,6 +273,7 @@ namespace OpenCS
       IReadOnlyList<ForceSet> IProjectContext.ForceSets => ForceSets;
       IReadOnlyList<ForceSet> IProjectContext.BarForceSets => BarForceSets;
       IReadOnlyList<CScore.Fem.FemSchema> IProjectContext.FemSchemas => FemSchemas;
+      IReadOnlyList<CSground.Domain.GroundSite> IProjectContext.GroundSites => db.GroundSites;
       IReadOnlyList<CalcTask> IProjectContext.CalcTasks => CalcTasks;
 
       /// <summary>

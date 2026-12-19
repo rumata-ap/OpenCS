@@ -301,6 +301,7 @@ sealed class TestProjectContext(DatabaseService db) : IProjectContext
     public IReadOnlyList<ForceSet> BarForceSets => ForceSetList.Where(f => f.Kind == "bar").ToList();
     public IReadOnlyList<FemSchema> FemSchemas => FemSchemaList;
     public IReadOnlyList<CalcTask> CalcTasks => Db.CalcTasks;
+    public IReadOnlyList<CSground.Domain.GroundSite> GroundSites => Db.GroundSites;
 }
 
 sealed class TestLog : ILogService

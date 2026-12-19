@@ -1,6 +1,7 @@
 using CScore;
 using CScore.Fem;
 using CScore.Fire.Entities;
+using CSground.Domain;
 using OpenCS.Reporting;
 using OpenCS.Utilites;
 
@@ -60,6 +61,7 @@ public sealed class HeadlessProjectContext : IProjectContext, IDisposable
     public IReadOnlyList<ForceSet> BarForceSets => Db.ForceSets.Where(f => f.Kind == "bar").ToList();
     public IReadOnlyList<FemSchema> FemSchemas => Db.FemSchemas;
     public IReadOnlyList<CalcTask> CalcTasks => Db.CalcTasks;
+    public IReadOnlyList<GroundSite> GroundSites => Db.GroundSites;
 
     public void Dispose() => Db.Dispose();
 }

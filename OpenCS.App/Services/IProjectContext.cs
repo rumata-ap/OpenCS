@@ -1,6 +1,7 @@
 using CScore;
 using CScore.Fem;
 using CScore.Fire.Entities;
+using CSground.Domain;
 using OpenCS.Reporting;
 using OpenCS.Utilites;
 
@@ -33,4 +34,5 @@ public interface IProjectContext
     IReadOnlyList<ForceSet> BarForceSets { get; }
     IReadOnlyList<FemSchema> FemSchemas { get; }
     IReadOnlyList<CalcTask> CalcTasks { get; }
+    IReadOnlyList<GroundSite> GroundSites { get; }
 }

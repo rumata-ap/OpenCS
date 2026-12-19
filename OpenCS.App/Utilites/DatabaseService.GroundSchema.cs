@@ -1,0 +1,193 @@
+namespace OpenCS.Utilites
+{
+    public partial class DatabaseService
+    {
+        /// <summary>Миграция v110: создание 11 таблиц подсистемы «Грунт» (ground_*).</summary>
+        void MigrateV110()
+        {
+            MigExec("""
+                CREATE TABLE IF NOT EXISTS ground_sites (
+                    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+                    num             INTEGER NOT NULL DEFAULT 0,
+                    name            TEXT NOT NULL DEFAULT '',
+                    description     TEXT NOT NULL DEFAULT '',
+                    interp_strategy INTEGER NOT NULL DEFAULT 2,
+                    idw_power       REAL NOT NULL DEFAULT 2.0,
+                    s3_dz           REAL NOT NULL DEFAULT 0.1,
+                    dxf_offset_x    REAL NOT NULL DEFAULT 0,
+                    dxf_offset_y    REAL NOT NULL DEFAULT 0,
+                    dxf_scale       REAL NOT NULL DEFAULT 1,
+                    dxf_rotation    REAL NOT NULL DEFAULT 0,
+                    sld_meta_json   TEXT NOT NULL DEFAULT '{}'
+                );
+
+                CREATE TABLE IF NOT EXISTS ground_iges (
+                    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+                    site_id         INTEGER NOT NULL REFERENCES ground_sites(id) ON DELETE CASCADE,
+                    num             INTEGER NOT NULL DEFAULT 0,
+                    code            TEXT NOT NULL DEFAULT '',
+                    ground_type     TEXT NOT NULL DEFAULT '',
+                    ground_type_idx INTEGER NOT NULL DEFAULT 0,
+                    ro_ii           REAL,
+                    fi_ii           REAL,
+                    c_ii            REAL,
+                    e               REAL,
+                    nu              REAL,
+                    ys              REAL,
+                    ke              REAL,
+                    il              REAL,
+                    r0              REAL,
+                    w_saturation    INTEGER NOT NULL DEFAULT 0,
+                    color           TEXT NOT NULL DEFAULT '#C2B280',
+                    description     TEXT NOT NULL DEFAULT '',
+                    sp24_props_json TEXT NOT NULL DEFAULT '{}'
+                );
+                CREATE INDEX IF NOT EXISTS idx_ground_iges_site ON ground_iges(site_id);
+
+                CREATE TABLE IF NOT EXISTS ground_bores (
+                    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+                    site_id     INTEGER NOT NULL REFERENCES ground_sites(id) ON DELETE CASCADE,
+                    num         INTEGER NOT NULL DEFAULT 0,
+                    name        TEXT NOT NULL DEFAULT '',
+                    x           REAL NOT NULL,
+                    y           REAL NOT NULL,
+                    z_top       REAL NOT NULL,
+                    wl          REAL,
+                    dz          REAL NOT NULL DEFAULT 0,
+                    description TEXT NOT NULL DEFAULT ''
+                );
+                CREATE INDEX IF NOT EXISTS idx_ground_bores_site ON ground_bores(site_id);
+
+                CREATE TABLE IF NOT EXISTS ground_bore_layers (
+                    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+                    bore_id     INTEGER NOT NULL REFERENCES ground_bores(id) ON DELETE CASCADE,
+                    sort_order  INTEGER NOT NULL DEFAULT 0,
+                    ige_id      INTEGER NOT NULL REFERENCES ground_iges(id),
+                    depth_from  REAL NOT NULL,
+                    depth_to    REAL NOT NULL,
+                    description TEXT NOT NULL DEFAULT '',
+                    props_json  TEXT NOT NULL DEFAULT '{}'
+                );
+                CREATE INDEX IF NOT EXISTS idx_ground_bore_layers_bore ON ground_bore_layers(bore_id);
+
+                CREATE TABLE IF NOT EXISTS ground_sections (
+                    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+                    site_id     INTEGER NOT NULL REFERENCES ground_sites(id) ON DELETE CASCADE,
+                    num         INTEGER NOT NULL DEFAULT 0,
+                    name        TEXT NOT NULL DEFAULT '',
+                    points_json TEXT NOT NULL DEFAULT '[]',
+                    step_m      REAL NOT NULL DEFAULT 1.0,
+                    description TEXT NOT NULL DEFAULT ''
+                );
+                CREATE INDEX IF NOT EXISTS idx_ground_sections_site ON ground_sections(site_id);
+
+                CREATE TABLE IF NOT EXISTS ground_structures (
+                    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+                    site_id     INTEGER NOT NULL REFERENCES ground_sites(id) ON DELETE CASCADE,
+                    num         INTEGER NOT NULL DEFAULT 0,
+                    name        TEXT NOT NULL DEFAULT '',
+                    description TEXT NOT NULL DEFAULT '',
+                    flex_type   INTEGER NOT NULL DEFAULT 0,
+                    length      REAL,
+                    height      REAL,
+                    null_level  REAL
+                );
+                CREATE INDEX IF NOT EXISTS idx_ground_structures_site ON ground_structures(site_id);
+
+                CREATE TABLE IF NOT EXISTS ground_planning_vertices (
+                    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+                    structure_id INTEGER NOT NULL REFERENCES ground_structures(id) ON DELETE CASCADE,
+                    kind         TEXT NOT NULL CHECK (kind IN ('red', 'black')),
+                    x            REAL NOT NULL,
+                    y            REAL NOT NULL,
+                    z            REAL NOT NULL DEFAULT 0
+                );
+                CREATE INDEX IF NOT EXISTS idx_ground_planning_structure ON ground_planning_vertices(structure_id);
+
+                CREATE TABLE IF NOT EXISTS ground_foundations (
+                    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+                    structure_id INTEGER NOT NULL REFERENCES ground_structures(id) ON DELETE CASCADE,
+                    num          INTEGER NOT NULL DEFAULT 0,
+                    name         TEXT NOT NULL DEFAULT '',
+                    kind         TEXT NOT NULL CHECK (kind IN ('column', 'strip', 'raft', 'pile')),
+                    basement     INTEGER NOT NULL DEFAULT 0,
+                    b            REAL,
+                    l            REAL,
+                    db           REAL,
+                    d1           REAL,
+                    h            REAL,
+                    alfa_deg     REAL,
+                    hs           REAL,
+                    hcf          REAL,
+                    ycf          REAL,
+                    x            REAL,
+                    y            REAL,
+                    fl           REAL,
+                    dl           REAL,
+                    nl           REAL,
+                    contour_json TEXT NOT NULL DEFAULT '[]',
+                    params_json  TEXT NOT NULL DEFAULT '{}'
+                );
+                CREATE INDEX IF NOT EXISTS idx_ground_foundations_structure ON ground_foundations(structure_id);
+
+                CREATE TABLE IF NOT EXISTS ground_foundation_loads (
+                    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+                    foundation_id    INTEGER NOT NULL REFERENCES ground_foundations(id) ON DELETE CASCADE,
+                    num              INTEGER NOT NULL DEFAULT 0,
+                    name             TEXT NOT NULL DEFAULT '',
+                    n                REAL NOT NULL DEFAULT 0,
+                    mx               REAL NOT NULL DEFAULT 0,
+                    my               REAL NOT NULL DEFAULT 0,
+                    qx               REAL NOT NULL DEFAULT 0,
+                    qy               REAL NOT NULL DEFAULT 0,
+                    q                REAL NOT NULL DEFAULT 0,
+                    nc               REAL NOT NULL DEFAULT 0,
+                    mxc              REAL NOT NULL DEFAULT 0,
+                    myc              REAL NOT NULL DEFAULT 0,
+                    qxc              REAL NOT NULL DEFAULT 0,
+                    qyc              REAL NOT NULL DEFAULT 0,
+                    in_foot          INTEGER NOT NULL DEFAULT 0,
+                    source_meta_json TEXT NOT NULL DEFAULT '{}'
+                );
+                CREATE INDEX IF NOT EXISTS idx_ground_foundation_loads_foundation ON ground_foundation_loads(foundation_id);
+
+                CREATE TABLE IF NOT EXISTS ground_piles (
+                    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+                    foundation_id  INTEGER NOT NULL REFERENCES ground_foundations(id) ON DELETE CASCADE,
+                    num            INTEGER NOT NULL DEFAULT 0,
+                    name           TEXT NOT NULL DEFAULT '',
+                    x              REAL NOT NULL DEFAULT 0,
+                    y              REAL NOT NULL DEFAULT 0,
+                    pile_type      TEXT NOT NULL DEFAULT 'driven',
+                    section_shape  TEXT NOT NULL DEFAULT 'square',
+                    size_a         REAL NOT NULL DEFAULT 0.3,
+                    size_b         REAL NOT NULL DEFAULT 0.3,
+                    length_m       REAL NOT NULL DEFAULT 10.0,
+                    z_head         REAL,
+                    z_tip          REAL,
+                    concrete_grade TEXT NOT NULL DEFAULT '',
+                    working_mode   TEXT NOT NULL DEFAULT 'friction',
+                    gamma_c        REAL NOT NULL DEFAULT 1.0,
+                    gamma_cr       REAL NOT NULL DEFAULT 1.0,
+                    gamma_cf       REAL NOT NULL DEFAULT 1.0,
+                    params_json    TEXT NOT NULL DEFAULT '{}'
+                );
+                CREATE INDEX IF NOT EXISTS idx_ground_piles_foundation ON ground_piles(foundation_id);
+
+                CREATE TABLE IF NOT EXISTS ground_calc_results (
+                    id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+                    site_id             INTEGER NOT NULL REFERENCES ground_sites(id) ON DELETE CASCADE,
+                    target_type         TEXT NOT NULL CHECK (target_type IN ('foundation', 'site', 'bore')),
+                    target_id           INTEGER NOT NULL,
+                    calc_kind           TEXT NOT NULL,
+                    name                TEXT NOT NULL DEFAULT '',
+                    created_at          TEXT NOT NULL DEFAULT (datetime('now')),
+                    input_snapshot_json TEXT NOT NULL DEFAULT '{}',
+                    result_json         TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_ground_calc_results_site ON ground_calc_results(site_id);
+                CREATE INDEX IF NOT EXISTS idx_ground_calc_results_target ON ground_calc_results(target_type, target_id);
+                """);
+        }
+    }
+}

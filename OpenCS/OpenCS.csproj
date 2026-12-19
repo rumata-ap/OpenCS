@@ -383,6 +383,7 @@
   <ItemGroup>
     <ProjectReference Include="..\OpenCS.App\OpenCS.App.csproj" />
     <ProjectReference Include="..\CScore\CScore.csproj" />
+    <ProjectReference Include="..\CSground\CSground.csproj" />
     <ProjectReference Include="..\OpenCS.Gmsh\OpenCS.Gmsh.csproj" />
     <ProjectReference Include="..\CScore.Fire\CScore.Fire.csproj" />
     <ProjectReference Include="..\CSfea.Torsion\CSfea.Torsion.csproj" />

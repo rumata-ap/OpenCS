@@ -33,7 +33,7 @@ namespace OpenCS.Utilites
          WriteIndented = false
       };
 
-      const int CurrentSchemaVersion = 109;
+      const int CurrentSchemaVersion = 110;
 
       /// <summary>
       /// Шаги миграции схемы: ключ — версия БД ДО шага, значение — переход к версии «ключ + 1».
@@ -129,6 +129,7 @@ namespace OpenCS.Utilites
             [106] = MigrateV107,
             [107] = MigrateV108,
             [108] = MigrateV109,
+            [109] = MigrateV110,
       };
 
       /// <summary>Текущая версия схемы БД.</summary>
@@ -165,6 +166,8 @@ namespace OpenCS.Utilites
       public ObservableCollection<CalcResult> CalcResults  { get; } = [];
       public ObservableCollection<CScore.Fem.FemSchema> FemSchemas { get; } = [];
       public ObservableCollection<CScore.Fem.FemCheck>  FemChecks  { get; } = [];
+      /// <summary>Площадки подсистемы «Грунт» (таблица ground_sites, БД v110).</summary>
+      public ObservableCollection<CSground.Domain.GroundSite> GroundSites { get; } = [];
 
        public DatabaseService(string dataSource)
        {
@@ -841,6 +844,7 @@ namespace OpenCS.Utilites
          MigrateV107();
          MigrateV108();
          MigrateV109();
+         MigrateV110();
          MigrateV50();
 
          // Для новых БД сразу выставляем текущую версию, чтобы Migrate() не гнал старые миграции
@@ -2577,6 +2581,7 @@ namespace OpenCS.Utilites
          LoadCalcResults();
          LoadFemSchemas();
          LoadFemChecks();
+         LoadGroundSites();
       }
 
       void LoadMaterials()

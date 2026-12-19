@@ -1,0 +1,177 @@
+using System.IO;
+using CSground.Domain;
+using Microsoft.Data.Sqlite;
+using OpenCS.Utilites;
+using Xunit;
+
+namespace OpenCS.Tests;
+
+/// <summary>Проверка миграции v109 → v110, CRUD всех 11 таблиц ground_* и явного каскадного удаления.</summary>
+public sealed class GroundDatabaseTests : IDisposable
+{
+    readonly string _dir = Path.Combine(Path.GetTempPath(), $"opencs_ground_db_{Guid.NewGuid():N}");
+
+    static readonly string[] GroundTables =
+    [
+        "ground_sites",
+        "ground_iges",
+        "ground_bores",
+        "ground_bore_layers",
+        "ground_sections",
+        "ground_structures",
+        "ground_planning_vertices",
+        "ground_foundations",
+        "ground_foundation_loads",
+        "ground_piles",
+        "ground_calc_results"
+    ];
+
+    public GroundDatabaseTests() => Directory.CreateDirectory(_dir);
+
+    public void Dispose()
+    {
+        SqliteConnection.ClearAllPools();
+        try { Directory.Delete(_dir, recursive: true); } catch (IOException) { }
+    }
+
+    string PathOf(string name) => Path.Combine(_dir, name);
+
+    static long TableCount(string dbPath, string table)
+    {
+        using var conn = new SqliteConnection($"Data Source={dbPath}");
+        conn.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = $"SELECT COUNT(*) FROM {table}";
+        return Convert.ToInt64(cmd.ExecuteScalar());
+    }
+
+    static bool TableExists(string dbPath, string table)
+    {
+        using var conn = new SqliteConnection($"Data Source={dbPath}");
+        conn.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=$t";
+        cmd.Parameters.AddWithValue("$t", table);
+        return Convert.ToInt64(cmd.ExecuteScalar()) == 1;
+    }
+
+    [Fact]
+    public void NewDatabase_HasSchemaVersion110AndAll11GroundTables()
+    {
+        var dbPath = PathOf("fresh.ocs");
+        using (var db = new DatabaseService(dbPath))
+        {
+            Assert.Equal(110, DatabaseService.SchemaVersion);
+            db.LoadAll();
+            Assert.Empty(db.GroundSites);
+        }
+
+        foreach (var t in GroundTables)
+            Assert.True(TableExists(dbPath, t), $"Отсутствует таблица {t}");
+    }
+
+    [Fact]
+    public void MigrateFromV109_CreatesAll11GroundTablesPreservingExistingData()
+    {
+        var dbPath = PathOf("v109.ocs");
+        using (var db = new DatabaseService(dbPath))
+        {
+            db.AddMaterial(new CScore.Material { Tag = "B25", Description = "Тест", E = 30000 });
+        }
+
+        // Имитируем БД версии 109 без таблиц ground_*.
+        SqliteConnection.ClearAllPools();
+        using (var conn = new SqliteConnection($"Data Source={dbPath}"))
+        {
+            conn.Open();
+            foreach (var t in GroundTables.Reverse())
+            {
+                using var drop = conn.CreateCommand();
+                drop.CommandText = $"DROP TABLE IF EXISTS {t}";
+                drop.ExecuteNonQuery();
+            }
+            using var ver = conn.CreateCommand();
+            ver.CommandText = "INSERT OR REPLACE INTO settings (key, value_json) VALUES ('schema_version', '109')";
+            ver.ExecuteNonQuery();
+        }
+
+        using (var db = new DatabaseService(dbPath))
+        {
+            db.LoadAll();
+            Assert.Single(db.Materials);
+            Assert.Equal("B25", db.Materials[0].Tag);
+        }
+
+        foreach (var t in GroundTables)
+            Assert.True(TableExists(dbPath, t), $"После миграции v109→v110 отсутствует {t}");
+    }
+
+    [Fact]
+    public void FullGroundCrudAndCascadeDelete_WorksWithForeignKeysOff()
+    {
+        var dbPath = PathOf("crud.ocs");
+        int siteId;
+        using (var db = new DatabaseService(dbPath))
+        {
+            var site = new GroundSite { Num = 1, Name = "Площадка 1", InterpStrategy = GroundInterpStrategy.S3, S3Dz = 0.2 };
+            siteId = db.InsertGroundSite(site);
+            Assert.Single(db.GroundSites);
+
+            var ige = new GroundIge { SiteId = siteId, Num = 1, Code = "ИГЭ-1", RoII = 19.0, E = 12.0, Nu = 0.35, CII = 25.0, FiII = 18.0, R0 = 250.0, Color = "#8B7355" };
+            var igeId = db.InsertGroundIge(ige);
+
+            var bore = new GroundBore { SiteId = siteId, Num = 1, Name = "Скв.1", X = 1, Y = 2, ZTop = 120, Wl = 117 };
+            var boreId = db.InsertGroundBore(bore);
+            db.ReplaceGroundBoreLayers(boreId, [new GroundBoreLayer { IgeId = igeId, DepthFrom = 0, DepthTo = 8 }]);
+
+            db.InsertGroundSection(new GroundSection { SiteId = siteId, Num = 1, Name = "1-1", PointsJson = "[[0,0],[10,0]]", StepM = 2 });
+
+            var st = new GroundStructure { SiteId = siteId, Num = 1, Name = "Сооружение 1", FlexType = 1, Length = 30, Height = 15, NullLevel = 120.5 };
+            var stId = db.InsertGroundStructure(st);
+            db.ReplaceGroundPlanningVertices(stId, [new GroundPlanningVertex { Kind = GroundPlanningKind.Red, X = 0, Y = 0, Z = 120 }]);
+
+            var f = new GroundFoundation { StructureId = stId, Num = 1, Name = "СФ-1", Kind = GroundFoundationKind.Pile, B = 2, L = 3, Ycf = 22.0 };
+            var fId = db.InsertGroundFoundation(f);
+            db.InsertGroundFoundationLoad(new GroundFoundationLoad { FoundationId = fId, Num = 1, Name = "РСН-1", N = 1200, Mx = 50, Q = 200 });
+            db.ReplaceGroundPiles(fId, PileGridGenerator.Generate(0, 0, 2, 2, 1.0, 1.0, 0, new GroundPile { SizeA = 0.3, SizeB = 0.3, LengthM = 12 }));
+
+            db.InsertGroundCalcResult(new GroundCalcResult { SiteId = siteId, TargetType = GroundCalcTargetType.Foundation, TargetId = fId, CalcKind = GroundCalcKind.Sp24Group, Name = "Куст", ResultJson = "{\"ok\":true}" });
+
+            Assert.Single(db.GetGroundIges(siteId));
+            Assert.Single(db.GetGroundBores(siteId)[0].Layers);
+            Assert.Single(db.GetGroundSections(siteId));
+            Assert.Single(db.GetGroundStructures(siteId));
+            Assert.Single(db.GetGroundPlanningVertices(stId));
+            Assert.Single(db.GetGroundFoundations(stId));
+            Assert.Single(db.GetGroundFoundationLoads(fId));
+            Assert.Equal(4, db.GetGroundPiles(fId).Count);
+            Assert.Single(db.GetGroundCalcResults(siteId));
+
+            db.DeleteGroundSite(siteId);
+            Assert.Empty(db.GroundSites);
+        }
+
+        SqliteConnection.ClearAllPools();
+        foreach (var t in GroundTables)
+            Assert.Equal(0, TableCount(dbPath, t));
+    }
+
+    [Fact]
+    public void CountBoreLayersUsingIge_ReturnsAccurateReferenceCount()
+    {
+        var dbPath = PathOf("refs.ocs");
+        using var db = new DatabaseService(dbPath);
+        var siteId = db.InsertGroundSite(new GroundSite { Num = 1, Name = "П-1" });
+        var ige1 = db.InsertGroundIge(new GroundIge { SiteId = siteId, Num = 1, Code = "ИГЭ-1" });
+        var ige2 = db.InsertGroundIge(new GroundIge { SiteId = siteId, Num = 2, Code = "ИГЭ-2" });
+        var boreId = db.InsertGroundBore(new GroundBore { SiteId = siteId, Num = 1, Name = "Скв.1", X = 0, Y = 0, ZTop = 100 });
+        db.ReplaceGroundBoreLayers(boreId,
+        [
+            new GroundBoreLayer { IgeId = ige1, DepthFrom = 0, DepthTo = 3 },
+            new GroundBoreLayer { IgeId = ige1, DepthFrom = 3, DepthTo = 5 }
+        ]);
+
+        Assert.Equal(2, db.CountBoreLayersUsingIge(ige1));
+        Assert.Equal(0, db.CountBoreLayersUsingIge(ige2));
+    }
+}
