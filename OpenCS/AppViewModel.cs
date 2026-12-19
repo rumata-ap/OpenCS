@@ -1452,6 +1452,14 @@ namespace OpenCS
           Views.FemShellsView             => Loc.S("FemShells"),
           Views.FemAnalysisResultView     => Loc.S("VT_FemAnalysisResult"),
           Views.FemMemberForceView        => Loc.S("VT_FemMemberForce"),
+          Views.Ground.GroundSitePage         => Loc.S("GroundTab"),
+          Views.Ground.GroundIgesPage         => Loc.S("GroundNodeIges"),
+          Views.Ground.GroundBoresPage        => Loc.S("GroundNodeBores"),
+          Views.Ground.GroundBoreLayersPage   => Loc.S("GroundNodeBores"),
+          Views.Ground.GroundSectionPage      => Loc.S("GroundNodeSections"),
+          Views.Ground.GroundStructurePage    => Loc.S("GroundNodeStructures"),
+          Views.Ground.GroundFoundationsPage  => Loc.S("GroundNodeFoundations"),
+          Views.Ground.GroundFoundationPage   => Loc.S("GroundNodeFoundations"),
           _                               => ""
       };
       /// <summary>
@@ -2042,6 +2050,7 @@ namespace OpenCS
          FemSchemas  = db.FemSchemas;
          FemChecks   = db.FemChecks;
          BuildFemRootNodes();
+         RefreshGroundTree();
          CalcTasks.CollectionChanged += (_, _) => MarkDirty(SaveCategory.CalcTasks);
          MaterialAreas = db.MaterialAreas;
          MaterialAreas.CollectionChanged += (_, _) => RefreshMaterialAreaLiveCollections();
@@ -2065,6 +2074,7 @@ namespace OpenCS
       void InitializeCommands()
       {
          AddDiagramCommand = new RelayCommand(_ => AddDiagram());
+         InitGroundCommands();
          NewContourCommand = new RelayCommand(NewContour);
           NewMaterialCommand = new RelayCommand(NewMaterial);
          NewCustomMaterialCommand = new RelayCommand(_ => CurrentPage = new MaterialPage(new Material(0) { Type = MatType.Custom }, this));
@@ -2970,6 +2980,7 @@ namespace OpenCS
          FemSchemas  = db.FemSchemas;
          FemChecks   = db.FemChecks;
          BuildFemRootNodes();
+         RefreshGroundTree();
          MaterialsSort();
          this.ContoursRenumber();
          CirclesLive = new(Circles); this.CirclesRenumber();

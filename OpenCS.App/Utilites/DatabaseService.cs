@@ -2554,6 +2554,7 @@ namespace OpenCS.Utilites
          CalcResults.Clear();
          FemSchemas.Clear();
          FemChecks.Clear();
+         GroundSites.Clear();
       }
 
       #region Load

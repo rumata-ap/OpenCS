@@ -657,5 +657,124 @@ namespace OpenCS
             Utilites.UiClipboard.Copy(entry.FormattedMessage, this);
          }
       }
+
+      private void groundTree_SelectedItemChanged(object sender, RoutedPropertyChangedEventArgs<object> e)
+      {
+         if (e.NewValue is ViewModels.Ground.GroundTreeNode node)
+            vm.OpenGroundNodePage(node);
+      }
+
+      private void GroundTreeNode_ContextMenuOpening(object sender, ContextMenuEventArgs e)
+      {
+         if (sender is not FrameworkElement { DataContext: ViewModels.Ground.GroundTreeNode node, ContextMenu: { } menu })
+            return;
+         menu.Items.Clear();
+
+         void AddItem(string headerKey, Action action)
+         {
+            var mi = new MenuItem { Header = Loc.S(headerKey) };
+            mi.Click += (_, _) => action();
+            menu.Items.Add(mi);
+         }
+
+         switch (node)
+         {
+            case ViewModels.Ground.GroundSiteTreeNode siteNode:
+               AddItem("GroundExportSld", () => vm.ExportGroundSld(siteNode.Site.Id));
+               AddItem("GroundImportDxf", () => vm.ImportGroundDxf(siteNode.Site.Id));
+               menu.Items.Add(new Separator());
+               AddItem("GroundDelete", () =>
+               {
+                  vm.GroundDb.DeleteGroundSite(siteNode.Site.Id);
+                  vm.MarkDirty();
+                  vm.RefreshGroundTree();
+                  vm.CurrentPage = null!;
+               });
+               break;
+            case ViewModels.Ground.GroundFoundationsFolderNode ff:
+               AddItem("GroundAddColumn", () => AddFoundationQuick(ff.SiteId, ff.Structure.Id, CSground.Domain.GroundFoundationKind.Column));
+               AddItem("GroundAddStrip", () => AddFoundationQuick(ff.SiteId, ff.Structure.Id, CSground.Domain.GroundFoundationKind.Strip));
+               AddItem("GroundAddRaft", () => AddFoundationQuick(ff.SiteId, ff.Structure.Id, CSground.Domain.GroundFoundationKind.Raft));
+               AddItem("GroundAddPile", () => AddFoundationQuick(ff.SiteId, ff.Structure.Id, CSground.Domain.GroundFoundationKind.Pile));
+               break;
+            case ViewModels.Ground.GroundFoundationTreeNode fn:
+               AddItem("GroundDuplicate", () =>
+               {
+                  var copy = new Services.Ground.GroundProjectService(vm.GroundDb).DuplicateFoundation(fn.Foundation.Id);
+                  if (copy != null)
+                  {
+                     vm.MarkDirty();
+                     vm.RefreshGroundTree();
+                     vm.CurrentPage = new Views.Ground.GroundFoundationPage(vm, fn.SiteId, copy.Id);
+                  }
+               });
+               AddItem("GroundDelete", () =>
+               {
+                  vm.GroundDb.DeleteGroundFoundation(fn.Foundation.Id);
+                  vm.MarkDirty();
+                  vm.RefreshGroundTree();
+               });
+               break;
+            case ViewModels.Ground.GroundBoreTreeNode bn:
+               AddItem("GroundDelete", () =>
+               {
+                  vm.GroundDb.DeleteGroundBore(bn.Bore.Id);
+                  vm.MarkDirty();
+                  vm.RefreshGroundTree();
+               });
+               break;
+            case ViewModels.Ground.GroundSectionTreeNode sn:
+               AddItem("GroundDelete", () =>
+               {
+                  vm.GroundDb.DeleteGroundSection(sn.Section.Id);
+                  vm.MarkDirty();
+                  vm.RefreshGroundTree();
+               });
+               break;
+            case ViewModels.Ground.GroundIgeTreeNode igeNode:
+               AddItem("GroundDelete", () =>
+               {
+                  if (!new Services.Ground.GroundProjectService(vm.GroundDb).TryDeleteIge(igeNode.Ige.Id, out var errKey) && errKey != null)
+                     vm.LogService.Warning(Loc.S(errKey));
+                  else
+                  {
+                     vm.MarkDirty();
+                     vm.RefreshGroundTree();
+                  }
+               });
+               break;
+         }
+
+         if (menu.Items.Count == 0)
+            e.Handled = true;
+      }
+
+      void AddFoundationQuick(int siteId, int structureId, CSground.Domain.GroundFoundationKind kind)
+      {
+         var next = vm.GroundDb.GetGroundFoundations(structureId).Select(f => f.Num).DefaultIfEmpty(0).Max() + 1;
+         var prefix = kind switch
+         {
+            CSground.Domain.GroundFoundationKind.Strip => "ЛФ",
+            CSground.Domain.GroundFoundationKind.Raft => "ПФ",
+            CSground.Domain.GroundFoundationKind.Pile => "СФ",
+            _ => "Ф"
+         };
+         var f = new CSground.Domain.GroundFoundation
+         {
+            StructureId = structureId,
+            Num = next,
+            Name = $"{prefix}-{next}",
+            Kind = kind,
+            B = 2.0,
+            L = 2.0,
+            D1 = 2.0,
+            H = 0.5,
+            Ycf = 22.0
+         };
+         vm.GroundDb.InsertGroundFoundation(f);
+         vm.MarkDirty();
+         vm.RefreshGroundTree();
+         vm.CurrentPage = new Views.Ground.GroundFoundationPage(vm, siteId, f.Id);
+      }
    }
 }

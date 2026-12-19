@@ -14,6 +14,8 @@
         xmlns:vm="clr-namespace:OpenCS.ViewModels"
         xmlns:fem="clr-namespace:CScore.Fem;assembly=CScore"
         xmlns:grids="clr-namespace:CScore.Grids;assembly=CScore"
+        xmlns:groundvm="clr-namespace:OpenCS.ViewModels.Ground"
+        xmlns:groundviews="clr-namespace:OpenCS.Views.Ground"
         mc:Ignorable="d"
         Title="{Binding ProjectTitle}" WindowStartupLocation="CenterScreen" Height="850" Width="1500" MinWidth="1000" MinHeight="640"
         Icon="/Images/OpenCS.ico"
@@ -27,6 +29,7 @@
    <Window.Resources>
       <ResourceDictionary>
          <helpers:PunchingJointIconConverter x:Key="PunchingJointIcon"/>
+         <groundviews:GroundHexToBrushConverter x:Key="GroundHexToBrush"/>
          <HierarchicalDataTemplate DataType="{x:Type core:Material}" ItemsSource="{Binding MaterialChars}">
             <StackPanel Orientation="Horizontal" Margin="1">
                <Image Source="/Images/material1__32.png" Margin="0,0,5,0" Stretch="None"/>
@@ -222,6 +225,11 @@
              <MenuItem Header="{DynamicResource ImportSubMenuRobot}" IsEnabled="False"/>
              <MenuItem Header="{DynamicResource ImportSubMenuRfem5}" IsEnabled="False"/>
              <MenuItem Header="{DynamicResource ImportSubMenuSap2000}" IsEnabled="False"/>
+             <Separator/>
+             <MenuItem Header="{DynamicResource GroundImportMenu}">
+                <MenuItem Header="{DynamicResource GroundImportSld}" Command="{Binding ImportGroundSldCommand}"/>
+                <MenuItem Header="{DynamicResource GroundImportDxf}" Command="{Binding ImportGroundDxfCommand}"/>
+             </MenuItem>
           </MenuItem>
          <MenuItem Header="{DynamicResource View}" >
             <MenuItem Header="{DynamicResource Language}">
@@ -2536,6 +2544,86 @@
                   </DataTemplate>
 
                </TreeView.Resources>
+            </TreeView>
+         </DockPanel>
+      </TabItem>
+
+      <TabItem Header="{DynamicResource GroundTab}">
+         <DockPanel>
+            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="4,4,4,2">
+               <Button Content="{DynamicResource GroundAddSite}" Command="{Binding AddGroundSiteCommand}" Padding="6,2" Margin="0,0,4,0"/>
+               <Button Content="SLD" Command="{Binding ImportGroundSldCommand}" ToolTip="{DynamicResource GroundImportSld}" Padding="6,2" Margin="0,0,4,0"/>
+               <Button Content="↻" Command="{Binding RefreshGroundTreeCommand}" ToolTip="{DynamicResource GroundRefresh}" Padding="6,2"/>
+            </StackPanel>
+            <TreeView x:Name="groundTree" Margin="4,2" BorderThickness="0"
+                      ItemsSource="{Binding GroundTreeRoots}"
+                      SelectedItemChanged="groundTree_SelectedItemChanged">
+               <TreeView.ItemContainerStyle>
+                  <Style TargetType="TreeViewItem">
+                     <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}"/>
+                  </Style>
+               </TreeView.ItemContainerStyle>
+               <TreeView.ItemTemplate>
+                  <HierarchicalDataTemplate DataType="{x:Type groundvm:GroundTreeNode}" ItemsSource="{Binding Children}">
+                     <StackPanel Orientation="Horizontal" Margin="1" Background="Transparent"
+                                 ContextMenuOpening="GroundTreeNode_ContextMenuOpening">
+                        <StackPanel.ContextMenu>
+                           <ContextMenu/>
+                        </StackPanel.ContextMenu>
+                        <Border Width="12" Height="12" Margin="0,0,5,0" CornerRadius="2" BorderBrush="#666" BorderThickness="0.8"
+                                Background="{Binding SwatchColor, Converter={StaticResource GroundHexToBrush}}">
+                           <Border.Style>
+                              <Style TargetType="Border">
+                                 <Setter Property="Visibility" Value="Visible"/>
+                                 <Style.Triggers>
+                                    <DataTrigger Binding="{Binding SwatchColor}" Value="{x:Null}">
+                                       <Setter Property="Visibility" Value="Collapsed"/>
+                                    </DataTrigger>
+                                 </Style.Triggers>
+                              </Style>
+                           </Border.Style>
+                        </Border>
+                        <TextBlock Text="{Binding Title}" VerticalAlignment="Center">
+                           <TextBlock.Style>
+                              <Style TargetType="TextBlock">
+                                 <Setter Property="FontWeight" Value="Normal"/>
+                                 <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsBold}" Value="True">
+                                       <Setter Property="FontWeight" Value="Bold"/>
+                                    </DataTrigger>
+                                 </Style.Triggers>
+                              </Style>
+                           </TextBlock.Style>
+                        </TextBlock>
+                        <Border Margin="6,0,0,0" Padding="4,0" CornerRadius="3"
+                                Background="{Binding BadgeColor, Converter={StaticResource GroundHexToBrush}}">
+                           <Border.Style>
+                              <Style TargetType="Border">
+                                 <Setter Property="Visibility" Value="Visible"/>
+                                 <Style.Triggers>
+                                    <DataTrigger Binding="{Binding BadgeText}" Value="{x:Null}">
+                                       <Setter Property="Visibility" Value="Collapsed"/>
+                                    </DataTrigger>
+                                 </Style.Triggers>
+                              </Style>
+                           </Border.Style>
+                           <TextBlock Text="{Binding BadgeText}" Foreground="White" FontSize="10" VerticalAlignment="Center"/>
+                        </Border>
+                        <TextBlock Text="{Binding Subtitle, StringFormat=' [{0}]'}" Foreground="Gray" FontSize="11" VerticalAlignment="Center">
+                           <TextBlock.Style>
+                              <Style TargetType="TextBlock">
+                                 <Setter Property="Visibility" Value="Visible"/>
+                                 <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Subtitle}" Value="">
+                                       <Setter Property="Visibility" Value="Collapsed"/>
+                                    </DataTrigger>
+                                 </Style.Triggers>
+                              </Style>
+                           </TextBlock.Style>
+                        </TextBlock>
+                     </StackPanel>
+                  </HierarchicalDataTemplate>
+               </TreeView.ItemTemplate>
             </TreeView>
          </DockPanel>
       </TabItem>
