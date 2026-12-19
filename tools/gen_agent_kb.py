@@ -263,11 +263,12 @@ def build_registries(projects):
 
     db = find_file("DatabaseService.cs")
     if db:
-        txt = db.read_text(encoding="utf-8-sig", errors="replace")
+        db_files = [db] + sorted(db.parent.glob("DatabaseService.*.cs"))
+        txt = "\n".join(f.read_text(encoding="utf-8-sig", errors="replace") for f in db_files)
         # одни и те же CREATE повторяются в миграциях — уникальные, в порядке первого появления
         tables = list(dict.fromkeys(re.findall(r"CREATE TABLE IF NOT EXISTS\s+(\w+)", txt, flags=re.I)))
         lines.append("## Таблицы БД (DatabaseService)\n")
-        lines.append(f"Источник: `{db.relative_to(ROOT).as_posix()}`. Всего таблиц: {len(tables)}.\n")
+        lines.append(f"Источник: `{db.relative_to(ROOT).as_posix()}` (+ partial `DatabaseService.*.cs`). Всего таблиц: {len(tables)}.\n")
         for t in tables:
             lines.append(f"- `{t}`")
         lines.append("")
