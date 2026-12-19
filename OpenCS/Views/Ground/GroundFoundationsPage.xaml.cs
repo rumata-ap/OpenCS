@@ -1,0 +1,131 @@
+using System.Collections.ObjectModel;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using CSground.Domain;
+using OpenCS.Services.Ground;
+using OpenCS.Utilites;
+using OpenCS.ViewModels.Ground;
+
+namespace OpenCS.Views.Ground;
+
+/// <summary>Страница списка фундаментов сооружения (все 4 типа) с подсветкой на плане.</summary>
+public partial class GroundFoundationsPage : UserControl
+{
+    public sealed class FoundationRow
+    {
+        public required GroundFoundation Model { get; init; }
+        public int Num => Model.Num;
+        public string Name => Model.Name;
+        public string KindLabel => GroundFoundationTreeNode.KindLabel(Model.Kind);
+        public double? X => Model.X;
+        public double? Y => Model.Y;
+        public double? B => Model.B;
+        public double? L => Model.L;
+        public double? D1 => Model.D1;
+        public double? Fl => Model.Fl;
+    }
+
+    readonly AppViewModel _vm;
+    readonly int _siteId;
+    readonly int _structureId;
+    readonly ObservableCollection<FoundationRow> _rows = [];
+
+    public GroundFoundationsPage(AppViewModel vm, int siteId, int structureId)
+    {
+        InitializeComponent();
+        _vm = vm;
+        _siteId = siteId;
+        _structureId = structureId;
+        FoundGrid.ItemsSource = _rows;
+        Reload();
+    }
+
+    void Reload()
+    {
+        _rows.Clear();
+        foreach (var f in _vm.GroundDb.GetGroundFoundations(_structureId))
+            _rows.Add(new FoundationRow { Model = f });
+        PlanView.SiteBundle = GroundSiteBundle.Load(_vm.GroundDb, _siteId);
+    }
+
+    void AddByKind(GroundFoundationKind kind, string prefix)
+    {
+        var next = _rows.Count == 0 ? 1 : _rows.Max(r => r.Num) + 1;
+        var f = new GroundFoundation
+        {
+            StructureId = _structureId,
+            Num = next,
+            Name = $"{prefix}-{next}",
+            Kind = kind,
+            B = kind == GroundFoundationKind.Raft ? 10.0 : 2.0,
+            L = kind == GroundFoundationKind.Raft ? 15.0 : 2.0,
+            D1 = 2.0,
+            H = 0.5,
+            Ycf = 22.0
+        };
+        _vm.GroundDb.InsertGroundFoundation(f);
+        _vm.MarkDirty();
+        _vm.RefreshGroundTree();
+        Reload();
+    }
+
+    void AddColumn_Click(object sender, RoutedEventArgs e) => AddByKind(GroundFoundationKind.Column, "Ф");
+    void AddStrip_Click(object sender, RoutedEventArgs e) => AddByKind(GroundFoundationKind.Strip, "ЛФ");
+    void AddRaft_Click(object sender, RoutedEventArgs e) => AddByKind(GroundFoundationKind.Raft, "ПФ");
+    void AddPile_Click(object sender, RoutedEventArgs e) => AddByKind(GroundFoundationKind.Pile, "СФ");
+
+    void Duplicate_Click(object sender, RoutedEventArgs e)
+    {
+        if (FoundGrid.SelectedItem is not FoundationRow row) return;
+        new GroundProjectService(_vm.GroundDb).DuplicateFoundation(row.Model.Id);
+        _vm.MarkDirty();
+        _vm.RefreshGroundTree();
+        Reload();
+    }
+
+    void Delete_Click(object sender, RoutedEventArgs e)
+    {
+        if (FoundGrid.SelectedItem is not FoundationRow row) return;
+        _vm.GroundDb.DeleteGroundFoundation(row.Model.Id);
+        _vm.MarkDirty();
+        _vm.RefreshGroundTree();
+        Reload();
+    }
+
+    void FoundGrid_SelectionChanged(object sender, SelectionChangedEventArgs e) =>
+        PlanView.HighlightedFoundationId = (FoundGrid.SelectedItem as FoundationRow)?.Model.Id;
+
+    void FoundGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (FoundGrid.SelectedItem is FoundationRow row)
+            _vm.CurrentPage = new GroundFoundationPage(_vm, _siteId, row.Model.Id);
+    }
+
+    void ImportCsv_Click(object sender, RoutedEventArgs e)
+    {
+        var path = _vm.FileDialogService.OpenFile(Loc.S("GroundFilterCsv"), Loc.S("GroundImportCsv"));
+        if (string.IsNullOrWhiteSpace(path)) return;
+        try
+        {
+            var count = new GroundCsvCodec(_vm.GroundDb).Import(_siteId, "foundations", path);
+            Reload();
+            _vm.MarkDirty();
+            _vm.RefreshGroundTree();
+            _vm.LogService.Info(string.Format(Loc.S("GroundLblImportedCsv"), count));
+        }
+        catch (Exception ex) { _vm.LogService.Error(ex.Message); }
+    }
+
+    void ExportCsv_Click(object sender, RoutedEventArgs e)
+    {
+        var path = _vm.FileDialogService.SaveFile(Loc.S("GroundFilterCsv"), ".csv", Loc.S("GroundExportCsv"));
+        if (string.IsNullOrWhiteSpace(path)) return;
+        try
+        {
+            new GroundCsvCodec(_vm.GroundDb).Export(_siteId, "foundations", path);
+            _vm.LogService.Info(string.Format(Loc.S("GroundLblExported"), path));
+        }
+        catch (Exception ex) { _vm.LogService.Error(ex.Message); }
+    }
+}

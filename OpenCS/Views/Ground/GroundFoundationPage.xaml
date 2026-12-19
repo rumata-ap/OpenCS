@@ -1,0 +1,150 @@
+<UserControl x:Class="OpenCS.Views.Ground.GroundFoundationPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ctrl="clr-namespace:OpenCS.Views.Ground.Controls">
+   <TabControl x:Name="MainTabs" Margin="4">
+      <!-- Вкладка 1: Геометрия и геология под подошвой -->
+      <TabItem Header="{DynamicResource GroundTabGeometry}">
+         <Grid Margin="4">
+            <Grid.ColumnDefinitions>
+               <ColumnDefinition Width="1.15*" MinWidth="280"/>
+               <ColumnDefinition Width="Auto"/>
+               <ColumnDefinition Width="*" MinWidth="240"/>
+            </Grid.ColumnDefinitions>
+
+            <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto">
+               <StackPanel Margin="4">
+                  <WrapPanel>
+                     <StackPanel Margin="0,0,10,6" Width="150"><TextBlock Text="{DynamicResource GroundLblName}"/><TextBox x:Name="NameBox"/></StackPanel>
+                     <StackPanel Margin="0,0,10,6" Width="130">
+                        <TextBlock Text="{DynamicResource GroundLblType}"/>
+                        <ComboBox x:Name="KindCombo">
+                           <ComboBoxItem Content="{DynamicResource GroundKindColumn}" Tag="column"/>
+                           <ComboBoxItem Content="{DynamicResource GroundKindStrip}" Tag="strip"/>
+                           <ComboBoxItem Content="{DynamicResource GroundKindRaft}" Tag="raft"/>
+                           <ComboBoxItem Content="{DynamicResource GroundKindPile}" Tag="pile"/>
+                        </ComboBox>
+                     </StackPanel>
+                  </WrapPanel>
+                  <WrapPanel>
+                     <StackPanel Margin="0,0,10,6" Width="82"><TextBlock Text="X, м"/><TextBox x:Name="XBox"/></StackPanel>
+                     <StackPanel Margin="0,0,10,6" Width="82"><TextBlock Text="Y, м"/><TextBox x:Name="YBox"/></StackPanel>
+                     <StackPanel Margin="0,0,10,6" Width="82"><TextBlock Text="B, м"/><TextBox x:Name="BBox"/></StackPanel>
+                     <StackPanel Margin="0,0,10,6" Width="82"><TextBlock Text="L, м"/><TextBox x:Name="LBox"/></StackPanel>
+                     <StackPanel Margin="0,0,10,6" Width="82"><TextBlock Text="d1, м"/><TextBox x:Name="D1Box"/></StackPanel>
+                     <StackPanel Margin="0,0,10,6" Width="82"><TextBlock Text="Fl, м"/><TextBox x:Name="FlBox"/></StackPanel>
+                     <StackPanel Margin="0,0,10,6" Width="82"><TextBlock Text="h, м"/><TextBox x:Name="HBox"/></StackPanel>
+                     <StackPanel Margin="0,0,10,6" Width="82"><TextBlock Text="α, °"/><TextBox x:Name="AlfaBox"/></StackPanel>
+                  </WrapPanel>
+                  <CheckBox x:Name="BasementCheck" Content="{DynamicResource GroundLblBasement}" Margin="0,4,0,6"/>
+                  <WrapPanel>
+                     <StackPanel Margin="0,0,10,6" Width="82"><TextBlock Text="db, м"/><TextBox x:Name="DbBox"/></StackPanel>
+                     <StackPanel Margin="0,0,10,6" Width="82"><TextBlock Text="hs, м"/><TextBox x:Name="HsBox"/></StackPanel>
+                     <StackPanel Margin="0,0,10,6" Width="82"><TextBlock Text="hcf, м"/><TextBox x:Name="HcfBox"/></StackPanel>
+                     <StackPanel Margin="0,0,10,6" Width="100"><TextBlock Text="γcf, кН/м³"/><TextBox x:Name="YcfBox"/></StackPanel>
+                  </WrapPanel>
+                  <TextBlock Text="{DynamicResource GroundLblContourJson}" Margin="0,4,0,2"/>
+                  <TextBox x:Name="ContourBox" Height="74" TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" FontFamily="Consolas"/>
+                  <Button Content="{DynamicResource GroundSave}" Click="SaveGeometry_Click" Padding="10,4" Margin="0,8,0,0" HorizontalAlignment="Left"/>
+               </StackPanel>
+            </ScrollViewer>
+
+            <GridSplitter Grid.Column="1" Width="4" HorizontalAlignment="Center" VerticalAlignment="Stretch"/>
+            <ctrl:GroundBoreColumnView x:Name="CentroidColumnView" Grid.Column="2"/>
+         </Grid>
+      </TabItem>
+
+      <!-- Вкладка 2: Нагрузки с переключателем кН / тс -->
+      <TabItem Header="{DynamicResource GroundTabLoads}">
+         <DockPanel Margin="4">
+            <ToolBarTray DockPanel.Dock="Top" Margin="0,0,0,4">
+               <ToolBar>
+                  <Button Content="{DynamicResource GroundAddLoad}" Click="AddLoad_Click" Padding="6,2"/>
+                  <Button Content="{DynamicResource GroundDelete}" Click="DeleteLoad_Click" Padding="6,2"/>
+                  <Separator/>
+                  <RadioButton x:Name="UnitKnRadio" Content="{DynamicResource GroundLoadUnitKn}" IsChecked="True" Checked="LoadUnit_Changed" Margin="4,0"/>
+                  <RadioButton x:Name="UnitTfRadio" Content="{DynamicResource GroundLoadUnitTf}" Checked="LoadUnit_Changed" Margin="4,0"/>
+                  <Separator/>
+                  <Button Content="{DynamicResource GroundSave}" Click="SaveLoads_Click" Padding="8,2"/>
+               </ToolBar>
+            </ToolBarTray>
+            <DataGrid x:Name="LoadsGrid" AutoGenerateColumns="False" CanUserAddRows="False">
+               <DataGrid.Columns>
+                  <DataGridTextColumn Header="{DynamicResource GroundColNum}" Binding="{Binding Num}" Width="40"/>
+                  <DataGridTextColumn Header="{DynamicResource GroundLblName}" Binding="{Binding Name}" Width="110"/>
+                  <DataGridTextColumn Header="N" Binding="{Binding N}" Width="80"/>
+                  <DataGridTextColumn Header="Mx" Binding="{Binding Mx}" Width="80"/>
+                  <DataGridTextColumn Header="My" Binding="{Binding My}" Width="80"/>
+                  <DataGridTextColumn Header="Qx" Binding="{Binding Qx}" Width="70"/>
+                  <DataGridTextColumn Header="Qy" Binding="{Binding Qy}" Width="70"/>
+                  <DataGridTextColumn Header="q" Binding="{Binding Q}" Width="76"/>
+                  <DataGridCheckBoxColumn Header="{DynamicResource GroundColInFoot}" Binding="{Binding InFoot}" Width="78"/>
+               </DataGrid.Columns>
+            </DataGrid>
+         </DockPanel>
+      </TabItem>
+
+      <!-- Вкладка 3: Сваи / Ростверк -->
+      <TabItem Header="{DynamicResource GroundTabPiles}">
+         <DockPanel Margin="4">
+            <TextBlock x:Name="NotPileNotice" DockPanel.Dock="Top" Text="{DynamicResource GroundLblNotPileFoundation}"
+                       Foreground="DarkOrange" Margin="4" Visibility="Collapsed"/>
+            <StackPanel x:Name="PileEditorPanel">
+               <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                  <StackPanel Margin="0,0,8,4" Width="64"><TextBlock Text="{DynamicResource GroundLblPileOriginX}" FontSize="10.5"/><TextBox x:Name="POriginXBox" Text="0"/></StackPanel>
+                  <StackPanel Margin="0,0,8,4" Width="64"><TextBlock Text="{DynamicResource GroundLblPileOriginY}" FontSize="10.5"/><TextBox x:Name="POriginYBox" Text="0"/></StackPanel>
+                  <StackPanel Margin="0,0,8,4" Width="56"><TextBlock Text="{DynamicResource GroundLblPileNx}" FontSize="10.5"/><TextBox x:Name="PNxBox" Text="2"/></StackPanel>
+                  <StackPanel Margin="0,0,8,4" Width="56"><TextBlock Text="{DynamicResource GroundLblPileNy}" FontSize="10.5"/><TextBox x:Name="PNyBox" Text="2"/></StackPanel>
+                  <StackPanel Margin="0,0,8,4" Width="60"><TextBlock Text="{DynamicResource GroundLblPileSx}" FontSize="10.5"/><TextBox x:Name="PSxBox" Text="1.0"/></StackPanel>
+                  <StackPanel Margin="0,0,8,4" Width="60"><TextBlock Text="{DynamicResource GroundLblPileSy}" FontSize="10.5"/><TextBox x:Name="PSyBox" Text="1.0"/></StackPanel>
+                  <StackPanel Margin="0,0,8,4" Width="60"><TextBlock Text="{DynamicResource GroundLblPileAngle}" FontSize="10.5"/><TextBox x:Name="PAngleBox" Text="0"/></StackPanel>
+                  <StackPanel Margin="0,0,8,4" Width="60"><TextBlock Text="{DynamicResource GroundLblPileLength}" FontSize="10.5"/><TextBox x:Name="PLenBox" Text="10"/></StackPanel>
+                  <StackPanel Margin="0,0,8,4" Width="56"><TextBlock Text="a, м" FontSize="10.5"/><TextBox x:Name="PSizeABox" Text="0.3"/></StackPanel>
+                  <StackPanel Margin="0,0,8,4" Width="56"><TextBlock Text="b, м" FontSize="10.5"/><TextBox x:Name="PSizeBBox" Text="0.3"/></StackPanel>
+                  <Button Content="{DynamicResource GroundGeneratePiles}" Click="GeneratePiles_Click" VerticalAlignment="Bottom" Padding="6,2" Margin="0,0,6,4"/>
+                  <Button Content="{DynamicResource GroundSavePiles}" Click="SavePiles_Click" VerticalAlignment="Bottom" Padding="6,2" Margin="0,0,0,4"/>
+               </WrapPanel>
+               <Grid Height="360">
+                  <Grid.ColumnDefinitions>
+                     <ColumnDefinition Width="1.3*" MinWidth="280"/>
+                     <ColumnDefinition Width="Auto"/>
+                     <ColumnDefinition Width="*" MinWidth="200"/>
+                  </Grid.ColumnDefinitions>
+                  <DataGrid x:Name="PilesGrid" Grid.Column="0" AutoGenerateColumns="False" CanUserAddRows="False"
+                            CellEditEnding="PilesGrid_CellEditEnding">
+                     <DataGrid.Columns>
+                        <DataGridTextColumn Header="{DynamicResource GroundColNum}" Binding="{Binding Num}" Width="38"/>
+                        <DataGridTextColumn Header="{DynamicResource GroundLblName}" Binding="{Binding Name}" Width="66"/>
+                        <DataGridTextColumn Header="X, м" Binding="{Binding X}" Width="64"/>
+                        <DataGridTextColumn Header="Y, м" Binding="{Binding Y}" Width="64"/>
+                        <DataGridTextColumn Header="a, м" Binding="{Binding SizeA}" Width="52"/>
+                        <DataGridTextColumn Header="b, м" Binding="{Binding SizeB}" Width="52"/>
+                        <DataGridTextColumn Header="L, м" Binding="{Binding LengthM}" Width="52"/>
+                        <DataGridTextColumn Header="{DynamicResource GroundColPileType}" Binding="{Binding PileType}" Width="66"/>
+                        <DataGridTextColumn Header="{DynamicResource GroundColPileMode}" Binding="{Binding WorkingMode}" Width="80"/>
+                     </DataGrid.Columns>
+                  </DataGrid>
+                  <GridSplitter Grid.Column="1" Width="4" HorizontalAlignment="Center" VerticalAlignment="Stretch"/>
+                  <Border Grid.Column="2" BorderBrush="#D1D5DB" BorderThickness="1" ClipToBounds="True">
+                     <Canvas x:Name="PileSketchCanvas" Background="#FCFCFD" SizeChanged="PileSketchCanvas_SizeChanged"/>
+                  </Border>
+               </Grid>
+            </StackPanel>
+         </DockPanel>
+      </TabItem>
+
+      <!-- Вкладка 4: Расчёты -->
+      <TabItem Header="{DynamicResource GroundTabCalcs}">
+         <DockPanel Margin="4">
+            <TextBlock DockPanel.Dock="Top" Text="{DynamicResource GroundLblCalcsStageNote}" Foreground="DimGray" Margin="4,0,4,6"/>
+            <DataGrid x:Name="CalcsGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False">
+               <DataGrid.Columns>
+                  <DataGridTextColumn Header="{DynamicResource GroundLblName}" Binding="{Binding Name}" Width="180"/>
+                  <DataGridTextColumn Header="{DynamicResource GroundColKind}" Binding="{Binding CalcKind}" Width="130"/>
+                  <DataGridTextColumn Header="{DynamicResource GroundColCreated}" Binding="{Binding CreatedAt}" Width="150"/>
+               </DataGrid.Columns>
+            </DataGrid>
+         </DockPanel>
+      </TabItem>
+   </TabControl>
+</UserControl>

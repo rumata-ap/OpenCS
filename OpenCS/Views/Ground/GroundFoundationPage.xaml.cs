@@ -1,0 +1,328 @@
+using System.Collections.ObjectModel;
+using System.Globalization;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Shapes;
+using CSground.Domain;
+using CSground.Interpolation;
+using OpenCS.Services.Ground;
+using OpenCS.Utilites;
+
+namespace OpenCS.Views.Ground;
+
+/// <summary>Карточка фундамента (4 вкладки): геометрия/колонка, нагрузки (кН/тс), сваи/ростверк, расчёты.</summary>
+public partial class GroundFoundationPage : UserControl
+{
+    public sealed class LoadDisplayRow
+    {
+        public int Id { get; set; }
+        public int Num { get; set; }
+        public string Name { get; set; } = "";
+        public double N { get; set; }
+        public double Mx { get; set; }
+        public double My { get; set; }
+        public double Qx { get; set; }
+        public double Qy { get; set; }
+        public double Q { get; set; }
+        public bool InFoot { get; set; }
+    }
+
+    readonly AppViewModel _vm;
+    readonly int _siteId;
+    readonly int _foundationId;
+    GroundFoundation? _f;
+    readonly ObservableCollection<GroundFoundationLoad> _loadsKn = [];
+    readonly ObservableCollection<LoadDisplayRow> _loadRows = [];
+    readonly ObservableCollection<GroundPile> _piles = [];
+    bool _displayInTf;
+
+    public GroundFoundationPage(AppViewModel vm, int siteId, int foundationId, int initialTab = 0)
+    {
+        InitializeComponent();
+        _vm = vm;
+        _siteId = siteId;
+        _foundationId = foundationId;
+        LoadsGrid.ItemsSource = _loadRows;
+        PilesGrid.ItemsSource = _piles;
+        LoadAll();
+        MainTabs.SelectedIndex = Math.Clamp(initialTab, 0, MainTabs.Items.Count - 1);
+    }
+
+    static double? ParseOpt(string? s) =>
+        double.TryParse((s ?? "").Trim().Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : null;
+
+    static double ParseD(string? s, double def = 0) => ParseOpt(s) ?? def;
+    static int ParseI(string? s, int def = 1) => int.TryParse((s ?? "").Trim(), out var v) ? v : def;
+
+    void LoadAll()
+    {
+        _f = _vm.GroundDb.GetGroundFoundationsBySite(_siteId).FirstOrDefault(f => f.Id == _foundationId);
+        if (_f is null) return;
+
+        NameBox.Text = _f.Name;
+        KindCombo.SelectedIndex = (int)_f.Kind;
+        XBox.Text = _f.X?.ToString(CultureInfo.InvariantCulture) ?? "";
+        YBox.Text = _f.Y?.ToString(CultureInfo.InvariantCulture) ?? "";
+        BBox.Text = _f.B?.ToString(CultureInfo.InvariantCulture) ?? "";
+        LBox.Text = _f.L?.ToString(CultureInfo.InvariantCulture) ?? "";
+        D1Box.Text = _f.D1?.ToString(CultureInfo.InvariantCulture) ?? "";
+        FlBox.Text = _f.Fl?.ToString(CultureInfo.InvariantCulture) ?? "";
+        HBox.Text = _f.H?.ToString(CultureInfo.InvariantCulture) ?? "";
+        AlfaBox.Text = _f.AlfaDeg?.ToString(CultureInfo.InvariantCulture) ?? "";
+        BasementCheck.IsChecked = _f.Basement;
+        DbBox.Text = _f.Db?.ToString(CultureInfo.InvariantCulture) ?? "";
+        HsBox.Text = _f.Hs?.ToString(CultureInfo.InvariantCulture) ?? "";
+        HcfBox.Text = _f.Hcf?.ToString(CultureInfo.InvariantCulture) ?? "";
+        YcfBox.Text = (_f.Ycf ?? 22.0).ToString(CultureInfo.InvariantCulture);
+        ContourBox.Text = _f.ContourJson ?? "[]";
+
+        _loadsKn.Clear();
+        foreach (var l in _vm.GroundDb.GetGroundFoundationLoads(_foundationId))
+            _loadsKn.Add(l);
+        RebuildLoadRows();
+
+        _piles.Clear();
+        foreach (var p in _vm.GroundDb.GetGroundPiles(_foundationId))
+            _piles.Add(p);
+        POriginXBox.Text = (_f.X ?? 0).ToString(CultureInfo.InvariantCulture);
+        POriginYBox.Text = (_f.Y ?? 0).ToString(CultureInfo.InvariantCulture);
+
+        UpdatePileTabAvailability();
+        RefreshCentroidColumn();
+        RedrawPileSketch();
+
+        CalcsGrid.ItemsSource = _vm.GroundDb.GetGroundCalcResults(_siteId)
+            .Where(r => r.TargetType == GroundCalcTargetType.Foundation && r.TargetId == _foundationId)
+            .ToList();
+    }
+
+    void UpdatePileTabAvailability()
+    {
+        var isPile = _f?.Kind == GroundFoundationKind.Pile;
+        NotPileNotice.Visibility = isPile ? Visibility.Collapsed : Visibility.Visible;
+        PileEditorPanel.IsEnabled = isPile;
+    }
+
+    void RefreshCentroidColumn()
+    {
+        if (_f is null) return;
+        try
+        {
+            var c = FoundationCentroid.Get(_f);
+            var vb = new GroundInterpolationService(_vm.GroundDb).InterpolatePoint(_siteId, c.X, c.Y);
+            vb.Id = $"{_f.Name} ({c.X:F2}, {c.Y:F2})";
+            double? tipElev = _piles.Count > 0 ? _piles.Min(p => p.ZTip ?? ((_f.Fl ?? vb.ZTop) - p.LengthM)) : null;
+            CentroidColumnView.SetVirtualBorehole(vb, footingElev: _f.Fl, pileTipElev: tipElev);
+        }
+        catch
+        {
+            CentroidColumnView.SetVirtualBorehole(null);
+        }
+    }
+
+    void RebuildLoadRows()
+    {
+        _loadRows.Clear();
+        double k = _displayInTf ? 1.0 / GroundUnits.TonForceToKn : 1.0;
+        foreach (var l in _loadsKn)
+        {
+            _loadRows.Add(new LoadDisplayRow
+            {
+                Id = l.Id,
+                Num = l.Num,
+                Name = l.Name,
+                N = Math.Round(l.N * k, 3),
+                Mx = Math.Round(l.Mx * k, 3),
+                My = Math.Round(l.My * k, 3),
+                Qx = Math.Round(l.Qx * k, 3),
+                Qy = Math.Round(l.Qy * k, 3),
+                Q = Math.Round(l.Q * k, 3),
+                InFoot = l.InFoot
+            });
+        }
+    }
+
+    void SyncRowsToCanonical()
+    {
+        double k = _displayInTf ? GroundUnits.TonForceToKn : 1.0;
+        _loadsKn.Clear();
+        foreach (var r in _loadRows)
+        {
+            _loadsKn.Add(new GroundFoundationLoad
+            {
+                Id = r.Id,
+                FoundationId = _foundationId,
+                Num = r.Num,
+                Name = r.Name ?? "",
+                N = r.N * k,
+                Mx = r.Mx * k,
+                My = r.My * k,
+                Qx = r.Qx * k,
+                Qy = r.Qy * k,
+                Q = r.Q * k,
+                InFoot = r.InFoot
+            });
+        }
+    }
+
+    void LoadUnit_Changed(object sender, RoutedEventArgs e)
+    {
+        if (LoadsGrid is null) return;
+        SyncRowsToCanonical();
+        _displayInTf = UnitTfRadio.IsChecked == true;
+        RebuildLoadRows();
+    }
+
+    void SaveGeometry_Click(object sender, RoutedEventArgs e)
+    {
+        if (_f is null) return;
+        _f.Name = NameBox.Text.Trim();
+        _f.Kind = KindCombo.SelectedIndex switch { 1 => GroundFoundationKind.Strip, 2 => GroundFoundationKind.Raft, 3 => GroundFoundationKind.Pile, _ => GroundFoundationKind.Column };
+        _f.X = ParseOpt(XBox.Text);
+        _f.Y = ParseOpt(YBox.Text);
+        _f.B = ParseOpt(BBox.Text);
+        _f.L = ParseOpt(LBox.Text);
+        _f.D1 = ParseOpt(D1Box.Text);
+        _f.Fl = ParseOpt(FlBox.Text);
+        _f.H = ParseOpt(HBox.Text);
+        _f.AlfaDeg = ParseOpt(AlfaBox.Text);
+        _f.Basement = BasementCheck.IsChecked == true;
+        _f.Db = ParseOpt(DbBox.Text);
+        _f.Hs = ParseOpt(HsBox.Text);
+        _f.Hcf = ParseOpt(HcfBox.Text);
+        _f.Ycf = ParseOpt(YcfBox.Text) ?? 22.0;
+        _f.ContourJson = string.IsNullOrWhiteSpace(ContourBox.Text) ? "[]" : ContourBox.Text.Trim();
+
+        _vm.GroundDb.UpdateGroundFoundation(_f);
+        UpdatePileTabAvailability();
+        RefreshCentroidColumn();
+        _vm.MarkDirty();
+        _vm.RefreshGroundTree();
+        _vm.LogService.Info(Loc.S("GroundLblSaved"));
+    }
+
+    void AddLoad_Click(object sender, RoutedEventArgs e)
+    {
+        var next = _loadRows.Count == 0 ? 1 : _loadRows.Max(r => r.Num) + 1;
+        _loadRows.Add(new LoadDisplayRow { Num = next, Name = $"РСН-{next}", InFoot = true });
+    }
+
+    void DeleteLoad_Click(object sender, RoutedEventArgs e)
+    {
+        if (LoadsGrid.SelectedItem is LoadDisplayRow row)
+        {
+            if (row.Id > 0) _vm.GroundDb.DeleteGroundFoundationLoad(row.Id);
+            _loadRows.Remove(row);
+            SyncRowsToCanonical();
+            _vm.MarkDirty();
+            _vm.RefreshGroundTree();
+        }
+    }
+
+    void SaveLoads_Click(object sender, RoutedEventArgs e)
+    {
+        SyncRowsToCanonical();
+        for (var i = 0; i < _loadsKn.Count; i++)
+        {
+            var l = _loadsKn[i];
+            if (l.Id > 0) _vm.GroundDb.UpdateGroundFoundationLoad(l);
+            else _vm.GroundDb.InsertGroundFoundationLoad(l);
+            _loadRows[i].Id = l.Id;
+        }
+        _vm.MarkDirty();
+        _vm.RefreshGroundTree();
+        _vm.LogService.Info(Loc.S("GroundLblSaved"));
+    }
+
+    void GeneratePiles_Click(object sender, RoutedEventArgs e)
+    {
+        var tpl = new GroundPile
+        {
+            FoundationId = _foundationId,
+            PileType = GroundPileType.Driven,
+            SectionShape = GroundPileSectionShape.Square,
+            SizeA = Math.Max(0.1, ParseD(PSizeABox.Text, 0.3)),
+            SizeB = Math.Max(0.1, ParseD(PSizeBBox.Text, 0.3)),
+            LengthM = Math.Max(1.0, ParseD(PLenBox.Text, 10.0)),
+            WorkingMode = GroundPileWorkingMode.Friction
+        };
+        var generated = PileGridGenerator.Generate(
+            ParseD(POriginXBox.Text, _f?.X ?? 0),
+            ParseD(POriginYBox.Text, _f?.Y ?? 0),
+            Math.Max(1, ParseI(PNxBox.Text, 2)),
+            Math.Max(1, ParseI(PNyBox.Text, 2)),
+            Math.Max(0.3, ParseD(PSxBox.Text, 1.0)),
+            Math.Max(0.3, ParseD(PSyBox.Text, 1.0)),
+            ParseD(PAngleBox.Text, 0.0),
+            tpl);
+
+        _piles.Clear();
+        foreach (var p in generated) _piles.Add(p);
+        RedrawPileSketch();
+    }
+
+    void SavePiles_Click(object sender, RoutedEventArgs e)
+    {
+        _vm.GroundDb.ReplaceGroundPiles(_foundationId, _piles.ToList());
+        RefreshCentroidColumn();
+        _vm.MarkDirty();
+        _vm.RefreshGroundTree();
+        _vm.LogService.Info(Loc.S("GroundLblSaved"));
+    }
+
+    void PilesGrid_CellEditEnding(object sender, DataGridCellEditEndingEventArgs e) =>
+        Dispatcher.BeginInvoke(RedrawPileSketch);
+
+    void PileSketchCanvas_SizeChanged(object sender, SizeChangedEventArgs e) => RedrawPileSketch();
+
+    void RedrawPileSketch()
+    {
+        PileSketchCanvas.Children.Clear();
+        double w = PileSketchCanvas.ActualWidth;
+        double h = PileSketchCanvas.ActualHeight;
+        if (w < 40 || h < 40 || _piles.Count == 0) return;
+
+        double minX = _piles.Min(p => p.X - p.SizeA * 0.5);
+        double maxX = _piles.Max(p => p.X + p.SizeA * 0.5);
+        double minY = _piles.Min(p => p.Y - p.SizeB * 0.5);
+        double maxY = _piles.Max(p => p.Y + p.SizeB * 0.5);
+        double spanX = Math.Max(1.0, maxX - minX);
+        double spanY = Math.Max(1.0, maxY - minY);
+        double scale = Math.Min((w - 50) / spanX, (h - 50) / spanY);
+        double cx = (minX + maxX) * 0.5;
+        double cy = (minY + maxY) * 0.5;
+        double X(double x) => w * 0.5 + (x - cx) * scale;
+        double Y(double y) => h * 0.5 - (y - cy) * scale;
+
+        // Контур ростверка с отступом
+        var cap = new Rectangle
+        {
+            Width = spanX * scale + 20,
+            Height = spanY * scale + 20,
+            Stroke = Brushes.DimGray,
+            StrokeThickness = 1.4,
+            Fill = new SolidColorBrush(Color.FromArgb(24, 234, 88, 12))
+        };
+        Canvas.SetLeft(cap, X(minX) - 10);
+        Canvas.SetTop(cap, Y(maxY) - 10);
+        PileSketchCanvas.Children.Add(cap);
+
+        foreach (var p in _piles)
+        {
+            double pw = Math.Max(8, p.SizeA * scale);
+            double ph = Math.Max(8, p.SizeB * scale);
+            Shape sh = p.SectionShape == GroundPileSectionShape.Square
+                ? new Rectangle { Width = pw, Height = ph, Fill = Brushes.SandyBrown, Stroke = Brushes.SaddleBrown, StrokeThickness = 1.0 }
+                : new Ellipse { Width = pw, Height = pw, Fill = Brushes.SandyBrown, Stroke = Brushes.SaddleBrown, StrokeThickness = 1.0 };
+            Canvas.SetLeft(sh, X(p.X) - pw * 0.5);
+            Canvas.SetTop(sh, Y(p.Y) - ph * 0.5);
+            PileSketchCanvas.Children.Add(sh);
+
+            var tb = new TextBlock { Text = p.Num.ToString(), FontSize = 9.5, Foreground = Brushes.Black };
+            Canvas.SetLeft(tb, X(p.X) + pw * 0.5 + 2);
+            Canvas.SetTop(tb, Y(p.Y) - 7);
+            PileSketchCanvas.Children.Add(tb);
+        }
+    }
+}

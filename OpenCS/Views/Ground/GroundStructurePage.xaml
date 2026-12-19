@@ -1,0 +1,59 @@
+<UserControl x:Class="OpenCS.Views.Ground.GroundStructurePage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+   <DockPanel Margin="4">
+      <ToolBarTray DockPanel.Dock="Top" Margin="0,0,0,4">
+         <ToolBar>
+            <TextBlock Text="{DynamicResource GroundLblName}" VerticalAlignment="Center" Margin="4,0"/>
+            <TextBox x:Name="NameBox" Width="150" Margin="0,0,8,0"/>
+            <TextBlock Text="{DynamicResource GroundLblFlexType}" VerticalAlignment="Center" Margin="4,0"/>
+            <ComboBox x:Name="FlexCombo" Width="110" Margin="0,0,8,0">
+               <ComboBoxItem Content="{DynamicResource GroundFlexFlexible}"/>
+               <ComboBoxItem Content="{DynamicResource GroundFlexRigid}"/>
+            </ComboBox>
+            <TextBlock Text="{DynamicResource GroundLblLength}" VerticalAlignment="Center" Margin="4,0"/>
+            <TextBox x:Name="LenBox" Width="64" Margin="0,0,8,0"/>
+            <TextBlock Text="{DynamicResource GroundLblHeight}" VerticalAlignment="Center" Margin="4,0"/>
+            <TextBox x:Name="HeightBox" Width="64" Margin="0,0,8,0"/>
+            <TextBlock Text="{DynamicResource GroundLblNullLevel}" VerticalAlignment="Center" Margin="4,0"/>
+            <TextBox x:Name="NullBox" Width="64" Margin="0,0,8,0"/>
+            <Button Content="{DynamicResource GroundSave}" Click="Save_Click" Padding="8,2"/>
+         </ToolBar>
+      </ToolBarTray>
+
+      <TextBlock x:Name="SummaryText" DockPanel.Dock="Bottom" Margin="4,4" Foreground="DimGray"/>
+
+      <TabControl x:Name="PlanTabs">
+         <TabItem Header="{DynamicResource GroundPlanningRed}">
+            <DockPanel Margin="4">
+               <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,4">
+                  <Button Content="{DynamicResource GroundAddPoint}" Click="AddRed_Click" Padding="6,2" Margin="0,0,4,0"/>
+                  <Button Content="{DynamicResource GroundDelete}" Click="DelRed_Click" Padding="6,2"/>
+               </StackPanel>
+               <DataGrid x:Name="RedGrid" AutoGenerateColumns="False" CanUserAddRows="False">
+                  <DataGrid.Columns>
+                     <DataGridTextColumn Header="X, м" Binding="{Binding X}" Width="120"/>
+                     <DataGridTextColumn Header="Y, м" Binding="{Binding Y}" Width="120"/>
+                     <DataGridTextColumn Header="Z, м" Binding="{Binding Z}" Width="120"/>
+                  </DataGrid.Columns>
+               </DataGrid>
+            </DockPanel>
+         </TabItem>
+         <TabItem Header="{DynamicResource GroundPlanningBlack}">
+            <DockPanel Margin="4">
+               <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,4">
+                  <Button Content="{DynamicResource GroundAddPoint}" Click="AddBlack_Click" Padding="6,2" Margin="0,0,4,0"/>
+                  <Button Content="{DynamicResource GroundDelete}" Click="DelBlack_Click" Padding="6,2"/>
+               </StackPanel>
+               <DataGrid x:Name="BlackGrid" AutoGenerateColumns="False" CanUserAddRows="False">
+                  <DataGrid.Columns>
+                     <DataGridTextColumn Header="X, м" Binding="{Binding X}" Width="120"/>
+                     <DataGridTextColumn Header="Y, м" Binding="{Binding Y}" Width="120"/>
+                     <DataGridTextColumn Header="Z, м" Binding="{Binding Z}" Width="120"/>
+                  </DataGrid.Columns>
+               </DataGrid>
+            </DockPanel>
+         </TabItem>
+      </TabControl>
+   </DockPanel>
+</UserControl>
