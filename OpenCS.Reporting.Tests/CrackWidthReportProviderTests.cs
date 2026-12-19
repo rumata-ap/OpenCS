@@ -53,18 +53,18 @@ public sealed class CrackWidthReportProviderTests
         var task = new CalcTask { Id = 33, Kind = "crack_width", Tag = "Сечение 16", CalcType = CalcType.N };
         var result = new CalcResult { TaskId = task.Id, TaskKind = task.Kind, DataJson = CrackWidthJson };
         var document = provider.Build(new ReportContext(task, result));
-        var formulas = document.Blocks.OfType<ReportFormula>().ToList();
-        var references = formulas.Select(x => x.Reference).ToList();
+        var formulas = document.Blocks.OfType<ReportCalculationStep>().ToList();
+        var references = formulas.Select(x => x.Reference.Replace("СП 63 ", "")).ToList();
 
         Assert.Contains("Расчёт по раскрытию нормальных трещин", document.Title);
         Assert.Contains("(8.128)", references);
         Assert.Contains("(8.136)", references);
         Assert.Contains("(8.137)", references);
         Assert.Contains("(8.161)", references);
-        Assert.Contains(document.Blocks.OfType<ReportParagraph>(), x => x.Text.Contains("нейтраль"));
+        Assert.Contains(document.Blocks.OfType<ReportParagraph>(), x => x.Text.Contains("метод", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(document.Blocks.OfType<ReportTable>(), table =>
             table.Rows.SelectMany(row => row).Any(cell => cell.Contains("0.2305")));
-        Assert.Equal(2, document.Blocks.OfType<ReportFormula>().Count(x => x.Reference.Contains("8.2.6")));
+        Assert.Equal(2, document.Blocks.OfType<ReportCalculationStep>().Count(x => x.Reference.Contains("8.118")));
         var rebarTable = Assert.Single(document.Blocks.OfType<ReportTable>(),
             table => table.Headers.Contains("a_crc,long, мм"));
         Assert.Equal(6, rebarTable.Rows.Count);
@@ -90,7 +90,7 @@ public sealed class CrackWidthReportProviderTests
             new CalcResult { TaskKind = task.Kind, DataJson = noCracks }));
         Assert.Contains(documentBlock(noCracksDocument), x =>
             x.Contains("трещины не образуются", StringComparison.OrdinalIgnoreCase));
-        Assert.DoesNotContain(noCracksDocument.Blocks.OfType<ReportFormula>(), x => x.Reference == "(8.128)");
+        Assert.DoesNotContain(noCracksDocument.Blocks.OfType<ReportCalculationStep>(), x => x.Reference.Contains("(8.128)"));
 
         var failed = CrackWidthJson
             .Replace("\"passed_long\":true", "\"passed_long\":false")
@@ -99,6 +99,19 @@ public sealed class CrackWidthReportProviderTests
             new CalcResult { TaskKind = task.Kind, DataJson = failed }))
             .Blocks.OfType<ReportWarning>().Where(x => x.Text.Contains("раскрытия")).ToList();
         Assert.Equal(2, warnings.Count);
+    }
+
+    [Fact]
+    public void WidthTrace_UsesFullLoadStressForSecondComponent()
+    {
+        var task = new CalcTask { Kind = "crack_width" };
+        var json = CrackWidthJson.Replace("\"sigma_s\":237.31", "\"sigma_s\":237.31,\"sigma_s_total\":350");
+        var doc = new CrackWidthReportProvider().Build(new ReportContext(task, new CalcResult { DataJson = json }));
+        var steps = doc.Blocks.OfType<ReportCalculationStep>().ToDictionary(s => s.StepId);
+        Assert.Contains("350", steps["normal-opening-2"].Substitution.Source);
+        Assert.Contains("237.31", steps["normal-opening-1"].Substitution.Source);
+        Assert.Equal("l_s=400", steps["normal-bounds"].Result.Source);
+        Assert.Empty(doc.Blocks.OfType<ReportFormula>());
     }
 
     [Fact]

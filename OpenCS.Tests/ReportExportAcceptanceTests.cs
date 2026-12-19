@@ -135,13 +135,17 @@ public sealed class ReportExportAcceptanceTests : IDisposable
                 {
                     section.SetEps(request.Plane, request.Calc, ten: false);
                     var mode = request.Mode == ReportImageMode.Stress ? SectionPlotMode.Stress : SectionPlotMode.Strain;
-                    maps[request.Key] = new SectionStateSvgExporter().Render(
+                    maps[request.Key] = new SectionStateSvgExporter { Localize = k => strings[k] }.Render(
                         new SectionPlotVM(section, request.Plane, request.Calc, mode), request.Title);
                 }
                 var doc = provider.Build(new ReportContext(task, result, section, maps));
                 Assert.Equal(strings["NormalReport_Summary"], Assert.IsType<ReportHeading>(doc.Blocks[0]).Text);
                 Assert.True(doc.Blocks.OfType<ReportCalculationStep>().Any(s => s.DisplayMath), task.Kind + result.DataJson);
                 Assert.NotEmpty(doc.Blocks.OfType<ReportImage>());
+                Assert.Empty(doc.Blocks.OfType<ReportFormula>());
+                string html = new HtmlReportRenderer().Render(doc);
+                Assert.Contains($"<html lang=\"{lang[..2]}\">", html);
+                Assert.DoesNotMatch(@"\\[A-Za-z]+", html);
                 if (string.IsNullOrEmpty(dir)) continue;
                 Directory.CreateDirectory(dir);
                 string path = Path.Combine(dir, task.Kind + "-" + lang);
@@ -165,7 +169,12 @@ public sealed class ReportExportAcceptanceTests : IDisposable
         await service.ExportAsync(document, md);
 
         string htmlText = await File.ReadAllTextAsync(html);
-        Assert.Contains("<sub>", htmlText);
+        Assert.Contains("class=\"math-script\"", htmlText);
+        Assert.Contains("ε", htmlText);
+        Assert.DoesNotContain(@"\varepsilon", htmlText);
+        Assert.DoesNotContain(@"\Delta", htmlText);
+        Assert.DoesNotContain(@"\kappa", htmlText);
+        Assert.DoesNotContain(@"\nu", htmlText);
         Assert.Contains("data:image/svg+xml;base64,", htmlText);
         Assert.Contains("<thead><tr><th>Параметр</th><th>Значение</th></tr></thead>", htmlText);
 

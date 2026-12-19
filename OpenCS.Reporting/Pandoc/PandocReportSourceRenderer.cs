@@ -21,6 +21,8 @@ public sealed class PandocReportSourceRenderer
         Directory.CreateDirectory(assets);
         var markdown = new StringBuilder();
         markdown.Append("% ").Append(EscapeText(document.Title)).Append("\n\n");
+        if (document.Language == "en")
+            markdown.AppendLine("```{=typst}\n#set text(lang: \"en\")\n```").AppendLine();
         if (document.HasDisplayMath)
             markdown.AppendLine(MathLayout).AppendLine();
         var assetPaths = new List<string>();

@@ -17,8 +17,9 @@ public sealed class MaterialDiagramSvgRenderer
     const double PaddingBottom = 60;
 
     /// <summary>Рисует сжатие и растяжение одной диаграммы с осями и единицами.</summary>
-    public string Render(Diagramm diagram, string title)
+    public string Render(Diagramm diagram, string title, Func<string, string>? localize = null)
     {
+        string L(string key) => E(ReportStrings.Get("NormalReport_" + key, localize));
         ArgumentNullException.ThrowIfNull(diagram);
         var compression = Sample(diagram.Ic);
         var tension = Sample(diagram.It);
@@ -60,14 +61,14 @@ public sealed class MaterialDiagramSvgRenderer
             .Append("<text x=\"18\" y=\"26\" font-size=\"16\" font-weight=\"600\">")
             .Append(E(heading)).AppendLine("</text>")
             .Append("<text data-axis-title=\"x\" x=\"").Append(F(PaddingLeft + plotWidth / 2))
-            .Append("\" y=\"").Append(F(Height - 10)).AppendLine("\" text-anchor=\"middle\">ε, безразмерная</text>")
+            .Append("\" y=\"").Append(F(Height - 10)).Append("\" text-anchor=\"middle\">").Append(L("StrainAxis")).Append("</text>")
             .Append("<text data-axis-title=\"y\" x=\"18\" y=\"").Append(F(PaddingTop + plotHeight / 2))
             .Append("\" text-anchor=\"middle\" transform=\"rotate(-90 18 ").Append(F(PaddingTop + plotHeight / 2))
-            .AppendLine(")\">σ, МПа</text>")
+            .Append(")\">").Append(L("StressUnit")).Append("</text>")
             .Append("<line x1=\"720\" y1=\"14\" x2=\"745\" y2=\"14\" stroke=\"#2563eb\" stroke-width=\"2.2\"/>")
-            .Append("<text x=\"752\" y=\"18\">сжатие</text>")
+            .Append("<text x=\"752\" y=\"18\">").Append(L("Compression")).Append("</text>")
             .Append("<line x1=\"720\" y1=\"34\" x2=\"745\" y2=\"34\" stroke=\"#dc2626\" stroke-width=\"2.2\"/>")
-            .AppendLine("<text x=\"752\" y=\"38\">растяжение</text></g></svg>");
+            .Append("<text x=\"752\" y=\"38\">").Append(L("Tension")).Append("</text></g></svg>");
         return svg.ToString();
     }
 

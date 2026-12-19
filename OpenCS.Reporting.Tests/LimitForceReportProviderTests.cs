@@ -71,8 +71,8 @@ public sealed class LimitForceReportProviderTests
         var document = provider.Build(new ReportContext(task, result));
 
         Assert.Contains("Балка 18", document.Title);
-        Assert.Contains(document.Blocks.OfType<ReportFormula>(), x => x.Reference == "(8.37)");
-        Assert.Contains(document.Blocks.OfType<ReportFormula>(), x => x.Reference == "(8.38)");
+        Assert.Contains(document.Blocks.OfType<ReportCalculationStep>(), x => x.DisplayMath && x.Reference == "СП 63 (8.37)");
+        Assert.Contains(document.Blocks.OfType<ReportCalculationStep>(), x => x.DisplayMath && x.Reference == "СП 63 (8.38)");
         Assert.Contains(document.Blocks.OfType<ReportTable>(), table =>
             table.Rows.SelectMany(row => row).Any(cell => cell.Contains("77.2865")));
         Assert.Contains(document.Blocks, x => x is ReportWarning);
@@ -84,6 +84,21 @@ public sealed class LimitForceReportProviderTests
         var registry = new ReportProviderRegistry([provider]);
         foreach (var kind in new[] { "limit_force", "limit_moment", "limit_axial" })
             Assert.True(registry.TryResolve(new CalcTask { Kind = kind }, out _));
+    }
+
+    [Fact]
+    public void LimitReport_PrintsActualInequalityForExceededCompression()
+    {
+        var task = new CalcTask { Kind = "limit_axial" };
+        var result = new CalcResult
+        {
+            DataJson = """{"converged":true,"factor":1,"eps_contour_min":-0.004,"eps_cu":-0.0035}"""
+        };
+        var doc = new LimitForceReportProvider().Build(new ReportContext(task, result));
+        var check = doc.Blocks.OfType<ReportCalculationStep>().Single(x => x.StepId == "normal-strain-b");
+        Assert.Equal(ReportCalculationStatus.Failed, check.Status);
+        Assert.Equal("0.004>0.0035", check.Substitution.Source);
+        Assert.DoesNotContain(doc.Blocks.OfType<ReportCalculationStep>(), x => x.StepId == "normal-strain-s");
     }
 
     [Fact]

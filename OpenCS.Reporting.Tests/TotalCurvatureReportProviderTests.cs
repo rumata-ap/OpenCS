@@ -50,7 +50,7 @@ public sealed class TotalCurvatureReportProviderTests
         var task = new CalcTask { Id = 38, Kind = "total_curvature", Tag = "Косой изгиб", ParamsJson = "{\"ForcesMode\":\"share\"}" };
         var result = new CalcResult { TaskId = task.Id, TaskKind = task.Kind, DataJson = TotalCurvatureJson };
         var document = provider.Build(new ReportContext(task, result));
-        var formulas = document.Blocks.OfType<ReportFormula>().Select(x => x.Reference).ToList();
+        var formulas = document.Blocks.OfType<ReportCalculationStep>().Select(x => x.Reference.Replace("СП 63 ", "")).ToList();
 
         Assert.Contains(document.Blocks.OfType<ReportKeyValueTable>(), table =>
             table.Rows.Any(row => row.Key == "Режим выделения длительной части" && row.Value == "share"));
@@ -88,7 +88,7 @@ public sealed class TotalCurvatureReportProviderTests
         var uncrackedJson = TotalCurvatureJson.Replace("\"cracked\":true", "\"cracked\":false");
         var uncracked = new TotalCurvatureReportProvider().Build(new ReportContext(task,
             new CalcResult { TaskKind = task.Kind, DataJson = uncrackedJson }));
-        var refs = uncracked.Blocks.OfType<ReportFormula>().Select(x => x.Reference);
+        var refs = uncracked.Blocks.OfType<ReportCalculationStep>().Select(x => x.Reference.Replace("СП 63 ", ""));
         Assert.Contains("(8.140)", refs);
         Assert.DoesNotContain("(8.141)", refs);
     }

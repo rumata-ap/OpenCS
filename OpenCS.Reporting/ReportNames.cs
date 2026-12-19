@@ -3,66 +3,66 @@ using CScore;
 namespace OpenCS.Reporting;
 
 /// <summary>
-/// Русские названия перечислений и кодов для текста отчёта: имена членов перечислений
+/// Локализованные названия перечислений и кодов для текста отчёта: имена членов перечислений
 /// и служебные коды (ReSteelF, RebarGroup, partial) в отчёт не выводятся.
 /// </summary>
 public static class ReportNames
 {
     /// <summary>Вид расчёта: группа предельных состояний и длительность действия нагрузки.</summary>
-    public static string Calc(CalcType calc) => calc switch
+    public static string Calc(CalcType calc, Func<string, string>? localize = null) => calc switch
     {
-        CalcType.C => "ПС1, непродолжительное действие",
-        CalcType.CL => "ПС1, продолжительное действие",
-        CalcType.N => "ПС2, непродолжительное действие",
-        CalcType.NL => "ПС2, продолжительное действие",
-        _ => "не задан",
+        CalcType.C => ReportStrings.Get("NormalReport_NameCalcTypeC", localize),
+        CalcType.CL => ReportStrings.Get("NormalReport_NameCalcTypeCL", localize),
+        CalcType.N => ReportStrings.Get("NormalReport_NameCalcTypeN", localize),
+        CalcType.NL => ReportStrings.Get("NormalReport_NameCalcTypeNL", localize),
+        _ => ReportStrings.Get("NormalReport_Unset", localize),
     };
 
     /// <summary>Тип материала.</summary>
-    public static string Material(MatType type) => type switch
+    public static string Material(MatType type, Func<string, string>? localize = null) => type switch
     {
-        MatType.Concrete => "бетон",
-        MatType.ReSteelF => "арматура с физическим пределом текучести",
-        MatType.ReSteelU => "арматура с условным пределом текучести",
-        MatType.Steel => "конструкционная сталь",
-        MatType.Custom => "произвольные диаграммы",
-        _ => "не задан",
+        MatType.Concrete => ReportStrings.Get("NormalReport_NameMatTypeConcrete", localize),
+        MatType.ReSteelF => ReportStrings.Get("NormalReport_NameMatTypeReSteelF", localize),
+        MatType.ReSteelU => ReportStrings.Get("NormalReport_NameMatTypeReSteelU", localize),
+        MatType.Steel => ReportStrings.Get("NormalReport_NameMatTypeSteel", localize),
+        MatType.Custom => ReportStrings.Get("NormalReport_NameMatTypeCustom", localize),
+        _ => ReportStrings.Get("NormalReport_Unset", localize),
     };
 
     /// <summary>Категория части сечения.</summary>
-    public static string Category(AreaCategory category) => category switch
+    public static string Category(AreaCategory category, Func<string, string>? localize = null) => category switch
     {
-        AreaCategory.Region => "область",
-        AreaCategory.RebarGroup => "группа стержней",
-        AreaCategory.Stirrups => "хомуты",
+        AreaCategory.Region => ReportStrings.Get("NormalReport_NameAreaCategoryRegion", localize),
+        AreaCategory.RebarGroup => ReportStrings.Get("NormalReport_NameAreaCategoryRebarGroup", localize),
+        AreaCategory.Stirrups => ReportStrings.Get("NormalReport_NameAreaCategoryStirrups", localize),
         _ => "—",
     };
 
     /// <summary>Вид диаграммы материала.</summary>
-    public static string Diagram(DiagrammType type) => type switch
+    public static string Diagram(DiagrammType type, Func<string, string>? localize = null) => type switch
     {
-        DiagrammType.L2 => "двухлинейная (L2)",
-        DiagrammType.L3 => "трёхлинейная (L3)",
-        DiagrammType.EKB => "криволинейная (ЕКБ / EN 1992 §3.1.5)",
-        DiagrammType.SP63 => "криволинейная (СП 63)",
-        DiagrammType.SP35 => "параболическо-прямоугольная (СП 35 / EN 1992 §3.1.7)",
-        DiagrammType.SP16 => "многосегментная (СП 16)",
-        DiagrammType.Custom => "пользовательская",
+        DiagrammType.L2 => ReportStrings.Get("NormalReport_NameDiagrammTypeL2", localize),
+        DiagrammType.L3 => ReportStrings.Get("NormalReport_NameDiagrammTypeL3", localize),
+        DiagrammType.EKB => ReportStrings.Get("NormalReport_NameDiagrammTypeEKB", localize),
+        DiagrammType.SP63 => ReportStrings.Get("NormalReport_NameDiagrammTypeSP63", localize),
+        DiagrammType.SP35 => ReportStrings.Get("NormalReport_NameDiagrammTypeSP35", localize),
+        DiagrammType.SP16 => ReportStrings.Get("NormalReport_NameDiagrammTypeSP16", localize),
+        DiagrammType.Custom => ReportStrings.Get("NormalReport_NameDiagrammTypeCustom", localize),
         _ => "—",
     };
 
     /// <summary>Статус результата расчёта.</summary>
-    public static string Status(string? status) => status switch
+    public static string Status(string? status, Func<string, string>? localize = null) => status switch
     {
-        "ok" => "выполнен",
-        "partial" => "выполнен частично (есть строки, которые не сошлись или с ошибкой)",
-        "not_converged" => "решение не найдено",
-        "not_passed" => "выполнен, проверка не пройдена",
-        "incomplete" => "выполнен не полностью",
-        "not_applicable" => "не применимо",
-        "error" => "ошибка",
-        "cancelled" => "отменён",
-        "running" => "выполняется",
+        "ok" => ReportStrings.Get("NormalReport_Nameok", localize),
+        "partial" => ReportStrings.Get("NormalReport_Namepartial", localize),
+        "not_converged" => ReportStrings.Get("NormalReport_Namenotconverged", localize),
+        "not_passed" => ReportStrings.Get("NormalReport_Namenotpassed", localize),
+        "incomplete" => ReportStrings.Get("NormalReport_Nameincomplete", localize),
+        "not_applicable" => ReportStrings.Get("NormalReport_Namenotapplicable", localize),
+        "error" => ReportStrings.Get("NormalReport_Nameerror", localize),
+        "cancelled" => ReportStrings.Get("NormalReport_Namecancelled", localize),
+        "running" => ReportStrings.Get("NormalReport_Namerunning", localize),
         null or "" => "—",
         _ => status,
     };

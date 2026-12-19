@@ -9,6 +9,10 @@ namespace OpenCS.Services;
 /// <summary>Строит автономную SVG-карту состояния сечения из данных SectionPlotVM.</summary>
 public sealed class SectionStateSvgExporter
 {
+    /// <summary>Локализация подписей карты в языке отчёта.</summary>
+    public Func<string, string>? Localize { get; init; } = Utilites.Loc.S;
+    string L(string key) => Reporting.ReportStrings.Get("NormalReport_" + key, Localize);
+
     const double Width = 900;
     const double Height = 650;
 
@@ -116,7 +120,7 @@ public sealed class SectionStateSvgExporter
                .AppendLine("\" stroke=\"#334155\" stroke-width=\"2\" stroke-dasharray=\"8 5\"/>");
             var mid = new Point((first.X + last.X) / 2.0, (first.Y + last.Y) / 2.0);
             svg.Append("<text x=\"").Append(F(mid.X + 6)).Append("\" y=\"").Append(F(mid.Y - 6))
-               .AppendLine("\" font-family=\"Segoe UI,Arial,sans-serif\" font-size=\"11\" fill=\"#334155\" paint-order=\"stroke\" stroke=\"white\" stroke-width=\"3\">нейтральная ось</text>");
+               .Append("\" font-family=\"Segoe UI,Arial,sans-serif\" font-size=\"13\" fill=\"#334155\" paint-order=\"stroke\" stroke=\"white\" stroke-width=\"3\">").Append(E(L("Axis"))).Append("</text>");
         }
 
         if (plot.MaxComprData is { } maxCompr)
@@ -181,25 +185,25 @@ public sealed class SectionStateSvgExporter
     /// у арматуры диапазон обычно на порядок шире) и текстовые выноски по экстремумам —
     /// вся числовая информация должна быть видна на самом изображении, т.к. в PDF/DOCX
     /// всплывающие подсказки &lt;title&gt; недоступны.</summary>
-    static void DrawSidebar(StringBuilder svg, SectionPlotVM plot, double concreteMaxAbs, double rebarMaxAbs,
+    void DrawSidebar(StringBuilder svg, SectionPlotVM plot, double concreteMaxAbs, double rebarMaxAbs,
         int maxTensionIndex)
     {
-        string unit = plot.Mode == SectionPlotMode.Stress ? "σ, МПа" : "ε";
+        string unit = plot.Mode == SectionPlotMode.Stress ? L("StressUnit") : "ε";
         double colX = SidebarX0 + 18;
 
-        double y = DrawLegendBlock(svg, colX, 36, "Основной материал, " + unit, "ndsLegendGradientConcrete", concreteMaxAbs);
+        double y = DrawLegendBlock(svg, colX, 36, L("Base") + ", " + unit, "ndsLegendGradientConcrete", concreteMaxAbs);
         if (plot.RebarFibers.Count > 0)
-            y = DrawLegendBlock(svg, colX, y + 24, "Арматура, " + unit, "ndsLegendGradientRebar", rebarMaxAbs);
+            y = DrawLegendBlock(svg, colX, y + 24, L("Bars") + ", " + unit, "ndsLegendGradientRebar", rebarMaxAbs);
 
         double calloutY = y + 30;
         if (plot.MaxComprData is { } maxCompr)
         {
-            DrawCallout(svg, colX, calloutY, "max в осн. материале",
+            DrawCallout(svg, colX, calloutY, L("BaseMax"),
             [
-                $"x = {G4(maxCompr.Pt.X)} мм",
-                $"y = {G4(maxCompr.Pt.Y)} мм",
+                $"x = {G4(maxCompr.Pt.X)} {L("Mm")}",
+                $"y = {G4(maxCompr.Pt.Y)} {L("Mm")}",
                 $"ε = {SignedG4(maxCompr.Eps)}",
-                $"σ = {SignedG4(maxCompr.SigMpa)} МПа"
+                $"σ = {SignedG4(maxCompr.SigMpa)} {L("MPa")}"
             ]);
             calloutY += 108;
         }
@@ -207,14 +211,15 @@ public sealed class SectionStateSvgExporter
         if (maxTensionIndex >= 0)
         {
             var rebar = plot.RebarFibers[maxTensionIndex];
-            DrawCallout(svg, colX, calloutY, "max в арматуре",
+            string group = $"{L("Group")} — {rebar.Group}";
+            DrawCallout(svg, colX, calloutY, L("BarMax"),
             [
-                $"стержень: №{maxTensionIndex + 1}",
-                $"группа: {rebar.Group}",
-                $"x = {G4(rebar.Center.X)} мм",
-                $"y = {G4(rebar.Center.Y)} мм",
+                $"{L("Bar")} №{maxTensionIndex + 1}",
+                group.Length > 22 ? group[..21] + "…" : group,
+                $"x = {G4(rebar.Center.X)} {L("Mm")}",
+                $"y = {G4(rebar.Center.Y)} {L("Mm")}",
                 $"ε = {SignedG4(rebar.Eps)}",
-                $"σ = {SignedG4(rebar.Sigma)} МПа"
+                $"σ = {SignedG4(rebar.Sigma)} {L("MPa")}"
             ]);
         }
     }
@@ -228,7 +233,7 @@ public sealed class SectionStateSvgExporter
 
         svg.Append("<g font-family=\"Segoe UI,Arial,sans-serif\" fill=\"#334155\">");
         svg.Append("<text x=\"").Append(F(colX)).Append("\" y=\"").Append(F(titleY))
-           .Append("\" font-size=\"11\" font-weight=\"600\">").Append(E(header)).AppendLine("</text>");
+           .Append("\" font-size=\"12.5\" font-weight=\"600\">").Append(E(header)).AppendLine("</text>");
 
         svg.Append("<rect x=\"").Append(F(colX)).Append("\" y=\"").Append(F(barY))
            .Append("\" width=\"").Append(F(barWidth)).Append("\" height=\"").Append(F(barHeight))
@@ -244,7 +249,7 @@ public sealed class SectionStateSvgExporter
                .Append("\" x2=\"").Append(F(colX + barWidth + 5)).Append("\" y2=\"").Append(F(tickY))
                .AppendLine("\" stroke=\"#334155\" stroke-width=\"1\"/>");
             svg.Append("<text x=\"").Append(F(colX + barWidth + 8)).Append("\" y=\"").Append(F(tickY + 4))
-               .Append("\" font-size=\"11.5\">").Append(SignedG4(value)).AppendLine("</text>");
+               .Append("\" font-size=\"13\">").Append(SignedG4(value)).AppendLine("</text>");
         }
         svg.AppendLine("</g>");
         return barY + barHeight;
@@ -257,7 +262,7 @@ public sealed class SectionStateSvgExporter
            .Append("\" font-size=\"12.5\" font-weight=\"600\">").Append(E(header)).AppendLine("</text>");
         for (int i = 0; i < lines.Length; i++)
             svg.Append("<text x=\"").Append(F(x)).Append("\" y=\"").Append(F(y + 18 + i * 16))
-               .Append("\" font-size=\"12\">").Append(E(lines[i])).AppendLine("</text>");
+               .Append("\" font-size=\"13\">").Append(E(lines[i])).AppendLine("</text>");
         svg.AppendLine("</g>");
     }
 
@@ -285,7 +290,7 @@ public sealed class SectionStateSvgExporter
            .Append("\" stroke-width=\"").Append(F(width)).AppendLine("\"/>");
     }
 
-    static void DrawAxes(StringBuilder svg, Func<Point, Point> map,
+    void DrawAxes(StringBuilder svg, Func<Point, Point> map,
         double minX, double maxX, double minY, double maxY)
     {
         double xStep = NiceStep((maxX - minX) / 5.0);
@@ -340,10 +345,10 @@ public sealed class SectionStateSvgExporter
         double centerY = (topLeft.Y + bottomLeft.Y) / 2.0;
         svg.Append("<g font-family=\"Segoe UI,Arial,sans-serif\" font-size=\"14\" fill=\"#334155\">")
             .Append("<text data-axis-title=\"x\" x=\"").Append(F((bottomLeft.X + bottomRight.X) / 2.0))
-            .Append("\" y=\"").Append(F(bottomLeft.Y + 38)).AppendLine("\" text-anchor=\"middle\">x, мм</text>")
+            .Append("\" y=\"").Append(F(bottomLeft.Y + 38)).Append("\" text-anchor=\"middle\">").Append(E(L("Xmm"))).Append("</text>")
             .Append("<text data-axis-title=\"y\" x=\"18\" y=\"").Append(F(centerY))
             .Append("\" text-anchor=\"middle\" transform=\"rotate(-90 18 ").Append(F(centerY))
-            .AppendLine(")\">y, мм</text></g>");
+            .Append(")\">").Append(E(L("Ymm"))).Append("</text></g>");
     }
 
     static double NiceStep(double raw)

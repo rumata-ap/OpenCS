@@ -25,6 +25,32 @@ public sealed class StrainStateReportProviderTests
         }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void IncompleteSnapshot_DoesNotInventMatrixOrBarValues(bool converged)
+    {
+        var task = new CalcTask { Kind = "strain_state" };
+        var result = new CalcResult
+        {
+            DataJson = $$"""
+                {"converged":{{(converged ? "true" : "false")}}, "e0":0, "ky":0, "kz":0,
+                 "stiffness":{"d11":123}, "rebar":[{"num":1,"eps":0}]}
+                """
+        };
+        var doc = new StrainStateReportProvider().Build(new ReportContext(task, result));
+        var steps = doc.Blocks.OfType<ReportCalculationStep>().ToArray();
+        if (converged)
+        {
+            Assert.Equal("strain-42", Assert.Single(steps).StepId);
+            var bars = doc.Blocks.OfType<ReportTable>().Single(t => t.Headers.Contains("ε"));
+            Assert.Equal("—", bars.Rows[0][4]);
+            Assert.Equal("0", bars.Rows[0][3]);
+        }
+        else Assert.Empty(steps);
+        Assert.DoesNotContain(doc.Blocks.OfType<ReportHeading>(), h => h.Text == "Якобиан Ньютона");
+    }
+
     [Fact]
     public void Provider_BuildsSp63SectionsAndFormulas()
     {
@@ -85,20 +111,23 @@ public sealed class StrainStateReportProviderTests
             }));
 
         var headings = document.Blocks.OfType<ReportHeading>().Select(x => x.Text).ToList();
-        var formulaBlocks = document.Blocks.OfType<ReportFormula>().ToList();
-        var formulas = formulaBlocks.Select(x => x.Reference).ToList();
+        var formulaBlocks = document.Blocks.OfType<ReportCalculationStep>().Where(x => x.StepId.StartsWith("strain-")).ToList();
+        var formulas = formulaBlocks.Select(x => x.Reference.Replace("СП 63 ", "")).ToList();
 
         Assert.Contains("Исходные данные", headings);
         Assert.Contains("Плоскость деформаций", headings);
         Assert.Contains("Матрица жёсткости по СП 63", headings);
         Assert.Contains("Якобиан Ньютона", headings);
+        Assert.All(formulaBlocks, x => Assert.True(x.DisplayMath));
+        Assert.Contains("-0.0156", formulaById("strain-39").Result.Source);
+        ReportCalculationStep formulaById(string id) => formulaBlocks.Single(x => x.StepId == id);
         Assert.Contains("(8.26)", formulas);
         Assert.Contains("(8.42)", formulas);
         Assert.Contains("(8.47)", formulas);
-        var formulaByReference = formulaBlocks.ToDictionary(x => x.Reference);
-        Assert.Contains("D<sub>22</sub>", formulaByReference["(8.43)"].Formula);
-        Assert.Contains("D<sub>12</sub>", formulaByReference["(8.44)"].Formula);
-        Assert.Contains("D<sub>13</sub>", formulaByReference["(8.45)"].Formula);
+        var formulaByReference = formulaBlocks.ToDictionary(x => x.Reference.Replace("СП 63 ", ""));
+        Assert.Contains("D_{22}", formulaByReference["(8.43)"].Formula.Source);
+        Assert.Contains("D_{12}", formulaByReference["(8.44)"].Formula.Source);
+        Assert.Contains("D_{13}", formulaByReference["(8.45)"].Formula.Source);
         Assert.Equal(2, document.Blocks.OfType<ReportImage>().Count());
         Assert.Contains("Влияние прогиба", headings);
         Assert.Contains("Преднапряжение", headings);

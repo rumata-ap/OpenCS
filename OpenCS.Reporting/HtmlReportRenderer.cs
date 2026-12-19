@@ -13,7 +13,7 @@ public sealed class HtmlReportRenderer
         ArgumentNullException.ThrowIfNull(document);
         var html = new StringBuilder();
         html.AppendLine("<!doctype html>");
-        html.AppendLine("<html lang=\"ru\"><head><meta charset=\"utf-8\">");
+        html.Append("<html lang=\"").Append(document.Language).AppendLine("\"><head><meta charset=\"utf-8\">");
         html.Append("<title>").Append(E(document.Title)).AppendLine("</title>");
         html.AppendLine("<style>");
         html.AppendLine(Css);
@@ -198,6 +198,8 @@ public sealed class HtmlReportRenderer
             @page { size:A4; margin:15mm; }
             .report { width:100%; padding:0; print-color-adjust:exact; }
             table { break-inside:auto; page-break-inside:auto; }
+            table:not(:has(tbody > tr:nth-child(9))) { break-inside:avoid; }
+            h1, h2, h3, thead { break-after:avoid; }
             tr { break-inside:avoid; }
             .formula-substitution { font-size:10pt; }
         }

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Globalization;
 using CScore;
 
@@ -21,12 +22,12 @@ public sealed class StrainStateReportProvider(Func<string, string>? localize = n
         ArgumentNullException.ThrowIfNull(task);
         ArgumentNullException.ThrowIfNull(result);
         var data = StrainStateReportData.Parse(result.DataJson);
-        if (!data.Converged || !NormalSectionSummary.HasPlane(result.DataJson)) return [];
+        if (result.Status is "error" or "not_converged" || !data.Converged || !NormalSectionSummary.HasPlane(result.DataJson)) return [];
         var plane = new Kurvature { e0 = data.E0, ky = data.Ky, kz = data.Kz };
         return
         [
-            new("strain", "Карта деформаций ε", plane, task.CalcType, ReportImageMode.Strain),
-            new("stress", "Карта напряжений σ", plane, task.CalcType, ReportImageMode.Stress)
+            new("strain", L("Strain"), plane, task.CalcType, ReportImageMode.Strain),
+            new("stress", L("Stress"), plane, task.CalcType, ReportImageMode.Stress)
         ];
     }
 
@@ -39,216 +40,185 @@ public sealed class StrainStateReportProvider(Func<string, string>? localize = n
 
         var task = context.Task;
         var data = StrainStateReportData.Parse(context.Result.DataJson);
-        string title = string.IsNullOrWhiteSpace(task.Tag)
-            ? "Расчётное обоснование НДС"
-            : $"Расчётное обоснование НДС — {task.Tag}";
-
-        var document = new ReportDocument(title);
-        var summary = new NormalSectionSummary(document, context, localize);
-        if (summary.HasError()) return document;
+        var doc = new ReportDocument(L("Title") + (string.IsNullOrWhiteSpace(task.Tag) ? "" : $" — {task.Tag}"), localize);
+        var summary = new NormalSectionSummary(doc, context, localize);
+        if (summary.HasError()) return doc;
         summary.Write(data);
-        SectionReportSections.Identification(document, context,
-            "координаты и размеры — м; координаты арматуры — мм; площади — м²; ε — безразмерная; κ — 1/м; σ и E — МПа; N — кН; M — кН·м; D — кН·м²/кН");
-        document
-            .Add(new ReportHeading(1, "Исходные данные"))
+        using var snapshot = JsonDocument.Parse(context.Result.DataJson);
+        var root = snapshot.RootElement;
+        SectionReportSections.Identification(doc, context, L("Units"), localize);
+        doc.Add(new ReportHeading(1, L("Input")))
             .Add(new ReportKeyValueTable(
             [
-                ("Вид расчёта", ReportNames.Calc(task.CalcType)),
-                ("Статус", ReportNames.Status(context.Result.Status)),
-                ("Сходимость", data.Converged ? "достигнута" : "не достигнута"),
-                ("Итерации Ньютона", data.Iterations.ToString(CultureInfo.InvariantCulture)),
-                ("Невязка, кН", Force(data.Residual)),
-                ("Версия формул", data.FormulaVersion)
-            ], "Параметр", "Значение"))
-            .Add(new ReportTable(
-                ["Величина", "Целевое значение", "Результат"],
-                [
-                    (IReadOnlyList<string>)["N, кН", Force(data.TargetN), Force(data.ResultN)],
-                    (IReadOnlyList<string>)["Mx, кН·м", Moment(data.TargetMx), Moment(data.ResultMx)],
-                    (IReadOnlyList<string>)["My, кН·м", Moment(data.TargetMy), Moment(data.ResultMy)]
-                ]))
-            .Add(new ReportHeading(1, "Плоскость деформаций"))
-            .Add(new ReportFormula(
-                "(8.29)",
-                $"{Sub("ε", "bi")} = {Sub("ε", "0")} + {Sub("κ", "y")}·{Sub("y", "bi")} + {Sub("κ", "z")}·{Sub("x", "bi")}",
-                $"{Sub("ε", "0")} = {F(data.E0)}; {Sub("κ", "y")} = {Curvature(data.Ky)}; {Sub("κ", "z")} = {Curvature(data.Kz)}",
-                $"бетон: {Sub("ε", "min")} = {F(data.Extrema.ConcreteMin)}, {Sub("ε", "max")} = {F(data.Extrema.ConcreteMax)}"))
-            .Add(new ReportFormula(
-                "(8.30)",
-                $"{Sub("ε", "si")} = {Sub("ε", "0")} + {Sub("κ", "y")}·{Sub("y", "si")} + {Sub("κ", "z")}·{Sub("x", "si")}",
-                $"{Sub("ε", "0")} = {F(data.E0)}; {Sub("κ", "y")} = {Curvature(data.Ky)}; {Sub("κ", "z")} = {Curvature(data.Kz)}",
-                $"арматура: {Sub("ε", "min")} = {F(data.Extrema.SteelMin)}, {Sub("ε", "max")} = {F(data.Extrema.SteelMax)}"))
-            .Add(new ReportFormula(
-                "(8.31)", $"{Sub("σ", "bi")} = {Sub("E", "b")}·{Sub("ν", "b")}·{Sub("ε", "bi")}",
-                "напряжение бетона определяется диаграммой σ(ε)", "учтено в интеграле равновесия"))
-            .Add(new ReportFormula(
-                "(8.32)", $"{Sub("σ", "si")} = {Sub("E", "s")}·{Sub("ν", "s")}·{Sub("ε", "si")}",
-                "напряжение арматуры определяется диаграммой σ(ε)", "учтено в интеграле равновесия"))
-            .Add(new ReportFormula(
-                "(8.35)–(8.36)",
-                $"{Sub("ν", "b")} = {Sub("σ", "b")}/({Sub("E", "b")}·{Sub("ε", "b")});  {Sub("ν", "s")} = {Sub("σ", "s")}/({Sub("E", "s")}·{Sub("ε", "s")})",
-                "коэффициенты определяются текущим участком диаграммы", "использованы текущие секущие модули"))
-            .Add(new ReportFormula(
-                "(8.37)–(8.38)",
-                $"{Sub("ε", "b,min")} ≤ {Sub("ε", "bi")} ≤ {Sub("ε", "b,max")};  {Sub("ε", "s,min")} ≤ {Sub("ε", "si")} ≤ {Sub("ε", "s,max")}",
-                "предельные деформации задаются характеристиками материалов", "проверка выполняется по диаграммам материалов"))
-            .Add(new ReportHeading(1, "Проверка равновесия"))
-            .Add(new ReportFormula(
-                "(8.26)",
-                $"{Sub("M", "x")} = Σ({Sub("σ", "b")}·{Sub("A", "b")}·{Sub("y", "b")}) + Σ({Sub("σ", "s")}·{Sub("A", "s")}·{Sub("y", "s")})",
-                $"{Sub("M", "x")} = {F(data.ResultMx)}", $"{Sub("M", "x")} = {F(data.Equilibrium.Mx)} кН·м"))
-            .Add(new ReportFormula(
-                "(8.27)",
-                $"{Sub("M", "y")} = Σ({Sub("σ", "b")}·{Sub("A", "b")}·{Sub("x", "b")}) + Σ({Sub("σ", "s")}·{Sub("A", "s")}·{Sub("x", "s")})",
-                $"{Sub("M", "y")} = {F(data.ResultMy)}", $"{Sub("M", "y")} = {F(data.Equilibrium.My)} кН·м"))
-            .Add(new ReportFormula(
-                "(8.28)", $"N = Σ({Sub("σ", "b")}·{Sub("A", "b")}) + Σ({Sub("σ", "s")}·{Sub("A", "s")})",
-                $"N = {F(data.ResultN)}", $"N = {F(data.Equilibrium.N)} кН"));
+                (L("Iterations"), V(root, "iterations")),
+                (L("Residual"), V(root, "residual")),
+                (L("Version"), SectionReportSections.ValueOrDash(data.FormulaVersion))
+            ], L("Parameter"), L("Value")))
+            .Add(new ReportTable([L("Quantity"), L("Target"), L("Result")],
+                new[] { "N", "Mx", "My" }.Select(s => (IReadOnlyList<string>)[
+                    s + ", " + L(s == "N" ? "Force" : "Moment"),
+                    V(root, s + "_target"), V(root, s + "_result")]).ToList()));
+        if (!data.Converged || context.Result.Status == "not_converged") return doc;
 
-        var d = data.Stiffness;
-        document
-            .Add(new ReportHeading(1, "Матрица жёсткости по СП 63"))
-            .Add(new ReportParagraph($"Источник интегрирования: {d.Source}. Порядок матрицы: [Mx, My, N] × [κy, κz, ε₀]."))
-            .Add(new ReportParagraph("Размерности D: D11, D12, D22 — кН·м²; D13, D23 — кН·м; D33 — кН. Поэтому произведения D·[κy, κz, ε₀] дают соответственно [кН·м, кН·м, кН]."))
-            .Add(new ReportFormula(
-                "(8.39)",
-                $"{Sub("M", "x")} = {Sub("D", "11")}·{Sub("κ", "y")} + {Sub("D", "12")}·{Sub("κ", "z")} + {Sub("D", "13")}·{Sub("ε", "0")}",
-                $"{Sub("M", "x")} = {F(d.D11)}·{Sub("κ", "y")} + {F(d.D12)}·{Sub("κ", "z")} + {F(d.D13)}·{Sub("ε", "0")}",
-                $"{Sub("M", "x")} = {F(data.Equilibrium.Mx)} кН·м"))
-            .Add(new ReportFormula(
-                "(8.40)",
-                $"{Sub("M", "y")} = {Sub("D", "12")}·{Sub("κ", "y")} + {Sub("D", "22")}·{Sub("κ", "z")} + {Sub("D", "23")}·{Sub("ε", "0")}",
-                $"{Sub("M", "y")} = {F(d.D12)}·{Sub("κ", "y")} + {F(d.D22)}·{Sub("κ", "z")} + {F(d.D23)}·{Sub("ε", "0")}",
-                $"{Sub("M", "y")} = {F(data.Equilibrium.My)} кН·м"))
-            .Add(new ReportFormula(
-                "(8.41)",
-                $"N = {Sub("D", "13")}·{Sub("κ", "y")} + {Sub("D", "23")}·{Sub("κ", "z")} + {Sub("D", "33")}·{Sub("ε", "0")}",
-                $"N = {F(d.D13)}·{Sub("κ", "y")} + {F(d.D23)}·{Sub("κ", "z")} + {F(d.D33)}·{Sub("ε", "0")}",
-                $"N = {F(data.Equilibrium.N)} кН"))
-            .Add(new ReportTable(
-                ["Элемент", "Формула СП 63", "Результат"],
-                [
-                    (IReadOnlyList<string>)["D11", "Σ(E_bν_bA_by²) + Σ(E_sν_sA_sy²)", F(d.D11)],
-                    (IReadOnlyList<string>)["D12", "Σ(E_bν_bA_bx_by) + Σ(E_sν_sA_sx_sy)", F(d.D12)],
-                    (IReadOnlyList<string>)["D13", "Σ(E_bν_bA_by) + Σ(E_sν_sA_sy)", F(d.D13)],
-                    (IReadOnlyList<string>)["D22", "Σ(E_bν_bA_bx²) + Σ(E_sν_sA_sx²)", F(d.D22)],
-                    (IReadOnlyList<string>)["D23", "Σ(E_bν_bA_bx) + Σ(E_sν_sA_sx)", F(d.D23)],
-                    (IReadOnlyList<string>)["D33", "Σ(E_bν_bA_b) + Σ(E_sν_sA_s)", F(d.D33)]
-                ]))
-            .Add(new ReportFormula(
-                "(8.42)",
-                $"{Sub("D", "11")} = Σ({Sub("E", "b")}{Sub("ν", "b")}{Sub("A", "b")}{Sup(Sub("y", "b"), "2")}) + Σ({Sub("E", "s")}{Sub("ν", "s")}{Sub("A", "s")}{Sup(Sub("y", "s"), "2")})",
-                $"источник: {d.Source}", $"{Sub("D", "11")} = {F(d.D11)}"))
-            .Add(new ReportFormula(
-                "(8.43)",
-                $"{Sub("D", "22")} = Σ({Sub("E", "b")}{Sub("ν", "b")}{Sub("A", "b")}{Sup(Sub("x", "b"), "2")}) + Σ({Sub("E", "s")}{Sub("ν", "s")}{Sub("A", "s")}{Sup(Sub("x", "s"), "2")})",
-                $"источник: {d.Source}", $"{Sub("D", "22")} = {F(d.D22)}"))
-            .Add(new ReportFormula(
-                "(8.44)",
-                $"{Sub("D", "12")} = Σ({Sub("E", "b")}{Sub("ν", "b")}{Sub("A", "b")}{Sub("x", "b")}{Sub("y", "b")}) + Σ({Sub("E", "s")}{Sub("ν", "s")}{Sub("A", "s")}{Sub("x", "s")}{Sub("y", "s")})",
-                $"источник: {d.Source}", $"{Sub("D", "12")} = {F(d.D12)}"))
-            .Add(new ReportFormula(
-                "(8.45)",
-                $"{Sub("D", "13")} = Σ({Sub("E", "b")}{Sub("ν", "b")}{Sub("A", "b")}{Sub("y", "b")}) + Σ({Sub("E", "s")}{Sub("ν", "s")}{Sub("A", "s")}{Sub("y", "s")})",
-                $"источник: {d.Source}", $"{Sub("D", "13")} = {F(d.D13)}"))
-            .Add(new ReportFormula(
-                "(8.46)",
-                $"{Sub("D", "23")} = Σ({Sub("E", "b")}{Sub("ν", "b")}{Sub("A", "b")}{Sub("x", "b")}) + Σ({Sub("E", "s")}{Sub("ν", "s")}{Sub("A", "s")}{Sub("x", "s")})",
-                $"источник: {d.Source}", $"{Sub("D", "23")} = {F(d.D23)}"))
-            .Add(new ReportFormula(
-                "(8.47)",
-                $"{Sub("D", "33")} = Σ({Sub("E", "b")}{Sub("ν", "b")}{Sub("A", "b")}) + Σ({Sub("E", "s")}{Sub("ν", "s")}{Sub("A", "s")})",
-                $"источник: {d.Source}", $"{Sub("D", "33")} = {F(d.D33)}"));
-
+        bool planeKnown = NormalSectionSummary.HasPlane(context.Result.DataJson);
+        if (planeKnown)
+        {
+            doc.Add(new ReportHeading(1, L("PlaneTitle"))).Add(new ReportParagraph(L("Axes")));
+            foreach (var request in DescribeImages(task, context.Result))
+                if (context.Images.TryGetValue(request.Key, out var svg))
+                    doc.Add(new ReportImage(request.Title, svg));
+        }
+        if (root.TryGetProperty("extrema", out var e) && e.ValueKind == JsonValueKind.Object)
+        {
+            doc.Add(new ReportTable([L("Material"), "ε min", "ε max"],
+            [
+                (IReadOnlyList<string>)[L("Concrete"), V(e, "eps_b_min"), V(e, "eps_b_max")],
+                [L("Steel"), V(e, "eps_s_min"), V(e, "eps_s_max")]
+            ])).Add(new ReportParagraph(L("Limits")));
+        }
+        AddBars(doc, root, data, planeKnown);
+        AddEquilibrium(doc, root, data, planeKnown);
         var j = data.Jacobian;
-        document
-            .Add(new ReportHeading(1, "Якобиан Ньютона"))
-            .Add(new ReportParagraph($"Строки: [{string.Join(", ", j.Rows)}]; столбцы: [{string.Join(", ", j.Columns)}]; схема: {j.Scheme}; h = {F(j.Step)}."))
-            .Add(new ReportParagraph("Размерности якобиана: строки N — кН, Mx/My — кН·м; столбцы ε₀ — безразмерный, κy/κz — 1/м. Размерность каждой производной определяется парой строки и столбца."))
-            .Add(new ReportTable(["", "ε₀", "κy", "κz"], JacobianRows(j)));
-
-        AddExtendedSummary(document, context, data);
-
-        if (!data.Converged)
-            document.Add(new ReportWarning("Расчёт не достиг заданного критерия сходимости; результаты требуют инженерной проверки."));
-        if (context.Images.TryGetValue("strain", out var strainSvg))
-            document.Add(new ReportImage("Карта деформаций ε", strainSvg));
-        if (context.Images.TryGetValue("stress", out var stressSvg))
-            document.Add(new ReportImage("Карта напряжений σ", stressSvg));
-        return document;
+        if (j?.Values is { Length: 3 } && j.Columns is { Length: 3 } && j.Rows is { Length: 3 }
+            && j.Values.All(row => row?.Length == 3))
+            doc.Add(new ReportHeading(1, L("Jacobian")))
+                .Add(new ReportParagraph(L("JacobianNote") + $" {j.Scheme}, h = {V(root.GetProperty("jacobian"), "h")}"))
+                .Add(new ReportTable(["", .. j.Columns.Select(Column)], j.Values.Select((row, i) =>
+                    (IReadOnlyList<string>)[j.Rows[i], .. row.Select(F)]).ToList()));
+        SectionReportSections.Eta(doc, data.Eta, localize);
+        SectionReportSections.Prestress(doc, data.Prestress, localize);
+        if (context.Section is { } section && planeKnown)
+        {
+            var plane = new Kurvature { e0 = data.E0, ky = data.Ky, kz = data.Kz };
+            doc.Add(new ReportParagraph(L("Current")));
+            SectionReportSections.Stiffness(doc, section, plane, task.CalcType, localize);
+            SectionReportSections.Geometry(doc, section, plane, localize);
+            SectionReportSections.MaterialsAndDiagrams(doc, section, task.CalcType, plane, localize);
+        }
+        else if (context.Section == null) doc.Add(new ReportWarning(L("NoSection")));
+        return doc;
     }
 
-    static void AddExtendedSummary(ReportDocument document, ReportContext context,
-        StrainStateReportData data)
+    static string Column(string key) => key switch
     {
-        document.Add(new ReportHeading(1, "Сводка результата"))
-            .Add(new ReportKeyValueTable(
-            [
-                ("Плоскость деформаций", $"ε₀ = {F(data.E0)}; κy = {Curvature(data.Ky)}; κz = {Curvature(data.Kz)}"),
-                ("Бетон, εmin…εmax", $"{F(data.Extrema.ConcreteMin)} … {F(data.Extrema.ConcreteMax)}"),
-                ("Арматура, εmin…εmax", $"{F(data.Extrema.SteelMin)} … {F(data.Extrema.SteelMax)}"),
-                ("Сходимость", $"{data.Iterations} итераций; невязка {Force(data.Residual)}")
-            ], "Параметр", "Значение"));
+        "e0" => "ε₀",
+        "ky" => "κy",
+        "kz" => "κz",
+        _ => key
+    };
 
-        var plane = new Kurvature { e0 = data.E0, ky = data.Ky, kz = data.Kz };
-        SectionReportSections.Eta(document, data.Eta);
-        SectionReportSections.Prestress(document, data.Prestress);
-        SectionReportSections.Stiffness(document, context.Section, plane, context.Task.CalcType);
-        if (context.Section is { } section)
-        {
-            SectionReportSections.Rebar(document, section, plane, context.Task.CalcType);
-            SectionReportSections.Geometry(document, section, plane);
-            SectionReportSections.MaterialsAndDiagrams(document, section, context.Task.CalcType, plane);
-            return;
-        }
-
-        var rebar = data.Rebar.Select(ToReportRebar).ToList();
-        if (rebar.Count > 0)
-        {
-            document.Add(new ReportHeading(1, "Арматура"))
-                .Add(new ReportParagraph("Координаты и размеры стержней — мм; площадь — мм²; ε — безразмерная; σ и Eсек — МПа."))
-                .Add(new ReportTable(
-                    ["№", "Группа", "Материал", "x, мм", "y, мм", "d, мм"],
-                    rebar.Select(row => (IReadOnlyList<string>)[
-                        row.Num.ToString(CultureInfo.InvariantCulture), row.Group, row.Material,
-                        F(row.Xmm), F(row.Ymm), F(row.DiameterMm)]).ToList()))
-                .Add(new ReportTable(
-                    ["№", "Группа", "A, мм²", "ε", "σ, МПа", "Eсек, МПа"],
-                    rebar.Select(row => (IReadOnlyList<string>)[
-                        row.Num.ToString(CultureInfo.InvariantCulture), row.Group, F(row.AreaMm2),
-                        F(row.Eps), F(row.SigmaMpa), F(row.SecantModulusMpa)]).ToList()));
-        }
-        SectionReportSections.SectionMissingWarning(document);
-    }
-
-    static ReportRebarRow ToReportRebar(StrainStateRebarData row)
-        => new(row.Num, row.Group, row.Material, row.Xmm, row.Ymm, row.DiameterMm, row.AreaMm2,
-            row.Eps, row.SigmaMpa,
-            Math.Abs(row.Eps) > 1e-20 ? Math.Abs(row.SigmaMpa / row.Eps) : 0);
-
-    sealed record ReportRebarRow(int Num, string Group, string Material, double Xmm, double Ymm,
-        double DiameterMm, double AreaMm2, double Eps, double SigmaMpa, double SecantModulusMpa);
-
-    static IReadOnlyList<IReadOnlyList<string>> JacobianRows(StrainStateJacobianData jacobian)
-    {
-        var rows = new List<IReadOnlyList<string>>();
-        for (int i = 0; i < jacobian.Values.Length; i++)
-        {
-            var values = jacobian.Values[i];
-            rows.Add([
-                i < jacobian.Rows.Length ? jacobian.Rows[i] : $"row {i + 1}",
-                values.Length > 0 ? F(values[0]) : "—",
-                values.Length > 1 ? F(values[1]) : "—",
-                values.Length > 2 ? F(values[2]) : "—"
-            ]);
-        }
-        return rows;
-    }
-
+    string L(string key) => ReportStrings.Get("NormalReport_" + key, localize);
     static string F(double value) => SectionReportSections.F(value);
-    static string Force(double value) => $"{F(value)} кН";
-    static string Moment(double value) => $"{F(value)} кН·м";
-    static string Curvature(double value) => $"{F(value)} 1/м";
-    static string Sub(string symbol, string sub) => SectionReportSections.Sub(symbol, sub);
-    static string Sup(string symbol, string sup) => SectionReportSections.Sup(symbol, sup);
+    static string V(JsonElement obj, string key) =>
+        obj.ValueKind == JsonValueKind.Object && obj.TryGetProperty(key, out var v)
+            && v.ValueKind == JsonValueKind.Number ? F(v.GetDouble()) : "—";
+
+    void Step(ReportDocument doc, int n, string label, string formula,
+        string substitution, string result, string unit = "")
+        => doc.Add(new ReportCalculationStep
+        {
+            StepId = "strain-" + n, Title = L(label), DisplayMath = true,
+            Reference = L("Code") + " " + (n switch
+            {
+                30 => "(8.29)–(8.30)",
+                36 => "(8.31)–(8.32), (8.35)–(8.36)",
+                _ => $"(8.{n})"
+            }),
+            Unit = unit, Formula = ReportMathExpression.Latex(formula),
+            Substitution = ReportMathExpression.Latex(substitution),
+            Result = ReportMathExpression.Latex(result)
+        });
+
+    void AddBars(ReportDocument doc, JsonElement root, StrainStateReportData data, bool planeKnown)
+    {
+        if (!root.TryGetProperty("rebar", out var bars) || bars.ValueKind != JsonValueKind.Array || bars.GetArrayLength() == 0) return;
+        var positions = new List<IReadOnlyList<string>>();
+        var states = new List<IReadOnlyList<string>>();
+        StrainStateRebarData? sample = null;
+        for (int i = 0; i < bars.GetArrayLength(); i++)
+        {
+            var b = bars[i];
+            var bar = data.Rebar[i];
+            if (bar == null) continue;
+            positions.Add([V(b, "num"), bar.Group, bar.Material, V(b, "x_mm"), V(b, "y_mm"), V(b, "diameter_mm")]);
+            states.Add([V(b, "num"), bar.Group, V(b, "area_mm2"), V(b, "eps"), V(b, "sigma_mpa"), V(b, "e_sec_mpa")]);
+            if (new[] { "num", "x_mm", "y_mm", "eps", "sigma_mpa" }.All(k => V(b, k) != "—")
+                && Math.Abs(bar.Eps) > Math.Abs(sample?.Eps ?? 0)) sample = bar;
+        }
+        doc.Add(new ReportHeading(1, L("Bars")))
+            .Add(new ReportTable(["№", L("Group"), L("Material"), L("Xmm"), L("Ymm"), L("Dmm")], positions))
+            .Add(new ReportTable(["№", L("Group"), L("Area"), "ε", L("StressUnit"), L("SecantUnit")], states));
+        if (sample is not { } r) return;
+        doc.Add(new ReportParagraph(L("BarNote") + " " + r.Num));
+        if (planeKnown)
+        {
+            double x = r.Xmm / 1000, y = r.Ymm / 1000;
+            Step(doc, 30, "PlaneTitle", @"\varepsilon(x,y)=\varepsilon_0+\kappa_y y+\kappa_z x",
+                $@"{F(data.E0)}+({F(data.Ky)})\cdot({F(y)})+({F(data.Kz)})\cdot({F(x)})",
+                $@"\varepsilon(x,y)={F(data.E0 + data.Ky*y + data.Kz*x)}");
+        }
+        Step(doc, 36, "SecantBar", @"E_{s,sec}=E_s\nu_s=\frac{\sigma_s}{\varepsilon_s}",
+            $@"E_{{s,sec}}=\frac{{{F(r.SigmaMpa)}}}{{{F(r.Eps)}}}",
+            $@"E_{{s,sec}}={F(r.SigmaMpa/r.Eps)}", L("MPa"));
+    }
+
+    void AddEquilibrium(ReportDocument doc, JsonElement root, StrainStateReportData data, bool planeKnown)
+    {
+        root.TryGetProperty("equilibrium", out var eq);
+        if (eq.ValueKind == JsonValueKind.Object)
+        {
+            doc.Add(new ReportHeading(1, L("Integral"))).Add(new ReportParagraph(L("IntegralNote")));
+            Integral("M_x", "mx", "Mx_target", "y_i", 26);
+            Integral("M_y", "my", "My_target", "x_i", 27);
+            Integral("N", "n", "N_target", "", 28);
+        }
+
+        void Integral(string symbol, string key, string target, string arm, int n)
+        {
+            if (V(eq, key) == "—" || V(root, target) == "—") return;
+            double actual = eq.GetProperty(key).GetDouble(), load = root.GetProperty(target).GetDouble();
+            Step(doc, n, "Integral", $@"{symbol}=\sum_i \sigma_i A_i {arm}",
+                $@"\Delta {symbol}={F(actual)}-({F(load)})", $@"\Delta {symbol}={F(actual-load)}",
+                L(n == 28 ? "Force" : "Moment"));
+        }
+
+        if (!root.TryGetProperty("stiffness", out var d) || d.ValueKind != JsonValueKind.Object) return;
+        doc.Add(new ReportHeading(1, L("Matrix")))
+            .Add(new ReportParagraph(L("MatrixNote") + " " + data.Stiffness.Source));
+        Coefficient("11", "y_i^2", 42, "EI");
+        Coefficient("22", "x_i^2", 43, "EI");
+        Coefficient("12", "x_i y_i", 44, "EI");
+        Coefficient("13", "y_i", 45, "Moment");
+        Coefficient("23", "x_i", 46, "Moment");
+        Coefficient("33", "", 47, "Force");
+        if (!planeKnown) return;
+        doc.Add(new ReportParagraph(L("ProductNote")));
+        Product("M_x", "mx", "11", "12", "13", 39);
+        Product("M_y", "my", "12", "22", "23", 40);
+        Product("N", "n", "13", "23", "33", 41);
+
+        void Coefficient(string index, string arm, int n, string unit)
+        {
+            string v = V(d, "d" + index);
+            if (v == "—") return;
+            Step(doc, n, "Coefficient", $@"D_{{{index}}}=\sum_i E_i\nu_i A_i {arm}",
+                @"E_i\nu_i=E_{i,sec}", $"D_{{{index}}}={v}", L(unit));
+        }
+
+        void Product(string symbol, string key, string a, string b, string c, int n)
+        {
+            if (new[] { a, b, c }.Any(i => V(d, "d" + i) == "—")) return;
+            double D(string i) => d.GetProperty("d" + i).GetDouble();
+            double u = D(a) * data.Ky, v = D(b) * data.Kz, w = D(c) * data.E0;
+            string terms = $@"{F(D(a))}\cdot({F(data.Ky)})+{F(D(b))}\cdot({F(data.Kz)})+{F(D(c))}\cdot({F(data.E0)})";
+            // Для косого изгиба длинное произведение не помещается на листе.
+            if (terms.Length > 78) terms = $"{F(u)}+({F(v)})+({F(w)})";
+            string delta = V(eq, key) == "—" ? "" :
+                $@",\quad \Delta_{{int}}={F(u+v+w-eq.GetProperty(key).GetDouble())}";
+            Step(doc, n, "Product",
+                $@"{symbol}^D=D_{{{a}}}\kappa_y+D_{{{b}}}\kappa_z+D_{{{c}}}\varepsilon_0",
+                $@"{symbol}^D={terms}", $@"{symbol}^D={F(u+v+w)}{delta}",
+                L(n == 41 ? "Force" : "Moment"));
+        }
+    }
 }

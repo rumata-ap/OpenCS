@@ -7,6 +7,9 @@ namespace OpenCS.Reporting;
 /// <summary>Типизированный контракт результата определения момента трещинообразования.</summary>
 public sealed class CrackingReportData
 {
+    /// <summary>Сходимость отдельного поиска трещинообразования при центральном растяжении.</summary>
+    [JsonPropertyName("N_crc_converged")] public bool? AxialConverged { get; set; }
+
     /// <summary>Признак сходимости поиска момента трещинообразования.</summary>
     [JsonPropertyName("converged")] public bool Converged { get; set; }
     /// <summary>Продольная сила, кН.</summary>

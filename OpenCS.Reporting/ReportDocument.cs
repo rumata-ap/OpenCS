@@ -45,6 +45,14 @@ public sealed class ReportDocument
     internal bool HasDisplayMath => Blocks.OfType<ReportCalculationStep>()
         .Any(s => s.DisplayMath);
 
+    /// <summary>Язык автоматических подписей и разметки документа.</summary>
+    internal string Language { get; } = "ru";
+
+    internal ReportDocument(string title, Func<string, string>? localize) : this(title)
+    {
+        if (ReportStrings.Get("NormalReport_Language", localize) == "en") Language = "en";
+    }
+
     /// <summary>Заголовок документа.</summary>
     public string Title { get; }
 

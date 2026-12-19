@@ -1,6 +1,7 @@
 namespace OpenCS.Reporting;
 
-internal static class ReportStrings
+/// <summary>Строки отчёта с русским словарём по умолчанию для автономного экспорта.</summary>
+public static class ReportStrings
 {
     static readonly Lazy<Dictionary<string, string>> Russian = new(() =>
     {

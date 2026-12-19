@@ -35,14 +35,14 @@ public sealed class CrackingReportProviderTests
         var result = new CalcResult { TaskId = task.Id, TaskKind = task.Kind, DataJson = CrackingJson };
 
         var document = provider.Build(new ReportContext(task, result));
-        var formulas = document.Blocks.OfType<ReportFormula>().Select(x => x.Reference).ToList();
+        var formulas = document.Blocks.OfType<ReportCalculationStep>().Select(x => x.Reference.Replace("СП 63 ", "")).ToList();
         Assert.Contains("Расчёт по образованию трещин", document.Title);
         Assert.Contains("(8.26)", formulas);
-        Assert.Contains("(8.32)", formulas);
+        Assert.Contains("(8.31)–(8.32)", formulas);
         Assert.Contains(document.Blocks.OfType<ReportTable>(), table =>
             table.Rows.SelectMany(row => row).Any(cell => cell.Contains("27.5")));
-        Assert.Contains(document.Blocks.OfType<ReportFormula>(), formula =>
-            formula.Formula.Contains("ε") && formula.Substitution.Contains("0.00014963"));
+        Assert.Contains(document.Blocks.OfType<ReportCalculationStep>(), formula =>
+            formula.DisplayMath && formula.Substitution.Source.Contains("0.00014963"));
         Assert.DoesNotContain(document.Blocks.OfType<ReportWarning>(), warning =>
             warning.Text.Contains("момента") || warning.Text.Contains("Плоскость деформаций"));
 
@@ -52,6 +52,19 @@ public sealed class CrackingReportProviderTests
         Assert.Equal(ReportImageMode.Strain, image.Mode);
         Assert.Equal(CalcType.CL, image.Calc);
         _ = new HtmlReportRenderer().Render(document);
+    }
+
+    [Fact]
+    public void FailedAxialSearch_DoesNotConfirmCrackFormation()
+    {
+        var task = new CalcTask { Kind = "cracking" };
+        var result = new CalcResult
+        {
+            DataJson = """{"central_tension":true,"N":100,"N_crc":80,"N_crc_converged":false}"""
+        };
+        var doc = new CrackingReportProvider().Build(new ReportContext(task, result));
+        Assert.Empty(doc.Blocks.OfType<ReportCalculationStep>());
+        Assert.NotEmpty(doc.Blocks.OfType<ReportWarning>());
     }
 
     [Fact]

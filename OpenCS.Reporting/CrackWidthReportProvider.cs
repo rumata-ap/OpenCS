@@ -22,7 +22,7 @@ public sealed class CrackWidthReportProvider(Func<string, string>? localize = nu
         var data = CrackWidthReportData.Parse(result.DataJson);
         if (!data.Cracked || !data.PlaneConverged || data.E0 == null || data.Ky == null || data.Kz == null) return [];
         var plane = new Kurvature { e0 = data.E0 ?? 0, ky = data.Ky ?? 0, kz = data.Kz ?? 0 };
-        return [new("strain", "Карта деформаций ε при длительной нагрузке",
+        return [new("strain", L(data.PlaneIsTotal ? "FullMap" : "LongMap"),
             plane, CalcType.N, ReportImageMode.Strain)];
     }
 
@@ -34,26 +34,30 @@ public sealed class CrackWidthReportProvider(Func<string, string>? localize = nu
             throw new ArgumentException("Поставщик не поддерживает данный тип задачи.", nameof(context));
 
         var data = CrackWidthReportData.Parse(context.Result.DataJson);
-        string tag = string.IsNullOrWhiteSpace(context.Task.Tag) ? "без метки" : context.Task.Tag;
-        var document = new ReportDocument($"Расчёт по раскрытию нормальных трещин — {tag}");
+        var document = new ReportDocument(L("WidthTitle") + (string.IsNullOrWhiteSpace(context.Task.Tag) ? "" : $" — {context.Task.Tag}"), localize);
+        using var snapshot = System.Text.Json.JsonDocument.Parse(context.Result.DataJson);
+        var root = snapshot.RootElement;
+        string V(string key) => root.TryGetProperty(key, out var value) && value.ValueKind == System.Text.Json.JsonValueKind.Number
+            ? F(value.GetDouble()) : "—";
+
         var summary = new NormalSectionSummary(document, context, localize);
         if (summary.HasError()) return document;
         bool complete = summary.Write(data);
         SectionReportSections.Identification(document, context,
-            "координаты и размеры — м; координаты стержней и ширины трещин — мм; площади As,tens и Abt — см²; ε — безразмерная; κ — 1/м; σ — МПа; N — кН; M — кН·м");
+            ReportStrings.Get("NormalReport_WidthUnits", localize), localize);
 
         document
-            .Add(new ReportHeading(1, "Исходные данные"))
+            .Add(new ReportHeading(1, L("Input")))
             .Add(new ReportKeyValueTable(
             [
-                ("N", SectionReportSections.Force(data.N)),
-                ("Mx длительный / полный", $"{SectionReportSections.Moment(data.MxLong)} / {SectionReportSections.Moment(data.MxTotal)}"),
-                ("My длительный / полный", $"{SectionReportSections.Moment(data.MyLong)} / {SectionReportSections.Moment(data.MyTotal)}"),
-                ("Mx исходный длительный / полный", $"{SectionReportSections.Moment(data.MxLongInput)} / {SectionReportSections.Moment(data.MxTotalInput)}"),
-                ("My исходный длительный / полный", $"{SectionReportSections.Moment(data.MyLongInput)} / {SectionReportSections.Moment(data.MyTotalInput)}"),
-                ("Предельная ширина длительная / кратковременная", $"{F(data.AcrcUltLong)} / {F(data.AcrcUltShort)} мм")
-            ], "Параметр", "Значение"))
-            .Add(new ReportHeading(1, "Проверка образования трещин"));
+                ("N", V("N") + " " + L("Force")),
+                (L("MxLoads"), $"{V("Mx_long")} / {V("Mx_total")} {L("Moment")}"),
+                (L("MyLoads"), $"{V("My_long")} / {V("My_total")} {L("Moment")}"),
+                (L("MxInitial"), $"{V("Mx_long_input")} / {V("Mx_total_input")} {L("Moment")}"),
+                (L("MyInitial"), $"{V("My_long_input")} / {V("My_total_input")} {L("Moment")}"),
+                (L("WidthLimits"), $"{V("acrc_ult_long")} / {V("acrc_ult_short")} {L("Mm")}")
+            ], L("Parameter"), L("Value")))
+            .Add(new ReportHeading(1, L("Formation")));
 
         if (!complete) return document;
         if (data.CentralTension)
@@ -63,31 +67,26 @@ public sealed class CrackWidthReportProvider(Func<string, string>? localize = nu
             document
                 .Add(new ReportKeyValueTable(
                 [
-                    ("Трещины", data.Cracked ? "образуются" : "не образуются"),
-                    ("Ncrc", found ? $"{F(data.NCrc!.Value)} кН" : "не найдено"),
-                    ("N / Ncrc", found ? F(data.N / data.NCrc!.Value) : "—")
-                ], "Параметр", "Значение"))
-                .Add(new ReportFormula("(8.117)", "N > N<sub>crc</sub>",
-                    found
-                        ? $"N = {F(data.N)} кН; N<sub>crc</sub> = {F(data.NCrc!.Value)} кН (НДМ, п. 8.2.14)"
-                        : $"N = {F(data.N)} кН; N<sub>crc</sub> не найдено",
-                    !found ? "не определено"
-                        : data.N > data.NCrc!.Value ? "трещины образуются" : "трещины не образуются"));
+                    (L("Cracks"), data.Cracked ? L("Form") : L("NoForm")),
+                    ("Ncrc", found ? $"{F(data.NCrc!.Value)} {L("Force")}" : L("NotFound")),
+                    ("N / Ncrc", found && V("N") != "—" ? F(data.N / data.NCrc!.Value) : "—")
+                ], L("Parameter"), L("Value")));
+            if (found && V("N") != "—") summary.AxialCrack(data.N, data.NCrc!.Value);
         }
         else
         {
             document.Add(new ReportKeyValueTable(
             [
-                ("Трещины", data.Cracked ? "образуются" : "не образуются"),
-                ("Mcrc", $"{F(data.Mcrc)} кН·м"),
-                ("Mx_crc / My_crc", $"{F(data.MxCrc)} / {F(data.MyCrc)} кН·м"),
-                ("εmax,t / εt,ult", $"{F(data.EpsMaxTension)} / {F(data.EpsTensionLimit)}")
-            ], "Параметр", "Значение"));
+                (L("Cracks"), data.Cracked ? L("Form") : L("NoForm")),
+                ("Mcrc", $"{V("Mcrc")} {L("Moment")}"),
+                ("Mx_crc / My_crc", $"{V("Mx_crc")} / {V("My_crc")} {L("Moment")}"),
+                ("εmax,t / εt,ult", $"{V("eps_max_tension")} / {V("eps_tension_limit")}")
+            ], L("Parameter"), L("Value")));
         }
 
         if (!data.Cracked)
         {
-            document.Add(new ReportParagraph("Трещины не образуются, расчёт по раскрытию не требуется согласно п. 8.2.6 СП 63."));
+            document.Add(new ReportParagraph(L("NoCheck")));
             AddCommonSections(document, context, data);
             return document;
         }
@@ -95,130 +94,78 @@ public sealed class CrackWidthReportProvider(Func<string, string>? localize = nu
         if (!data.PlaneConverged)
         {
             document.Add(new ReportWarning(
-                "Нагрузка выше момента образования трещин, но напряжённо-деформированное состояние сечения с трещиной не найдено (как правило, нагрузка выше несущей способности). Ширина раскрытия не определена, проверка не выполнена."));
+                L("NoPlane")));
             return document;
         }
 
-        document
-            .Add(new ReportHeading(1, "Расчёт ширины раскрытия"))
-            .Add(new ReportFormula(
-                "(8.128)",
-                $"a<sub>crc</sub> = φ<sub>1</sub>·φ<sub>2</sub>·φ<sub>3</sub>·ψ<sub>s</sub>·(σ<sub>s</sub>/E<sub>s</sub>)·l<sub>s</sub>",
-                $"σs = {F(data.SigmaS)} МПа; ψs = {F(data.PsiS)}; ls = {F(data.Ls)} мм",
-                $"a<sub>crc,long</sub> = {F(data.Acrc1)} мм"))
-            .Add(new ReportFormula(
-                "(8.136)",
-                "l<sub>s</sub> = 0,5·(A<sub>bt</sub>/A<sub>s</sub>)·d<sub>s</sub>",
-                $"0,5·({F(data.Abt)} см²/{F(data.AsTens)} см²)·{F(data.DsEq)} мм",
-                $"l<sub>s</sub> = {F(data.Ls)} мм; ограничения: 10d<sub>s</sub>…40d<sub>s</sub> и 10…40 см"));
-
-        double psiCandidateLong = data.SigmaS == 0
-            ? double.NaN
-            : 1.0 - 0.8 * data.SigmaSCrc / data.SigmaS;
-        double psiCandidateShort = data.SigmaS == 0
-            ? double.NaN
-            : 1.0 - 0.8 * data.SigmaSCrc2 / data.SigmaS;
-        bool stressMethod = double.IsFinite(psiCandidateLong)
-            && Math.Abs(psiCandidateLong - data.PsiS) <= 1e-3
-            && Math.Abs(psiCandidateShort - data.PsiS2) <= 1e-3;
-        if (stressMethod)
-        {
-            document.Add(new ReportFormula(
-                "(8.137)",
-                "ψ<sub>s</sub> = 1 − 0,8·σ<sub>s,cr</sub>/σ<sub>s</sub>",
-                $"1 − 0,8·{F(data.SigmaSCrc)}/{F(data.SigmaS)}",
-                $"ψs = {F(data.PsiS)}; ψs2 = {F(data.PsiS2)}"));
-        }
-        else
-        {
-            document
-                .Add(new ReportParagraph("ψs определён по методу, выбранному в настройках расчёта; нейтральная формулировка применяется, поскольку portable-результат не содержит самого флага метода."))
-                .Add(new ReportFormula(
-                    "(8.137)",
-                    "ψ<sub>s</sub> = 1 − 0,8·σ<sub>s,cr</sub>/σ<sub>s</sub>",
-                    $"1 − 0,8·{F(data.SigmaSCrc)} / {F(data.SigmaS)} = {F(psiCandidateLong)}; результат ψs = {F(data.PsiS)}",
-                    "кандидат по отношению напряжений"))
-                .Add(new ReportFormula(
-                    "(8.161)",
-                    "ψ<sub>s</sub> = 1/(1 + 0,8·ε<sub>s,cr</sub>/ε<sub>s</sub>)",
-                    "деформационный метод выбран настройками расчёта",
-                    $"ψs = {F(data.PsiS)}; ψs2 = {F(data.PsiS2)}"));
-        }
-
+        document.Add(new ReportHeading(1, ReportStrings.Get("NormalReport_Opening", localize)));
+        summary.WidthTrace(data);
         document
             .Add(new ReportTable(
-                ["Составляющая", "Расшифровка", "Ширина, мм"],
+                [L("Component"), L("Explanation"), L("WidthMm")],
                 [
-                    (IReadOnlyList<string>)["acrc1", "постоянные и длительные нагрузки", F(data.Acrc1)],
-                    (IReadOnlyList<string>)["acrc2", "вся нагрузка, кратковременно", F(data.Acrc2)],
-                    (IReadOnlyList<string>)["acrc3", "постоянные и длительные, кратковременно", F(data.Acrc3)],
-                    (IReadOnlyList<string>)["acrc,long", "acrc1", F(data.AcrcLong)],
-                    (IReadOnlyList<string>)["acrc,short", "acrc1 + acrc2 − acrc3", F(data.AcrcShort)]
-                ]))
-            .Add(new ReportFormula("(8.2.6)", "a<sub>crc,long</sub> ≤ a<sub>crc,ult,long</sub>",
-                $"{F(data.AcrcLong)} ≤ {F(data.AcrcUltLong)} мм", data.PassedLong ? "проверка пройдена" : "проверка не пройдена"))
-            .Add(new ReportFormula("(8.2.6)", "a<sub>crc,short</sub> ≤ a<sub>crc,ult,short</sub>",
-                $"{F(data.AcrcShort)} ≤ {F(data.AcrcUltShort)} мм", data.PassedShort ? "проверка пройдена" : "проверка не пройдена"));
+                    (IReadOnlyList<string>)["acrc1", L("Sustained"), V("acrc1")],
+                    (IReadOnlyList<string>)["acrc2", L("Entire"), V("acrc2")],
+                    (IReadOnlyList<string>)["acrc3", L("Brief"), V("acrc3")],
+                    (IReadOnlyList<string>)["acrc,long", "acrc1", V("acrc_long")],
+                    (IReadOnlyList<string>)["acrc,short", "acrc1 + acrc2 − acrc3", V("acrc_short")]
+                ]));
 
         if (data.PlaneIsTotal)
-            document.Add(new ReportParagraph("Длительная нагрузка трещин не образует (M длит. ≤ Mcrc): acrc1 = acrc3 = 0, непродолжительное раскрытие по (8.120) равно acrc2."));
+            document.Add(new ReportParagraph(L("TotalOnly")));
         if (data.OnsetByAxialForce)
-            document.Add(new ReportParagraph($"Сечение трещиновато от продольной силы: точка трещинообразования взята на луче полной нагрузки (N, M) при N = {F(data.NCrc ?? 0.0)} кН; σs,cr — в этой точке."));
-        if (data.PassedSteel is bool passedSteel && data.RsSer is double rsSer && rsSer > 0)
-        {
-            double sigmaMax = Math.Max(data.SigmaS, data.SigmaSTotal ?? 0.0);
-            document.Add(new ReportFormula("п. 8.2.16", "σ<sub>s</sub> ≤ R<sub>s,ser</sub>",
-                $"max({F(data.SigmaS)}; {F(data.SigmaSTotal ?? 0.0)}) = {F(sigmaMax)} ≤ {F(rsSer)} МПа; Кисп = {F(data.UtilSteel ?? 0.0)}",
-                passedSteel ? "проверка пройдена" : "проверка не пройдена"));
-        }
-
+            document.Add(new ReportParagraph(L("Onset") + " " + SectionReportSections.F(data.NCrc) + " " + L("Force")));
         document
-            .Add(new ReportParagraph("Таблица по стержням — внормативное уточнение: норма даёт одно значение по представительному стержню, здесь ψs и ширина рассчитаны в точке каждого растянутого стержня при общем ls."))
+            .Add(new ReportParagraph(L("PerBar")))
             .Add(new ReportTable(
-                ["x, мм", "y, мм", "ψs", "a_crc,long, мм", "ψs2", "a_crc,short, мм"],
+                [L("Xmm"), L("Ymm"), "ψs", L("Along"), "ψs2", L("Ashort")],
                 data.AcrcByRebar.Select(row => (IReadOnlyList<string>)[
                     F(row.X), F(row.Y), F(row.PsiS), F(row.AcrcLongMm), F(row.PsiS2), F(row.AcrcShortMm)]).ToList()))
-            .Add(new ReportHeading(1, "Промежуточные величины"))
+            .Add(new ReportHeading(1, L("Intermediate")))
             .Add(new ReportKeyValueTable(
             [
-                ("h0", $"{F(data.H0)} мм"),
-                ("h / xt (по направлению плоскости)", $"{F(data.H ?? 0.0)} / {(data.Xt is double xt ? F(xt) : "всё сечение растянуто")} мм"),
-                ("Кисп сжатия бетона (справочно, п. 8.1.30)", F(data.UtilConcrete ?? 0.0)),
-                ("σs / σs,cr / σs,cr2", $"{F(data.SigmaS)} / {F(data.SigmaSCrc)} / {F(data.SigmaSCrc2)} МПа"),
-                ("As,tens / Abt", $"{F(data.AsTens)} / {F(data.Abt)} см²"),
-                ("ls / ds,eq", $"{F(data.Ls)} / {F(data.DsEq)} мм")
-            ], "Параметр", "Значение"));
+                ("h0", $"{V("h0")} {L("Mm")}"),
+                (L("Height"), $"{SectionReportSections.F(data.H)} / {(data.Xt is double xt ? F(xt) : L("FullTension"))} {L("Mm")}"),
+                (L("ConcreteUtil"), SectionReportSections.F(data.UtilConcrete)),
+                ("σs,total / Rs,ser", $"{V("sigma_s_total")} / {V("rs_ser")} {L("MPa")}"),
+                ("σs / σs,cr / σs,cr2", $"{V("sigma_s")} / {V("sigma_s_crc")} / {V("sigma_s_crc2")} {L("MPa")}"),
+                ("As,tens / Abt", $"{V("As_tens")} / {V("Abt")} {L("Cm2")}"),
+                ("ls / ds,eq", $"{V("ls")} / {V("ds_eq")} {L("Mm")}")
+            ], L("Parameter"), L("Value")));
 
         AddCommonSections(document, context, data);
         if (!data.PassedLong)
-            document.Add(new ReportWarning("Длительная ширина раскрытия превышает предельное значение."));
+            document.Add(new ReportWarning(L("LongFail")));
         if (!data.PassedShort)
-            document.Add(new ReportWarning("Кратковременная ширина раскрытия превышает предельное значение."));
+            document.Add(new ReportWarning(L("ShortFail")));
         if (data.PassedSteel == false)
-            document.Add(new ReportWarning("Напряжение в арматуре превышает Rs,ser (п. 8.2.16)."));
+            document.Add(new ReportWarning(L("SteelFail")));
         if (!data.CrcConverged)
-            document.Add(new ReportWarning("Определение момента образования трещин не сошлось."));
+            document.Add(new ReportWarning(L("CrcFail")));
         if (!data.PlaneConverged)
-            document.Add(new ReportWarning("Плоскость деформаций длительной нагрузки не сошлась."));
+            document.Add(new ReportWarning(L("LongPlaneFail")));
         return document;
     }
 
-    static void AddCommonSections(ReportDocument document, ReportContext context, CrackWidthReportData data)
+    void AddCommonSections(ReportDocument document, ReportContext context, CrackWidthReportData data)
     {
-        SectionReportSections.Eta(document, data.Eta);
+        SectionReportSections.Eta(document, data.Eta, localize);
         if (context.Images.TryGetValue("strain", out var strain))
-            document.Add(new ReportImage("Карта деформаций ε при длительной нагрузке", strain));
+            document.Add(new ReportImage(L(data.PlaneIsTotal ? "FullMap" : "LongMap"), strain));
         var plane = new Kurvature { e0 = data.E0 ?? 0, ky = data.Ky ?? 0, kz = data.Kz ?? 0 };
         if (context.Section is { } section)
         {
-            SectionReportSections.Geometry(document, section, plane);
-            SectionReportSections.MaterialsAndDiagrams(document, section, CalcType.N, plane);
-            SectionReportSections.Rebar(document, section, plane, CalcType.N);
-            SectionReportSections.Prestress(document, data.Prestress);
+            SectionReportSections.Geometry(document, section, plane, localize);
+            SectionReportSections.MaterialsAndDiagrams(document, section, CalcType.N, plane, localize);
+            if (data.PlaneConverged && data.E0.HasValue && data.Ky.HasValue && data.Kz.HasValue)
+                SectionReportSections.Rebar(document, section, plane, CalcType.N, localize);
+            SectionReportSections.Prestress(document, data.Prestress, localize);
         }
         else
-            SectionReportSections.SectionMissingWarning(document);
+            SectionReportSections.SectionMissingWarning(document, localize);
     }
+
+    string L(string key) => ReportStrings.Get("NormalReport_" + key, localize);
 
     static string F(double value) => SectionReportSections.F(value);
 }
