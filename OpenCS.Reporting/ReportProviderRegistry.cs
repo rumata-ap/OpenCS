@@ -36,6 +36,7 @@ public sealed class ReportProviderRegistry
             new CrackingReportProvider(),
             new CrackWidthReportProvider(),
             new TotalCurvatureReportProvider(),
+            new BiaxialCurveReportProvider(localize),
             new Sp63NormalReportProvider(),
             new ShearInclinedReportProvider(),
             new PunchingReportProvider(),

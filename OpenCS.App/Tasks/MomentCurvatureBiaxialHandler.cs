@@ -55,7 +55,15 @@ public sealed class MomentCurvatureBiaxialHandler : ITaskHandler
                 TaskTag = task.Tag,
                 Created = created,
                 Status = result.Status,
-                DataJson = JsonSerializer.Serialize(MomentCurvatureBiaxialJson.Build(result))
+                DataJson = JsonSerializer.Serialize(MomentCurvatureBiaxialJson.Build(result, new
+                {
+                    n0 = item.N, mx0 = item.Mx, my0 = item.My,
+                    calc = calcCrc.ToString(), bare = settings.ElasticStiffnessWithoutRebar,
+                    axial_start = result.AxialStartOnly, fallback = result.ReferenceFallback,
+                    et = result.TensionLimit, ecr = result.TensionAtCracking,
+                    ey = result.YieldLimit, es = result.StrainAtYield,
+                    bar = PsiExample(section, result)
+                }))
             };
         }
         catch (OperationCanceledException)
@@ -75,13 +83,42 @@ public sealed class MomentCurvatureBiaxialHandler : ITaskHandler
             };
         }
     }
+    // Для подстановки (8.161) сохраняем один наиболее растянутый стержень.
+    // Обе плоскости локальны для области, в том числе в составном сечении.
+    static object? PsiExample(CrossSection section, BiaxialCurvatureCurveResult result)
+    {
+        var point = result.Yield ?? (result.ReferenceFallback ? null : result.Ultimate);
+        if (point is not { Converged: true, PsiActive: true } || result.CrackTransitionPoint is not {} transition)
+            return null;
+
+        static Kurvature Plane(BiaxialCurveScanPoint p) => new() { e0 = p.E0, ky = p.Ky, kz = p.Kz };
+        object? example = null;
+        double max = 0;
+        foreach (var (before, now) in section.EnumerateAreas(Plane(transition)).Zip(section.EnumerateAreas(Plane(point))))
+        {
+            var (area, k) = now;
+            if (area.Material?.Type is not (MatType.ReSteelF or MatType.ReSteelU)) continue;
+            foreach (var f in area.Fibers)
+            {
+                if (f.TypeFiber != FiberType.point) continue;
+                double Strain(Kurvature plane) => plane.e0 + plane.ky * f.Y + plane.kz * f.X;
+                double eps = Strain(k), crc = Strain(before.Item2);
+                double psi = f.Eps_p == 0 ? Curvature8232.PsiS(crc, eps) : Curvature8232.PsiSForCurrentPlane(crc, eps);
+                if (eps <= max || psi >= 1 - 1e-12 || psi <= 0) continue;
+                max = eps;
+                example = new { stage = point.Segment, x = f.X, y = f.Y, k.e0, k.ky, k.kz, eps, crc, psi, ep = f.Eps_p };
+            }
+        }
+        return example;
+    }
 }
 
 /// <summary>JSON-контракт результата задачи moment_curvature_biaxial.</summary>
 internal static class MomentCurvatureBiaxialJson
 {
-    public static object Build(BiaxialCurvatureCurveResult result) => new
+    public static object Build(BiaxialCurvatureCurveResult result, object? trace = null) => new
     {
+        trace,
         n_mode = result.NMode == CurvatureNMode.Proportional ? "proportional" : "constant",
         use_psi = result.UsePsi,
         has_mx = result.HasMx,
@@ -101,12 +138,8 @@ internal static class MomentCurvatureBiaxialJson
 
     static object? PointJson(BiaxialCurveScanPoint? p) => p == null ? null : new
     {
-        n = Math.Round(p.N, 4),
-        mx = Math.Round(p.Mx, 4),
-        my = Math.Round(p.My, 4),
-        e0 = Math.Round(p.E0, 10),
-        ky = Math.Round(p.Ky, 8),
-        kz = Math.Round(p.Kz, 8),
+        n = p.N, mx = p.Mx, my = p.My,
+        e0 = p.E0, ky = p.Ky, kz = p.Kz,
         segment = p.Segment,
         converged = p.Converged,
         psi_active = p.PsiActive,

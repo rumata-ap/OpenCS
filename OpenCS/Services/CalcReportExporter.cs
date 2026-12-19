@@ -46,6 +46,7 @@ static class CalcReportExporter
         // Продавливание не ссылается на сечение: всё нужное отчёту — в DataJson.
         if (section == null && plateSection == null && !PunchingBatchRunner.IsPunchingKind(task.Kind)
             && task.Kind != PunchingFemCheckParams.NormCode && !task.Kind.StartsWith("shell_simpl_wa_", StringComparison.Ordinal)
+            && task.Kind != "moment_curvature_biaxial"
             && !ShellLayeredReportProvider.Supports(task.Kind) && !FireReportProvider.Supports(task.Kind)
             && !CapraMauryReportProvider.IsCheck(task.Kind) && !CapraMauryReportProvider.IsDesign(task.Kind)) return;
 
@@ -73,10 +74,11 @@ static class CalcReportExporter
                 };
         }
 
-        section?.ResolveAndBuildDiagramms(app.CalcSettings.Sp63DescEtaMin,
-            pool: app.Diagrams,
-            rebarDifferentialDiagram: app.CalcSettings.RebarDifferentialDiagram,
-            ekbEtaMin: app.CalcSettings.EkbDescEtaMin);
+        if (task.Kind != "moment_curvature_biaxial")
+            section?.ResolveAndBuildDiagramms(app.CalcSettings.Sp63DescEtaMin,
+                pool: app.Diagrams,
+                rebarDifferentialDiagram: app.CalcSettings.RebarDifferentialDiagram,
+                ekbEtaMin: app.CalcSettings.EkbDescEtaMin);
 
         var outputPath = fileDialogs.SaveFile(
             Loc.S("ReportExportFileFilter"),

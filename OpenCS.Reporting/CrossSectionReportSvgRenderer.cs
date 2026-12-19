@@ -8,13 +8,16 @@ namespace OpenCS.Reporting;
 /// <summary>Строит независимый от WPF SVG-чертёж сечения для отчёта.</summary>
 public sealed class CrossSectionReportSvgRenderer
 {
+    public Func<string, string>? Localize { get; init; }
+    string L(string key) => ReportStrings.Get("BiaxReport_" + key, Localize);
     const double Width = 900;
     const double Height = 650;
     const double Padding = 70;
 
     /// <summary>Рисует внешние контуры, отверстия, части сечения и точечную арматуру.</summary>
-    public string Render(CrossSection section, string title = "Геометрия сечения")
+    public string Render(CrossSection section, string? title = null)
     {
+        title ??= L("Geometry");
         ArgumentNullException.ThrowIfNull(section);
         var areas = Areas(section).ToList();
         var points = GeometryPoints(areas).ToList();
@@ -73,14 +76,14 @@ public sealed class CrossSectionReportSvgRenderer
                 double radius = Math.Max(4.0, (fiber.Diameter > 0 ? fiber.Diameter / 2 : spanX * 0.008) * scale);
                 svg.Append("<circle cx=\"").Append(F(mapped.X)).Append("\" cy=\"").Append(F(mapped.Y))
                     .Append("\" r=\"").Append(F(radius)).Append("\" fill=\"").Append(stroke)
-                    .AppendLine("\" stroke=\"#5b1b1b\" stroke-width=\"1\"><title>" + E($"{label}; стержень №{fiber.Num}") + "</title></circle>");
+                    .AppendLine("\" stroke=\"#5b1b1b\" stroke-width=\"1\"><title>" + E($"{label} · {L("Bar")} №{fiber.Num}") + "</title></circle>");
             }
         }
 
         svg.Append("<g font-family=\"Segoe UI,Arial,sans-serif\" font-size=\"12\" fill=\"#334155\">")
             .Append("<text x=\"18\" y=\"28\" font-size=\"16\" font-weight=\"600\">")
             .Append(E(title)).AppendLine("</text>")
-            .Append("<text x=\"18\" y=\"48\">x, y — м; размеры стержней — мм</text>")
+            .Append("<text x=\"18\" y=\"48\">").Append(E(L("Units"))).Append("</text>")
             .AppendLine("</g></svg>");
         return svg.ToString();
     }
@@ -103,8 +106,8 @@ public sealed class CrossSectionReportSvgRenderer
         }
     }
 
-    static string AreaLabel(MaterialArea area, int index)
-        => $"Часть {index}: {area.Tag}; материал: {area.Material?.Tag ?? "не задан"}; категория: {area.Category}; контуров: {area.Contours.Count}";
+    string AreaLabel(MaterialArea area, int index)
+        => string.Format(L("Part"), index, area.Tag, area.Material?.Tag ?? "—", area.Category, area.Contours.Count);
 
     static string Points(IList<double> xs, IList<double> ys, Func<double, double, (double X, double Y)> map)
     {
@@ -123,7 +126,7 @@ public sealed class CrossSectionReportSvgRenderer
         return (contour.X.Take(count).Average(), contour.Y.Take(count).Average());
     }
 
-    static void DrawAxes(StringBuilder svg, Func<double, double, (double X, double Y)> map,
+    void DrawAxes(StringBuilder svg, Func<double, double, (double X, double Y)> map,
         double minX, double maxX, double minY, double maxY)
     {
         double xStep = NiceStep((maxX - minX) / 5.0);
@@ -178,10 +181,10 @@ public sealed class CrossSectionReportSvgRenderer
         double centerY = (topLeft.Y + bottomLeft.Y) / 2.0;
         svg.Append("<g font-family=\"Segoe UI,Arial,sans-serif\" font-size=\"12\" fill=\"#334155\">")
             .Append("<text data-axis-title=\"x\" x=\"").Append(F((bottomLeft.X + bottomRight.X) / 2.0))
-            .Append("\" y=\"").Append(F(bottomLeft.Y + 35)).AppendLine("\" text-anchor=\"middle\">x, м</text>")
+            .Append("\" y=\"").Append(F(bottomLeft.Y + 35)).Append("\" text-anchor=\"middle\">x, ").Append(E(L("Length"))).AppendLine("</text>")
             .Append("<text data-axis-title=\"y\" x=\"18\" y=\"").Append(F(centerY))
             .Append("\" text-anchor=\"middle\" transform=\"rotate(-90 18 ").Append(F(centerY))
-            .AppendLine(")\">y, м</text></g>");
+            .Append(")\">y, ").Append(E(L("Length"))).AppendLine("</text></g>");
     }
 
     static double NiceStep(double raw)

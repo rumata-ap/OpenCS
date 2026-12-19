@@ -75,6 +75,17 @@ public sealed class BiaxialCurvatureCurveResult
     /// </summary>
     public bool CrackedAtZeroLoad { get; set; }
 
+    /// <summary>Начальное состояние найдено только по осевому равновесию.</summary>
+    public bool AxialStartOnly { get; set; }
+    /// <summary>Вместо несошедшейся конечной точки использован эталон без ψs.</summary>
+    public bool ReferenceFallback { get; set; }
+    /// <summary>Порог и фактическая деформация бетона на загружаемой грани.</summary>
+    public double? TensionLimit { get; set; }
+    public double? TensionAtCracking { get; set; }
+    /// <summary>Порог и максимальная полная деформация растянутой арматуры в точке текучести.</summary>
+    public double? YieldLimit { get; set; }
+    public double? StrainAtYield { get; set; }
+
     /// <summary>"ok" | "partial" | "error" — см. спеку, раздел "Технические примечания".</summary>
     public string Status { get; set; } = "error";
 }
@@ -174,6 +185,7 @@ public sealed class BiaxialCurvatureCurveSolver
             return result;
         }
 
+        if (double.IsFinite(tensionLimit)) result.TensionLimit = tensionLimit;
         LimitForceResult? ultTen = null;
         try
         {
@@ -208,6 +220,7 @@ public sealed class BiaxialCurvatureCurveSolver
         // кривая стартует не из состояния без момента. Результат в целом остаётся полезным
         // (трещинообразование, текучесть, предел считаются), но «ok» ему уже не полагается.
         bool degradedStart = zeroPointIsFallback;
+        result.AxialStartOnly = degradedStart;
 
         // Сечение, треснувшее от одного обжатия: крайняя растягивающая деформация уже в
         // состоянии без внешнего момента превышает предел бетона на растяжение. Участка "1"
@@ -287,6 +300,8 @@ public sealed class BiaxialCurvatureCurveSolver
             T = crackT, Segment = 1, Converged = true
         };
         result.Cracking = crackPoint;
+        double tension = tensionCracker.MaxTensionStrain(crack.Plane);
+        if (double.IsFinite(tension)) result.TensionAtCracking = tension;
         result.Points.AddRange(BuildTensionSweep(zeroPoint, crackPoint));
         _cancellationToken.ThrowIfCancellationRequested();
 
@@ -381,8 +396,9 @@ public sealed class BiaxialCurvatureCurveSolver
             e0 = mainStartPoint.E0, ky = mainStartPoint.Ky, kz = mainStartPoint.Kz
         };
         var ultimatePoint = FlagNonPhysical(
-            BuildUltimatePoint(governingSolver, n2ForUltimate, mx2, my2, dNdk34, seedAtMainStart, epsCrcForMain, ultimateReference),
+            BuildUltimatePoint(governingSolver, n2ForUltimate, mx2, my2, dNdk34, seedAtMainStart, epsCrcForMain, ultimateReference, out bool fallback),
             ultimateReference, usePsi);
+        result.ReferenceFallback = fallback;
 
         // Участки "3"/"4" идут по ЛУЧУ нагружения: mainStartPoint, yieldPoint и ultimatePoint
         // лежат на луче Mx:My = const, а линейная интерполяция между двумя точками одного
@@ -394,6 +410,8 @@ public sealed class BiaxialCurvatureCurveSolver
             yieldPoint = FindYieldPointAlongMomentPath(
                 mainStartPoint, ultimatePoint, yieldStrain, epsCrcForMain);
         result.Yield = yieldPoint;
+        if (double.IsFinite(yieldStrain)) result.YieldLimit = yieldStrain;
+        if (yieldPoint != null) result.StrainAtYield = MaxTensileRebarStrain(yieldPoint);
 
         if (yieldPoint != null)
             result.Points.AddRange(BuildMomentPathSweep(mainStartPoint, yieldPoint, epsCrcForMain,
@@ -794,13 +812,14 @@ public sealed class BiaxialCurvatureCurveSolver
 
     BiaxialCurveScanPoint BuildUltimatePoint(
         GoverningPinSolverFast solver, double n, double mx, double my, double dNdk, Kurvature seed,
-        IReadOnlyDictionary<Fiber, double>? epsCrc, BiaxialCurveScanPoint reference)
+        IReadOnlyDictionary<Fiber, double>? epsCrc, BiaxialCurveScanPoint reference, out bool fallback)
     {
         // Терминальная точка должна быть продолжением той же pin-ветви, что и
         // промежуточные точки участка. LimitForceSolverFast решает ту же задачу, но
         // может выбрать другой равновесный корень при нелинейной диаграмме материала;
         // подстановка его плоскости в конец скана создаёт обратный ход по кривизне.
         var pinResult = solver.Solve(1.0, n, mx, my, dNdk, seed, epsCrc);
+        fallback = false;
         if (!pinResult.Converged)
         {
             // Seed начала участка — кривизна на порядок-два меньше предельной; пин-Ньютон
@@ -813,6 +832,7 @@ public sealed class BiaxialCurvatureCurveSolver
         }
         if (!pinResult.Converged)
         {
+            fallback = true;
             return new BiaxialCurveScanPoint
             {
                 N = reference.N, Mx = reference.Mx, My = reference.My,
