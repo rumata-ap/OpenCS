@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Чистое геотехническое ядро OpenCS: домен, S2/S3-интерполяция, геометрия, ЛИРА .sld, СП 22/СП 24. Без WPF и SQLite. -->
+  <PropertyGroup>
+    <TargetFramework>$(OpenCSTargetFramework)</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>CSground</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="CSground.Tests" />
+  </ItemGroup>
+
+</Project>

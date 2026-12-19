@@ -1,0 +1,62 @@
+namespace CSground.Domain;
+
+/// <summary>Фундамент (столбчатый, ленточный, плитный или свайный). Единицы — СИ (м, град, кН/м³).</summary>
+public sealed class GroundFoundation
+{
+    public int Id { get; set; }
+    public int StructureId { get; set; }
+    public int Num { get; set; }
+    public string Name { get; set; } = "";
+    public GroundFoundationKind Kind { get; set; } = GroundFoundationKind.Column;
+
+    /// <summary>Признак наличия подвала.</summary>
+    public bool Basement { get; set; }
+
+    /// <summary>Ширина подошвы b (м).</summary>
+    public double? B { get; set; }
+
+    /// <summary>Длина подошвы l (м).</summary>
+    public double? L { get; set; }
+
+    /// <summary>Глубина подвала db (м).</summary>
+    public double? Db { get; set; }
+
+    /// <summary>Глубина заложения от уровня планировки d1 (м).</summary>
+    public double? D1 { get; set; }
+
+    /// <summary>Высота фундамента / толщина плиты h (м).</summary>
+    public double? H { get; set; }
+
+    /// <summary>Угол поворота осей фундамента в плане (град).</summary>
+    public double? AlfaDeg { get; set; }
+
+    /// <summary>Толщина слоя грунта выше подошвы hs (м).</summary>
+    public double? Hs { get; set; }
+
+    /// <summary>Толщина конструкции пола подвала hcf (м).</summary>
+    public double? Hcf { get; set; }
+
+    /// <summary>Удельный вес конструкции пола подвала γcf (кН/м³).</summary>
+    public double? Ycf { get; set; } = 22.0;
+
+    /// <summary>Координата X центра фундамента (м).</summary>
+    public double? X { get; set; }
+
+    /// <summary>Координата Y центра фундамента (м).</summary>
+    public double? Y { get; set; }
+
+    /// <summary>Отметка верха/подошвы фундаментного уровня fl (м).</summary>
+    public double? Fl { get; set; }
+
+    /// <summary>Расчётная глубина заложения dl (м).</summary>
+    public double? Dl { get; set; }
+
+    /// <summary>Локальная нулевая отметка nl (м).</summary>
+    public double? Nl { get; set; }
+
+    /// <summary>JSON-массив [[x, y], ...] вершин контура подошвы/ростверка в глобальных координатах (м).</summary>
+    public string ContourJson { get; set; } = "[]";
+
+    /// <summary>Расширяемые параметры по типу фундамента (плитный / свайный / привязка к МКЭ).</summary>
+    public string ParamsJson { get; set; } = "{}";
+}
