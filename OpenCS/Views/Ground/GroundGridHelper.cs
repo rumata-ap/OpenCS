@@ -1,4 +1,7 @@
+using System.ComponentModel;
+using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 
 namespace OpenCS.Views.Ground;
@@ -17,5 +20,24 @@ internal static class GroundGridHelper
             g.CommitEdit(DataGridEditingUnit.Cell, true);
             g.CommitEdit(DataGridEditingUnit.Row, true);
         }
+    }
+
+    /// <summary>Принудительно отправляет текущее значение из элемента редактирования ячейки в источник привязки.</summary>
+    public static void FlushEditingElement(FrameworkElement? editingElement)
+    {
+        if (editingElement is TextBox tb)
+            tb.GetBindingExpression(TextBox.TextProperty)?.UpdateSource();
+        else if (editingElement is Selector sel)
+            sel.GetBindingExpression(Selector.SelectedValueProperty)?.UpdateSource();
+    }
+
+    /// <summary>Безопасно обновляет представление DataGrid, не бросая InvalidOperationException во время EditItem/AddNew.</summary>
+    public static void SafeRefresh(DataGrid? grid)
+    {
+        if (grid is null) return;
+        CommitEdits(grid);
+        if (grid.Items is IEditableCollectionView view && (view.IsEditingItem || view.IsAddingNew))
+            return;
+        grid.Items.Refresh();
     }
 }

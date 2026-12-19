@@ -1,4 +1,6 @@
+using System.Text.Json;
 using CSground.Domain;
+using CSground.Formats.Sld;
 using Microsoft.Data.Sqlite;
 
 namespace OpenCS.Utilites
@@ -1095,6 +1097,510 @@ namespace OpenCS.Utilites
             cmd.CommandText = "DELETE FROM ground_calc_results WHERE id = $id";
             cmd.Parameters.AddWithValue("$id", resultId);
             cmd.ExecuteNonQuery();
+        }
+
+        #endregion
+
+        #region Пакетные операции и лёгкие выборки для дерева
+
+        public List<GroundPlanningVertex> GetGroundPlanningVerticesBySite(int siteId)
+        {
+            var list = new List<GroundPlanningVertex>();
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = """
+                SELECT v.id, v.structure_id, v.kind, v.x, v.y, v.z
+                FROM ground_planning_vertices v
+                JOIN ground_structures s ON s.id = v.structure_id
+                WHERE s.site_id = $siteId
+                ORDER BY v.structure_id, v.kind, v.id
+                """;
+            cmd.Parameters.AddWithValue("$siteId", siteId);
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+            {
+                list.Add(new GroundPlanningVertex
+                {
+                    Id = r.GetInt32(0),
+                    StructureId = r.GetInt32(1),
+                    Kind = GroundEnumCodes.ParsePlanningKind(r.GetString(2)),
+                    X = r.GetDouble(3),
+                    Y = r.GetDouble(4),
+                    Z = r.GetDouble(5)
+                });
+            }
+            return list;
+        }
+
+        public List<GroundFoundationLoad> GetGroundFoundationLoadsBySite(int siteId)
+        {
+            var list = new List<GroundFoundationLoad>();
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = """
+                SELECT l.id, l.foundation_id, l.num, l.name, l.n, l.mx, l.my, l.qx, l.qy, l.q,
+                       l.nc, l.mxc, l.myc, l.qxc, l.qyc, l.in_foot, l.source_meta_json
+                FROM ground_foundation_loads l
+                JOIN ground_foundations f ON f.id = l.foundation_id
+                JOIN ground_structures s ON s.id = f.structure_id
+                WHERE s.site_id = $siteId
+                ORDER BY l.foundation_id, l.num, l.id
+                """;
+            cmd.Parameters.AddWithValue("$siteId", siteId);
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+            {
+                list.Add(new GroundFoundationLoad
+                {
+                    Id = r.GetInt32(0),
+                    FoundationId = r.GetInt32(1),
+                    Num = r.GetInt32(2),
+                    Name = r.GetString(3),
+                    N = r.GetDouble(4),
+                    Mx = r.GetDouble(5),
+                    My = r.GetDouble(6),
+                    Qx = r.GetDouble(7),
+                    Qy = r.GetDouble(8),
+                    Q = r.GetDouble(9),
+                    Nc = r.GetDouble(10),
+                    Mxc = r.GetDouble(11),
+                    Myc = r.GetDouble(12),
+                    Qxc = r.GetDouble(13),
+                    Qyc = r.GetDouble(14),
+                    InFoot = r.GetInt32(15) != 0,
+                    SourceMetaJson = r.GetString(16)
+                });
+            }
+            return list;
+        }
+
+        public List<GroundPile> GetGroundPilesBySite(int siteId)
+        {
+            var list = new List<GroundPile>();
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = """
+                SELECT p.id, p.foundation_id, p.num, p.name, p.x, p.y, p.pile_type, p.section_shape, p.size_a, p.size_b,
+                       p.length_m, p.z_head, p.z_tip, p.concrete_grade, p.working_mode, p.gamma_c, p.gamma_cr, p.gamma_cf, p.params_json
+                FROM ground_piles p
+                JOIN ground_foundations f ON f.id = p.foundation_id
+                JOIN ground_structures s ON s.id = f.structure_id
+                WHERE s.site_id = $siteId
+                ORDER BY p.foundation_id, p.num, p.id
+                """;
+            cmd.Parameters.AddWithValue("$siteId", siteId);
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+            {
+                list.Add(new GroundPile
+                {
+                    Id = r.GetInt32(0),
+                    FoundationId = r.GetInt32(1),
+                    Num = r.GetInt32(2),
+                    Name = r.GetString(3),
+                    X = r.GetDouble(4),
+                    Y = r.GetDouble(5),
+                    PileType = GroundEnumCodes.ParsePileType(r.GetString(6)),
+                    SectionShape = GroundEnumCodes.ParsePileSectionShape(r.GetString(7)),
+                    SizeA = r.GetDouble(8),
+                    SizeB = r.GetDouble(9),
+                    LengthM = r.GetDouble(10),
+                    ZHead = GetNullableDouble(r, 11),
+                    ZTip = GetNullableDouble(r, 12),
+                    ConcreteGrade = r.GetString(13),
+                    WorkingMode = GroundEnumCodes.ParsePileWorkingMode(r.GetString(14)),
+                    GammaC = r.GetDouble(15),
+                    GammaCr = r.GetDouble(16),
+                    GammaCf = r.GetDouble(17),
+                    ParamsJson = r.GetString(18)
+                });
+            }
+            return list;
+        }
+
+        Dictionary<int, int> ReadCounts(string sql, string paramName, int paramVal)
+        {
+            var dict = new Dictionary<int, int>();
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = sql;
+            cmd.Parameters.AddWithValue(paramName, paramVal);
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+                dict[r.GetInt32(0)] = r.GetInt32(1);
+            return dict;
+        }
+
+        public Dictionary<int, int> GetGroundPlanningCountsBySite(int siteId) =>
+            ReadCounts("""
+                SELECT v.structure_id, COUNT(*)
+                FROM ground_planning_vertices v
+                JOIN ground_structures s ON s.id = v.structure_id
+                WHERE s.site_id = $siteId
+                GROUP BY v.structure_id
+                """, "$siteId", siteId);
+
+        public Dictionary<int, int> GetGroundFoundationCountsBySite(int siteId) =>
+            ReadCounts("""
+                SELECT f.structure_id, COUNT(*)
+                FROM ground_foundations f
+                JOIN ground_structures s ON s.id = f.structure_id
+                WHERE s.site_id = $siteId
+                GROUP BY f.structure_id
+                """, "$siteId", siteId);
+
+        public List<GroundFoundation> GetGroundFoundationsLimited(int structureId, int limit)
+        {
+            var list = new List<GroundFoundation>();
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = """
+                SELECT id, structure_id, num, name, kind, basement, b, l, db, d1, h, alfa_deg,
+                       hs, hcf, ycf, x, y, fl, dl, nl, contour_json, params_json
+                FROM ground_foundations WHERE structure_id = $sid ORDER BY num, id LIMIT $limit
+                """;
+            cmd.Parameters.AddWithValue("$sid", structureId);
+            cmd.Parameters.AddWithValue("$limit", limit);
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+                list.Add(ReadFoundation(r));
+            return list;
+        }
+
+        public Dictionary<int, int> GetGroundLoadCountsByStructure(int structureId) =>
+            ReadCounts("""
+                SELECT l.foundation_id, COUNT(*)
+                FROM ground_foundation_loads l
+                JOIN ground_foundations f ON f.id = l.foundation_id
+                WHERE f.structure_id = $sid
+                GROUP BY l.foundation_id
+                """, "$sid", structureId);
+
+        public Dictionary<int, int> GetGroundPileCountsByStructure(int structureId) =>
+            ReadCounts("""
+                SELECT p.foundation_id, COUNT(*)
+                FROM ground_piles p
+                JOIN ground_foundations f ON f.id = p.foundation_id
+                WHERE f.structure_id = $sid
+                GROUP BY p.foundation_id
+                """, "$sid", structureId);
+
+        /// <summary>Пакетно вставляет площадку, импортированную из ЛИРА .sld, в одной SQLite-транзакции с переиспользованием команд.</summary>
+        public int InsertGroundSldSiteBulk(SldMappedSite mapped)
+        {
+            var existingSites = GetGroundSites();
+            if (mapped.Site.Num <= 0)
+                mapped.Site.Num = existingSites.Count == 0 ? 1 : existingSites.Max(s => s.Num) + 1;
+
+            using var tx = _connection.BeginTransaction();
+
+            using (var siteCmd = _connection.CreateCommand())
+            {
+                siteCmd.Transaction = tx;
+                siteCmd.CommandText = """
+                    INSERT INTO ground_sites (num, name, description, interp_strategy, idw_power, s3_dz,
+                                              dxf_offset_x, dxf_offset_y, dxf_scale, dxf_rotation, sld_meta_json)
+                    VALUES ($num, $name, $desc, $strat, $power, $dz, $ox, $oy, $scale, $rot, $meta)
+                    """;
+                siteCmd.Parameters.AddWithValue("$num", mapped.Site.Num);
+                siteCmd.Parameters.AddWithValue("$name", mapped.Site.Name);
+                siteCmd.Parameters.AddWithValue("$desc", mapped.Site.Description);
+                siteCmd.Parameters.AddWithValue("$strat", (int)mapped.Site.InterpStrategy);
+                siteCmd.Parameters.AddWithValue("$power", mapped.Site.IdwPower);
+                siteCmd.Parameters.AddWithValue("$dz", mapped.Site.S3Dz);
+                siteCmd.Parameters.AddWithValue("$ox", mapped.Site.DxfOffsetX);
+                siteCmd.Parameters.AddWithValue("$oy", mapped.Site.DxfOffsetY);
+                siteCmd.Parameters.AddWithValue("$scale", mapped.Site.DxfScale);
+                siteCmd.Parameters.AddWithValue("$rot", mapped.Site.DxfRotation);
+                siteCmd.Parameters.AddWithValue("$meta", mapped.Site.SldMetaJson ?? "{}");
+                siteCmd.ExecuteNonQuery();
+                mapped.Site.Id = LastInsertId(tx);
+            }
+
+            var siteId = mapped.Site.Id;
+
+            using var lastIdCmd = _connection.CreateCommand();
+            lastIdCmd.Transaction = tx;
+            lastIdCmd.CommandText = "SELECT last_insert_rowid()";
+
+            // ИГЭ
+            var igeIdMap = new Dictionary<int, int>(mapped.Iges.Count);
+            using (var igeCmd = _connection.CreateCommand())
+            {
+                igeCmd.Transaction = tx;
+                igeCmd.CommandText = """
+                    INSERT INTO ground_iges (site_id, num, code, ground_type, ground_type_idx,
+                                             ro_ii, fi_ii, c_ii, e, nu, ys, ke, il, r0,
+                                             w_saturation, color, description, sp24_props_json)
+                    VALUES ($siteId, $num, $code, $gt, $gti, $ro, $fi, $c, $e, $nu, $ys, $ke, $il, $r0,
+                            $ws, $color, $desc, $sp24)
+                    """;
+                var pSite = igeCmd.Parameters.Add("$siteId", SqliteType.Integer);
+                var pNum = igeCmd.Parameters.Add("$num", SqliteType.Integer);
+                var pCode = igeCmd.Parameters.Add("$code", SqliteType.Text);
+                var pGt = igeCmd.Parameters.Add("$gt", SqliteType.Text);
+                var pGti = igeCmd.Parameters.Add("$gti", SqliteType.Integer);
+                var pRo = igeCmd.Parameters.Add("$ro", SqliteType.Real);
+                var pFi = igeCmd.Parameters.Add("$fi", SqliteType.Real);
+                var pC = igeCmd.Parameters.Add("$c", SqliteType.Real);
+                var pE = igeCmd.Parameters.Add("$e", SqliteType.Real);
+                var pNu = igeCmd.Parameters.Add("$nu", SqliteType.Real);
+                var pYs = igeCmd.Parameters.Add("$ys", SqliteType.Real);
+                var pKe = igeCmd.Parameters.Add("$ke", SqliteType.Real);
+                var pIl = igeCmd.Parameters.Add("$il", SqliteType.Real);
+                var pR0 = igeCmd.Parameters.Add("$r0", SqliteType.Real);
+                var pWs = igeCmd.Parameters.Add("$ws", SqliteType.Integer);
+                var pColor = igeCmd.Parameters.Add("$color", SqliteType.Text);
+                var pDesc = igeCmd.Parameters.Add("$desc", SqliteType.Text);
+                var pSp24 = igeCmd.Parameters.Add("$sp24", SqliteType.Text);
+                igeCmd.Prepare();
+
+                foreach (var ige in mapped.Iges)
+                {
+                    var oldId = ige.Id;
+                    ige.SiteId = siteId;
+                    pSite.Value = ige.SiteId;
+                    pNum.Value = ige.Num;
+                    pCode.Value = ige.Code;
+                    pGt.Value = ige.GroundType;
+                    pGti.Value = ige.GroundTypeIdx;
+                    pRo.Value = DbVal(ige.RoII);
+                    pFi.Value = DbVal(ige.FiII);
+                    pC.Value = DbVal(ige.CII);
+                    pE.Value = DbVal(ige.E);
+                    pNu.Value = DbVal(ige.Nu);
+                    pYs.Value = DbVal(ige.Ys);
+                    pKe.Value = DbVal(ige.Ke);
+                    pIl.Value = DbVal(ige.IL);
+                    pR0.Value = DbVal(ige.R0);
+                    pWs.Value = ige.WSaturation ? 1 : 0;
+                    pColor.Value = ige.Color;
+                    pDesc.Value = ige.Description;
+                    pSp24.Value = ige.Sp24PropsJson ?? "{}";
+                    igeCmd.ExecuteNonQuery();
+                    ige.Id = (int)Convert.ToInt64(lastIdCmd.ExecuteScalar());
+                    igeIdMap[oldId] = ige.Id;
+                }
+            }
+
+            // Скважины и слои
+            using (var boreCmd = _connection.CreateCommand())
+            using (var layerCmd = _connection.CreateCommand())
+            {
+                boreCmd.Transaction = tx;
+                boreCmd.CommandText = """
+                    INSERT INTO ground_bores (site_id, num, name, x, y, z_top, wl, dz, description)
+                    VALUES ($siteId, $num, $name, $x, $y, $zTop, $wl, $dz, $desc)
+                    """;
+                var bpSite = boreCmd.Parameters.Add("$siteId", SqliteType.Integer);
+                var bpNum = boreCmd.Parameters.Add("$num", SqliteType.Integer);
+                var bpName = boreCmd.Parameters.Add("$name", SqliteType.Text);
+                var bpX = boreCmd.Parameters.Add("$x", SqliteType.Real);
+                var bpY = boreCmd.Parameters.Add("$y", SqliteType.Real);
+                var bpZ = boreCmd.Parameters.Add("$zTop", SqliteType.Real);
+                var bpWl = boreCmd.Parameters.Add("$wl", SqliteType.Real);
+                var bpDz = boreCmd.Parameters.Add("$dz", SqliteType.Real);
+                var bpDesc = boreCmd.Parameters.Add("$desc", SqliteType.Text);
+                boreCmd.Prepare();
+
+                layerCmd.Transaction = tx;
+                layerCmd.CommandText = """
+                    INSERT INTO ground_bore_layers (bore_id, sort_order, ige_id, depth_from, depth_to, description, props_json)
+                    VALUES ($boreId, $order, $igeId, $from, $to, $desc, $props)
+                    """;
+                var lpBore = layerCmd.Parameters.Add("$boreId", SqliteType.Integer);
+                var lpOrder = layerCmd.Parameters.Add("$order", SqliteType.Integer);
+                var lpIge = layerCmd.Parameters.Add("$igeId", SqliteType.Integer);
+                var lpFrom = layerCmd.Parameters.Add("$from", SqliteType.Real);
+                var lpTo = layerCmd.Parameters.Add("$to", SqliteType.Real);
+                var lpDesc = layerCmd.Parameters.Add("$desc", SqliteType.Text);
+                var lpProps = layerCmd.Parameters.Add("$props", SqliteType.Text);
+                layerCmd.Prepare();
+
+                foreach (var bore in mapped.Bores)
+                {
+                    bore.SiteId = siteId;
+                    bpSite.Value = bore.SiteId;
+                    bpNum.Value = bore.Num;
+                    bpName.Value = bore.Name;
+                    bpX.Value = bore.X;
+                    bpY.Value = bore.Y;
+                    bpZ.Value = bore.ZTop;
+                    bpWl.Value = DbVal(bore.Wl);
+                    bpDz.Value = bore.Dz;
+                    bpDesc.Value = bore.Description;
+                    boreCmd.ExecuteNonQuery();
+                    bore.Id = (int)Convert.ToInt64(lastIdCmd.ExecuteScalar());
+
+                    for (var i = 0; i < bore.Layers.Count; i++)
+                    {
+                        var l = bore.Layers[i];
+                        l.BoreId = bore.Id;
+                        l.SortOrder = i;
+                        l.IgeId = igeIdMap.GetValueOrDefault(l.IgeId, l.IgeId);
+                        lpBore.Value = bore.Id;
+                        lpOrder.Value = i;
+                        lpIge.Value = l.IgeId;
+                        lpFrom.Value = l.DepthFrom;
+                        lpTo.Value = l.DepthTo;
+                        lpDesc.Value = l.Description ?? "";
+                        lpProps.Value = l.PropsJson ?? "{}";
+                        layerCmd.ExecuteNonQuery();
+                        l.Id = (int)Convert.ToInt64(lastIdCmd.ExecuteScalar());
+                    }
+                }
+            }
+
+            // Сооружение
+            int stId;
+            using (var stCmd = _connection.CreateCommand())
+            {
+                stCmd.Transaction = tx;
+                mapped.Structure.SiteId = siteId;
+                stCmd.CommandText = """
+                    INSERT INTO ground_structures (site_id, num, name, description, flex_type, length, height, null_level)
+                    VALUES ($siteId, $num, $name, $desc, $flex, $len, $h, $nullLvl)
+                    """;
+                stCmd.Parameters.AddWithValue("$siteId", mapped.Structure.SiteId);
+                stCmd.Parameters.AddWithValue("$num", mapped.Structure.Num);
+                stCmd.Parameters.AddWithValue("$name", mapped.Structure.Name);
+                stCmd.Parameters.AddWithValue("$desc", mapped.Structure.Description ?? "");
+                stCmd.Parameters.AddWithValue("$flex", mapped.Structure.FlexType);
+                stCmd.Parameters.AddWithValue("$len", DbVal(mapped.Structure.Length));
+                stCmd.Parameters.AddWithValue("$h", DbVal(mapped.Structure.Height));
+                stCmd.Parameters.AddWithValue("$nullLvl", DbVal(mapped.Structure.NullLevel));
+                stCmd.ExecuteNonQuery();
+                stId = LastInsertId(tx);
+                mapped.Structure.Id = stId;
+            }
+
+            // Фундаменты (пакетно, переиспользуемая команда)
+            var fIdMap = new Dictionary<int, int>(mapped.Foundations.Count);
+            using (var fCmd = _connection.CreateCommand())
+            {
+                fCmd.Transaction = tx;
+                fCmd.CommandText = """
+                    INSERT INTO ground_foundations (structure_id, num, name, kind, basement, b, l, db, d1, h, alfa_deg,
+                                                    hs, hcf, ycf, x, y, fl, dl, nl, contour_json, params_json)
+                    VALUES ($sid, $num, $name, $kind, $base, $b, $l, $db, $d1, $h, $alfa,
+                            $hs, $hcf, $ycf, $x, $y, $fl, $dl, $nl, $contour, $params)
+                    """;
+                var fpSid = fCmd.Parameters.Add("$sid", SqliteType.Integer);
+                var fpNum = fCmd.Parameters.Add("$num", SqliteType.Integer);
+                var fpName = fCmd.Parameters.Add("$name", SqliteType.Text);
+                var fpKind = fCmd.Parameters.Add("$kind", SqliteType.Text);
+                var fpBase = fCmd.Parameters.Add("$base", SqliteType.Integer);
+                var fpB = fCmd.Parameters.Add("$b", SqliteType.Real);
+                var fpL = fCmd.Parameters.Add("$l", SqliteType.Real);
+                var fpDb = fCmd.Parameters.Add("$db", SqliteType.Real);
+                var fpD1 = fCmd.Parameters.Add("$d1", SqliteType.Real);
+                var fpH = fCmd.Parameters.Add("$h", SqliteType.Real);
+                var fpAlfa = fCmd.Parameters.Add("$alfa", SqliteType.Real);
+                var fpHs = fCmd.Parameters.Add("$hs", SqliteType.Real);
+                var fpHcf = fCmd.Parameters.Add("$hcf", SqliteType.Real);
+                var fpYcf = fCmd.Parameters.Add("$ycf", SqliteType.Real);
+                var fpX = fCmd.Parameters.Add("$x", SqliteType.Real);
+                var fpY = fCmd.Parameters.Add("$y", SqliteType.Real);
+                var fpFl = fCmd.Parameters.Add("$fl", SqliteType.Real);
+                var fpDl = fCmd.Parameters.Add("$dl", SqliteType.Real);
+                var fpNl = fCmd.Parameters.Add("$nl", SqliteType.Real);
+                var fpContour = fCmd.Parameters.Add("$contour", SqliteType.Text);
+                var fpParams = fCmd.Parameters.Add("$params", SqliteType.Text);
+                fCmd.Prepare();
+
+                foreach (var f in mapped.Foundations)
+                {
+                    var oldId = f.Id;
+                    f.StructureId = stId;
+                    fpSid.Value = f.StructureId;
+                    fpNum.Value = f.Num;
+                    fpName.Value = f.Name;
+                    fpKind.Value = f.Kind.ToDbCode();
+                    fpBase.Value = f.Basement ? 1 : 0;
+                    fpB.Value = DbVal(f.B);
+                    fpL.Value = DbVal(f.L);
+                    fpDb.Value = DbVal(f.Db);
+                    fpD1.Value = DbVal(f.D1);
+                    fpH.Value = DbVal(f.H);
+                    fpAlfa.Value = DbVal(f.AlfaDeg);
+                    fpHs.Value = DbVal(f.Hs);
+                    fpHcf.Value = DbVal(f.Hcf);
+                    fpYcf.Value = DbVal(f.Ycf);
+                    fpX.Value = DbVal(f.X);
+                    fpY.Value = DbVal(f.Y);
+                    fpFl.Value = DbVal(f.Fl);
+                    fpDl.Value = DbVal(f.Dl);
+                    fpNl.Value = DbVal(f.Nl);
+                    fpContour.Value = f.ContourJson ?? "[]";
+                    fpParams.Value = f.ParamsJson ?? "{}";
+                    fCmd.ExecuteNonQuery();
+                    f.Id = (int)Convert.ToInt64(lastIdCmd.ExecuteScalar());
+                    fIdMap[oldId] = f.Id;
+                }
+            }
+
+            // Нагрузки (пакетно, переиспользуемая команда)
+            using (var lCmd = _connection.CreateCommand())
+            {
+                lCmd.Transaction = tx;
+                lCmd.CommandText = """
+                    INSERT INTO ground_foundation_loads (foundation_id, num, name, n, mx, my, qx, qy, q,
+                                                         nc, mxc, myc, qxc, qyc, in_foot, source_meta_json)
+                    VALUES ($fid, $num, $name, $n, $mx, $my, $qx, $qy, $q,
+                            $nc, $mxc, $myc, $qxc, $qyc, $inFoot, $meta)
+                    """;
+                var lpFid = lCmd.Parameters.Add("$fid", SqliteType.Integer);
+                var lpNum = lCmd.Parameters.Add("$num", SqliteType.Integer);
+                var lpName = lCmd.Parameters.Add("$name", SqliteType.Text);
+                var lpN = lCmd.Parameters.Add("$n", SqliteType.Real);
+                var lpMx = lCmd.Parameters.Add("$mx", SqliteType.Real);
+                var lpMy = lCmd.Parameters.Add("$my", SqliteType.Real);
+                var lpQx = lCmd.Parameters.Add("$qx", SqliteType.Real);
+                var lpQy = lCmd.Parameters.Add("$qy", SqliteType.Real);
+                var lpQ = lCmd.Parameters.Add("$q", SqliteType.Real);
+                var lpNc = lCmd.Parameters.Add("$nc", SqliteType.Real);
+                var lpMxc = lCmd.Parameters.Add("$mxc", SqliteType.Real);
+                var lpMyc = lCmd.Parameters.Add("$myc", SqliteType.Real);
+                var lpQxc = lCmd.Parameters.Add("$qxc", SqliteType.Real);
+                var lpQyc = lCmd.Parameters.Add("$qyc", SqliteType.Real);
+                var lpInFoot = lCmd.Parameters.Add("$inFoot", SqliteType.Integer);
+                var lpMeta = lCmd.Parameters.Add("$meta", SqliteType.Text);
+                lCmd.Prepare();
+
+                foreach (var l in mapped.Loads)
+                {
+                    l.FoundationId = fIdMap.GetValueOrDefault(l.FoundationId, l.FoundationId);
+                    lpFid.Value = l.FoundationId;
+                    lpNum.Value = l.Num;
+                    lpName.Value = l.Name ?? "";
+                    lpN.Value = l.N;
+                    lpMx.Value = l.Mx;
+                    lpMy.Value = l.My;
+                    lpQx.Value = l.Qx;
+                    lpQy.Value = l.Qy;
+                    lpQ.Value = l.Q;
+                    lpNc.Value = l.Nc;
+                    lpMxc.Value = l.Mxc;
+                    lpMyc.Value = l.Myc;
+                    lpQxc.Value = l.Qxc;
+                    lpQyc.Value = l.Qyc;
+                    lpInFoot.Value = l.InFoot ? 1 : 0;
+                    lpMeta.Value = l.SourceMetaJson ?? "{}";
+                    lCmd.ExecuteNonQuery();
+                    l.Id = (int)Convert.ToInt64(lastIdCmd.ExecuteScalar());
+                }
+            }
+
+            // Обновляем отпечаток геометрии под реальные ID SQLite, чтобы экспорт без правок сохранял TrailingData.
+            mapped.Meta.GeometryFingerprint = SldSiteMapper.ComputeGeometryFingerprint(mapped);
+            mapped.Site.SldMetaJson = JsonSerializer.Serialize(mapped.Meta);
+            using (var updCmd = _connection.CreateCommand())
+            {
+                updCmd.Transaction = tx;
+                updCmd.CommandText = "UPDATE ground_sites SET sld_meta_json = $meta WHERE id = $id";
+                updCmd.Parameters.AddWithValue("$meta", mapped.Site.SldMetaJson);
+                updCmd.Parameters.AddWithValue("$id", siteId);
+                updCmd.ExecuteNonQuery();
+            }
+
+            tx.Commit();
+            GroundSites.Add(mapped.Site);
+            return siteId;
         }
 
         #endregion

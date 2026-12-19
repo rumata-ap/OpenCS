@@ -140,4 +140,60 @@ public class SldCodecTests
         Assert.Equal(20, reimported.Bores[1].Num);
         Assert.Equal("Скв.20", reimported.Bores[1].Name);
     }
+
+    [Fact]
+    public void SldRoundtrip_PreservesIgeNumbers_NullableR0_AndSkipsZeroLoads()
+    {
+        var mapped = new SldMappedSite
+        {
+            Iges =
+            [
+                new GroundIge { Id = 101, Num = 1, Code = "1", Description = "Грунт 1", E = 10, Nu = 0.3, RoII = 18, R0 = 150 },
+                new GroundIge { Id = 102, Num = 4, Code = "4", Description = "Грунт 4", E = 20, Nu = 0.3, RoII = 19, R0 = null },
+                new GroundIge { Id = 103, Num = 10, Code = "10", Description = "Грунт 10", E = 25, Nu = 0.3, RoII = 20, R0 = 250 },
+                new GroundIge { Id = 104, Num = 11, Code = "11", Description = "Грунт 11", E = 30, Nu = 0.3, RoII = 21, R0 = null }
+            ],
+            Bores =
+            [
+                new GroundBore
+                {
+                    Id = 1,
+                    Num = 1,
+                    Name = "Скв.1",
+                    X = 0,
+                    Y = 0,
+                    ZTop = 120,
+                    Layers =
+                    [
+                        new() { SortOrder = 0, IgeId = 102, DepthFrom = 0, DepthTo = 3 },
+                        new() { SortOrder = 1, IgeId = 103, DepthFrom = 3, DepthTo = 8 }
+                    ]
+                }
+            ],
+            Foundations =
+            [
+                new GroundFoundation { Id = 1, Num = 1, Name = "Ф-1", Kind = GroundFoundationKind.Column, X = 0, Y = 0, B = 2, L = 2, Fl = 118 },
+                new GroundFoundation { Id = 2, Num = 2, Name = "Ф-2", Kind = GroundFoundationKind.Column, X = 5, Y = 0, B = 2, L = 2, Fl = 118 }
+            ],
+            Loads =
+            [
+                new GroundFoundationLoad { FoundationId = 1, Num = 1, Name = "SLD-1", Q = 200, N = 800, InFoot = true }
+            ]
+        };
+
+        var doc = SldSiteMapper.ToSoilDocument(mapped);
+        using var ms = new MemoryStream();
+        SldWriter.Write(doc, ms);
+        ms.Position = 0;
+        var reimported = SldSiteMapper.FromSoilDocument(SldReader.Read(ms), "Проверка ИГЭ");
+
+        Assert.Equal([1, 4, 10, 11], reimported.Iges.Select(i => i.Num).ToArray());
+        Assert.Equal(150.0, reimported.Iges[0].R0!.Value, 2);
+        Assert.Null(reimported.Iges[1].R0);
+        Assert.Equal(250.0, reimported.Iges[2].R0!.Value, 2);
+        Assert.Null(reimported.Iges[3].R0);
+        Assert.Equal([4, 10], reimported.Bores[0].Layers.Select(l => l.IgeId).ToArray());
+        Assert.Single(reimported.Loads);
+        Assert.Equal(1, reimported.Loads[0].FoundationId);
+    }
 }

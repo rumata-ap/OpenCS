@@ -26,6 +26,9 @@
          </Grid.ColumnDefinitions>
 
          <DataGrid x:Name="FoundGrid" Grid.Column="0" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                   EnableRowVirtualization="True"
+                   VirtualizingPanel.IsVirtualizing="True"
+                   VirtualizingPanel.VirtualizationMode="Recycling"
                    SelectionChanged="FoundGrid_SelectionChanged" MouseDoubleClick="FoundGrid_MouseDoubleClick">
             <DataGrid.Columns>
                <DataGridTextColumn Binding="{Binding Num}" Width="40">

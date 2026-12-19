@@ -29,4 +29,8 @@ public static class GroundUnits
 
     /// <summary>Перевод модуля деформации из МПа в тс/м².</summary>
     public static double MpaToTfPerM2(double mpa) => mpa * 1000.0 / TonForceToKn;
+
+    /// <summary>Округляет отображаемое значение нагрузки с точностью по умолчанию до 6 знаков (без потери 98.0665 кН ↔ 10 тс).</summary>
+    public static double RoundLoadDisplay(double value, int decimals = 6) =>
+        Math.Round(value, decimals, MidpointRounding.AwayFromZero);
 }

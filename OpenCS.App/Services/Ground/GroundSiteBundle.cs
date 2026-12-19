@@ -6,6 +6,8 @@ namespace OpenCS.Services.Ground;
 /// <summary>Полный снимок иерархии площадки подсистемы «Грунт» из БД проекта.</summary>
 public sealed class GroundSiteBundle
 {
+    IReadOnlyList<GroundFoundation>? _allFoundations;
+
     public required GroundSite Site { get; init; }
     public List<GroundIge> Iges { get; init; } = [];
     public List<GroundBore> Bores { get; init; } = [];
@@ -17,11 +19,11 @@ public sealed class GroundSiteBundle
     public Dictionary<int, List<GroundPile>> PilesByFoundation { get; init; } = [];
     public List<GroundCalcResult> CalcResults { get; init; } = [];
 
-    /// <summary>Все фундаменты площадки во всех сооружениях.</summary>
+    /// <summary>Все фундаменты площадки во всех сооружениях (результат кешируется).</summary>
     public IReadOnlyList<GroundFoundation> AllFoundations =>
-        FoundationsByStructure.Values.SelectMany(x => x).ToList();
+        _allFoundations ??= FoundationsByStructure.Values.SelectMany(x => x).ToList();
 
-    /// <summary>Загружает полную иерархию площадки из БД; null если площадка не найдена.</summary>
+    /// <summary>Загружает полную иерархию площадки из БД пакетными запросами; null если площадка не найдена.</summary>
     public static GroundSiteBundle? Load(DatabaseService db, int siteId)
     {
         var site = db.GetGroundSite(siteId);
@@ -29,21 +31,49 @@ public sealed class GroundSiteBundle
             return null;
 
         var structures = db.GetGroundStructures(siteId);
-        var planning = new Dictionary<int, List<GroundPlanningVertex>>();
-        var foundationsBySt = new Dictionary<int, List<GroundFoundation>>();
-        var loadsByF = new Dictionary<int, List<GroundFoundationLoad>>();
-        var pilesByF = new Dictionary<int, List<GroundPile>>();
+        var allFoundations = db.GetGroundFoundationsBySite(siteId);
+        var allPlanning = db.GetGroundPlanningVerticesBySite(siteId);
+        var allLoads = db.GetGroundFoundationLoadsBySite(siteId);
+        var allPiles = db.GetGroundPilesBySite(siteId);
 
+        var planning = new Dictionary<int, List<GroundPlanningVertex>>(structures.Count);
+        var foundationsBySt = new Dictionary<int, List<GroundFoundation>>(structures.Count);
         foreach (var st in structures)
         {
-            planning[st.Id] = db.GetGroundPlanningVertices(st.Id);
-            var founds = db.GetGroundFoundations(st.Id);
-            foundationsBySt[st.Id] = founds;
-            foreach (var f in founds)
+            planning[st.Id] = [];
+            foundationsBySt[st.Id] = [];
+        }
+        foreach (var v in allPlanning)
+        {
+            if (planning.TryGetValue(v.StructureId, out var list))
+                list.Add(v);
+        }
+        foreach (var f in allFoundations)
+        {
+            if (foundationsBySt.TryGetValue(f.StructureId, out var list))
+                list.Add(f);
+        }
+
+        var loadsByF = new Dictionary<int, List<GroundFoundationLoad>>();
+        foreach (var l in allLoads)
+        {
+            if (!loadsByF.TryGetValue(l.FoundationId, out var list))
             {
-                loadsByF[f.Id] = db.GetGroundFoundationLoads(f.Id);
-                pilesByF[f.Id] = db.GetGroundPiles(f.Id);
+                list = [];
+                loadsByF[l.FoundationId] = list;
             }
+            list.Add(l);
+        }
+
+        var pilesByF = new Dictionary<int, List<GroundPile>>();
+        foreach (var p in allPiles)
+        {
+            if (!pilesByF.TryGetValue(p.FoundationId, out var list))
+            {
+                list = [];
+                pilesByF[p.FoundationId] = list;
+            }
+            list.Add(p);
         }
 
         return new GroundSiteBundle
@@ -57,7 +87,8 @@ public sealed class GroundSiteBundle
             FoundationsByStructure = foundationsBySt,
             LoadsByFoundation = loadsByF,
             PilesByFoundation = pilesByF,
-            CalcResults = db.GetGroundCalcResults(siteId)
+            CalcResults = db.GetGroundCalcResults(siteId),
+            _allFoundations = allFoundations
         };
     }
 }

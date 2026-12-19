@@ -9,66 +9,26 @@ namespace OpenCS.Services.Ground;
 /// <summary>Импорт и экспорт моделей грунта ЛИРА-ГРУНТ (*.sld) в/из БД проекта OpenCS.</summary>
 public sealed class GroundSldService(DatabaseService db)
 {
-    /// <summary>Импортирует файл ЛИРА .sld в новую площадку проекта (с конвертацией тс → СИ).</summary>
-    public GroundSite ImportSld(string sldPath, string? siteName = null)
+    /// <summary>Читает и преобразует файл ЛИРА .sld в структуру площадки без обращения к БД (безопасно для фонового потока).</summary>
+    public static SldMappedSite ReadAndMapSld(string sldPath, string? siteName = null)
     {
         var doc = SldReader.Read(sldPath);
         var name = string.IsNullOrWhiteSpace(siteName)
             ? Path.GetFileNameWithoutExtension(sldPath)
             : siteName.Trim();
-        var mapped = SldSiteMapper.FromSoilDocument(doc, name);
+        return SldSiteMapper.FromSoilDocument(doc, name);
+    }
 
-        var existingSites = db.GetGroundSites();
-        mapped.Site.Num = existingSites.Count == 0 ? 1 : existingSites.Max(s => s.Num) + 1;
-        var siteId = db.InsertGroundSite(mapped.Site);
-
-        var igeIdMap = new Dictionary<int, int>();
-        foreach (var ige in mapped.Iges)
-        {
-            var oldId = ige.Id;
-            ige.SiteId = siteId;
-            var newId = db.InsertGroundIge(ige);
-            igeIdMap[oldId] = newId;
-        }
-
-        foreach (var bore in mapped.Bores)
-        {
-            bore.SiteId = siteId;
-            var layers = bore.Layers.ToList();
-            bore.Layers = [];
-            var boreId = db.InsertGroundBore(bore);
-
-            foreach (var l in layers)
-                l.IgeId = igeIdMap.GetValueOrDefault(l.IgeId, l.IgeId);
-            db.ReplaceGroundBoreLayers(boreId, layers);
-            bore.Layers = layers;
-        }
-
-        mapped.Structure.SiteId = siteId;
-        var stId = db.InsertGroundStructure(mapped.Structure);
-
-        var fIdMap = new Dictionary<int, int>();
-        foreach (var f in mapped.Foundations)
-        {
-            var oldId = f.Id;
-            f.StructureId = stId;
-            var newId = db.InsertGroundFoundation(f);
-            fIdMap[oldId] = newId;
-        }
-
-        foreach (var load in mapped.Loads)
-        {
-            load.FoundationId = fIdMap.GetValueOrDefault(load.FoundationId, load.FoundationId);
-            db.InsertGroundFoundationLoad(load);
-        }
-
-        // Пересчитываем отпечаток геометрии уже под реальные ID SQLite, чтобы экспорт без правок сохранял TrailingData.
-        mapped.Meta.GeometryFingerprint = SldSiteMapper.ComputeGeometryFingerprint(mapped);
-        mapped.Site.SldMetaJson = JsonSerializer.Serialize(mapped.Meta);
-        db.UpdateGroundSite(mapped.Site);
-
+    /// <summary>Сохраняет предварительно разобранную площадку ЛИРА .sld в БД одной транзакцией.</summary>
+    public GroundSite SaveMappedSite(SldMappedSite mapped)
+    {
+        db.InsertGroundSldSiteBulk(mapped);
         return mapped.Site;
     }
+
+    /// <summary>Импортирует файл ЛИРА .sld в новую площадку проекта (с конвертацией тс → СИ).</summary>
+    public GroundSite ImportSld(string sldPath, string? siteName = null) =>
+        SaveMappedSite(ReadAndMapSld(sldPath, siteName));
 
     /// <summary>Экспортирует площадку проекта в бинарный файл ЛИРА .sld (с конвертацией СИ → тс).</summary>
     public void ExportSld(int siteId, string sldPath)
@@ -121,5 +81,65 @@ public sealed class GroundSldService(DatabaseService db)
                 return true;
         }
         return false;
+    }
+
+    /// <summary>Возвращает ключи локализации всех категорий данных площадки, которые теряются при экспорте в .sld.</summary>
+    public IReadOnlyList<string> GetSldExportLossKeys(int siteId)
+    {
+        var bundle = GroundSiteBundle.Load(db, siteId);
+        if (bundle is null)
+            return [];
+
+        var keys = new List<string>();
+
+        if (bundle.Bores.Any(b => b.Wl.HasValue))
+            keys.Add("GroundSldLossBoreWl");
+
+        if (bundle.Bores.Any(b =>
+                !string.IsNullOrWhiteSpace(b.Name)
+                && !string.Equals(b.Name.Trim(), $"Скв.{b.Num}", StringComparison.OrdinalIgnoreCase)))
+            keys.Add("GroundSldLossBoreNames");
+
+        if (bundle.Iges.Any(i =>
+                i.WSaturation
+                || !string.IsNullOrWhiteSpace(i.GroundType)
+                || i.Ys.HasValue
+                || i.Ke.HasValue
+                || i.IL.HasValue
+                || (!string.IsNullOrWhiteSpace(i.Sp24PropsJson) && i.Sp24PropsJson.Trim() != "{}")))
+            keys.Add("GroundSldLossIgeExtra");
+
+        if (bundle.Structures.Count > 1
+            || bundle.Structures.Any(s => s.FlexType != 0 || s.Length.HasValue || s.Height.HasValue || s.NullLevel.HasValue))
+            keys.Add("GroundSldLossStructure");
+
+        if (bundle.PlanningByStructure.Values.Any(v => v.Count > 0))
+            keys.Add("GroundSldLossPlanning");
+
+        if (bundle.Sections.Count > 0)
+            keys.Add("GroundSldLossSections");
+
+        if (bundle.AllFoundations.Any(f =>
+                f.Kind is GroundFoundationKind.Strip or GroundFoundationKind.Pile
+                || f.Basement
+                || f.GetPileGridParams() is not null)
+            || bundle.PilesByFoundation.Values.Any(p => p.Count > 0))
+            keys.Add("GroundSldLossFoundations");
+
+        if (bundle.LoadsByFoundation.Values.Any(list =>
+                list.Count > 1
+                || list.Any(l => Math.Abs(l.Mx) > 1e-9 || Math.Abs(l.My) > 1e-9 || Math.Abs(l.Qx) > 1e-9 || Math.Abs(l.Qy) > 1e-9)))
+            keys.Add("GroundSldLossLoads");
+
+        return keys;
+    }
+
+    /// <summary>Формирует локализованное предупреждение со списком всех потерь данных при экспорте площадки в .sld.</summary>
+    public string? BuildSldExportWarning(int siteId)
+    {
+        var keys = GetSldExportLossKeys(siteId);
+        if (keys.Count == 0)
+            return null;
+        return string.Format(Loc.S("GroundWarnSldLossyDetails"), string.Join(", ", keys.Select(Loc.S)));
     }
 }

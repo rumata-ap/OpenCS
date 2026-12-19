@@ -29,7 +29,7 @@ public partial class GroundFoundationsPage : UserControl
     readonly AppViewModel _vm;
     readonly int _siteId;
     readonly int _structureId;
-    readonly ObservableCollection<FoundationRow> _rows = [];
+    List<FoundationRow> _rows = [];
 
     public GroundFoundationsPage(AppViewModel vm, int siteId, int structureId)
     {
@@ -37,7 +37,6 @@ public partial class GroundFoundationsPage : UserControl
         _vm = vm;
         _siteId = siteId;
         _structureId = structureId;
-        FoundGrid.ItemsSource = _rows;
         Reload();
         _vm.PropertyChanged += OnVmPropertyChanged;
         Unloaded += (_, _) => _vm.PropertyChanged -= OnVmPropertyChanged;
@@ -46,14 +45,16 @@ public partial class GroundFoundationsPage : UserControl
     void OnVmPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(AppViewModel.LangID))
-            FoundGrid.Items.Refresh();
+            GroundGridHelper.SafeRefresh(FoundGrid);
     }
 
     void Reload()
     {
-        _rows.Clear();
-        foreach (var f in _vm.GroundDb.GetGroundFoundations(_structureId))
+        var items = _vm.GroundDb.GetGroundFoundations(_structureId);
+        _rows = new List<FoundationRow>(items.Count);
+        foreach (var f in items)
             _rows.Add(new FoundationRow { Model = f });
+        FoundGrid.ItemsSource = _rows;
         PlanView.SiteBundle = GroundSiteBundle.Load(_vm.GroundDb, _siteId);
     }
 

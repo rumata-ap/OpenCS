@@ -54,7 +54,7 @@ public static class SldSiteMapper
             iges.Add(new GroundIge
             {
                 Id = localId,
-                Num = i + 1,
+                Num = localId,
                 Code = string.IsNullOrWhiteSpace(st.Code) ? $"ИГЭ-{localId}" : st.Code,
                 Description = st.Name,
                 Color = IgePalette.FromColorRef(st.Color),
@@ -63,7 +63,7 @@ public static class SldSiteMapper
                 RoII = Math.Round(GroundUnits.TfPerM3ToKnPerM3(st.Gamma), 4),
                 CII = Math.Round(GroundUnits.TfPerM2ToKpa(st.C), 4),
                 FiII = Math.Round(st.Phi, 4),
-                R0 = Math.Round(GroundUnits.TfPerM2ToKpa(st.LimitPressure), 4)
+                R0 = st.LimitPressure > 0 ? Math.Round(GroundUnits.TfPerM2ToKpa(st.LimitPressure), 4) : null
             });
         }
 
@@ -163,17 +163,20 @@ public static class SldSiteMapper
             };
             foundations.Add(f);
 
-            var qKpa = Math.Round(GroundUnits.TfPerM2ToKpa(sl.Pressure), 4);
-            var effArea = area > 1e-6 ? area : (b ?? 0) * (l ?? 0);
-            loads.Add(new GroundFoundationLoad
+            if (Math.Abs(sl.Pressure) > 1e-9)
             {
-                FoundationId = fId,
-                Num = 1,
-                Name = $"SLD-{sl.Id}",
-                Q = qKpa,
-                N = Math.Round(qKpa * effArea, 4),
-                InFoot = true
-            });
+                var qKpa = Math.Round(GroundUnits.TfPerM2ToKpa(sl.Pressure), 4);
+                var effArea = area > 1e-6 ? area : (b ?? 0) * (l ?? 0);
+                loads.Add(new GroundFoundationLoad
+                {
+                    FoundationId = fId,
+                    Num = 1,
+                    Name = $"SLD-{sl.Id}",
+                    Q = qKpa,
+                    N = Math.Round(qKpa * effArea, 4),
+                    InFoot = true
+                });
+            }
         }
 
         var mapped = new SldMappedSite
@@ -225,11 +228,31 @@ public static class SldSiteMapper
             doc.TrailingData = Convert.FromBase64String(meta.TrailingDataBase64);
         }
 
+        var igeIdMap = new Dictionary<int, int>();
+        var usedIgeIds = new HashSet<int>();
+        var nextIgeId = 1;
         foreach (var ige in mapped.Iges.OrderBy(i => i.Num))
         {
+            int sldIgeId;
+            if (ige.Num > 0 && !usedIgeIds.Contains(ige.Num))
+            {
+                sldIgeId = ige.Num;
+            }
+            else if (ige.Id > 0 && !usedIgeIds.Contains(ige.Id))
+            {
+                sldIgeId = ige.Id;
+            }
+            else
+            {
+                while (usedIgeIds.Contains(nextIgeId)) nextIgeId++;
+                sldIgeId = nextIgeId++;
+            }
+            usedIgeIds.Add(sldIgeId);
+            igeIdMap[ige.Id] = sldIgeId;
+
             doc.SoilTypes.Add(new SoilType
             {
-                Id = ige.Id > 0 ? ige.Id : ige.Num,
+                Id = sldIgeId,
                 Code = ige.Code,
                 Name = string.IsNullOrWhiteSpace(ige.Description) ? ige.Code : ige.Description,
                 Color = IgePalette.ToColorRef(ige.Color),
@@ -279,15 +302,16 @@ public static class SldSiteMapper
                     var absBot = bore.ZTop - layer.DepthTo;
                     var thick = Math.Max(0.0, layer.DepthTo - layer.DepthFrom);
 
+                    var mappedIgeId = igeIdMap.GetValueOrDefault(layer.IgeId, layer.IgeId);
                     drill.Interfaces.Add(new DrillInterface
                     {
                         ElevationZ = (float)absTop,
-                        IgeId = layer.IgeId
+                        IgeId = mappedIgeId
                     });
 
                     drill.Strata.Add(new DrillStratum
                     {
-                        IgeId = layer.IgeId,
+                        IgeId = mappedIgeId,
                         AbsoluteZ = (float)absBot,
                         CumulativeDepth = (float)layer.DepthTo,
                         Thickness = (float)thick
@@ -298,7 +322,7 @@ public static class SldSiteMapper
                 drill.Interfaces.Add(new DrillInterface
                 {
                     ElevationZ = (float)(bore.ZTop - last.DepthTo),
-                    IgeId = last.IgeId
+                    IgeId = igeIdMap.GetValueOrDefault(last.IgeId, last.IgeId)
                 });
             }
 

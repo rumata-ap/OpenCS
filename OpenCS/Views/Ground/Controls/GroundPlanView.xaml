@@ -1,13 +1,14 @@
 <UserControl x:Class="OpenCS.Views.Ground.Controls.GroundPlanView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:OpenCS.Views.Ground.Controls"
              Background="White">
    <Border BorderBrush="#D1D5DB" BorderThickness="1" ClipToBounds="True">
-      <Canvas x:Name="PlotCanvas" Background="#FCFCFD" ClipToBounds="True"
-              SizeChanged="PlotCanvas_SizeChanged"
-              MouseWheel="PlotCanvas_MouseWheel"
-              MouseDown="PlotCanvas_MouseDown"
-              MouseMove="PlotCanvas_MouseMove"
-              MouseUp="PlotCanvas_MouseUp"/>
+      <local:PlanDrawingHost x:Name="PlotHost" ClipToBounds="True"
+                             SizeChanged="PlotHost_SizeChanged"
+                             MouseWheel="PlotHost_MouseWheel"
+                             MouseDown="PlotHost_MouseDown"
+                             MouseMove="PlotHost_MouseMove"
+                             MouseUp="PlotHost_MouseUp"/>
    </Border>
 </UserControl>

@@ -118,7 +118,7 @@ public partial class GroundIgesPage : UserControl
         if (IgesGrid.SelectedItem is not GroundIge ige || PresetCombo.SelectedItem is not IgePreset preset)
             return;
         new GroundProjectService(_vm.GroundDb).ApplyIgePreset(ige, preset);
-        IgesGrid.Items.Refresh();
+        GroundGridHelper.SafeRefresh(IgesGrid);
         _vm.MarkDirty();
         _vm.RefreshGroundTree();
     }

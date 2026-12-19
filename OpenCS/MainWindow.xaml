@@ -2557,7 +2557,9 @@
             </StackPanel>
             <TreeView x:Name="groundTree" Margin="4,2" BorderThickness="0"
                       ItemsSource="{Binding GroundTreeRoots}"
-                      SelectedItemChanged="groundTree_SelectedItemChanged">
+                      SelectedItemChanged="groundTree_SelectedItemChanged"
+                      VirtualizingStackPanel.IsVirtualizing="True"
+                      VirtualizingStackPanel.VirtualizationMode="Recycling">
                <TreeView.ItemContainerStyle>
                   <Style TargetType="TreeViewItem">
                      <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}"/>

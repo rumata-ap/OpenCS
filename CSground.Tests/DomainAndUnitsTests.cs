@@ -119,4 +119,24 @@ public class DomainAndUnitsTests
         Assert.Equal(12.0, loaded.LengthM, 4);
         Assert.Equal(0.35, loaded.SizeA, 4);
     }
+
+    [Fact]
+    public void RoundLoadDisplay_PreservesExactKnTfCycles()
+    {
+        var nKn = 980.665;
+        var mxKn = 98.0665;
+
+        for (var i = 0; i < 5; i++)
+        {
+            var nTf = GroundUnits.RoundLoadDisplay(GroundUnits.KnToTf(nKn));
+            var mxTf = GroundUnits.RoundLoadDisplay(GroundUnits.KnToTf(mxKn));
+            Assert.Equal(100.0, nTf);
+            Assert.Equal(10.0, mxTf);
+
+            nKn = GroundUnits.RoundLoadDisplay(GroundUnits.TfToKn(nTf));
+            mxKn = GroundUnits.RoundLoadDisplay(GroundUnits.TfToKn(mxTf));
+            Assert.Equal(980.665, nKn);
+            Assert.Equal(98.0665, mxKn);
+        }
+    }
 }

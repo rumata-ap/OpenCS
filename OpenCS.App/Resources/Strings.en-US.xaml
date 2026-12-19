@@ -10177,4 +10177,19 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="GroundPileMode_Friction">Friction</system:String>
     <system:String x:Key="GroundPileMode_EndBearing">End-bearing</system:String>
     <system:String x:Key="GroundWarnSldLossy">LIRA .sld format does not store groundwater levels (WL) or custom text borehole names (only numeric numbers are preserved). Use *.ocs or CSV for lossless storage.</system:String>
+    <system:String x:Key="GroundShowFoundations">Foundations</system:String>
+    <system:String x:Key="GroundBusyImportSld">Importing LIRA soil model (.sld)...</system:String>
+    <system:String x:Key="GroundBusySavingSld">Saving site to project...</system:String>
+    <system:String x:Key="GroundBusyUpdatingUi">Updating tree and plan...</system:String>
+    <system:String x:Key="GroundWarnImportCanceled">SLD import canceled by user.</system:String>
+    <system:String x:Key="GroundNodeFoundationsMore">… showing first {0} of {1} (open table)</system:String>
+    <system:String x:Key="GroundWarnSldLossyDetails">LIRA .sld format is for LIRA-SAPR exchange only (not for backup) and does not store: {0}. Use *.ocs for lossless project storage.</system:String>
+    <system:String x:Key="GroundSldLossBoreWl">borehole groundwater levels (WL)</system:String>
+    <system:String x:Key="GroundSldLossBoreNames">custom text borehole names (only numeric numbers are preserved)</system:String>
+    <system:String x:Key="GroundSldLossIgeExtra">extended IGE properties (SP 24, water saturation, soil type, γs/e/IL)</system:String>
+    <system:String x:Key="GroundSldLossStructure">structure parameters and stiffness</system:String>
+    <system:String x:Key="GroundSldLossPlanning">vertical grading (red/black elevations)</system:String>
+    <system:String x:Key="GroundSldLossSections">geological cross-sections</system:String>
+    <system:String x:Key="GroundSldLossFoundations">strip/pile foundation types, piles, pile-grid generator settings, and basement</system:String>
+    <system:String x:Key="GroundSldLossLoads">additional load cases, moments (Mx/My), and shear forces (Qx/Qy)</system:String>
 </ResourceDictionary>

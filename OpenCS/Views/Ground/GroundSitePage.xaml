@@ -8,6 +8,8 @@
             <Button Content="{DynamicResource GroundFitView}" Click="FitView_Click" Padding="6,2"/>
             <ToggleButton x:Name="ClickInterpToggle" Content="{DynamicResource GroundClickInterpolate}"
                           Checked="ClickInterp_Changed" Unchecked="ClickInterp_Changed" Padding="6,2"/>
+            <ToggleButton x:Name="ShowFoundationsToggle" Content="{DynamicResource GroundShowFoundations}" IsChecked="True"
+                          Checked="ShowFoundations_Changed" Unchecked="ShowFoundations_Changed" Padding="6,2"/>
             <Separator/>
             <Button Content="{DynamicResource GroundImportSld}" Click="ImportSld_Click" Padding="6,2"/>
             <Button Content="{DynamicResource GroundExportSld}" Click="ExportSld_Click" Padding="6,2"/>

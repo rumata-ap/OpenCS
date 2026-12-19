@@ -36,6 +36,8 @@ public partial class GroundBoresPage : UserControl
         PlanView.HighlightedBoreId = (BoresGrid.SelectedItem as GroundBore)?.Id;
     }
 
+    void ShowFoundations_Changed(object sender, RoutedEventArgs e) => PlanView.ShowFoundations = ShowFoundationsToggle.IsChecked == true;
+
     void Add_Click(object sender, RoutedEventArgs e)
     {
         var next = _bores.Count == 0 ? 1 : _bores.Max(b => b.Num) + 1;

@@ -7,7 +7,13 @@ namespace OpenCS.ViewModels.Ground;
 /// <summary>Собирает иерархию дерева вкладки «Грунт» из SQLite с сохранением состояния раскрытых узлов.</summary>
 public static class GroundTreeBuilder
 {
-    /// <summary>Строит список корневых узлов площадок.</summary>
+    /// <summary>Максимальное число узлов фундаментов на одно сооружение в дереве.</summary>
+    public const int MaxFoundationNodesPerStructure = 200;
+
+    /// <summary>Порог авто-раскрытия папки фундаментов (большие списки сворачиваются по умолчанию).</summary>
+    public const int AutoExpandFoundationsLimit = 50;
+
+    /// <summary>Строит список корневых узлов площадок без загрузки лишних контуров и нагрузок.</summary>
     public static List<GroundSiteTreeNode> BuildRoots(DatabaseService db, ISet<string>? expandedKeys = null)
     {
         bool IsExp(string key, bool def) => expandedKeys is null || expandedKeys.Count == 0 ? def : expandedKeys.Contains(key);
@@ -15,8 +21,13 @@ public static class GroundTreeBuilder
         var roots = new List<GroundSiteTreeNode>();
         foreach (var site in db.GetGroundSites())
         {
-            var bundle = GroundSiteBundle.Load(db, site.Id);
-            if (bundle is null) continue;
+            var iges = db.GetGroundIges(site.Id);
+            var bores = db.GetGroundBores(site.Id, includeLayers: false);
+            var sections = db.GetGroundSections(site.Id);
+            var structures = db.GetGroundStructures(site.Id);
+            var planningCounts = db.GetGroundPlanningCountsBySite(site.Id);
+            var foundationCounts = db.GetGroundFoundationCountsBySite(site.Id);
+            var calcResults = db.GetGroundCalcResults(site.Id);
 
             var siteKey = $"site:{site.Id}";
             var siteNode = new GroundSiteTreeNode
@@ -36,12 +47,12 @@ public static class GroundTreeBuilder
             {
                 Key = igesKey,
                 SiteId = site.Id,
-                Title = $"{Loc.S("GroundNodeIges")} ({bundle.Iges.Count})",
+                Title = $"{Loc.S("GroundNodeIges")} ({iges.Count})",
                 IsExpanded = IsExp(igesKey, false)
             };
-            for (var i = 0; i < bundle.Iges.Count; i++)
+            for (var i = 0; i < iges.Count; i++)
             {
-                var ige = bundle.Iges[i];
+                var ige = iges[i];
                 igesFolder.Children.Add(new GroundIgeTreeNode
                 {
                     Key = $"ige:{ige.Id}",
@@ -59,12 +70,12 @@ public static class GroundTreeBuilder
             {
                 Key = boresKey,
                 SiteId = site.Id,
-                Title = $"{Loc.S("GroundNodeBores")} ({bundle.Bores.Count})",
+                Title = $"{Loc.S("GroundNodeBores")} ({bores.Count})",
                 IsExpanded = IsExp(boresKey, false)
             };
-            for (var i = 0; i < bundle.Bores.Count; i++)
+            for (var i = 0; i < bores.Count; i++)
             {
-                var b = bundle.Bores[i];
+                var b = bores[i];
                 boresFolder.Children.Add(new GroundBoreTreeNode
                 {
                     Key = $"bore:{b.Id}",
@@ -81,10 +92,10 @@ public static class GroundTreeBuilder
             {
                 Key = secKey,
                 SiteId = site.Id,
-                Title = $"{Loc.S("GroundNodeSections")} ({bundle.Sections.Count})",
+                Title = $"{Loc.S("GroundNodeSections")} ({sections.Count})",
                 IsExpanded = IsExp(secKey, false)
             };
-            foreach (var sec in bundle.Sections)
+            foreach (var sec in sections)
             {
                 sectionsFolder.Children.Add(new GroundSectionTreeNode
                 {
@@ -102,10 +113,10 @@ public static class GroundTreeBuilder
             {
                 Key = stFolderKey,
                 SiteId = site.Id,
-                Title = $"{Loc.S("GroundNodeStructures")} ({bundle.Structures.Count})",
+                Title = $"{Loc.S("GroundNodeStructures")} ({structures.Count})",
                 IsExpanded = IsExp(stFolderKey, true)
             };
-            foreach (var st in bundle.Structures)
+            foreach (var st in structures)
             {
                 var stKey = $"structure:{st.Id}";
                 var stNode = new GroundStructureTreeNode
@@ -117,24 +128,30 @@ public static class GroundTreeBuilder
                     IsExpanded = IsExp(stKey, true)
                 };
 
-                var planningVerts = bundle.PlanningByStructure.GetValueOrDefault(st.Id) ?? [];
+                var planningCount = planningCounts.GetValueOrDefault(st.Id);
                 stNode.Children.Add(new GroundPlanningTreeNode
                 {
                     Key = $"planning:{st.Id}",
                     SiteId = site.Id,
                     Structure = st,
-                    Title = $"{Loc.S("GroundNodePlanning")} ({planningVerts.Count})"
+                    Title = $"{Loc.S("GroundNodePlanning")} ({planningCount})"
                 });
 
-                var founds = bundle.FoundationsByStructure.GetValueOrDefault(st.Id) ?? [];
+                var totalFounds = foundationCounts.GetValueOrDefault(st.Id);
+                var founds = totalFounds > 0
+                    ? db.GetGroundFoundationsLimited(st.Id, MaxFoundationNodesPerStructure)
+                    : [];
+                var loadCounts = totalFounds > 0 ? db.GetGroundLoadCountsByStructure(st.Id) : [];
+                var pileCounts = totalFounds > 0 ? db.GetGroundPileCountsByStructure(st.Id) : [];
+
                 var fFolderKey = $"foundations:{st.Id}";
                 var fFolder = new GroundFoundationsFolderNode
                 {
                     Key = fFolderKey,
                     SiteId = site.Id,
                     Structure = st,
-                    Title = $"{Loc.S("GroundNodeFoundations")} ({founds.Count})",
-                    IsExpanded = IsExp(fFolderKey, true)
+                    Title = $"{Loc.S("GroundNodeFoundations")} ({totalFounds})",
+                    IsExpanded = IsExp(fFolderKey, totalFounds <= AutoExpandFoundationsLimit)
                 };
                 foreach (var f in founds)
                 {
@@ -152,7 +169,7 @@ public static class GroundTreeBuilder
 
                     if (f.Kind == GroundFoundationKind.Pile)
                     {
-                        var pilesCount = bundle.PilesByFoundation.GetValueOrDefault(f.Id)?.Count ?? 0;
+                        var pilesCount = pileCounts.GetValueOrDefault(f.Id);
                         fNode.Children.Add(new GroundPilesFolderNode
                         {
                             Key = $"piles:{f.Id}",
@@ -162,7 +179,7 @@ public static class GroundTreeBuilder
                         });
                     }
 
-                    var loadsCount = bundle.LoadsByFoundation.GetValueOrDefault(f.Id)?.Count ?? 0;
+                    var loadsCount = loadCounts.GetValueOrDefault(f.Id);
                     fNode.Children.Add(new GroundLoadsFolderNode
                     {
                         Key = $"loads:{f.Id}",
@@ -173,6 +190,18 @@ public static class GroundTreeBuilder
 
                     fFolder.Children.Add(fNode);
                 }
+
+                if (totalFounds > MaxFoundationNodesPerStructure)
+                {
+                    fFolder.Children.Add(new GroundFoundationsOverflowNode
+                    {
+                        Key = $"foundations_more:{st.Id}",
+                        SiteId = site.Id,
+                        Structure = st,
+                        Title = string.Format(Loc.S("GroundNodeFoundationsMore"), founds.Count, totalFounds)
+                    });
+                }
+
                 stNode.Children.Add(fFolder);
                 stFolder.Children.Add(stNode);
             }
@@ -184,10 +213,10 @@ public static class GroundTreeBuilder
             {
                 Key = calcKey,
                 SiteId = site.Id,
-                Title = $"{Loc.S("GroundNodeCalcs")} ({bundle.CalcResults.Count})",
+                Title = $"{Loc.S("GroundNodeCalcs")} ({calcResults.Count})",
                 IsExpanded = IsExp(calcKey, false)
             };
-            foreach (var r in bundle.CalcResults)
+            foreach (var r in calcResults)
             {
                 calcFolder.Children.Add(new GroundCalcResultTreeNode
                 {

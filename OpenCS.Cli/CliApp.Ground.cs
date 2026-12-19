@@ -143,12 +143,18 @@ sealed partial class CliApp
         using var session = call.OpenProject();
         var db = session.Context.Db;
         var site = RequireGroundSite(db, call.Parse.GetValue(_groundSite));
-        new GroundSldService(db).ExportSld(site.Id, outPath);
+        var sldSvc = new GroundSldService(db);
+        var warnings = sldSvc.GetSldExportLossKeys(site.Id).Select(Loc.S).ToArray();
+        sldSvc.ExportSld(site.Id, outPath);
 
         if (call.Json)
-            CliOutput.WriteJson(call.Out, new { site.Id, site.Name, OutPath = Path.GetFullPath(outPath) });
+            CliOutput.WriteJson(call.Out, new { site.Id, site.Name, OutPath = Path.GetFullPath(outPath), Warnings = warnings });
         else
+        {
             call.Out.WriteLine(string.Format(Loc.S("CliGroundExportedSld"), site.Name, Path.GetFullPath(outPath)));
+            if (warnings.Length > 0)
+                call.Out.WriteLine(string.Format(Loc.S("GroundWarnSldLossyDetails"), string.Join(", ", warnings)));
+        }
         return Task.FromResult(CliExitCode.Ok);
     }
 

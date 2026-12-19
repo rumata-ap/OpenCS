@@ -10177,4 +10177,19 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="GroundPileMode_Friction">Висячая</system:String>
     <system:String x:Key="GroundPileMode_EndBearing">Стойка</system:String>
     <system:String x:Key="GroundWarnSldLossy">Формат ЛИРА .sld не хранит отметки УГВ и произвольные текстовые имена скважин (сохраняются только числовые номера). Используйте *.ocs или CSV для полного сохранения данных.</system:String>
+    <system:String x:Key="GroundShowFoundations">Фундаменты</system:String>
+    <system:String x:Key="GroundBusyImportSld">Импорт модели грунта ЛИРА (.sld)...</system:String>
+    <system:String x:Key="GroundBusySavingSld">Сохранение площадки в проект...</system:String>
+    <system:String x:Key="GroundBusyUpdatingUi">Обновление дерева и плана...</system:String>
+    <system:String x:Key="GroundWarnImportCanceled">Импорт .sld отменён пользователем.</system:String>
+    <system:String x:Key="GroundNodeFoundationsMore">… показаны первые {0} из {1} (открыть таблицу)</system:String>
+    <system:String x:Key="GroundWarnSldLossyDetails">Формат ЛИРА .sld предназначен только для обмена с ЛИРА-САПР (не для резервного копирования) и не сохраняет: {0}. Для полного сохранения данных без потерь используйте *.ocs.</system:String>
+    <system:String x:Key="GroundSldLossBoreWl">отметки УГВ скважин</system:String>
+    <system:String x:Key="GroundSldLossBoreNames">произвольные текстовые имена скважин (сохраняются только числовые номера)</system:String>
+    <system:String x:Key="GroundSldLossIgeExtra">расширенные свойства ИГЭ (СП 24, водонасыщение, тип грунта, γs/e/IL)</system:String>
+    <system:String x:Key="GroundSldLossStructure">параметры и жёсткость сооружений</system:String>
+    <system:String x:Key="GroundSldLossPlanning">вертикальную планировку (красные/чёрные отметки)</system:String>
+    <system:String x:Key="GroundSldLossSections">геологические разрезы</system:String>
+    <system:String x:Key="GroundSldLossFoundations">ленточные/свайные типы фундаментов, сваи, параметры генератора свай и подвал</system:String>
+    <system:String x:Key="GroundSldLossLoads">дополнительные загружения, моменты (Mx/My) и поперечные силы (Qx/Qy)</system:String>
 </ResourceDictionary>

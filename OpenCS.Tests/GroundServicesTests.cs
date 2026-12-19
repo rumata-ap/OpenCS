@@ -206,4 +206,126 @@ public sealed class GroundServicesTests : IDisposable
         db.InsertGroundBore(new GroundBore { SiteId = site.Id, Num = 20, Name = "Скв.CSV-1", X = 1, Y = 1, ZTop = 120, Wl = 116.5 });
         Assert.True(sldSvc.HasSldLossyBoreData(site.Id));
     }
+
+    [Fact]
+    public void SldService_GetSldExportLossKeys_ReportsAllLossCategories()
+    {
+        using var db = new DatabaseService(PathOf("lossy_all.ocs"));
+        var svc = new GroundProjectService(db);
+        var sldSvc = new GroundSldService(db);
+
+        var clean = svc.CreateSite("Чистая");
+        Assert.Empty(sldSvc.GetSldExportLossKeys(clean.Id));
+        Assert.Null(sldSvc.BuildSldExportWarning(clean.Id));
+
+        var site = svc.CreateSite("Полная");
+        db.InsertGroundIge(new GroundIge { SiteId = site.Id, Num = 1, Code = "1", Sp24PropsJson = "{\"K\":25000}" });
+        db.InsertGroundBore(new GroundBore { SiteId = site.Id, Num = 1, Name = "Скв.Ручная", X = 0, Y = 0, ZTop = 120, Wl = 116.5 });
+        db.InsertGroundSection(new GroundSection { SiteId = site.Id, Num = 1, Name = "1-1", PointsJson = "[[0,0],[10,0]]", StepM = 2 });
+        var st = db.GetGroundStructures(site.Id)[0];
+        st.FlexType = 1;
+        st.Length = 30;
+        db.UpdateGroundStructure(st);
+        db.ReplaceGroundPlanningVertices(st.Id, [new GroundPlanningVertex { Kind = GroundPlanningKind.Red, X = 0, Y = 0, Z = 1 }]);
+
+        var fId = db.InsertGroundFoundation(new GroundFoundation
+        {
+            StructureId = st.Id,
+            Num = 1,
+            Name = "СФ-1",
+            Kind = GroundFoundationKind.Pile,
+            X = 0,
+            Y = 0,
+            B = 2,
+            L = 2
+        });
+        db.ReplaceGroundPiles(fId, [new GroundPile { Num = 1, X = 0, Y = 0, LengthM = 8 }]);
+        db.InsertGroundFoundationLoad(new GroundFoundationLoad { FoundationId = fId, Num = 1, Name = "L1", N = 100, Mx = 10 });
+        db.InsertGroundFoundationLoad(new GroundFoundationLoad { FoundationId = fId, Num = 2, Name = "L2", N = 200 });
+
+        var keys = sldSvc.GetSldExportLossKeys(site.Id);
+        Assert.Contains("GroundSldLossBoreWl", keys);
+        Assert.Contains("GroundSldLossBoreNames", keys);
+        Assert.Contains("GroundSldLossIgeExtra", keys);
+        Assert.Contains("GroundSldLossStructure", keys);
+        Assert.Contains("GroundSldLossPlanning", keys);
+        Assert.Contains("GroundSldLossSections", keys);
+        Assert.Contains("GroundSldLossFoundations", keys);
+        Assert.Contains("GroundSldLossLoads", keys);
+
+        var warning = sldSvc.BuildSldExportWarning(site.Id);
+        Assert.False(string.IsNullOrWhiteSpace(warning));
+    }
+
+    [Fact]
+    public void SldService_BulkImportAndBundleLoad_2000Foundations_IsFastAndComplete()
+    {
+        var doc = new SoilDocument
+        {
+            SoilTypes = [new SoilType { Id = 1, Code = "1", Name = "Песок", E = 2000f, Nu = 0.3f, Gamma = 1.8f, C = 0.2f, Phi = 30f, LimitPressure = 30f }],
+            Drills =
+            [
+                new Drill
+                {
+                    Id = 1, Dw0 = 1, X = 0, Y = 0, ZMouth = 100f, Depth = 10f,
+                    Strata = [new DrillStratum { IgeId = 1, AbsoluteZ = 90f, CumulativeDepth = 10f, Thickness = 10f }]
+                }
+            ]
+        };
+        for (var i = 1; i <= 2000; i++)
+        {
+            doc.Loads.Add(new SoilLoad
+            {
+                Id = i,
+                Pressure = 10f,
+                ZBase = 98f,
+                BaseX = (i % 50) * 3f,
+                BaseY = (i / 50) * 3f,
+                Width = 2f,
+                Length = 2f,
+                Points = [new(-1, -1), new(1, -1), new(1, 1), new(-1, 1)]
+            });
+        }
+
+        var sldPath = PathOf("bulk2000.sld");
+        SldWriter.Write(doc, sldPath);
+
+        using var db = new DatabaseService(PathOf("bulk2000.ocs"));
+        var sldSvc = new GroundSldService(db);
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var mapped = GroundSldService.ReadAndMapSld(sldPath, "Bulk2000");
+        var site = sldSvc.SaveMappedSite(mapped);
+        var bundle = GroundSiteBundle.Load(db, site.Id)!;
+        sw.Stop();
+
+        Assert.Equal(2000, bundle.AllFoundations.Count);
+        Assert.Equal(2000, bundle.LoadsByFoundation.Count);
+        Assert.True(sw.Elapsed.TotalSeconds < 3.0, $"Пакетный импорт/загрузка 2000 фундаментов заняли {sw.Elapsed.TotalSeconds:F2} с");
+    }
+
+    [Fact]
+    public void SldService_RealGroundExportTest_BenchmarkWhenPresent()
+    {
+        const string realPath = @"C:\Users\palex\Documents\src\Ground\bin\Debug\net10.0\Ground_Export_Test.sld";
+        if (!File.Exists(realPath))
+            return;
+
+        using var db = new DatabaseService(PathOf("real_sld_bench.ocs"));
+        var sldSvc = new GroundSldService(db);
+
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var mapped = GroundSldService.ReadAndMapSld(realPath);
+        var readMs = sw.ElapsedMilliseconds;
+        var site = sldSvc.SaveMappedSite(mapped);
+        var saveMs = sw.ElapsedMilliseconds - readMs;
+        var bundle = GroundSiteBundle.Load(db, site.Id)!;
+        var loadMs = sw.ElapsedMilliseconds - readMs - saveMs;
+        sw.Stop();
+
+        Assert.Equal(10, bundle.Iges.Count);
+        Assert.Equal(17, bundle.Bores.Count);
+        Assert.Equal(14693, bundle.AllFoundations.Count);
+        Assert.True(sw.Elapsed.TotalSeconds < 15.0,
+            $"Реальный Ground_Export_Test.sld: read={readMs}ms, save={saveMs}ms, load={loadMs}ms, total={sw.ElapsedMilliseconds}ms");
+    }
 }

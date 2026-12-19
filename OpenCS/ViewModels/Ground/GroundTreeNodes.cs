@@ -109,6 +109,12 @@ public sealed class GroundLoadsFolderNode : GroundTreeNode
     public required GroundFoundation Foundation { get; init; }
 }
 
+/// <summary>Узел-заглушка при усечении большого списка фундаментов в дереве (открывает полную таблицу).</summary>
+public sealed class GroundFoundationsOverflowNode : GroundTreeNode
+{
+    public required GroundStructure Structure { get; init; }
+}
+
 /// <summary>Папка результатов расчётов площадки.</summary>
 public sealed class GroundCalcsFolderNode : GroundTreeNode { }
 

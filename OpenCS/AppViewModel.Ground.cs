@@ -24,7 +24,7 @@ namespace OpenCS
         void InitGroundCommands()
         {
             AddGroundSiteCommand = new RelayCommand(_ => AddGroundSite());
-            ImportGroundSldCommand = new RelayCommand(_ => ImportGroundSld());
+            ImportGroundSldCommand = new RelayCommand(_ => _ = ImportGroundSldAsync(), _ => !IsBusy);
             ExportGroundSldCommand = new RelayCommand(p => ExportGroundSld(p as int? ?? CurrentGroundSiteId));
             ImportGroundDxfCommand = new RelayCommand(p => ImportGroundDxf(p as int? ?? CurrentGroundSiteId));
             RefreshGroundTreeCommand = new RelayCommand(_ => RefreshGroundTree());
@@ -62,24 +62,45 @@ namespace OpenCS
             CurrentPage = new Views.Ground.GroundSitePage(this, site.Id);
         }
 
-        /// <summary>Импортирует файл ЛИРА-ГРУНТ (.sld) в новую площадку.</summary>
-        public void ImportGroundSld()
+        /// <summary>Импортирует файл ЛИРА-ГРУНТ (.sld) в новую площадку асинхронно.</summary>
+        public void ImportGroundSld() => _ = ImportGroundSldAsync();
+
+        /// <summary>Асинхронно импортирует файл ЛИРА-ГРУНТ (.sld) с индикатором прогресса и возможностью отмены.</summary>
+        public async Task ImportGroundSldAsync()
         {
             var path = FileDialogService.OpenFile(Loc.S("GroundFilterSld"), Loc.S("GroundImportSld"));
             if (string.IsNullOrWhiteSpace(path)) return;
+            var cts = BeginBusyWithCancellation(Loc.S("GroundBusyImportSld"), indeterminate: true);
             try
             {
-                var site = new GroundSldService(db).ImportSld(path);
+                await Task.Yield();
+                var mapped = await Task.Run(() => GroundSldService.ReadAndMapSld(path), cts.Token);
+                cts.Token.ThrowIfCancellationRequested();
+
+                ReportBusyProgress(0.65, Loc.S("GroundBusySavingSld"));
+                await Task.Yield();
+                var site = new GroundSldService(db).SaveMappedSite(mapped);
+
+                ReportBusyProgress(0.9, Loc.S("GroundBusyUpdatingUi"));
+                await Task.Yield();
                 CurrentGroundSiteId = site.Id;
                 MarkDirty();
                 RefreshGroundTree();
                 CurrentPage = new Views.Ground.GroundSitePage(this, site.Id);
                 LogService.Info(string.Format(Loc.S("CliGroundImportedSld"), site.Id, site.Name,
-                    db.GetGroundIges(site.Id).Count, db.GetGroundBores(site.Id, false).Count, db.GetGroundFoundationsBySite(site.Id).Count));
+                    mapped.Iges.Count, mapped.Bores.Count, mapped.Foundations.Count));
+            }
+            catch (OperationCanceledException)
+            {
+                LogService.Warning(Loc.S("GroundWarnImportCanceled"));
             }
             catch (Exception ex)
             {
                 LogService.Error(ex.Message);
+            }
+            finally
+            {
+                EndBusy();
             }
         }
 
@@ -97,11 +118,11 @@ namespace OpenCS
             try
             {
                 var sldSvc = new GroundSldService(db);
-                var lossy = sldSvc.HasSldLossyBoreData(targetId.Value);
+                var warn = sldSvc.BuildSldExportWarning(targetId.Value);
                 sldSvc.ExportSld(targetId.Value, path);
                 LogService.Info(string.Format(Loc.S("GroundLblExported"), path));
-                if (lossy)
-                    LogService.Warning(Loc.S("GroundWarnSldLossy"));
+                if (!string.IsNullOrEmpty(warn))
+                    LogService.Warning(warn);
             }
             catch (Exception ex)
             {
@@ -185,6 +206,9 @@ namespace OpenCS
                     break;
                 case GroundFoundationsFolderNode ff:
                     CurrentPage = new Views.Ground.GroundFoundationsPage(this, ff.SiteId, ff.Structure.Id);
+                    break;
+                case GroundFoundationsOverflowNode ov:
+                    CurrentPage = new Views.Ground.GroundFoundationsPage(this, ov.SiteId, ov.Structure.Id);
                     break;
                 case GroundFoundationTreeNode fn:
                     CurrentPage = new Views.Ground.GroundFoundationPage(this, fn.SiteId, fn.Foundation.Id, initialTab: 0);

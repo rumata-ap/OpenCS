@@ -1,7 +1,10 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Threading;
 using CSground.Domain;
 using OpenCS.Utilites;
 using OpenCS.Views.Ground.Controls;
@@ -13,14 +16,55 @@ public partial class GroundBoreLayersPage : UserControl
 {
     public sealed record IgeChoice(int Id, string Display);
 
-    public sealed class LayerEditRow
+    public sealed class LayerEditRow : INotifyPropertyChanged
     {
-        public int IgeId { get; set; }
-        public double DepthFrom { get; set; }
-        public double DepthTo { get; set; }
-        public double Thickness { get; set; }
-        public double ElevBottom { get; set; }
-        public string Description { get; set; } = "";
+        int _igeId;
+        double _depthFrom;
+        double _depthTo;
+        double _thickness;
+        double _elevBottom;
+        string _description = "";
+
+        public event PropertyChangedEventHandler? PropertyChanged;
+
+        void OnPropertyChanged([CallerMemberName] string? name = null) =>
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+
+        public int IgeId
+        {
+            get => _igeId;
+            set { if (_igeId != value) { _igeId = value; OnPropertyChanged(); } }
+        }
+
+        public double DepthFrom
+        {
+            get => _depthFrom;
+            set { if (Math.Abs(_depthFrom - value) > 1e-9) { _depthFrom = value; OnPropertyChanged(); } }
+        }
+
+        public double DepthTo
+        {
+            get => _depthTo;
+            set { if (Math.Abs(_depthTo - value) > 1e-9) { _depthTo = value; OnPropertyChanged(); } }
+        }
+
+        public double Thickness
+        {
+            get => _thickness;
+            set { if (Math.Abs(_thickness - value) > 1e-9) { _thickness = value; OnPropertyChanged(); } }
+        }
+
+        public double ElevBottom
+        {
+            get => _elevBottom;
+            set { if (Math.Abs(_elevBottom - value) > 1e-9) { _elevBottom = value; OnPropertyChanged(); } }
+        }
+
+        public string Description
+        {
+            get => _description;
+            set { if (!string.Equals(_description, value, StringComparison.Ordinal)) { _description = value; OnPropertyChanged(); } }
+        }
     }
 
     readonly AppViewModel _vm;
@@ -29,6 +73,7 @@ public partial class GroundBoreLayersPage : UserControl
     GroundBore? _bore;
     List<GroundIge> _iges = [];
     readonly ObservableCollection<LayerEditRow> _rows = [];
+    bool _previewScheduled;
 
     public GroundBoreLayersPage(AppViewModel vm, int siteId, int boreId)
     {
@@ -134,20 +179,33 @@ public partial class GroundBoreLayersPage : UserControl
         ColView.SetBore(preview, _iges);
     }
 
+    void ScheduleRefreshPreview()
+    {
+        if (_previewScheduled) return;
+        _previewScheduled = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+        {
+            _previewScheduled = false;
+            RefreshPreview();
+        });
+    }
+
+    void BoreHeader_LostFocus(object sender, RoutedEventArgs e) => RefreshPreview();
+
     void Mode_Changed(object sender, RoutedEventArgs e)
     {
         GroundGridHelper.CommitEdits(LayersGrid);
         ApplyColumnVisibility();
         if (_rows.Count > 0)
-        {
             RefreshPreview();
-            LayersGrid.Items.Refresh();
-        }
     }
 
     void LayersGrid_CellEditEnding(object sender, DataGridCellEditEndingEventArgs e)
     {
-        Dispatcher.BeginInvoke(() => { RefreshPreview(); LayersGrid.Items.Refresh(); });
+        if (e.EditAction != DataGridEditAction.Commit)
+            return;
+        GroundGridHelper.FlushEditingElement(e.EditingElement);
+        ScheduleRefreshPreview();
     }
 
     void AddLayer_Click(object sender, RoutedEventArgs e)
@@ -192,7 +250,6 @@ public partial class GroundBoreLayersPage : UserControl
         _vm.MarkDirty();
         _vm.RefreshGroundTree();
         RefreshPreview();
-        LayersGrid.Items.Refresh();
         _vm.LogService.Info(Loc.S("GroundLblSaved"));
     }
 }

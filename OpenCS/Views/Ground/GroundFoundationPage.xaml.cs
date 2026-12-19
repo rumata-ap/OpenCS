@@ -26,6 +26,10 @@ public partial class GroundFoundationPage : UserControl
         public double Qy { get; set; }
         public double Q { get; set; }
         public bool InFoot { get; set; }
+
+        internal bool HasCanonical { get; set; }
+        internal double CanonN, CanonMx, CanonMy, CanonQx, CanonQy, CanonQ;
+        internal double ShownN, ShownMx, ShownMy, ShownQx, ShownQy, ShownQ;
     }
 
     public sealed record EnumChoice<T>(T Value, string Display);
@@ -59,7 +63,7 @@ public partial class GroundFoundationPage : UserControl
         if (e.PropertyName == nameof(AppViewModel.LangID))
         {
             RefreshPileEnumChoices();
-            PilesGrid.Items.Refresh();
+            GroundGridHelper.SafeRefresh(PilesGrid);
         }
     }
 
@@ -177,24 +181,48 @@ public partial class GroundFoundationPage : UserControl
         }
     }
 
+    static double ResolveCanonical(bool hasCanon, double canon, double shown, double current, double k) =>
+        hasCanon && Math.Abs(current - shown) < 1e-12
+            ? canon
+            : GroundUnits.RoundLoadDisplay(current * k);
+
     void RebuildLoadRows()
     {
         _loadRows.Clear();
         double k = _displayInTf ? 1.0 / GroundUnits.TonForceToKn : 1.0;
         foreach (var l in _loadsKn)
         {
+            var n = GroundUnits.RoundLoadDisplay(l.N * k);
+            var mx = GroundUnits.RoundLoadDisplay(l.Mx * k);
+            var my = GroundUnits.RoundLoadDisplay(l.My * k);
+            var qx = GroundUnits.RoundLoadDisplay(l.Qx * k);
+            var qy = GroundUnits.RoundLoadDisplay(l.Qy * k);
+            var q = GroundUnits.RoundLoadDisplay(l.Q * k);
             _loadRows.Add(new LoadDisplayRow
             {
                 Id = l.Id,
                 Num = l.Num,
                 Name = l.Name,
-                N = Math.Round(l.N * k, 3),
-                Mx = Math.Round(l.Mx * k, 3),
-                My = Math.Round(l.My * k, 3),
-                Qx = Math.Round(l.Qx * k, 3),
-                Qy = Math.Round(l.Qy * k, 3),
-                Q = Math.Round(l.Q * k, 3),
-                InFoot = l.InFoot
+                N = n,
+                Mx = mx,
+                My = my,
+                Qx = qx,
+                Qy = qy,
+                Q = q,
+                InFoot = l.InFoot,
+                HasCanonical = true,
+                CanonN = l.N,
+                CanonMx = l.Mx,
+                CanonMy = l.My,
+                CanonQx = l.Qx,
+                CanonQy = l.Qy,
+                CanonQ = l.Q,
+                ShownN = n,
+                ShownMx = mx,
+                ShownMy = my,
+                ShownQx = qx,
+                ShownQy = qy,
+                ShownQ = q
             });
         }
     }
@@ -211,12 +239,12 @@ public partial class GroundFoundationPage : UserControl
                 FoundationId = _foundationId,
                 Num = r.Num,
                 Name = r.Name ?? "",
-                N = r.N * k,
-                Mx = r.Mx * k,
-                My = r.My * k,
-                Qx = r.Qx * k,
-                Qy = r.Qy * k,
-                Q = r.Q * k,
+                N = ResolveCanonical(r.HasCanonical, r.CanonN, r.ShownN, r.N, k),
+                Mx = ResolveCanonical(r.HasCanonical, r.CanonMx, r.ShownMx, r.Mx, k),
+                My = ResolveCanonical(r.HasCanonical, r.CanonMy, r.ShownMy, r.My, k),
+                Qx = ResolveCanonical(r.HasCanonical, r.CanonQx, r.ShownQx, r.Qx, k),
+                Qy = ResolveCanonical(r.HasCanonical, r.CanonQy, r.ShownQy, r.Qy, k),
+                Q = ResolveCanonical(r.HasCanonical, r.CanonQ, r.ShownQ, r.Q, k),
                 InFoot = r.InFoot
             });
         }
@@ -286,8 +314,8 @@ public partial class GroundFoundationPage : UserControl
             var l = _loadsKn[i];
             if (l.Id > 0) _vm.GroundDb.UpdateGroundFoundationLoad(l);
             else _vm.GroundDb.InsertGroundFoundationLoad(l);
-            _loadRows[i].Id = l.Id;
         }
+        RebuildLoadRows();
         _vm.MarkDirty();
         _vm.RefreshGroundTree();
         _vm.LogService.Info(Loc.S("GroundLblSaved"));
@@ -352,8 +380,13 @@ public partial class GroundFoundationPage : UserControl
         _vm.LogService.Info(Loc.S("GroundLblSaved"));
     }
 
-    void PilesGrid_CellEditEnding(object sender, DataGridCellEditEndingEventArgs e) =>
-        Dispatcher.BeginInvoke(RedrawPileSketch);
+    void PilesGrid_CellEditEnding(object sender, DataGridCellEditEndingEventArgs e)
+    {
+        if (e.EditAction != DataGridEditAction.Commit)
+            return;
+        GroundGridHelper.FlushEditingElement(e.EditingElement);
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, RedrawPileSketch);
+    }
 
     void PileSketchCanvas_SizeChanged(object sender, SizeChangedEventArgs e) => RedrawPileSketch();
 

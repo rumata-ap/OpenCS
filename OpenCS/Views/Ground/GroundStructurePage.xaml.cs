@@ -100,8 +100,13 @@ public partial class GroundStructurePage : UserControl
         if (BlackGrid.SelectedItem is GroundPlanningVertex v) { _black.Remove(v); UpdateSummary(); }
     }
 
-    void PlanGrid_CellEditEnding(object sender, DataGridCellEditEndingEventArgs e) =>
-        Dispatcher.BeginInvoke(UpdateSummary);
+    void PlanGrid_CellEditEnding(object sender, DataGridCellEditEndingEventArgs e)
+    {
+        if (e.EditAction != DataGridEditAction.Commit)
+            return;
+        GroundGridHelper.FlushEditingElement(e.EditingElement);
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, UpdateSummary);
+    }
 
     void PlanTabs_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {

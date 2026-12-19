@@ -12,6 +12,9 @@
             <Button Content="{DynamicResource GroundImportCsv}" Click="ImportCsv_Click" Padding="6,2"/>
             <Button Content="{DynamicResource GroundExportCsv}" Click="ExportCsv_Click" Padding="6,2"/>
             <Separator/>
+            <ToggleButton x:Name="ShowFoundationsToggle" Content="{DynamicResource GroundShowFoundations}" IsChecked="True"
+                          Checked="ShowFoundations_Changed" Unchecked="ShowFoundations_Changed" Padding="6,2"/>
+            <Separator/>
             <Button Content="{DynamicResource GroundSave}" Click="Save_Click" Padding="8,2"/>
          </ToolBar>
       </ToolBarTray>

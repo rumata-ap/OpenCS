@@ -1,8 +1,8 @@
+using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Shapes;
 using CSground.Domain;
 using CSground.Formats.Sld;
 using CSground.Interpolation;
@@ -12,24 +12,142 @@ using OpenCS.ViewModels.Ground;
 
 namespace OpenCS.Views.Ground.Controls;
 
+/// <summary>Легковесный хост отрисовки 2D-плана площадки через DrawingContext (без тысяч UIElement).</summary>
+public sealed class PlanDrawingHost : FrameworkElement
+{
+    internal Action<DrawingContext, double, double>? RenderCallback { get; set; }
+
+    protected override void OnRender(DrawingContext drawingContext)
+    {
+        RenderCallback?.Invoke(drawingContext, ActualWidth, ActualHeight);
+    }
+}
+
 /// <summary>Интерактивный 2D-план площадки: скважины, контуры фундаментов, линии разрезов, зум/пан и клик-интерполяция.</summary>
 public partial class GroundPlanView : UserControl
 {
+    const int DenseFoundationThreshold = 500;
+    const int MaxDenseVisibleLabels = 80;
+
+    sealed record CachedFoundation(
+        int Id,
+        string Name,
+        GroundFoundationKind Kind,
+        Point[] WorldPts,
+        double MinX,
+        double MaxX,
+        double MinY,
+        double MaxY,
+        double Cx,
+        double Cy);
+
+    sealed record CachedSection(string Name, Point[] WorldPts);
+
+    sealed record PendingLabel(
+        string Text,
+        Point Anchor,
+        double OffsetX,
+        double OffsetY,
+        Brush Brush,
+        double FontSize,
+        bool Bold,
+        bool WithBackdrop,
+        bool AllowLeader);
+
+    sealed class KindStyle
+    {
+        public required Brush Stroke { get; init; }
+        public required Pen NormalPen { get; init; }
+        public required Brush NormalFill { get; init; }
+        public required Pen DensePen { get; init; }
+        public required Brush DenseFill { get; init; }
+    }
+
+    static readonly Typeface UiTypeface = new("Segoe UI");
+    static readonly Brush BackgroundBrush = FreezeBrush(Color.FromRgb(252, 252, 253));
+    static readonly Pen GridPen = FreezePen(Color.FromRgb(232, 236, 242), 1.0);
+    static readonly Brush AxisTextBrush = FreezeBrush(Colors.Gray);
+    static readonly Brush BoreNormalBrush = FreezeBrush(Colors.RoyalBlue);
+    static readonly Brush BoreHighlightBrush = FreezeBrush(Colors.OrangeRed);
+    static readonly Pen BoreOutlinePen = FreezePen(Colors.White, 1.4);
+    static readonly Brush LabelBlackBrush = FreezeBrush(Colors.Black);
+    static readonly Brush LabelBackdropBrush = FreezeBrush(Color.FromArgb(220, 255, 255, 255));
+    static readonly Pen LeaderPen = FreezePen(Color.FromRgb(100, 116, 139), 0.9);
+    static readonly Brush SectionBrush = FreezeBrush(Colors.Crimson);
+    static readonly Pen SectionPen = CreateDashedPen(Colors.Crimson, 1.6, [6, 3]);
+    static readonly Pen HighlightFoundationPen = FreezePen(Colors.Black, 2.5);
+    static readonly Brush HighlightFoundationFill = FreezeBrush(Color.FromArgb(95, 37, 99, 235));
+    static readonly Pen MarkerPen = FreezePen(Colors.DarkMagenta, 1.8);
+    static readonly Dictionary<GroundFoundationKind, KindStyle> FoundationStyles = BuildFoundationStyles();
+
+    static Brush FreezeBrush(Color c)
+    {
+        var b = new SolidColorBrush(c);
+        b.Freeze();
+        return b;
+    }
+
+    static Pen FreezePen(Color c, double thickness)
+    {
+        var p = new Pen(FreezeBrush(c), thickness);
+        p.Freeze();
+        return p;
+    }
+
+    static Pen CreateDashedPen(Color c, double thickness, double[] dashes)
+    {
+        var p = new Pen(FreezeBrush(c), thickness)
+        {
+            DashStyle = new DashStyle(dashes, 0)
+        };
+        p.Freeze();
+        return p;
+    }
+
+    static Dictionary<GroundFoundationKind, KindStyle> BuildFoundationStyles()
+    {
+        var dict = new Dictionary<GroundFoundationKind, KindStyle>();
+        foreach (var kind in Enum.GetValues<GroundFoundationKind>())
+        {
+            var color = (Color)ColorConverter.ConvertFromString(GroundFoundationTreeNode.KindColor(kind));
+            var stroke = FreezeBrush(color);
+            var normalFill = FreezeBrush(Color.FromArgb(45, color.R, color.G, color.B));
+            var denseFill = FreezeBrush(Color.FromArgb(18, color.R, color.G, color.B));
+            var normalPen = new Pen(stroke, 1.4);
+            normalPen.Freeze();
+            var densePen = new Pen(stroke, 0.55);
+            densePen.Freeze();
+            dict[kind] = new KindStyle
+            {
+                Stroke = stroke,
+                NormalPen = normalPen,
+                NormalFill = normalFill,
+                DensePen = densePen,
+                DenseFill = denseFill
+            };
+        }
+        return dict;
+    }
+
     public static readonly DependencyProperty SiteBundleProperty =
         DependencyProperty.Register(nameof(SiteBundle), typeof(GroundSiteBundle), typeof(GroundPlanView),
             new PropertyMetadata(null, OnDataChanged));
 
     public static readonly DependencyProperty HighlightedBoreIdProperty =
         DependencyProperty.Register(nameof(HighlightedBoreId), typeof(int?), typeof(GroundPlanView),
-            new PropertyMetadata(null, (_, _) => { }));
+            new PropertyMetadata(null, OnVisualChanged));
 
     public static readonly DependencyProperty HighlightedFoundationIdProperty =
         DependencyProperty.Register(nameof(HighlightedFoundationId), typeof(int?), typeof(GroundPlanView),
-            new PropertyMetadata(null, (_, _) => { }));
+            new PropertyMetadata(null, OnVisualChanged));
 
     public static readonly DependencyProperty IsClickInterpolateEnabledProperty =
         DependencyProperty.Register(nameof(IsClickInterpolateEnabled), typeof(bool), typeof(GroundPlanView),
             new PropertyMetadata(false));
+
+    public static readonly DependencyProperty ShowFoundationsProperty =
+        DependencyProperty.Register(nameof(ShowFoundations), typeof(bool), typeof(GroundPlanView),
+            new PropertyMetadata(true, OnVisualChanged));
 
     public GroundSiteBundle? SiteBundle
     {
@@ -40,13 +158,13 @@ public partial class GroundPlanView : UserControl
     public int? HighlightedBoreId
     {
         get => (int?)GetValue(HighlightedBoreIdProperty);
-        set { SetValue(HighlightedBoreIdProperty, value); Redraw(); }
+        set => SetValue(HighlightedBoreIdProperty, value);
     }
 
     public int? HighlightedFoundationId
     {
         get => (int?)GetValue(HighlightedFoundationIdProperty);
-        set { SetValue(HighlightedFoundationIdProperty, value); Redraw(); }
+        set => SetValue(HighlightedFoundationIdProperty, value);
     }
 
     public bool IsClickInterpolateEnabled
@@ -55,7 +173,18 @@ public partial class GroundPlanView : UserControl
         set => SetValue(IsClickInterpolateEnabledProperty, value);
     }
 
+    public bool ShowFoundations
+    {
+        get => (bool)GetValue(ShowFoundationsProperty);
+        set => SetValue(ShowFoundationsProperty, value);
+    }
+
     public event Action<double, double>? PointClicked;
+
+    CachedFoundation[] _foundations = [];
+    CachedSection[] _sections = [];
+    double _worldMinX = -10, _worldMaxX = 10, _worldMinY = -10, _worldMaxY = 10;
+    bool _hasWorldBounds;
 
     double _scale = 10.0;
     double _offsetX;
@@ -69,33 +198,39 @@ public partial class GroundPlanView : UserControl
     public GroundPlanView()
     {
         InitializeComponent();
+        PlotHost.RenderCallback = RenderPlot;
     }
 
     static void OnDataChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is GroundPlanView v)
         {
+            v.RebuildCache();
             v.FitToView();
-            v.Redraw();
         }
     }
 
-    public void SetMarker(double x, double y)
+    static void OnVisualChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        _marker = (x, y);
-        Redraw();
+        if (d is GroundPlanView v)
+            v.InvalidatePlot();
     }
 
-    public void FitToView()
+    void InvalidatePlot() => PlotHost.InvalidateVisual();
+
+    void RebuildCache()
     {
         var b = SiteBundle;
-        double w = PlotCanvas.ActualWidth;
-        double h = PlotCanvas.ActualHeight;
-        if (b is null || w < 20 || h < 20)
+        if (b is null)
+        {
+            _foundations = [];
+            _sections = [];
+            _hasWorldBounds = false;
             return;
+        }
 
         double minX = double.MaxValue, maxX = double.MinValue, minY = double.MaxValue, maxY = double.MinValue;
-        void Add(double x, double y)
+        void AddBounds(double x, double y)
         {
             if (x < minX) minX = x;
             if (x > maxX) maxX = x;
@@ -103,26 +238,94 @@ public partial class GroundPlanView : UserControl
             if (y > maxY) maxY = y;
         }
 
-        foreach (var bore in b.Bores) Add(bore.X, bore.Y);
-        foreach (var f in b.AllFoundations)
+        foreach (var bore in b.Bores)
+            AddBounds(bore.X, bore.Y);
+
+        var rawFounds = b.AllFoundations;
+        var cachedFounds = new List<CachedFoundation>(rawFounds.Count);
+        foreach (var f in rawFounds)
         {
             var pts = FoundationCentroid.ParseContour(f.ContourJson);
+            Point[] worldPts;
             if (pts.Count >= 3)
-                foreach (var p in pts) Add(p.X, p.Y);
-            else if (f.X is double fx && f.Y is double fy)
             {
-                Add(fx - (f.B ?? 1) * 0.5, fy - (f.L ?? 1) * 0.5);
-                Add(fx + (f.B ?? 1) * 0.5, fy + (f.L ?? 1) * 0.5);
+                worldPts = new Point[pts.Count];
+                for (var i = 0; i < pts.Count; i++)
+                    worldPts[i] = new Point(pts[i].X, pts[i].Y);
             }
-        }
-        foreach (var sec in b.Sections)
-            foreach (var p in GroundInterpolationService.ParsePoints(sec.PointsJson))
-                Add(p.X, p.Y);
+            else
+            {
+                var rect = SldSiteMapper.BuildRectangleContour(f.X ?? 0, f.Y ?? 0, f.B ?? 1, f.L ?? 1, f.AlfaDeg ?? 0);
+                worldPts = new Point[rect.Count];
+                for (var i = 0; i < rect.Count; i++)
+                    worldPts[i] = new Point(rect[i].X, rect[i].Y);
+            }
 
-        if (minX > maxX)
-        {
-            minX = -10; maxX = 10; minY = -10; maxY = 10;
+            double fMinX = double.MaxValue, fMaxX = double.MinValue, fMinY = double.MaxValue, fMaxY = double.MinValue;
+            foreach (var p in worldPts)
+            {
+                if (p.X < fMinX) fMinX = p.X;
+                if (p.X > fMaxX) fMaxX = p.X;
+                if (p.Y < fMinY) fMinY = p.Y;
+                if (p.Y > fMaxY) fMaxY = p.Y;
+                AddBounds(p.X, p.Y);
+            }
+
+            var c = FoundationCentroid.Get(f);
+            cachedFounds.Add(new CachedFoundation(f.Id, f.Name, f.Kind, worldPts, fMinX, fMaxX, fMinY, fMaxY, c.X, c.Y));
         }
+
+        var cachedSections = new List<CachedSection>(b.Sections.Count);
+        foreach (var sec in b.Sections)
+        {
+            var pts = GroundInterpolationService.ParsePoints(sec.PointsJson);
+            if (pts.Count == 0) continue;
+            var worldPts = new Point[pts.Count];
+            for (var i = 0; i < pts.Count; i++)
+            {
+                worldPts[i] = new Point(pts[i].X, pts[i].Y);
+                AddBounds(pts[i].X, pts[i].Y);
+            }
+            cachedSections.Add(new CachedSection(sec.Name, worldPts));
+        }
+
+        _foundations = cachedFounds.ToArray();
+        _sections = cachedSections.ToArray();
+        if (minX <= maxX)
+        {
+            _worldMinX = minX;
+            _worldMaxX = maxX;
+            _worldMinY = minY;
+            _worldMaxY = maxY;
+            _hasWorldBounds = true;
+        }
+        else
+        {
+            _worldMinX = -10;
+            _worldMaxX = 10;
+            _worldMinY = -10;
+            _worldMaxY = 10;
+            _hasWorldBounds = false;
+        }
+    }
+
+    public void SetMarker(double x, double y)
+    {
+        _marker = (x, y);
+        InvalidatePlot();
+    }
+
+    public void FitToView()
+    {
+        double w = PlotHost.ActualWidth;
+        double h = PlotHost.ActualHeight;
+        if (SiteBundle is null || w < 20 || h < 20)
+            return;
+
+        double minX = _hasWorldBounds ? _worldMinX : -10;
+        double maxX = _hasWorldBounds ? _worldMaxX : 10;
+        double minY = _hasWorldBounds ? _worldMinY : -10;
+        double maxY = _hasWorldBounds ? _worldMaxY : 10;
 
         double spanX = Math.Max(4.0, maxX - minX);
         double spanY = Math.Max(4.0, maxY - minY);
@@ -139,212 +342,348 @@ public partial class GroundPlanView : UserControl
         double cy = (minY + maxY) * 0.5;
         _offsetX = padL + usableW * 0.5 - cx * _scale;
         _offsetY = padT + usableH * 0.5 + cy * _scale;
-        Redraw();
+        InvalidatePlot();
     }
 
     Point ToScreen(double x, double y) => new(x * _scale + _offsetX, -y * _scale + _offsetY);
     (double X, double Y) ToWorld(Point p) => ((p.X - _offsetX) / _scale, -(p.Y - _offsetY) / _scale);
 
-    void Redraw()
+    FormattedText MakeText(string text, Brush brush, double fontSize, bool bold, double dpi) =>
+        new(
+            text,
+            CultureInfo.CurrentCulture,
+            FlowDirection.LeftToRight,
+            bold ? new Typeface(UiTypeface.FontFamily, FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal) : UiTypeface,
+            fontSize,
+            brush,
+            dpi);
+
+    void RenderPlot(DrawingContext dc, double w, double h)
     {
-        PlotCanvas.Children.Clear();
-        double w = PlotCanvas.ActualWidth;
-        double h = PlotCanvas.ActualHeight;
+        if (w < 1 || h < 1) return;
+        dc.DrawRectangle(BackgroundBrush, null, new Rect(0, 0, w, h));
+
         var b = SiteBundle;
         if (b is null || w < 20 || h < 20)
             return;
 
-        DrawGrid(w, h);
+        double dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+        var (visMinX, visMaxY) = ToWorld(new Point(0, 0));
+        var (visMaxX, visMinY) = ToWorld(new Point(w, h));
 
-        // Фундаменты
-        foreach (var f in b.AllFoundations)
+        DrawGrid(dc, w, h, visMinX, visMaxX, visMinY, visMaxY, dpi);
+
+        var boreLabelsHi = new List<PendingLabel>();
+        var boreLabels = new List<PendingLabel>(b.Bores.Count);
+        var sectionLabels = new List<PendingLabel>(_sections.Length);
+        var foundationLabels = new List<PendingLabel>();
+
+        // 1. Фундаменты (группировка в до 4 StreamGeometry + viewport culling)
+        if (ShowFoundations && _foundations.Length > 0)
         {
-            var contour = FoundationCentroid.ParseContour(f.ContourJson)
-                .Select(p => new ContourPoint((float)p.X, (float)p.Y)).ToList();
-            if (contour.Count < 3)
-                contour = SldSiteMapper.BuildRectangleContour(f.X ?? 0, f.Y ?? 0, f.B ?? 1, f.L ?? 1, f.AlfaDeg ?? 0).ToList();
+            var dense = _foundations.Length > DenseFoundationThreshold;
+            var geoms = new Dictionary<GroundFoundationKind, (StreamGeometry Geom, StreamGeometryContext Ctx)>();
+            var visibleCount = 0;
+            CachedFoundation? hiFound = null;
+            var hiId = HighlightedFoundationId;
 
-            var isHi = HighlightedFoundationId == f.Id;
-            var hex = GroundFoundationTreeNode.KindColor(f.Kind);
-            var stroke = (Brush)new BrushConverter().ConvertFromString(hex)!;
-            var fillColor = ((SolidColorBrush)stroke).Color;
-            var poly = new Polygon
+            foreach (var f in _foundations)
             {
-                Stroke = isHi ? Brushes.Black : stroke,
-                StrokeThickness = isHi ? 2.5 : 1.4,
-                Fill = new SolidColorBrush(Color.FromArgb(isHi ? (byte)95 : (byte)45, fillColor.R, fillColor.G, fillColor.B))
-            };
-            foreach (var pt in contour)
-                poly.Points.Add(ToScreen(pt.X, pt.Y));
-            PlotCanvas.Children.Add(poly);
+                if (f.MaxX < visMinX || f.MinX > visMaxX || f.MaxY < visMinY || f.MinY > visMaxY)
+                    continue;
+                visibleCount++;
 
-            var c = FoundationCentroid.Get(f);
-            var cs = ToScreen(c.X, c.Y);
-            AddPointLabel(f.Name, cs.X, cs.Y, 2, -8, isHi ? Brushes.Black : stroke, 10, isHi, w, h);
+                if (hiId.HasValue && f.Id == hiId.Value)
+                {
+                    hiFound = f;
+                    continue;
+                }
+
+                if (!geoms.TryGetValue(f.Kind, out var entry))
+                {
+                    var g = new StreamGeometry();
+                    entry = (g, g.Open());
+                    geoms[f.Kind] = entry;
+                }
+
+                var ctx = entry.Ctx;
+                var pts = f.WorldPts;
+                ctx.BeginFigure(ToScreen(pts[0].X, pts[0].Y), isFilled: true, isClosed: true);
+                for (var i = 1; i < pts.Length; i++)
+                    ctx.LineTo(ToScreen(pts[i].X, pts[i].Y), isStroked: true, isSmoothJoin: false);
+            }
+
+            foreach (var (kind, (geom, ctx)) in geoms)
+            {
+                ctx.Close();
+                geom.Freeze();
+                var style = FoundationStyles[kind];
+                dc.DrawGeometry(dense ? style.DenseFill : style.NormalFill, dense ? style.DensePen : style.NormalPen, geom);
+            }
+
+            if (hiFound is not null)
+            {
+                var hiGeom = new StreamGeometry();
+                using (var ctx = hiGeom.Open())
+                {
+                    var pts = hiFound.WorldPts;
+                    ctx.BeginFigure(ToScreen(pts[0].X, pts[0].Y), isFilled: true, isClosed: true);
+                    for (var i = 1; i < pts.Length; i++)
+                        ctx.LineTo(ToScreen(pts[i].X, pts[i].Y), isStroked: true, isSmoothJoin: false);
+                }
+                hiGeom.Freeze();
+                dc.DrawGeometry(HighlightFoundationFill, HighlightFoundationPen, hiGeom);
+
+                var cs = ToScreen(hiFound.Cx, hiFound.Cy);
+                foundationLabels.Add(new PendingLabel(hiFound.Name, cs, 2, -8, LabelBlackBrush, 10, true, true, false));
+            }
+
+            // Подписи фундаментов: в плотном режиме показываем только при хорошем масштабе и малом числе видимых
+            if (!dense || visibleCount <= MaxDenseVisibleLabels)
+            {
+                foreach (var f in _foundations)
+                {
+                    if (f.MaxX < visMinX || f.MinX > visMaxX || f.MaxY < visMinY || f.MinY > visMaxY)
+                        continue;
+                    if (hiId.HasValue && f.Id == hiId.Value)
+                        continue;
+                    if (dense)
+                    {
+                        var sw = (f.MaxX - f.MinX) * _scale;
+                        var sh = (f.MaxY - f.MinY) * _scale;
+                        if (Math.Max(sw, sh) < 22)
+                            continue;
+                    }
+                    var cs = ToScreen(f.Cx, f.Cy);
+                    foundationLabels.Add(new PendingLabel(f.Name, cs, 2, -8, FoundationStyles[f.Kind].Stroke, 10, false, false, false));
+                }
+            }
         }
 
-        // Линии разрезов
-        foreach (var sec in b.Sections)
+        // 2. Линии разрезов
+        foreach (var sec in _sections)
         {
-            var pts = GroundInterpolationService.ParsePoints(sec.PointsJson);
-            if (pts.Count < 2) continue;
-            var pl = new Polyline
+            if (sec.WorldPts.Length < 2) continue;
+            var sg = new StreamGeometry();
+            using (var ctx = sg.Open())
             {
-                Stroke = Brushes.Crimson,
-                StrokeThickness = 1.6,
-                StrokeDashArray = [6, 3]
-            };
-            foreach (var p in pts)
-                pl.Points.Add(ToScreen(p.X, p.Y));
-            PlotCanvas.Children.Add(pl);
+                ctx.BeginFigure(ToScreen(sec.WorldPts[0].X, sec.WorldPts[0].Y), isFilled: false, isClosed: false);
+                for (var i = 1; i < sec.WorldPts.Length; i++)
+                    ctx.LineTo(ToScreen(sec.WorldPts[i].X, sec.WorldPts[i].Y), isStroked: true, isSmoothJoin: false);
+            }
+            sg.Freeze();
+            dc.DrawGeometry(null, SectionPen, sg);
 
-            var p0 = ToScreen(pts[0].X, pts[0].Y);
-            AddPointLabel(sec.Name, p0.X, p0.Y, 4, -14, Brushes.Crimson, 10, true, w, h);
+            var p0 = ToScreen(sec.WorldPts[0].X, sec.WorldPts[0].Y);
+            sectionLabels.Add(new PendingLabel(sec.Name, p0, 4, -16, SectionBrush, 10, true, true, true));
         }
 
-        // Скважины
+        // 3. Скважины (всегда поверх фундаментов и разрезов)
         foreach (var bore in b.Bores)
         {
             var sp = ToScreen(bore.X, bore.Y);
             var isHi = HighlightedBoreId == bore.Id;
             double r = isHi ? 7 : 5;
-            var ell = new Ellipse
-            {
-                Width = r * 2,
-                Height = r * 2,
-                Fill = isHi ? Brushes.OrangeRed : Brushes.RoyalBlue,
-                Stroke = Brushes.White,
-                StrokeThickness = 1.4
-            };
-            Canvas.SetLeft(ell, sp.X - r);
-            Canvas.SetTop(ell, sp.Y - r);
-            PlotCanvas.Children.Add(ell);
-            AddPointLabel($"{bore.Name} ({bore.ZTop:F2})", sp.X, sp.Y, r + 3, -7, isHi ? Brushes.OrangeRed : Brushes.Black, 10.5, isHi, w, h);
+            dc.DrawEllipse(isHi ? BoreHighlightBrush : BoreNormalBrush, BoreOutlinePen, sp, r, r);
+
+            var label = new PendingLabel(
+                $"{bore.Name} ({bore.ZTop:F2})",
+                sp,
+                r + 3,
+                -7,
+                isHi ? BoreHighlightBrush : LabelBlackBrush,
+                10.5,
+                isHi,
+                WithBackdrop: true,
+                AllowLeader: true);
+            if (isHi) boreLabelsHi.Add(label);
+            else boreLabels.Add(label);
         }
 
-        // Маркер клик-интерполяции
+        // 4. Умное размещение подписей без перекрытий (приоритет: подсвеченная скважина > скважины > разрезы > фундаменты)
+        var placedRects = new List<Rect>(b.Bores.Count + _sections.Length + foundationLabels.Count);
+        DrawLabelsWithCollisionAvoidance(dc, boreLabelsHi, placedRects, w, h, dpi);
+        DrawLabelsWithCollisionAvoidance(dc, boreLabels, placedRects, w, h, dpi);
+        DrawLabelsWithCollisionAvoidance(dc, sectionLabels, placedRects, w, h, dpi);
+        DrawLabelsWithCollisionAvoidance(dc, foundationLabels, placedRects, w, h, dpi);
+
+        // 5. Маркер клик-интерполяции
         if (_marker is var (mx, my))
         {
             var mp = ToScreen(mx, my);
-            PlotCanvas.Children.Add(new Line { X1 = mp.X - 8, Y1 = mp.Y, X2 = mp.X + 8, Y2 = mp.Y, Stroke = Brushes.DarkMagenta, StrokeThickness = 1.8 });
-            PlotCanvas.Children.Add(new Line { X1 = mp.X, Y1 = mp.Y - 8, X2 = mp.X, Y2 = mp.Y + 8, Stroke = Brushes.DarkMagenta, StrokeThickness = 1.8 });
+            dc.DrawLine(MarkerPen, new Point(mp.X - 8, mp.Y), new Point(mp.X + 8, mp.Y));
+            dc.DrawLine(MarkerPen, new Point(mp.X, mp.Y - 8), new Point(mp.X, mp.Y + 8));
         }
 
-        if (b.Bores.Count == 0 && b.AllFoundations.Count == 0 && b.Sections.Count == 0)
-            AddLabel(Loc.S("GroundLblNoDataToPlot"), 18, 18, Brushes.Gray, 12, false);
+        if (b.Bores.Count == 0 && _foundations.Length == 0 && _sections.Length == 0)
+            dc.DrawText(MakeText(Loc.S("GroundLblNoDataToPlot"), AxisTextBrush, 12, false, dpi), new Point(18, 18));
     }
 
-    void DrawGrid(double w, double h)
+    void DrawLabelsWithCollisionAvoidance(
+        DrawingContext dc,
+        List<PendingLabel> labels,
+        List<Rect> placedRects,
+        double w,
+        double h,
+        double dpi)
     {
-        var (x0, yMax) = ToWorld(new Point(0, 0));
-        var (xMax, y0) = ToWorld(new Point(w, h));
+        if (labels.Count == 0) return;
+
+        foreach (var item in labels)
+        {
+            if (string.IsNullOrEmpty(item.Text)) continue;
+            var ft = MakeText(item.Text, item.Brush, item.FontSize, item.Bold, dpi);
+            double tw = ft.Width;
+            double th = ft.Height;
+            double pad = item.WithBackdrop ? 2.0 : 0.0;
+            double rw = tw + pad * 2;
+            double rh = th + pad * 2;
+
+            var ax = item.Anchor.X;
+            var ay = item.Anchor.Y;
+            var ox = Math.Abs(item.OffsetX);
+            var oy = item.OffsetY;
+            var stepY = rh + 2;
+
+            (double Left, double Top)[] candidates =
+            [
+                (ax + ox, ay + oy),
+                (ax - ox - rw, ay + oy),
+                (ax + ox, ay - rh - 3),
+                (ax + ox, ay + 6),
+                (ax - ox - rw, ay - rh - 3),
+                (ax - ox - rw, ay + 6),
+                (ax - rw * 0.5, ay - rh - 6),
+                (ax - rw * 0.5, ay + 8),
+                (ax + ox, ay + oy - stepY),
+                (ax + ox, ay + oy + stepY),
+                (ax - ox - rw, ay + oy - stepY),
+                (ax - ox - rw, ay + oy + stepY),
+                (ax + ox, ay + oy - stepY * 2),
+                (ax + ox, ay + oy + stepY * 2),
+                (ax - ox - rw, ay + oy - stepY * 2),
+                (ax - ox - rw, ay + oy + stepY * 2)
+            ];
+
+            Rect bestRect = Rect.Empty;
+            double bestOverlap = double.MaxValue;
+
+            foreach (var (rawLeft, rawTop) in candidates)
+            {
+                double left = Math.Clamp(rawLeft, 4, Math.Max(4, w - rw - 4));
+                double top = Math.Clamp(rawTop, 2, Math.Max(2, h - rh - 2));
+                var rect = new Rect(left, top, rw, rh);
+
+                double overlap = 0;
+                foreach (var p in placedRects)
+                {
+                    if (!rect.IntersectsWith(p)) continue;
+                    var inter = Rect.Intersect(rect, p);
+                    overlap += inter.Width * inter.Height;
+                    if (overlap >= bestOverlap) break;
+                }
+
+                if (overlap < bestOverlap)
+                {
+                    bestOverlap = overlap;
+                    bestRect = rect;
+                    if (overlap == 0) break;
+                }
+            }
+
+            // Если подпись без подложки (фон фундамента) всё равно перекрывает приоритетную — пропускаем.
+            if (!item.WithBackdrop && bestOverlap > 0)
+                continue;
+
+            placedRects.Add(bestRect);
+
+            if (item.AllowLeader)
+            {
+                var cx = Math.Clamp(ax, bestRect.Left, bestRect.Right);
+                var cy = Math.Clamp(ay, bestRect.Top, bestRect.Bottom);
+                var dx = cx - ax;
+                var dy = cy - ay;
+                if (dx * dx + dy * dy > 14 * 14)
+                    dc.DrawLine(LeaderPen, item.Anchor, new Point(cx, cy));
+            }
+
+            if (item.WithBackdrop)
+                dc.DrawRoundedRectangle(LabelBackdropBrush, null, bestRect, 2, 2);
+
+            dc.DrawText(ft, new Point(bestRect.Left + pad, bestRect.Top + pad));
+        }
+    }
+
+    void DrawGrid(DrawingContext dc, double w, double h, double x0, double xMax, double y0, double yMax, double dpi)
+    {
         double rawStep = 80.0 / Math.Max(0.01, _scale);
         double mag = Math.Pow(10, Math.Floor(Math.Log10(Math.Max(1e-6, rawStep))));
         double step = rawStep / mag switch { < 2 => mag, < 5 => 2 * mag, _ => 5 * mag };
 
-        var pen = new SolidColorBrush(Color.FromRgb(232, 236, 242));
         for (double x = Math.Floor(x0 / step) * step; x <= xMax; x += step)
         {
             var sx = ToScreen(x, 0).X;
-            PlotCanvas.Children.Add(new Line { X1 = sx, Y1 = 0, X2 = sx, Y2 = h, Stroke = pen, StrokeThickness = 1 });
-            AddLabel($"{x:0.#}", sx + 2, h - 16, Brushes.Gray, 9, false);
+            dc.DrawLine(GridPen, new Point(sx, 0), new Point(sx, h));
+            dc.DrawText(MakeText($"{x:0.#}", AxisTextBrush, 9, false, dpi), new Point(sx + 2, h - 16));
         }
         for (double y = Math.Floor(y0 / step) * step; y <= yMax; y += step)
         {
             var sy = ToScreen(0, y).Y;
-            PlotCanvas.Children.Add(new Line { X1 = 0, Y1 = sy, X2 = w, Y2 = sy, Stroke = pen, StrokeThickness = 1 });
-            AddLabel($"{y:0.#}", 3, sy + 1, Brushes.Gray, 9, false);
+            dc.DrawLine(GridPen, new Point(0, sy), new Point(w, sy));
+            dc.DrawText(MakeText($"{y:0.#}", AxisTextBrush, 9, false, dpi), new Point(3, sy + 1));
         }
     }
 
-    void AddPointLabel(string text, double anchorX, double anchorY, double offsetX, double offsetY, Brush brush, double fontSize, bool bold, double w, double h)
-    {
-        var tb = new TextBlock
-        {
-            Text = text,
-            Foreground = brush,
-            FontSize = fontSize,
-            FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal
-        };
-        tb.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        double tw = tb.DesiredSize.Width;
-        double th = tb.DesiredSize.Height;
-
-        double left = anchorX + offsetX;
-        if (left + tw > w - 6)
-            left = anchorX - offsetX - tw;
-        left = Math.Clamp(left, 4, Math.Max(4, w - tw - 4));
-        double top = Math.Clamp(anchorY + offsetY, 2, Math.Max(2, h - th - 2));
-
-        Canvas.SetLeft(tb, left);
-        Canvas.SetTop(tb, top);
-        PlotCanvas.Children.Add(tb);
-    }
-
-    void AddLabel(string text, double left, double top, Brush brush, double fontSize, bool bold)
-    {
-        var tb = new TextBlock
-        {
-            Text = text,
-            Foreground = brush,
-            FontSize = fontSize,
-            FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal
-        };
-        Canvas.SetLeft(tb, left);
-        Canvas.SetTop(tb, top);
-        PlotCanvas.Children.Add(tb);
-    }
-
-    void PlotCanvas_SizeChanged(object sender, SizeChangedEventArgs e)
+    void PlotHost_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         if (e.PreviousSize.Width < 10 && SiteBundle != null) FitToView();
-        else Redraw();
+        else InvalidatePlot();
     }
 
-    void PlotCanvas_MouseWheel(object sender, MouseWheelEventArgs e)
+    void PlotHost_MouseWheel(object sender, MouseWheelEventArgs e)
     {
-        var pos = e.GetPosition(PlotCanvas);
+        var pos = e.GetPosition(PlotHost);
         var (wx, wy) = ToWorld(pos);
         var factor = e.Delta > 0 ? 1.18 : 1.0 / 1.18;
         _scale = Math.Clamp(_scale * factor, 0.2, 500.0);
         _offsetX = pos.X - wx * _scale;
         _offsetY = pos.Y + wy * _scale;
-        Redraw();
+        InvalidatePlot();
     }
 
-    void PlotCanvas_MouseDown(object sender, MouseButtonEventArgs e)
+    void PlotHost_MouseDown(object sender, MouseButtonEventArgs e)
     {
-        _downMouse = _lastMouse = e.GetPosition(PlotCanvas);
+        _downMouse = _lastMouse = e.GetPosition(PlotHost);
         _moved = false;
         if (e.ChangedButton == MouseButton.Middle || e.ChangedButton == MouseButton.Right || e.ChangedButton == MouseButton.Left)
         {
             _isPanning = true;
-            PlotCanvas.CaptureMouse();
+            PlotHost.CaptureMouse();
         }
     }
 
-    void PlotCanvas_MouseMove(object sender, MouseEventArgs e)
+    void PlotHost_MouseMove(object sender, MouseEventArgs e)
     {
         if (!_isPanning) return;
-        var pos = e.GetPosition(PlotCanvas);
+        var pos = e.GetPosition(PlotHost);
         if ((pos - _downMouse).Length > 4) _moved = true;
         _offsetX += pos.X - _lastMouse.X;
         _offsetY += pos.Y - _lastMouse.Y;
         _lastMouse = pos;
-        Redraw();
+        InvalidatePlot();
     }
 
-    void PlotCanvas_MouseUp(object sender, MouseButtonEventArgs e)
+    void PlotHost_MouseUp(object sender, MouseButtonEventArgs e)
     {
         if (!_isPanning) return;
         _isPanning = false;
-        PlotCanvas.ReleaseMouseCapture();
+        PlotHost.ReleaseMouseCapture();
 
         if (!_moved && e.ChangedButton == MouseButton.Left && IsClickInterpolateEnabled)
         {
-            var (wx, wy) = ToWorld(e.GetPosition(PlotCanvas));
+            var (wx, wy) = ToWorld(e.GetPosition(PlotHost));
             _marker = (wx, wy);
-            Redraw();
+            InvalidatePlot();
             PointClicked?.Invoke(Math.Round(wx, 3), Math.Round(wy, 3));
         }
     }

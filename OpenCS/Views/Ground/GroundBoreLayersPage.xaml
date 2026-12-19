@@ -11,9 +11,9 @@
          <TextBlock Text="Y:" VerticalAlignment="Center" Margin="0,0,3,0"/>
          <TextBox x:Name="YBox" Width="60" Margin="0,0,8,0"/>
          <TextBlock Text="Z:" VerticalAlignment="Center" Margin="0,0,3,0"/>
-         <TextBox x:Name="ZTopBox" Width="64" Margin="0,0,8,0"/>
+         <TextBox x:Name="ZTopBox" Width="64" Margin="0,0,8,0" LostFocus="BoreHeader_LostFocus"/>
          <TextBlock Text="{DynamicResource GroundLblWl}" VerticalAlignment="Center" Margin="0,0,3,0"/>
-         <TextBox x:Name="WlBox" Width="64" Margin="0,0,8,0"/>
+         <TextBox x:Name="WlBox" Width="64" Margin="0,0,8,0" LostFocus="BoreHeader_LostFocus"/>
       </WrapPanel>
 
       <ToolBarTray DockPanel.Dock="Top" Margin="0,0,0,4">
@@ -41,7 +41,7 @@
             <DataGrid.Columns>
                <DataGridComboBoxColumn x:Name="IgeCol"
                                        SelectedValuePath="Id" DisplayMemberPath="Display"
-                                       SelectedValueBinding="{Binding IgeId}" Width="160">
+                                       SelectedValueBinding="{Binding IgeId, UpdateSourceTrigger=PropertyChanged}" Width="160">
                   <DataGridComboBoxColumn.Header><TextBlock Text="{DynamicResource GroundColIge}"/></DataGridComboBoxColumn.Header>
                </DataGridComboBoxColumn>
                <DataGridTextColumn x:Name="ColDepthFrom" Binding="{Binding DepthFrom}" Width="72">
