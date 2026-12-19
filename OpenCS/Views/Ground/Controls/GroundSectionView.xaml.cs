@@ -1,0 +1,180 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Shapes;
+using CSground.Domain;
+using CSground.Interpolation;
+using OpenCS.Utilites;
+
+namespace OpenCS.Views.Ground.Controls;
+
+/// <summary>Графический геологический разрез с полигонами ИГЭ, УГВ, стволами скважин и легендой.</summary>
+public partial class GroundSectionView : UserControl
+{
+    SectionProfile? _profile;
+
+    public GroundSectionView()
+    {
+        InitializeComponent();
+    }
+
+    public void SetProfile(SectionProfile? profile)
+    {
+        _profile = profile;
+        Redraw();
+    }
+
+    void SecCanvas_SizeChanged(object sender, SizeChangedEventArgs e) => Redraw();
+
+    void Redraw()
+    {
+        SecCanvas.Children.Clear();
+        LegendPanel.Children.Clear();
+
+        double w = SecCanvas.ActualWidth;
+        double h = SecCanvas.ActualHeight;
+        if (w < 80 || h < 80) return;
+
+        if (_profile is null || _profile.Stations.Count < 2)
+        {
+            AddText(Loc.S("GroundLblNoDataToPlot"), 16, 16, Brushes.Gray, 12, false);
+            return;
+        }
+
+        var stations = _profile.Stations;
+        double maxD = Math.Max(1.0, stations[^1].Distance);
+        double maxZ = stations.Max(s => s.Borehole.ZTop);
+        double minZ = maxZ - 5.0;
+        foreach (var s in stations)
+        {
+            if (s.Borehole.Wl is double wl) maxZ = Math.Max(maxZ, wl);
+            foreach (var l in s.Borehole.Layers)
+            {
+                maxZ = Math.Max(maxZ, l.AbsTop);
+                minZ = Math.Min(minZ, l.AbsBot);
+            }
+        }
+        double spanZ = Math.Max(1.0, maxZ - minZ);
+
+        double padL = 56, padR = 24, padT = 28, padB = 30;
+        double plotW = Math.Max(40, w - padL - padR);
+        double plotH = Math.Max(40, h - padT - padB);
+        double X(double d) => padL + d / maxD * plotW;
+        double Y(double z) => padT + (maxZ - z) / spanZ * plotH;
+
+        // Легенда и полигоны слоёв между соседними станциями
+        var legend = new Dictionary<int, (string Name, string Color)>();
+        for (var i = 0; i < stations.Count - 1; i++)
+        {
+            var s0 = stations[i];
+            var s1 = stations[i + 1];
+            var l1ByIge = s1.Borehole.Layers.ToDictionary(l => l.IgeId);
+            foreach (var l0 in s0.Borehole.Layers)
+            {
+                legend.TryAdd(l0.IgeId, (l0.Name, l0.Color));
+                Brush fill;
+                try { fill = (Brush)new BrushConverter().ConvertFromString(IgePalette.NormalizeHex(l0.Color))!; }
+                catch { fill = Brushes.Tan; }
+
+                if (l1ByIge.TryGetValue(l0.IgeId, out var l1))
+                {
+                    var poly = new Polygon
+                    {
+                        Fill = fill,
+                        Stroke = Brushes.DimGray,
+                        StrokeThickness = 0.4,
+                        Points =
+                        [
+                            new Point(X(s0.Distance), Y(l0.AbsTop)),
+                            new Point(X(s1.Distance), Y(l1.AbsTop)),
+                            new Point(X(s1.Distance), Y(l1.AbsBot)),
+                            new Point(X(s0.Distance), Y(l0.AbsBot))
+                        ]
+                    };
+                    SecCanvas.Children.Add(poly);
+                }
+                else
+                {
+                    // Выклинивание к средней отметке
+                    var midZ = (l0.AbsTop + l0.AbsBot) * 0.5;
+                    var poly = new Polygon
+                    {
+                        Fill = fill,
+                        Stroke = Brushes.DimGray,
+                        StrokeThickness = 0.4,
+                        Points =
+                        [
+                            new Point(X(s0.Distance), Y(l0.AbsTop)),
+                            new Point(X(s1.Distance), Y(midZ)),
+                            new Point(X(s0.Distance), Y(l0.AbsBot))
+                        ]
+                    };
+                    SecCanvas.Children.Add(poly);
+                }
+            }
+        }
+
+        // Поверхность земли
+        var surf = new Polyline { Stroke = Brushes.SaddleBrown, StrokeThickness = 2.0 };
+        foreach (var s in stations)
+            surf.Points.Add(new Point(X(s.Distance), Y(s.Borehole.ZTop)));
+        SecCanvas.Children.Add(surf);
+
+        // УГВ
+        var wlLine = new Polyline { Stroke = Brushes.DodgerBlue, StrokeThickness = 1.6, StrokeDashArray = [5, 3] };
+        foreach (var s in stations.Where(s => s.Borehole.Wl.HasValue))
+            wlLine.Points.Add(new Point(X(s.Distance), Y(s.Borehole.Wl!.Value)));
+        if (wlLine.Points.Count >= 2)
+            SecCanvas.Children.Add(wlLine);
+
+        // Стволы спроецированных скважин
+        foreach (var pb in _profile.ProjectedBores)
+        {
+            double bx = X(pb.Distance);
+            SecCanvas.Children.Add(new Line { X1 = bx, Y1 = Y(pb.ZTop), X2 = bx, Y2 = padT + plotH, Stroke = Brushes.Black, StrokeThickness = 1.3 });
+            AddText($"{pb.Name} ({pb.ZTop:F2})", bx + 3, Math.Max(4, Y(pb.ZTop) - 16), Brushes.Black, 9.5, true);
+        }
+
+        // Сетка осей
+        for (int i = 0; i <= 4; i++)
+        {
+            var z = minZ + spanZ * i / 4.0;
+            var y = Y(z);
+            SecCanvas.Children.Add(new Line { X1 = padL - 4, Y1 = y, X2 = padL, Y2 = y, Stroke = Brushes.Black, StrokeThickness = 1 });
+            AddText($"{z:F1}", 6, y - 7, Brushes.Black, 9.5, false);
+        }
+        for (int i = 0; i <= 5; i++)
+        {
+            var d = maxD * i / 5.0;
+            var x = X(d);
+            SecCanvas.Children.Add(new Line { X1 = x, Y1 = padT + plotH, X2 = x, Y2 = padT + plotH + 4, Stroke = Brushes.Black, StrokeThickness = 1 });
+            AddText($"{d:F1} м", x - 12, padT + plotH + 6, Brushes.Black, 9.5, false);
+        }
+
+        // Легенда
+        foreach (var (_, (name, color)) in legend.OrderBy(kv => kv.Key))
+        {
+            Brush swatch;
+            try { swatch = (Brush)new BrushConverter().ConvertFromString(IgePalette.NormalizeHex(color))!; }
+            catch { swatch = Brushes.Tan; }
+            var sp = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 12, 2) };
+            sp.Children.Add(new Border { Width = 14, Height = 12, Background = swatch, BorderBrush = Brushes.Gray, BorderThickness = new Thickness(0.8), Margin = new Thickness(0, 0, 4, 0) });
+            sp.Children.Add(new TextBlock { Text = name, FontSize = 10.5 });
+            LegendPanel.Children.Add(sp);
+        }
+    }
+
+    void AddText(string text, double left, double top, Brush brush, double size, bool bold)
+    {
+        var tb = new TextBlock
+        {
+            Text = text,
+            Foreground = brush,
+            FontSize = size,
+            FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal
+        };
+        Canvas.SetLeft(tb, left);
+        Canvas.SetTop(tb, top);
+        SecCanvas.Children.Add(tb);
+    }
+}

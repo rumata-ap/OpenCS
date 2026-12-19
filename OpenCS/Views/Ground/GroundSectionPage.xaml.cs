@@ -1,0 +1,133 @@
+using System.Collections.ObjectModel;
+using System.Globalization;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Controls;
+using CSground.Domain;
+using CSground.Geometry;
+using OpenCS.Services.Ground;
+using OpenCS.Utilites;
+
+namespace OpenCS.Views.Ground;
+
+/// <summary>Страница геологического разреза: редактор вершин линии, график и экспорт CSV/DXF.</summary>
+public partial class GroundSectionPage : UserControl
+{
+    public sealed class SectionPointRow
+    {
+        public double X { get; set; }
+        public double Y { get; set; }
+    }
+
+    readonly AppViewModel _vm;
+    readonly int _siteId;
+    readonly int _sectionId;
+    GroundSection? _section;
+    readonly ObservableCollection<SectionPointRow> _points = [];
+
+    public GroundSectionPage(AppViewModel vm, int siteId, int sectionId)
+    {
+        InitializeComponent();
+        _vm = vm;
+        _siteId = siteId;
+        _sectionId = sectionId;
+        PointsGrid.ItemsSource = _points;
+        Load();
+    }
+
+    void Load()
+    {
+        _section = _vm.GroundDb.GetGroundSections(_siteId).FirstOrDefault(s => s.Id == _sectionId);
+        if (_section is null) return;
+        NameBox.Text = _section.Name;
+        StepBox.Text = _section.StepM.ToString(CultureInfo.InvariantCulture);
+
+        _points.Clear();
+        foreach (var p in GroundInterpolationService.ParsePoints(_section.PointsJson))
+            _points.Add(new SectionPointRow { X = p.X, Y = p.Y });
+
+        RebuildPreview();
+    }
+
+    void RebuildPreview()
+    {
+        try
+        {
+            var step = Math.Max(0.1, double.TryParse(StepBox.Text.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var s) ? s : 2.0);
+            var pts = _points.Select(p => new Point2d(p.X, p.Y)).ToList();
+            if (pts.Count < 2)
+            {
+                SecView.SetProfile(null);
+                return;
+            }
+            var profile = new GroundInterpolationService(_vm.GroundDb).BuildSection(_siteId, pts, step);
+            SecView.SetProfile(profile);
+        }
+        catch (Exception ex)
+        {
+            _vm.LogService.Error(ex.Message);
+        }
+    }
+
+    void SaveCore()
+    {
+        if (_section is null) return;
+        _section.Name = NameBox.Text.Trim();
+        _section.StepM = Math.Max(0.1, double.TryParse(StepBox.Text.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var s) ? s : 2.0);
+        _section.PointsJson = JsonSerializer.Serialize(_points.Select(p => new[] { p.X, p.Y }));
+        _vm.GroundDb.UpdateGroundSection(_section);
+        _vm.MarkDirty();
+        _vm.RefreshGroundTree();
+    }
+
+    void ByAllBores_Click(object sender, RoutedEventArgs e)
+    {
+        _points.Clear();
+        foreach (var b in _vm.GroundDb.GetGroundBores(_siteId, false))
+            _points.Add(new SectionPointRow { X = b.X, Y = b.Y });
+        RebuildPreview();
+    }
+
+    void AddPoint_Click(object sender, RoutedEventArgs e) => _points.Add(new SectionPointRow());
+
+    void DeletePoint_Click(object sender, RoutedEventArgs e)
+    {
+        if (PointsGrid.SelectedItem is SectionPointRow row)
+            _points.Remove(row);
+    }
+
+    void Rebuild_Click(object sender, RoutedEventArgs e) => RebuildPreview();
+
+    void Save_Click(object sender, RoutedEventArgs e)
+    {
+        SaveCore();
+        RebuildPreview();
+        _vm.LogService.Info(Loc.S("GroundLblSaved"));
+    }
+
+    void ExportCsv_Click(object sender, RoutedEventArgs e)
+    {
+        SaveCore();
+        var path = _vm.FileDialogService.SaveFile(Loc.S("GroundFilterCsv"), ".csv", Loc.S("GroundExportCsv"));
+        if (string.IsNullOrWhiteSpace(path)) return;
+        try
+        {
+            new GroundCsvCodec(_vm.GroundDb).Export(_siteId, "section", path, targetId: _sectionId);
+            _vm.LogService.Info(string.Format(Loc.S("GroundLblExported"), path));
+        }
+        catch (Exception ex) { _vm.LogService.Error(ex.Message); }
+    }
+
+    void ExportDxf_Click(object sender, RoutedEventArgs e)
+    {
+        SaveCore();
+        var path = _vm.FileDialogService.SaveFile(Loc.S("GroundFilterDxf"), ".dxf", Loc.S("GroundExportDxf"));
+        if (string.IsNullOrWhiteSpace(path)) return;
+        try
+        {
+            new GroundCadService(_vm.GroundDb).ExportSectionDxf(_siteId, _sectionId, path);
+            _vm.LogService.Info(string.Format(Loc.S("GroundLblExported"), path));
+        }
+        catch (Exception ex) { _vm.LogService.Error(ex.Message); }
+    }
+}
