@@ -85,4 +85,38 @@ public class DomainAndUnitsTests
         foreach (var k in Enum.GetValues<GroundCalcTargetType>())
             Assert.Equal(k, GroundEnumCodes.ParseCalcTargetType(k.ToDbCode()));
     }
+
+    [Fact]
+    public void Foundation_PileGridParams_RoundtripsWithoutLosingOtherJsonKeys()
+    {
+        var f = new GroundFoundation { ParamsJson = "{\"custom\":42}" };
+        Assert.Null(f.GetPileGridParams());
+
+        f.SetPileGridParams(new GroundPileGridParams
+        {
+            OriginX = 1.5,
+            OriginY = -2.5,
+            Nx = 2,
+            Ny = 3,
+            StepX = 1.5,
+            StepY = 1.8,
+            AngleDeg = 30.0,
+            LengthM = 12.0,
+            SizeA = 0.35,
+            SizeB = 0.35
+        });
+
+        Assert.Contains("\"custom\":42", f.ParamsJson);
+        var loaded = f.GetPileGridParams();
+        Assert.NotNull(loaded);
+        Assert.Equal(1.5, loaded.OriginX, 4);
+        Assert.Equal(-2.5, loaded.OriginY, 4);
+        Assert.Equal(2, loaded.Nx);
+        Assert.Equal(3, loaded.Ny);
+        Assert.Equal(1.5, loaded.StepX, 4);
+        Assert.Equal(1.8, loaded.StepY, 4);
+        Assert.Equal(30.0, loaded.AngleDeg, 4);
+        Assert.Equal(12.0, loaded.LengthM, 4);
+        Assert.Equal(0.35, loaded.SizeA, 4);
+    }
 }

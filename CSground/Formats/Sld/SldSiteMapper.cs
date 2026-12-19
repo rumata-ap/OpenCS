@@ -71,11 +71,12 @@ public static class SldSiteMapper
         for (var i = 0; i < doc.Drills.Count; i++)
         {
             var d = doc.Drills[i];
+            var drillNum = d.Id > 0 ? d.Id : i + 1;
             var bore = new GroundBore
             {
-                Id = d.Id > 0 ? d.Id : i + 1,
-                Num = i + 1,
-                Name = $"Скв.{d.Id}",
+                Id = drillNum,
+                Num = drillNum,
+                Name = $"Скв.{drillNum}",
                 X = Math.Round(d.X, 4),
                 Y = Math.Round(d.Y, 4),
                 ZTop = Math.Round(d.ZMouth, 4),
@@ -241,15 +242,29 @@ public static class SldSiteMapper
             });
         }
 
+        var usedDrillIds = new HashSet<int>();
+        var nextDrillId = 1;
         foreach (var bore in mapped.Bores.OrderBy(b => b.Num))
         {
             var orderedLayers = bore.Layers.OrderBy(l => l.SortOrder).ThenBy(l => l.DepthFrom).ToList();
             var depth = orderedLayers.Count == 0 ? 0.0 : orderedLayers.Max(l => l.DepthTo);
 
+            int drillId;
+            if (bore.Num > 0 && !usedDrillIds.Contains(bore.Num))
+            {
+                drillId = bore.Num;
+            }
+            else
+            {
+                while (usedDrillIds.Contains(nextDrillId)) nextDrillId++;
+                drillId = nextDrillId++;
+            }
+            usedDrillIds.Add(drillId);
+
             var drill = new Drill
             {
-                Id = bore.Id > 0 ? bore.Id : bore.Num,
-                Dw0 = bore.Id > 0 ? bore.Id : bore.Num,
+                Id = drillId,
+                Dw0 = drillId,
                 X = (float)bore.X,
                 Y = (float)bore.Y,
                 ZMouth = (float)bore.ZTop,

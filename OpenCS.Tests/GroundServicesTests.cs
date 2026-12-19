@@ -177,4 +177,33 @@ public sealed class GroundServicesTests : IDisposable
         var reloaded = DxfFile.Load(dxfOut);
         Assert.NotEmpty(reloaded.Entities.All);
     }
+
+    [Fact]
+    public void CadService_ImportBores_ExtractsNumericNum_AndSldService_DetectsLossyData()
+    {
+        var dxfIn = PathOf("bores_num.dxf");
+        var doc = new DxfDocument();
+        doc.Entities.Add(new Circle(new Vector2(15, 5), 0.3));
+        doc.Entities.Add(new Text("Скв.10", new Vector2(15.4, 5.2), 0.3));
+        doc.Entities.Add(new Text("121.4", new Vector2(15.4, 4.5), 0.3));
+        doc.Entities.Add(new Circle(new Vector2(25, 8), 0.3));
+        doc.Entities.Add(new Text("Скв.11", new Vector2(25.4, 8.2), 0.3));
+        doc.Entities.Add(new Text("122.1", new Vector2(25.4, 7.5), 0.3));
+        doc.Save(dxfIn);
+
+        using var db = new DatabaseService(PathOf("lossy.ocs"));
+        var svc = new GroundProjectService(db);
+        var site = svc.CreateSite("SLD-Lossy");
+        var sldSvc = new GroundSldService(db);
+
+        Assert.Equal(2, new GroundCadService(db).ImportBores(site.Id, dxfIn));
+        var bores = db.GetGroundBores(site.Id, false);
+        Assert.Contains(bores, b => b.Num == 10 && b.Name == "Скв.10");
+        Assert.Contains(bores, b => b.Num == 11 && b.Name == "Скв.11");
+        Assert.False(sldSvc.HasSldLossyBoreData(site.Id));
+
+        // Произвольное имя или заданный УГВ должны помечаться как теряемые при экспорте в .sld.
+        db.InsertGroundBore(new GroundBore { SiteId = site.Id, Num = 20, Name = "Скв.CSV-1", X = 1, Y = 1, ZTop = 120, Wl = 116.5 });
+        Assert.True(sldSvc.HasSldLossyBoreData(site.Id));
+    }
 }

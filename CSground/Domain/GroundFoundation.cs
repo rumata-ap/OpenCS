@@ -1,4 +1,22 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
 namespace CSground.Domain;
+
+/// <summary>Сохраняемые параметры генератора регулярного свайного поля.</summary>
+public sealed class GroundPileGridParams
+{
+    public double OriginX { get; set; }
+    public double OriginY { get; set; }
+    public int Nx { get; set; } = 2;
+    public int Ny { get; set; } = 2;
+    public double StepX { get; set; } = 1.0;
+    public double StepY { get; set; } = 1.0;
+    public double AngleDeg { get; set; }
+    public double LengthM { get; set; } = 10.0;
+    public double SizeA { get; set; } = 0.3;
+    public double SizeB { get; set; } = 0.3;
+}
 
 /// <summary>Фундамент (столбчатый, ленточный, плитный или свайный). Единицы — СИ (м, град, кН/м³).</summary>
 public sealed class GroundFoundation
@@ -59,4 +77,36 @@ public sealed class GroundFoundation
 
     /// <summary>Расширяемые параметры по типу фундамента (плитный / свайный / привязка к МКЭ).</summary>
     public string ParamsJson { get; set; } = "{}";
+
+    /// <summary>Читает сохранённые параметры генератора сетки свай из <see cref="ParamsJson"/>.</summary>
+    public GroundPileGridParams? GetPileGridParams()
+    {
+        if (string.IsNullOrWhiteSpace(ParamsJson)) return null;
+        try
+        {
+            var root = JsonNode.Parse(ParamsJson) as JsonObject;
+            var node = root?["pileGrid"];
+            return node?.Deserialize<GroundPileGridParams>();
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Записывает параметры генератора сетки свай в узел <c>pileGrid</c> без затирания остальных ключей <see cref="ParamsJson"/>.</summary>
+    public void SetPileGridParams(GroundPileGridParams pileGrid)
+    {
+        JsonObject root;
+        try
+        {
+            root = JsonNode.Parse(string.IsNullOrWhiteSpace(ParamsJson) ? "{}" : ParamsJson) as JsonObject ?? new JsonObject();
+        }
+        catch (JsonException)
+        {
+            root = new JsonObject();
+        }
+        root["pileGrid"] = JsonSerializer.SerializeToNode(pileGrid);
+        ParamsJson = root.ToJsonString();
+    }
 }

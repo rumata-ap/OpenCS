@@ -22,9 +22,24 @@ public static class InterpolateS2
         var zTop = Idw.Interpolate(allXy, boreholes.Select(b => b.ZTop).ToList(), tx, ty, power);
         var wl = Idw.InterpolateOptional(boreholes, b => b.Wl, tx, ty, power);
 
+        var geoBoreholes = boreholes.Where(b => b.Layers.Count > 0).ToList();
+        if (geoBoreholes.Count == 0)
+        {
+            return new VirtualBorehole
+            {
+                Id = $"Виртуальная ({tx:F1},{ty:F1})",
+                X = tx,
+                Y = ty,
+                ZTop = Math.Round(zTop, 3),
+                Wl = wl is double w0 ? Math.Round(w0, 3) : null,
+                Strategy = GroundInterpStrategy.S2,
+                Layers = []
+            };
+        }
+
         var allIge = new HashSet<int>();
         var igeMeta = new Dictionary<int, (string Name, string Color)>();
-        foreach (var b in boreholes)
+        foreach (var b in geoBoreholes)
         {
             foreach (var layer in b.Layers)
             {
@@ -37,7 +52,7 @@ public static class InterpolateS2
 
         // Соседи выше/ниже для восстановления отметки выклинившихся слоёв
         var igeNeighbors = new Dictionary<int, (HashSet<int> Above, HashSet<int> Below)>();
-        foreach (var b in boreholes)
+        foreach (var b in geoBoreholes)
         {
             var slayers = b.Layers.OrderByDescending(l => b.AbsTop(l)).ToList();
             for (var i = 0; i < slayers.Count; i++)
@@ -54,7 +69,7 @@ public static class InterpolateS2
 
         // Средние отметки слоёв для fallback при отсутствии соседей
         var igeMidPts = new Dictionary<int, List<((double X, double Y) Xy, double Mid)>>();
-        foreach (var b in boreholes)
+        foreach (var b in geoBoreholes)
         {
             foreach (var layer in b.Layers)
             {
@@ -69,8 +84,9 @@ public static class InterpolateS2
         }
 
         // Карты скважин: защита от повторяющегося IgeId в одной скважине (объединяем интервал [minBot, maxTop]).
-        var bhMaps = new List<BoreholeMap>(boreholes.Count);
-        foreach (var b in boreholes)
+        // Используем только скважины с геологией, чтобы пустые скважины (DXF/CSV без слоёв) не схлопывали слои в ноль.
+        var bhMaps = new List<BoreholeMap>(geoBoreholes.Count);
+        foreach (var b in geoBoreholes)
         {
             var present = new Dictionary<int, (double Top, double Bot, Dictionary<string, double> Props)>();
             foreach (var l in b.Layers)
@@ -189,6 +205,49 @@ public static class InterpolateS2
         }
 
         result.Sort((a, b) => b.AbsTop.CompareTo(a.AbsTop));
+
+        // Подрезаем слои, выходящие выше интерполированной поверхности zTop, и убираем вырожденные.
+        var clamped = new List<VirtualLayer>(result.Count);
+        foreach (var l in result)
+        {
+            var top = Math.Min(l.AbsTop, zTop);
+            if (top - l.AbsBot < 0.05)
+                continue;
+            clamped.Add(new VirtualLayer
+            {
+                IgeId = l.IgeId,
+                Name = l.Name,
+                Color = l.Color,
+                AbsTop = Math.Round(top, 3),
+                AbsBot = Math.Round(l.AbsBot, 3),
+                DepthFrom = Math.Round(Math.Max(0.0, zTop - top), 3),
+                DepthTo = Math.Round(Math.Max(0.0, zTop - l.AbsBot), 3),
+                Props = l.Props
+            });
+        }
+
+        // Если верхний слой в скважинах начинается с поверхности, подтягиваем его кровлю к zTop (без воздушного зазора).
+        if (clamped.Count > 0 && clamped[0].AbsTop < zTop - 1e-3)
+        {
+            var topIgeId = clamped[0].IgeId;
+            var startsAtSurface = geoBoreholes.Any(b => b.Layers.Any(l => l.IgeId == topIgeId && l.DepthFrom <= 1e-3));
+            if (startsAtSurface)
+            {
+                var first = clamped[0];
+                clamped[0] = new VirtualLayer
+                {
+                    IgeId = first.IgeId,
+                    Name = first.Name,
+                    Color = first.Color,
+                    AbsTop = Math.Round(zTop, 3),
+                    AbsBot = first.AbsBot,
+                    DepthFrom = 0.0,
+                    DepthTo = Math.Round(Math.Max(0.0, zTop - first.AbsBot), 3),
+                    Props = first.Props
+                };
+            }
+        }
+
         return new VirtualBorehole
         {
             Id = $"Виртуальная ({tx:F1},{ty:F1})",
@@ -197,7 +256,7 @@ public static class InterpolateS2
             ZTop = Math.Round(zTop, 3),
             Wl = wl is double w ? Math.Round(w, 3) : null,
             Strategy = CSground.Domain.GroundInterpStrategy.S2,
-            Layers = result
+            Layers = clamped
         };
     }
 

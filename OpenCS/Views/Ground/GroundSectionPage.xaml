@@ -32,8 +32,12 @@
             </StackPanel>
             <DataGrid x:Name="PointsGrid" AutoGenerateColumns="False" CanUserAddRows="False">
                <DataGrid.Columns>
-                  <DataGridTextColumn Header="X (м)" Binding="{Binding X, UpdateSourceTrigger=PropertyChanged}" Width="120"/>
-                  <DataGridTextColumn Header="Y (м)" Binding="{Binding Y, UpdateSourceTrigger=PropertyChanged}" Width="120"/>
+                  <DataGridTextColumn Binding="{Binding X, UpdateSourceTrigger=PropertyChanged}" Width="120">
+                     <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColX}"/></DataGridTextColumn.Header>
+                  </DataGridTextColumn>
+                  <DataGridTextColumn Binding="{Binding Y, UpdateSourceTrigger=PropertyChanged}" Width="120">
+                     <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColY}"/></DataGridTextColumn.Header>
+                  </DataGridTextColumn>
                </DataGrid.Columns>
             </DataGrid>
          </DockPanel>

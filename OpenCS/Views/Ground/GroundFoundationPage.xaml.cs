@@ -28,6 +28,8 @@ public partial class GroundFoundationPage : UserControl
         public bool InFoot { get; set; }
     }
 
+    public sealed record EnumChoice<T>(T Value, string Display);
+
     readonly AppViewModel _vm;
     readonly int _siteId;
     readonly int _foundationId;
@@ -45,8 +47,36 @@ public partial class GroundFoundationPage : UserControl
         _foundationId = foundationId;
         LoadsGrid.ItemsSource = _loadRows;
         PilesGrid.ItemsSource = _piles;
+        RefreshPileEnumChoices();
         LoadAll();
         MainTabs.SelectedIndex = Math.Clamp(initialTab, 0, MainTabs.Items.Count - 1);
+        _vm.PropertyChanged += OnVmPropertyChanged;
+        Unloaded += (_, _) => _vm.PropertyChanged -= OnVmPropertyChanged;
+    }
+
+    void OnVmPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(AppViewModel.LangID))
+        {
+            RefreshPileEnumChoices();
+            PilesGrid.Items.Refresh();
+        }
+    }
+
+    void RefreshPileEnumChoices()
+    {
+        PileTypeCol.ItemsSource = new[]
+        {
+            new EnumChoice<GroundPileType>(GroundPileType.Driven, Loc.S("GroundPileType_Driven")),
+            new EnumChoice<GroundPileType>(GroundPileType.Bored, Loc.S("GroundPileType_Bored")),
+            new EnumChoice<GroundPileType>(GroundPileType.Shell, Loc.S("GroundPileType_Shell")),
+            new EnumChoice<GroundPileType>(GroundPileType.Screw, Loc.S("GroundPileType_Screw"))
+        };
+        WorkingModeCol.ItemsSource = new[]
+        {
+            new EnumChoice<GroundPileWorkingMode>(GroundPileWorkingMode.Friction, Loc.S("GroundPileMode_Friction")),
+            new EnumChoice<GroundPileWorkingMode>(GroundPileWorkingMode.EndBearing, Loc.S("GroundPileMode_EndBearing"))
+        };
     }
 
     static double? ParseOpt(string? s) =>
@@ -85,8 +115,34 @@ public partial class GroundFoundationPage : UserControl
         _piles.Clear();
         foreach (var p in _vm.GroundDb.GetGroundPiles(_foundationId))
             _piles.Add(p);
-        POriginXBox.Text = (_f.X ?? 0).ToString(CultureInfo.InvariantCulture);
-        POriginYBox.Text = (_f.Y ?? 0).ToString(CultureInfo.InvariantCulture);
+
+        var gridParams = _f.GetPileGridParams();
+        if (gridParams is not null)
+        {
+            POriginXBox.Text = gridParams.OriginX.ToString(CultureInfo.InvariantCulture);
+            POriginYBox.Text = gridParams.OriginY.ToString(CultureInfo.InvariantCulture);
+            PNxBox.Text = gridParams.Nx.ToString(CultureInfo.InvariantCulture);
+            PNyBox.Text = gridParams.Ny.ToString(CultureInfo.InvariantCulture);
+            PSxBox.Text = gridParams.StepX.ToString(CultureInfo.InvariantCulture);
+            PSyBox.Text = gridParams.StepY.ToString(CultureInfo.InvariantCulture);
+            PAngleBox.Text = gridParams.AngleDeg.ToString(CultureInfo.InvariantCulture);
+            PLenBox.Text = gridParams.LengthM.ToString(CultureInfo.InvariantCulture);
+            PSizeABox.Text = gridParams.SizeA.ToString(CultureInfo.InvariantCulture);
+            PSizeBBox.Text = gridParams.SizeB.ToString(CultureInfo.InvariantCulture);
+        }
+        else
+        {
+            POriginXBox.Text = (_f.X ?? 0).ToString(CultureInfo.InvariantCulture);
+            POriginYBox.Text = (_f.Y ?? 0).ToString(CultureInfo.InvariantCulture);
+            PNxBox.Text = "2";
+            PNyBox.Text = "2";
+            PSxBox.Text = "1.0";
+            PSyBox.Text = "1.0";
+            PAngleBox.Text = "0";
+            PLenBox.Text = "10";
+            PSizeABox.Text = "0.3";
+            PSizeBBox.Text = "0.3";
+        }
 
         UpdatePileTabAvailability();
         RefreshCentroidColumn();
@@ -169,6 +225,7 @@ public partial class GroundFoundationPage : UserControl
     void LoadUnit_Changed(object sender, RoutedEventArgs e)
     {
         if (LoadsGrid is null) return;
+        GroundGridHelper.CommitEdits(LoadsGrid);
         SyncRowsToCanonical();
         _displayInTf = UnitTfRadio.IsChecked == true;
         RebuildLoadRows();
@@ -222,6 +279,7 @@ public partial class GroundFoundationPage : UserControl
 
     void SaveLoads_Click(object sender, RoutedEventArgs e)
     {
+        GroundGridHelper.CommitEdits(LoadsGrid);
         SyncRowsToCanonical();
         for (var i = 0; i < _loadsKn.Count; i++)
         {
@@ -235,26 +293,43 @@ public partial class GroundFoundationPage : UserControl
         _vm.LogService.Info(Loc.S("GroundLblSaved"));
     }
 
+    GroundPileGridParams ReadPileGridParams() => new()
+    {
+        OriginX = ParseD(POriginXBox.Text, _f?.X ?? 0),
+        OriginY = ParseD(POriginYBox.Text, _f?.Y ?? 0),
+        Nx = Math.Max(1, ParseI(PNxBox.Text, 2)),
+        Ny = Math.Max(1, ParseI(PNyBox.Text, 2)),
+        StepX = Math.Max(0.3, ParseD(PSxBox.Text, 1.0)),
+        StepY = Math.Max(0.3, ParseD(PSyBox.Text, 1.0)),
+        AngleDeg = ParseD(PAngleBox.Text, 0.0),
+        LengthM = Math.Max(1.0, ParseD(PLenBox.Text, 10.0)),
+        SizeA = Math.Max(0.1, ParseD(PSizeABox.Text, 0.3)),
+        SizeB = Math.Max(0.1, ParseD(PSizeBBox.Text, 0.3))
+    };
+
     void GeneratePiles_Click(object sender, RoutedEventArgs e)
     {
+        var gp = ReadPileGridParams();
+        _f?.SetPileGridParams(gp);
+
         var tpl = new GroundPile
         {
             FoundationId = _foundationId,
             PileType = GroundPileType.Driven,
             SectionShape = GroundPileSectionShape.Square,
-            SizeA = Math.Max(0.1, ParseD(PSizeABox.Text, 0.3)),
-            SizeB = Math.Max(0.1, ParseD(PSizeBBox.Text, 0.3)),
-            LengthM = Math.Max(1.0, ParseD(PLenBox.Text, 10.0)),
+            SizeA = gp.SizeA,
+            SizeB = gp.SizeB,
+            LengthM = gp.LengthM,
             WorkingMode = GroundPileWorkingMode.Friction
         };
         var generated = PileGridGenerator.Generate(
-            ParseD(POriginXBox.Text, _f?.X ?? 0),
-            ParseD(POriginYBox.Text, _f?.Y ?? 0),
-            Math.Max(1, ParseI(PNxBox.Text, 2)),
-            Math.Max(1, ParseI(PNyBox.Text, 2)),
-            Math.Max(0.3, ParseD(PSxBox.Text, 1.0)),
-            Math.Max(0.3, ParseD(PSyBox.Text, 1.0)),
-            ParseD(PAngleBox.Text, 0.0),
+            gp.OriginX,
+            gp.OriginY,
+            gp.Nx,
+            gp.Ny,
+            gp.StepX,
+            gp.StepY,
+            gp.AngleDeg,
             tpl);
 
         _piles.Clear();
@@ -264,6 +339,12 @@ public partial class GroundFoundationPage : UserControl
 
     void SavePiles_Click(object sender, RoutedEventArgs e)
     {
+        GroundGridHelper.CommitEdits(PilesGrid);
+        if (_f is not null)
+        {
+            _f.SetPileGridParams(ReadPileGridParams());
+            _vm.GroundDb.UpdateGroundFoundation(_f);
+        }
         _vm.GroundDb.ReplaceGroundPiles(_foundationId, _piles.ToList());
         RefreshCentroidColumn();
         _vm.MarkDirty();

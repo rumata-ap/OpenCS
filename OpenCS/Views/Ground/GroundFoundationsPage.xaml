@@ -28,15 +28,33 @@
          <DataGrid x:Name="FoundGrid" Grid.Column="0" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
                    SelectionChanged="FoundGrid_SelectionChanged" MouseDoubleClick="FoundGrid_MouseDoubleClick">
             <DataGrid.Columns>
-               <DataGridTextColumn Header="{DynamicResource GroundColNum}" Binding="{Binding Num}" Width="40"/>
-               <DataGridTextColumn Header="{DynamicResource GroundLblName}" Binding="{Binding Name}" Width="110"/>
-               <DataGridTextColumn Header="{DynamicResource GroundColKind}" Binding="{Binding KindLabel}" Width="90"/>
-               <DataGridTextColumn Header="X, м" Binding="{Binding X, StringFormat=F2}" Width="66"/>
-               <DataGridTextColumn Header="Y, м" Binding="{Binding Y, StringFormat=F2}" Width="66"/>
-               <DataGridTextColumn Header="B, м" Binding="{Binding B, StringFormat=F2}" Width="60"/>
-               <DataGridTextColumn Header="L, м" Binding="{Binding L, StringFormat=F2}" Width="60"/>
-               <DataGridTextColumn Header="d1, м" Binding="{Binding D1, StringFormat=F2}" Width="60"/>
-               <DataGridTextColumn Header="Fl, м" Binding="{Binding Fl, StringFormat=F2}" Width="64"/>
+               <DataGridTextColumn Binding="{Binding Num}" Width="40">
+                  <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColNum}"/></DataGridTextColumn.Header>
+               </DataGridTextColumn>
+               <DataGridTextColumn Binding="{Binding Name}" Width="110">
+                  <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundLblName}"/></DataGridTextColumn.Header>
+               </DataGridTextColumn>
+               <DataGridTextColumn Binding="{Binding KindLabel}" Width="90">
+                  <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColKind}"/></DataGridTextColumn.Header>
+               </DataGridTextColumn>
+               <DataGridTextColumn Binding="{Binding X, StringFormat=F2}" Width="66">
+                  <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColX}"/></DataGridTextColumn.Header>
+               </DataGridTextColumn>
+               <DataGridTextColumn Binding="{Binding Y, StringFormat=F2}" Width="66">
+                  <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColY}"/></DataGridTextColumn.Header>
+               </DataGridTextColumn>
+               <DataGridTextColumn Binding="{Binding B, StringFormat=F2}" Width="60">
+                  <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColB}"/></DataGridTextColumn.Header>
+               </DataGridTextColumn>
+               <DataGridTextColumn Binding="{Binding L, StringFormat=F2}" Width="60">
+                  <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColL}"/></DataGridTextColumn.Header>
+               </DataGridTextColumn>
+               <DataGridTextColumn Binding="{Binding D1, StringFormat=F2}" Width="60">
+                  <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColD1}"/></DataGridTextColumn.Header>
+               </DataGridTextColumn>
+               <DataGridTextColumn Binding="{Binding Fl, StringFormat=F2}" Width="64">
+                  <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColFl}"/></DataGridTextColumn.Header>
+               </DataGridTextColumn>
             </DataGrid.Columns>
          </DataGrid>
 

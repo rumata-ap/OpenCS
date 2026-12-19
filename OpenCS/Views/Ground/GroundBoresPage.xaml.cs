@@ -59,6 +59,7 @@ public partial class GroundBoresPage : UserControl
 
     void Save_Click(object sender, RoutedEventArgs e)
     {
+        GroundGridHelper.CommitEdits(BoresGrid);
         foreach (var b in _bores)
             _vm.GroundDb.UpdateGroundBore(b);
         PlanView.SiteBundle = GroundSiteBundle.Load(_vm.GroundDb, _siteId);
@@ -90,6 +91,7 @@ public partial class GroundBoresPage : UserControl
 
     void ExportCsv_Click(object sender, RoutedEventArgs e)
     {
+        GroundGridHelper.CommitEdits(BoresGrid);
         var path = _vm.FileDialogService.SaveFile(Loc.S("GroundFilterCsv"), ".csv", Loc.S("GroundExportCsv"));
         if (string.IsNullOrWhiteSpace(path)) return;
         try

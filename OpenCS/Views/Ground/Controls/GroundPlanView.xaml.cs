@@ -126,13 +126,19 @@ public partial class GroundPlanView : UserControl
 
         double spanX = Math.Max(4.0, maxX - minX);
         double spanY = Math.Max(4.0, maxY - minY);
-        _scale = Math.Min((w - 60) / spanX, (h - 60) / spanY);
+        double padL = 44;
+        double padR = Math.Min(110, w * 0.22);
+        double padT = 36;
+        double padB = 38;
+        double usableW = Math.Max(40, w - padL - padR);
+        double usableH = Math.Max(40, h - padT - padB);
+        _scale = Math.Min(usableW / spanX, usableH / spanY);
         if (_scale <= 0 || double.IsNaN(_scale)) _scale = 10.0;
 
         double cx = (minX + maxX) * 0.5;
         double cy = (minY + maxY) * 0.5;
-        _offsetX = w * 0.5 - cx * _scale;
-        _offsetY = h * 0.5 + cy * _scale;
+        _offsetX = padL + usableW * 0.5 - cx * _scale;
+        _offsetY = padT + usableH * 0.5 + cy * _scale;
         Redraw();
     }
 
@@ -174,7 +180,7 @@ public partial class GroundPlanView : UserControl
 
             var c = FoundationCentroid.Get(f);
             var cs = ToScreen(c.X, c.Y);
-            AddLabel(f.Name, cs.X + 2, cs.Y - 8, isHi ? Brushes.Black : stroke, 10, isHi);
+            AddPointLabel(f.Name, cs.X, cs.Y, 2, -8, isHi ? Brushes.Black : stroke, 10, isHi, w, h);
         }
 
         // Линии разрезов
@@ -193,7 +199,7 @@ public partial class GroundPlanView : UserControl
             PlotCanvas.Children.Add(pl);
 
             var p0 = ToScreen(pts[0].X, pts[0].Y);
-            AddLabel(sec.Name, p0.X + 4, p0.Y - 14, Brushes.Crimson, 10, true);
+            AddPointLabel(sec.Name, p0.X, p0.Y, 4, -14, Brushes.Crimson, 10, true, w, h);
         }
 
         // Скважины
@@ -213,7 +219,7 @@ public partial class GroundPlanView : UserControl
             Canvas.SetLeft(ell, sp.X - r);
             Canvas.SetTop(ell, sp.Y - r);
             PlotCanvas.Children.Add(ell);
-            AddLabel($"{bore.Name} ({bore.ZTop:F2})", sp.X + r + 3, sp.Y - 7, isHi ? Brushes.OrangeRed : Brushes.Black, 10.5, isHi);
+            AddPointLabel($"{bore.Name} ({bore.ZTop:F2})", sp.X, sp.Y, r + 3, -7, isHi ? Brushes.OrangeRed : Brushes.Black, 10.5, isHi, w, h);
         }
 
         // Маркер клик-интерполяции
@@ -249,6 +255,30 @@ public partial class GroundPlanView : UserControl
             PlotCanvas.Children.Add(new Line { X1 = 0, Y1 = sy, X2 = w, Y2 = sy, Stroke = pen, StrokeThickness = 1 });
             AddLabel($"{y:0.#}", 3, sy + 1, Brushes.Gray, 9, false);
         }
+    }
+
+    void AddPointLabel(string text, double anchorX, double anchorY, double offsetX, double offsetY, Brush brush, double fontSize, bool bold, double w, double h)
+    {
+        var tb = new TextBlock
+        {
+            Text = text,
+            Foreground = brush,
+            FontSize = fontSize,
+            FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal
+        };
+        tb.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        double tw = tb.DesiredSize.Width;
+        double th = tb.DesiredSize.Height;
+
+        double left = anchorX + offsetX;
+        if (left + tw > w - 6)
+            left = anchorX - offsetX - tw;
+        left = Math.Clamp(left, 4, Math.Max(4, w - tw - 4));
+        double top = Math.Clamp(anchorY + offsetY, 2, Math.Max(2, h - th - 2));
+
+        Canvas.SetLeft(tb, left);
+        Canvas.SetTop(tb, top);
+        PlotCanvas.Children.Add(tb);
     }
 
     void AddLabel(string text, double left, double top, Brush brush, double fontSize, bool bold)

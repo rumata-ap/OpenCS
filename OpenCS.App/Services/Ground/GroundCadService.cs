@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.IO;
+using System.Text.RegularExpressions;
 using CScore.Import.Cad;
 using CSground.Domain;
 using netDxf;
@@ -55,6 +56,7 @@ public sealed class GroundCadService
             .ToList();
 
         var existing = _db.GetGroundBores(siteId, includeLayers: false);
+        var usedNums = existing.Select(b => b.Num).ToHashSet();
         var nextNum = existing.Count == 0 ? 1 : existing.Max(b => b.Num) + 1;
         var added = 0;
 
@@ -67,12 +69,32 @@ public sealed class GroundCadService
                 .OrderBy(t => t.Dist)
                 .ToList();
 
-            var name = $"Скв.{nextNum}";
             var zTop = options.DefaultZTop;
-
             var nameText = nearby.FirstOrDefault(t => !TryParseElevation(t.Text, out _));
+            string name;
+            int boreNum;
+
             if (!string.IsNullOrWhiteSpace(nameText.Text))
+            {
                 name = nameText.Text;
+                var m = Regex.Match(name, @"\d+");
+                if (m.Success && int.TryParse(m.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedNum) && parsedNum > 0 && !usedNums.Contains(parsedNum))
+                {
+                    boreNum = parsedNum;
+                }
+                else
+                {
+                    while (usedNums.Contains(nextNum)) nextNum++;
+                    boreNum = nextNum++;
+                }
+            }
+            else
+            {
+                while (usedNums.Contains(nextNum)) nextNum++;
+                boreNum = nextNum++;
+                name = $"Скв.{boreNum}";
+            }
+            usedNums.Add(boreNum);
 
             var zText = nearby.FirstOrDefault(t => TryParseElevation(t.Text, out _));
             if (!string.IsNullOrWhiteSpace(zText.Text) && TryParseElevation(zText.Text, out var parsedZ))
@@ -81,7 +103,7 @@ public sealed class GroundCadService
             _db.InsertGroundBore(new GroundBore
             {
                 SiteId = siteId,
-                Num = nextNum++,
+                Num = boreNum,
                 Name = name,
                 X = Math.Round(pt.X, 3),
                 Y = Math.Round(pt.Y, 3),

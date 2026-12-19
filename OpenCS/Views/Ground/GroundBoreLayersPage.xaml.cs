@@ -136,6 +136,7 @@ public partial class GroundBoreLayersPage : UserControl
 
     void Mode_Changed(object sender, RoutedEventArgs e)
     {
+        GroundGridHelper.CommitEdits(LayersGrid);
         ApplyColumnVisibility();
         if (_rows.Count > 0)
         {
@@ -151,6 +152,7 @@ public partial class GroundBoreLayersPage : UserControl
 
     void AddLayer_Click(object sender, RoutedEventArgs e)
     {
+        GroundGridHelper.CommitEdits(LayersGrid);
         var defaultIge = _iges.FirstOrDefault()?.Id ?? 0;
         var lastDepth = _rows.Count == 0 ? 0.0 : _rows[^1].DepthTo;
         var zTop = ParseD(ZTopBox.Text, 0);
@@ -177,6 +179,7 @@ public partial class GroundBoreLayersPage : UserControl
     void Save_Click(object sender, RoutedEventArgs e)
     {
         if (_bore is null) return;
+        GroundGridHelper.CommitEdits(LayersGrid);
         _bore.Name = NameBox.Text.Trim();
         _bore.X = ParseD(XBox.Text, _bore.X);
         _bore.Y = ParseD(YBox.Text, _bore.Y);

@@ -23,46 +23,70 @@ public static class InterpolateS3
         var zTop = Idw.Interpolate(allXy, boreholes.Select(b => b.ZTop).ToList(), tx, ty, power);
         var wl = Idw.InterpolateOptional(boreholes, b => b.Wl, tx, ty, power);
 
+        var geoBoreholes = boreholes.Where(b => b.Layers.Count > 0).ToList();
+
         // При точном совпадении со скважиной возвращаем её слои без интерполяции.
+        // Если совпавшая скважина не имеет слоёв, сохраняем её устье/УГВ и интерполируем геологию по geoBoreholes.
         foreach (var b in boreholes)
         {
             var d = Math.Sqrt((b.X - tx) * (b.X - tx) + (b.Y - ty) * (b.Y - ty));
             if (d < 1e-9)
             {
-                return new VirtualBorehole
+                if (b.Layers.Count > 0)
                 {
-                    Id = $"Виртуальная ({tx:F1},{ty:F1})",
-                    X = tx,
-                    Y = ty,
-                    ZTop = b.ZTop,
-                    Wl = b.Wl,
-                    Strategy = GroundInterpStrategy.S3,
-                    Layers = b.Layers.Select(l => new VirtualLayer
+                    return new VirtualBorehole
                     {
-                        IgeId = l.IgeId,
-                        Name = l.Name,
-                        Color = l.Color,
-                        AbsTop = b.AbsTop(l),
-                        AbsBot = b.AbsBot(l),
-                        DepthFrom = l.DepthFrom,
-                        DepthTo = l.DepthTo,
-                        Props = new Dictionary<string, double>(l.Props, StringComparer.OrdinalIgnoreCase)
-                    }).ToList()
-                };
+                        Id = $"Виртуальная ({tx:F1},{ty:F1})",
+                        X = tx,
+                        Y = ty,
+                        ZTop = b.ZTop,
+                        Wl = b.Wl,
+                        Strategy = GroundInterpStrategy.S3,
+                        Layers = b.Layers.Select(l => new VirtualLayer
+                        {
+                            IgeId = l.IgeId,
+                            Name = l.Name,
+                            Color = l.Color,
+                            AbsTop = b.AbsTop(l),
+                            AbsBot = b.AbsBot(l),
+                            DepthFrom = l.DepthFrom,
+                            DepthTo = l.DepthTo,
+                            Props = new Dictionary<string, double>(l.Props, StringComparer.OrdinalIgnoreCase)
+                        }).ToList()
+                    };
+                }
+
+                zTop = b.ZTop;
+                wl = b.Wl ?? wl;
+                break;
             }
         }
 
-        var weights = boreholes
+        if (geoBoreholes.Count == 0)
+        {
+            return new VirtualBorehole
+            {
+                Id = $"Виртуальная ({tx:F1},{ty:F1})",
+                X = tx,
+                Y = ty,
+                ZTop = Math.Round(zTop, 3),
+                Wl = wl is double wEmpty ? Math.Round(wEmpty, 3) : null,
+                Strategy = GroundInterpStrategy.S3,
+                Layers = []
+            };
+        }
+
+        var weights = geoBoreholes
             .Select(b => 1.0 / Math.Pow(Math.Sqrt((b.X - tx) * (b.X - tx) + (b.Y - ty) * (b.Y - ty)), power))
             .ToList();
-        var igeMeta = IgeMetaFromBoreholes(boreholes);
+        var igeMeta = IgeMetaFromBoreholes(geoBoreholes);
 
-        var zMax = boreholes.Max(b => b.ZTop);
-        var zMin = boreholes.Min(b => b.ZTop - b.MaxDepth());
+        var zMax = Math.Max(zTop, geoBoreholes.Max(b => b.ZTop));
+        var zMin = geoBoreholes.Min(b => b.ZTop - b.MaxDepth());
         var nSteps = Math.Max(1, (int)((zMax - zMin) / safeDz) + 2);
 
-        var profiles = new List<(int Code, Dictionary<string, double> Props)[]>(boreholes.Count);
-        foreach (var b in boreholes)
+        var profiles = new List<(int Code, Dictionary<string, double> Props)[]>(geoBoreholes.Count);
+        foreach (var b in geoBoreholes)
         {
             var prof = new (int Code, Dictionary<string, double> Props)[nSteps];
             var topIge = b.Layers.Count > 0 ? b.Layers[0].IgeId : 0;

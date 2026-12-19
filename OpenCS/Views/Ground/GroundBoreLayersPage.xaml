@@ -39,14 +39,26 @@
          <DataGrid x:Name="LayersGrid" Grid.Column="0" AutoGenerateColumns="False" CanUserAddRows="False"
                    CellEditEnding="LayersGrid_CellEditEnding">
             <DataGrid.Columns>
-               <DataGridComboBoxColumn x:Name="IgeCol" Header="{DynamicResource GroundColIge}"
+               <DataGridComboBoxColumn x:Name="IgeCol"
                                        SelectedValuePath="Id" DisplayMemberPath="Display"
-                                       SelectedValueBinding="{Binding IgeId}" Width="160"/>
-               <DataGridTextColumn x:Name="ColDepthFrom" Header="{DynamicResource GroundColDepthFrom}" Binding="{Binding DepthFrom}" Width="72"/>
-               <DataGridTextColumn x:Name="ColDepthTo" Header="{DynamicResource GroundColDepthTo}" Binding="{Binding DepthTo}" Width="72"/>
-               <DataGridTextColumn x:Name="ColThickness" Header="{DynamicResource GroundColThickness}" Binding="{Binding Thickness}" Width="72"/>
-               <DataGridTextColumn x:Name="ColElevBot" Header="{DynamicResource GroundColElevBot}" Binding="{Binding ElevBottom}" Width="78"/>
-               <DataGridTextColumn Header="{DynamicResource GroundLblDescription}" Binding="{Binding Description}" Width="*"/>
+                                       SelectedValueBinding="{Binding IgeId}" Width="160">
+                  <DataGridComboBoxColumn.Header><TextBlock Text="{DynamicResource GroundColIge}"/></DataGridComboBoxColumn.Header>
+               </DataGridComboBoxColumn>
+               <DataGridTextColumn x:Name="ColDepthFrom" Binding="{Binding DepthFrom}" Width="72">
+                  <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColDepthFrom}"/></DataGridTextColumn.Header>
+               </DataGridTextColumn>
+               <DataGridTextColumn x:Name="ColDepthTo" Binding="{Binding DepthTo}" Width="72">
+                  <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColDepthTo}"/></DataGridTextColumn.Header>
+               </DataGridTextColumn>
+               <DataGridTextColumn x:Name="ColThickness" Binding="{Binding Thickness}" Width="72">
+                  <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColThickness}"/></DataGridTextColumn.Header>
+               </DataGridTextColumn>
+               <DataGridTextColumn x:Name="ColElevBot" Binding="{Binding ElevBottom}" Width="78">
+                  <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColElevBot}"/></DataGridTextColumn.Header>
+               </DataGridTextColumn>
+               <DataGridTextColumn Binding="{Binding Description}" Width="*">
+                  <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundLblDescription}"/></DataGridTextColumn.Header>
+               </DataGridTextColumn>
             </DataGrid.Columns>
          </DataGrid>
 

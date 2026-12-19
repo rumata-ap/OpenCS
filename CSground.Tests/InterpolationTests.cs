@@ -113,4 +113,32 @@ public class InterpolationTests
         Assert.Equal(2, profile.ProjectedBores.Count);
         Assert.Equal(0.0, profile.ProjectedBores[0].OffsetM, 4);
     }
+
+    [Fact]
+    public void S2_And_S3_WithEmptyLayerBoreholes_HaveNoGapsAndStartAtZTop()
+    {
+        var (iges, bores) = CreateTwoBores();
+        // Добавляем пустые скважины без слоёв (аналог импорта из DXF/CSV до заполнения геологии).
+        bores.Add(new GroundBore { Id = 3, Name = "Скв.10", X = 5, Y = 1, ZTop = 101.5, Wl = 98.5, Layers = [] });
+        bores.Add(new GroundBore { Id = 4, Name = "Скв.11", X = 6, Y = -1, ZTop = 100.5, Wl = 97.5, Layers = [] });
+        var mapped = BoreholeMapper.Map(bores, iges);
+
+        var vbS2 = InterpolateS2.Evaluate(mapped, 5.0, 0.0, power: 2.0);
+        Assert.Equal(2, vbS2.Layers.Count);
+        Assert.Equal(vbS2.ZTop, vbS2.Layers[0].AbsTop, 3);
+        Assert.Equal(0.0, vbS2.Layers[0].DepthFrom, 3);
+        Assert.True(Math.Abs(vbS2.Layers[0].AbsBot - vbS2.Layers[1].AbsTop) < 0.05);
+
+        var vbS3 = InterpolateS3.Evaluate(mapped, 5.0, 0.0, power: 2.0, dz: 0.2);
+        Assert.NotEmpty(vbS3.Layers);
+        Assert.Equal(vbS3.ZTop, vbS3.Layers[0].AbsTop, 3);
+        for (var i = 0; i < vbS3.Layers.Count - 1; i++)
+            Assert.True(Math.Abs(vbS3.Layers[i].AbsBot - vbS3.Layers[i + 1].AbsTop) < 0.25);
+
+        // В точке самой пустой скважины геология также должна интерполироваться по скважинам со слоями.
+        var vbOnEmpty = InterpolateS3.Evaluate(mapped, 5.0, 1.0, power: 2.0, dz: 0.2);
+        Assert.Equal(101.5, vbOnEmpty.ZTop, 3);
+        Assert.Equal(98.5, vbOnEmpty.Wl!.Value, 3);
+        Assert.NotEmpty(vbOnEmpty.Layers);
+    }
 }

@@ -56,7 +56,7 @@ public partial class GroundSectionView : UserControl
         }
         double spanZ = Math.Max(1.0, maxZ - minZ);
 
-        double padL = 56, padR = 24, padT = 28, padB = 30;
+        double padL = 56, padR = 48, padT = 34, padB = 30;
         double plotW = Math.Max(40, w - padL - padR);
         double plotH = Math.Max(40, h - padT - padB);
         double X(double d) => padL + d / maxD * plotW;
@@ -132,7 +132,7 @@ public partial class GroundSectionView : UserControl
         {
             double bx = X(pb.Distance);
             SecCanvas.Children.Add(new Line { X1 = bx, Y1 = Y(pb.ZTop), X2 = bx, Y2 = padT + plotH, Stroke = Brushes.Black, StrokeThickness = 1.3 });
-            AddText($"{pb.Name} ({pb.ZTop:F2})", bx + 3, Math.Max(4, Y(pb.ZTop) - 16), Brushes.Black, 9.5, true);
+            AddClampedText($"{pb.Name} ({pb.ZTop:F2})", bx, Math.Max(4, Y(pb.ZTop) - 16), 3, Brushes.Black, 9.5, true, w, h, centerX: false);
         }
 
         // Сетка осей
@@ -143,12 +143,13 @@ public partial class GroundSectionView : UserControl
             SecCanvas.Children.Add(new Line { X1 = padL - 4, Y1 = y, X2 = padL, Y2 = y, Stroke = Brushes.Black, StrokeThickness = 1 });
             AddText($"{z:F1}", 6, y - 7, Brushes.Black, 9.5, false);
         }
+        var unitM = Loc.S("GroundUnitM");
         for (int i = 0; i <= 5; i++)
         {
             var d = maxD * i / 5.0;
             var x = X(d);
             SecCanvas.Children.Add(new Line { X1 = x, Y1 = padT + plotH, X2 = x, Y2 = padT + plotH + 4, Stroke = Brushes.Black, StrokeThickness = 1 });
-            AddText($"{d:F1} м", x - 12, padT + plotH + 6, Brushes.Black, 9.5, false);
+            AddClampedText($"{d:F1} {unitM}", x, padT + plotH + 6, 0, Brushes.Black, 9.5, false, w, h, centerX: true);
         }
 
         // Легенда
@@ -162,6 +163,33 @@ public partial class GroundSectionView : UserControl
             sp.Children.Add(new TextBlock { Text = name, FontSize = 10.5 });
             LegendPanel.Children.Add(sp);
         }
+    }
+
+    void AddClampedText(string text, double anchorX, double top, double offsetX, Brush brush, double size, bool bold, double w, double h, bool centerX)
+    {
+        var tb = new TextBlock
+        {
+            Text = text,
+            Foreground = brush,
+            FontSize = size,
+            FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal
+        };
+        tb.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        double tw = tb.DesiredSize.Width;
+        double th = tb.DesiredSize.Height;
+
+        double left;
+        if (centerX)
+            left = anchorX - tw * 0.5;
+        else
+            left = anchorX + offsetX + tw > w - 6 ? anchorX - offsetX - tw : anchorX + offsetX;
+
+        left = Math.Clamp(left, 4, Math.Max(4, w - tw - 4));
+        top = Math.Clamp(top, 2, Math.Max(2, h - th - 2));
+
+        Canvas.SetLeft(tb, left);
+        Canvas.SetTop(tb, top);
+        SecCanvas.Children.Add(tb);
     }
 
     void AddText(string text, double left, double top, Brush brush, double size, bool bold)

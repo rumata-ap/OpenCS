@@ -114,4 +114,30 @@ public class SldCodecTests
         Assert.Equal(4.0, pts90.Max(p => p.X) - pts90.Min(p => p.X), 4);
         Assert.Equal(2.0, pts90.Max(p => p.Y) - pts90.Min(p => p.Y), 4);
     }
+
+    [Fact]
+    public void SldRoundtrip_PreservesCustomBoreNums()
+    {
+        var mapped = new SldMappedSite
+        {
+            Iges = [new GroundIge { Id = 1, Num = 1, Code = "1", Description = "Суглинок", E = 12, Nu = 0.35, RoII = 19 }],
+            Bores =
+            [
+                new GroundBore { Id = 101, Num = 10, Name = "Скв.10", X = 0, Y = 0, ZTop = 120, Layers = [new() { SortOrder = 0, IgeId = 1, DepthFrom = 0, DepthTo = 5 }] },
+                new GroundBore { Id = 102, Num = 20, Name = "Скв.20", X = 10, Y = 0, ZTop = 121, Layers = [] }
+            ]
+        };
+
+        var doc = SldSiteMapper.ToSoilDocument(mapped);
+        using var ms = new MemoryStream();
+        SldWriter.Write(doc, ms);
+        ms.Position = 0;
+        var reimported = SldSiteMapper.FromSoilDocument(SldReader.Read(ms), "Проверка номеров");
+
+        Assert.Equal(2, reimported.Bores.Count);
+        Assert.Equal(10, reimported.Bores[0].Num);
+        Assert.Equal("Скв.10", reimported.Bores[0].Name);
+        Assert.Equal(20, reimported.Bores[1].Num);
+        Assert.Equal("Скв.20", reimported.Bores[1].Name);
+    }
 }

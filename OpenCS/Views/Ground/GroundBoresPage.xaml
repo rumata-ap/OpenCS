@@ -26,14 +26,30 @@
          <DataGrid x:Name="BoresGrid" Grid.Column="0" AutoGenerateColumns="False" CanUserAddRows="False"
                    SelectionChanged="BoresGrid_SelectionChanged">
             <DataGrid.Columns>
-               <DataGridTextColumn Header="{DynamicResource GroundColNum}" Binding="{Binding Num}" Width="40"/>
-               <DataGridTextColumn Header="{DynamicResource GroundLblName}" Binding="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Width="100"/>
-               <DataGridTextColumn Header="X, м" Binding="{Binding X}" Width="72"/>
-               <DataGridTextColumn Header="Y, м" Binding="{Binding Y}" Width="72"/>
-               <DataGridTextColumn Header="Z устья, м" Binding="{Binding ZTop}" Width="78"/>
-               <DataGridTextColumn Header="{DynamicResource GroundLblWl}" Binding="{Binding Wl}" Width="70"/>
-               <DataGridTextColumn Header="dZ, м" Binding="{Binding Dz}" Width="56"/>
-               <DataGridTextColumn Header="{DynamicResource GroundLblDescription}" Binding="{Binding Description}" Width="*"/>
+               <DataGridTextColumn Binding="{Binding Num}" Width="40">
+                  <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColNum}"/></DataGridTextColumn.Header>
+               </DataGridTextColumn>
+               <DataGridTextColumn Binding="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Width="100">
+                  <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundLblName}"/></DataGridTextColumn.Header>
+               </DataGridTextColumn>
+               <DataGridTextColumn Binding="{Binding X}" Width="72">
+                  <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColX}"/></DataGridTextColumn.Header>
+               </DataGridTextColumn>
+               <DataGridTextColumn Binding="{Binding Y}" Width="72">
+                  <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColY}"/></DataGridTextColumn.Header>
+               </DataGridTextColumn>
+               <DataGridTextColumn Binding="{Binding ZTop}" Width="78">
+                  <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColZTop}"/></DataGridTextColumn.Header>
+               </DataGridTextColumn>
+               <DataGridTextColumn Binding="{Binding Wl}" Width="70">
+                  <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundLblWl}"/></DataGridTextColumn.Header>
+               </DataGridTextColumn>
+               <DataGridTextColumn Binding="{Binding Dz}" Width="56">
+                  <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColDz}"/></DataGridTextColumn.Header>
+               </DataGridTextColumn>
+               <DataGridTextColumn Binding="{Binding Description}" Width="*">
+                  <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundLblDescription}"/></DataGridTextColumn.Header>
+               </DataGridTextColumn>
             </DataGrid.Columns>
          </DataGrid>
 

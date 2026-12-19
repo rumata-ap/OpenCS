@@ -74,10 +74,18 @@
                   <ctrl:GroundBoreColumnView x:Name="VirtualColumnView" DockPanel.Dock="Top" Height="220" Margin="0,0,0,6"/>
                   <DataGrid x:Name="VirtualLayersGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False">
                      <DataGrid.Columns>
-                        <DataGridTextColumn Header="{DynamicResource GroundColIge}" Binding="{Binding Name}" Width="*"/>
-                        <DataGridTextColumn Header="{DynamicResource GroundColElevTop}" Binding="{Binding AbsTop, StringFormat=F2}" Width="66"/>
-                        <DataGridTextColumn Header="{DynamicResource GroundColElevBot}" Binding="{Binding AbsBot, StringFormat=F2}" Width="66"/>
-                        <DataGridTextColumn Header="{DynamicResource GroundColThickness}" Binding="{Binding Thickness, StringFormat=F2}" Width="66"/>
+                        <DataGridTextColumn Binding="{Binding Name}" Width="*">
+                           <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColIge}"/></DataGridTextColumn.Header>
+                        </DataGridTextColumn>
+                        <DataGridTextColumn Binding="{Binding AbsTop, StringFormat=F2}" Width="66">
+                           <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColElevTop}"/></DataGridTextColumn.Header>
+                        </DataGridTextColumn>
+                        <DataGridTextColumn Binding="{Binding AbsBot, StringFormat=F2}" Width="66">
+                           <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColElevBot}"/></DataGridTextColumn.Header>
+                        </DataGridTextColumn>
+                        <DataGridTextColumn Binding="{Binding Thickness, StringFormat=F2}" Width="66">
+                           <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColThickness}"/></DataGridTextColumn.Header>
+                        </DataGridTextColumn>
                      </DataGrid.Columns>
                   </DataGrid>
                </DockPanel>

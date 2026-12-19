@@ -33,6 +33,14 @@ public partial class GroundSectionPage : UserControl
         _sectionId = sectionId;
         PointsGrid.ItemsSource = _points;
         Load();
+        _vm.PropertyChanged += OnVmPropertyChanged;
+        Unloaded += (_, _) => _vm.PropertyChanged -= OnVmPropertyChanged;
+    }
+
+    void OnVmPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(AppViewModel.LangID))
+            RebuildPreview();
     }
 
     void Load()
@@ -72,6 +80,7 @@ public partial class GroundSectionPage : UserControl
     void SaveCore()
     {
         if (_section is null) return;
+        GroundGridHelper.CommitEdits(PointsGrid);
         _section.Name = NameBox.Text.Trim();
         _section.StepM = Math.Max(0.1, double.TryParse(StepBox.Text.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var s) ? s : 2.0);
         _section.PointsJson = JsonSerializer.Serialize(_points.Select(p => new[] { p.X, p.Y }));
@@ -96,7 +105,11 @@ public partial class GroundSectionPage : UserControl
             _points.Remove(row);
     }
 
-    void Rebuild_Click(object sender, RoutedEventArgs e) => RebuildPreview();
+    void Rebuild_Click(object sender, RoutedEventArgs e)
+    {
+        GroundGridHelper.CommitEdits(PointsGrid);
+        RebuildPreview();
+    }
 
     void Save_Click(object sender, RoutedEventArgs e)
     {

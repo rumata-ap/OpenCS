@@ -1735,6 +1735,7 @@ namespace OpenCS
          // Подписи деревьев, собранные из строк при построении, на DynamicResource не подписаны — перечитываются явно.
          femChecksRoot?.RefreshLanguage();
          femSchemasGroup?.RefreshLanguage();
+         if (db != null) RefreshGroundTree();
          if (activeFemSchemaEditor?.Session is { } session) OverlayFemEditorSupports(session.Schema.Id);
          // Заголовок рамки страницы — строка из Loc, не DynamicResource: без уведомления остаётся на прежнем языке.
          OnPropertyChanged(nameof(CurrentPageTitle));

@@ -114,6 +114,7 @@ public partial class GroundIgesPage : UserControl
 
     void ApplyPreset_Click(object sender, RoutedEventArgs e)
     {
+        GroundGridHelper.CommitEdits(IgesGrid);
         if (IgesGrid.SelectedItem is not GroundIge ige || PresetCombo.SelectedItem is not IgePreset preset)
             return;
         new GroundProjectService(_vm.GroundDb).ApplyIgePreset(ige, preset);
@@ -124,6 +125,7 @@ public partial class GroundIgesPage : UserControl
 
     void Save_Click(object sender, RoutedEventArgs e)
     {
+        GroundGridHelper.CommitEdits(IgesGrid);
         FlushSp24Editor();
         foreach (var ige in _iges)
         {
@@ -153,6 +155,7 @@ public partial class GroundIgesPage : UserControl
 
     void ExportCsv_Click(object sender, RoutedEventArgs e)
     {
+        GroundGridHelper.CommitEdits(IgesGrid);
         var path = _vm.FileDialogService.SaveFile(Loc.S("GroundFilterCsv"), ".csv", Loc.S("GroundExportCsv"));
         if (string.IsNullOrWhiteSpace(path)) return;
         try

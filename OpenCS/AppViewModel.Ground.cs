@@ -96,8 +96,12 @@ namespace OpenCS
             if (string.IsNullOrWhiteSpace(path)) return;
             try
             {
-                new GroundSldService(db).ExportSld(targetId.Value, path);
+                var sldSvc = new GroundSldService(db);
+                var lossy = sldSvc.HasSldLossyBoreData(targetId.Value);
+                sldSvc.ExportSld(targetId.Value, path);
                 LogService.Info(string.Format(Loc.S("GroundLblExported"), path));
+                if (lossy)
+                    LogService.Warning(Loc.S("GroundWarnSldLossy"));
             }
             catch (Exception ex)
             {

@@ -104,4 +104,22 @@ public sealed class GroundSldService(DatabaseService db)
         var doc = SldSiteMapper.ToSoilDocument(mapped);
         SldWriter.Write(doc, sldPath);
     }
+
+    /// <summary>
+    /// Проверяет, содержит ли площадка данные скважин, не поддерживаемые бинарным форматом ЛИРА .sld
+    /// (отметки УГВ или произвольные текстовые имена, отличные от «Скв.{Num}»).
+    /// </summary>
+    public bool HasSldLossyBoreData(int siteId)
+    {
+        var bores = db.GetGroundBores(siteId, includeLayers: false);
+        foreach (var b in bores)
+        {
+            if (b.Wl.HasValue)
+                return true;
+            if (!string.IsNullOrWhiteSpace(b.Name)
+                && !string.Equals(b.Name.Trim(), $"Скв.{b.Num}", StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        return false;
+    }
 }

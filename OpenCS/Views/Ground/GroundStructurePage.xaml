@@ -23,18 +23,24 @@
 
       <TextBlock x:Name="SummaryText" DockPanel.Dock="Bottom" Margin="4,4" Foreground="DimGray"/>
 
-      <TabControl x:Name="PlanTabs">
+      <TabControl x:Name="PlanTabs" SelectionChanged="PlanTabs_SelectionChanged">
          <TabItem Header="{DynamicResource GroundPlanningRed}">
             <DockPanel Margin="4">
                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,4">
                   <Button Content="{DynamicResource GroundAddPoint}" Click="AddRed_Click" Padding="6,2" Margin="0,0,4,0"/>
                   <Button Content="{DynamicResource GroundDelete}" Click="DelRed_Click" Padding="6,2"/>
                </StackPanel>
-               <DataGrid x:Name="RedGrid" AutoGenerateColumns="False" CanUserAddRows="False">
+               <DataGrid x:Name="RedGrid" AutoGenerateColumns="False" CanUserAddRows="False" CellEditEnding="PlanGrid_CellEditEnding">
                   <DataGrid.Columns>
-                     <DataGridTextColumn Header="X, м" Binding="{Binding X}" Width="120"/>
-                     <DataGridTextColumn Header="Y, м" Binding="{Binding Y}" Width="120"/>
-                     <DataGridTextColumn Header="Z, м" Binding="{Binding Z}" Width="120"/>
+                     <DataGridTextColumn Binding="{Binding X}" Width="120">
+                        <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColX}"/></DataGridTextColumn.Header>
+                     </DataGridTextColumn>
+                     <DataGridTextColumn Binding="{Binding Y}" Width="120">
+                        <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColY}"/></DataGridTextColumn.Header>
+                     </DataGridTextColumn>
+                     <DataGridTextColumn Binding="{Binding Z}" Width="120">
+                        <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColZ}"/></DataGridTextColumn.Header>
+                     </DataGridTextColumn>
                   </DataGrid.Columns>
                </DataGrid>
             </DockPanel>
@@ -45,11 +51,17 @@
                   <Button Content="{DynamicResource GroundAddPoint}" Click="AddBlack_Click" Padding="6,2" Margin="0,0,4,0"/>
                   <Button Content="{DynamicResource GroundDelete}" Click="DelBlack_Click" Padding="6,2"/>
                </StackPanel>
-               <DataGrid x:Name="BlackGrid" AutoGenerateColumns="False" CanUserAddRows="False">
+               <DataGrid x:Name="BlackGrid" AutoGenerateColumns="False" CanUserAddRows="False" CellEditEnding="PlanGrid_CellEditEnding">
                   <DataGrid.Columns>
-                     <DataGridTextColumn Header="X, м" Binding="{Binding X}" Width="120"/>
-                     <DataGridTextColumn Header="Y, м" Binding="{Binding Y}" Width="120"/>
-                     <DataGridTextColumn Header="Z, м" Binding="{Binding Z}" Width="120"/>
+                     <DataGridTextColumn Binding="{Binding X}" Width="120">
+                        <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColX}"/></DataGridTextColumn.Header>
+                     </DataGridTextColumn>
+                     <DataGridTextColumn Binding="{Binding Y}" Width="120">
+                        <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColY}"/></DataGridTextColumn.Header>
+                     </DataGridTextColumn>
+                     <DataGridTextColumn Binding="{Binding Z}" Width="120">
+                        <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColZ}"/></DataGridTextColumn.Header>
+                     </DataGridTextColumn>
                   </DataGrid.Columns>
                </DataGrid>
             </DockPanel>

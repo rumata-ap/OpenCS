@@ -35,8 +35,11 @@
       <DataGrid x:Name="IgesGrid" AutoGenerateColumns="False" CanUserAddRows="False"
                 SelectionChanged="IgesGrid_SelectionChanged">
          <DataGrid.Columns>
-            <DataGridTextColumn Header="{DynamicResource GroundColNum}" Binding="{Binding Num}" Width="40"/>
-            <DataGridTemplateColumn Header="{DynamicResource GroundColColor}" Width="46">
+            <DataGridTextColumn Binding="{Binding Num}" Width="40">
+               <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColNum}"/></DataGridTextColumn.Header>
+            </DataGridTextColumn>
+            <DataGridTemplateColumn Width="46">
+               <DataGridTemplateColumn.Header><TextBlock Text="{DynamicResource GroundColColor}"/></DataGridTemplateColumn.Header>
                <DataGridTemplateColumn.CellTemplate>
                   <DataTemplate>
                      <Border Background="{Binding Color, Converter={StaticResource HexToBrush}}"
@@ -45,19 +48,39 @@
                </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
             <DataGridTextColumn Header="HEX" Binding="{Binding Color, UpdateSourceTrigger=PropertyChanged}" Width="74"/>
-            <DataGridTextColumn Header="{DynamicResource GroundColCode}" Binding="{Binding Code, UpdateSourceTrigger=PropertyChanged}" Width="74"/>
-            <DataGridTextColumn Header="{DynamicResource GroundLblDescription}" Binding="{Binding Description, UpdateSourceTrigger=PropertyChanged}" Width="140"/>
-            <DataGridComboBoxColumn x:Name="GroundTypeCol" Header="{DynamicResource GroundColGroundType}" SelectedItemBinding="{Binding GroundType}" Width="180"/>
-            <DataGridTextColumn Header="γII, кН/м³" Binding="{Binding RoII}" Width="70"/>
-            <DataGridTextColumn Header="φII, °" Binding="{Binding FiII}" Width="56"/>
-            <DataGridTextColumn Header="cII, кПа" Binding="{Binding CII}" Width="64"/>
-            <DataGridTextColumn Header="E, МПа" Binding="{Binding E}" Width="64"/>
+            <DataGridTextColumn Binding="{Binding Code, UpdateSourceTrigger=PropertyChanged}" Width="74">
+               <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColCode}"/></DataGridTextColumn.Header>
+            </DataGridTextColumn>
+            <DataGridTextColumn Binding="{Binding Description, UpdateSourceTrigger=PropertyChanged}" Width="140">
+               <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundLblDescription}"/></DataGridTextColumn.Header>
+            </DataGridTextColumn>
+            <DataGridComboBoxColumn x:Name="GroundTypeCol" SelectedItemBinding="{Binding GroundType}" Width="180">
+               <DataGridComboBoxColumn.Header><TextBlock Text="{DynamicResource GroundColGroundType}"/></DataGridComboBoxColumn.Header>
+            </DataGridComboBoxColumn>
+            <DataGridTextColumn Binding="{Binding RoII}" Width="74">
+               <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColRoII}"/></DataGridTextColumn.Header>
+            </DataGridTextColumn>
+            <DataGridTextColumn Binding="{Binding FiII}" Width="58">
+               <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColFiII}"/></DataGridTextColumn.Header>
+            </DataGridTextColumn>
+            <DataGridTextColumn Binding="{Binding CII}" Width="66">
+               <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColCII}"/></DataGridTextColumn.Header>
+            </DataGridTextColumn>
+            <DataGridTextColumn Binding="{Binding E}" Width="66">
+               <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColE}"/></DataGridTextColumn.Header>
+            </DataGridTextColumn>
             <DataGridTextColumn Header="ν" Binding="{Binding Nu}" Width="48"/>
-            <DataGridTextColumn Header="γs, кН/м³" Binding="{Binding Ys}" Width="70"/>
+            <DataGridTextColumn Binding="{Binding Ys}" Width="74">
+               <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColYs}"/></DataGridTextColumn.Header>
+            </DataGridTextColumn>
             <DataGridTextColumn Header="e" Binding="{Binding Ke}" Width="48"/>
             <DataGridTextColumn Header="IL" Binding="{Binding IL}" Width="48"/>
-            <DataGridTextColumn Header="R0, кПа" Binding="{Binding R0}" Width="64"/>
-            <DataGridCheckBoxColumn Header="{DynamicResource GroundColWaterSat}" Binding="{Binding WSaturation}" Width="74"/>
+            <DataGridTextColumn Binding="{Binding R0}" Width="66">
+               <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColR0}"/></DataGridTextColumn.Header>
+            </DataGridTextColumn>
+            <DataGridCheckBoxColumn Binding="{Binding WSaturation}" Width="78">
+               <DataGridCheckBoxColumn.Header><TextBlock Text="{DynamicResource GroundColWaterSat}"/></DataGridCheckBoxColumn.Header>
+            </DataGridCheckBoxColumn>
          </DataGrid.Columns>
       </DataGrid>
    </DockPanel>

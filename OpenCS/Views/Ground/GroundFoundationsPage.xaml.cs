@@ -39,6 +39,14 @@ public partial class GroundFoundationsPage : UserControl
         _structureId = structureId;
         FoundGrid.ItemsSource = _rows;
         Reload();
+        _vm.PropertyChanged += OnVmPropertyChanged;
+        Unloaded += (_, _) => _vm.PropertyChanged -= OnVmPropertyChanged;
+    }
+
+    void OnVmPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(AppViewModel.LangID))
+            FoundGrid.Items.Refresh();
     }
 
     void Reload()

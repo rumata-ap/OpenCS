@@ -28,6 +28,14 @@ public partial class GroundStructurePage : UserControl
         BlackGrid.ItemsSource = _black;
         Load();
         if (focusPlanning) PlanTabs.SelectedIndex = 0;
+        _vm.PropertyChanged += OnVmPropertyChanged;
+        Unloaded += (_, _) => _vm.PropertyChanged -= OnVmPropertyChanged;
+    }
+
+    void OnVmPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(AppViewModel.LangID))
+            UpdateSummary();
     }
 
     static double? ParseOpt(string? s) =>
@@ -68,29 +76,43 @@ public partial class GroundStructurePage : UserControl
 
     void AddRed_Click(object sender, RoutedEventArgs e)
     {
+        GroundGridHelper.CommitEdits(RedGrid);
         _red.Add(new GroundPlanningVertex { StructureId = _structureId, Kind = GroundPlanningKind.Red });
         UpdateSummary();
     }
 
     void DelRed_Click(object sender, RoutedEventArgs e)
     {
+        GroundGridHelper.CommitEdits(RedGrid);
         if (RedGrid.SelectedItem is GroundPlanningVertex v) { _red.Remove(v); UpdateSummary(); }
     }
 
     void AddBlack_Click(object sender, RoutedEventArgs e)
     {
+        GroundGridHelper.CommitEdits(BlackGrid);
         _black.Add(new GroundPlanningVertex { StructureId = _structureId, Kind = GroundPlanningKind.Black });
         UpdateSummary();
     }
 
     void DelBlack_Click(object sender, RoutedEventArgs e)
     {
+        GroundGridHelper.CommitEdits(BlackGrid);
         if (BlackGrid.SelectedItem is GroundPlanningVertex v) { _black.Remove(v); UpdateSummary(); }
+    }
+
+    void PlanGrid_CellEditEnding(object sender, DataGridCellEditEndingEventArgs e) =>
+        Dispatcher.BeginInvoke(UpdateSummary);
+
+    void PlanTabs_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (ReferenceEquals(e.Source, PlanTabs))
+            UpdateSummary();
     }
 
     void Save_Click(object sender, RoutedEventArgs e)
     {
         if (_structure is null) return;
+        GroundGridHelper.CommitEdits(RedGrid, BlackGrid);
         _structure.Name = NameBox.Text.Trim();
         _structure.FlexType = FlexCombo.SelectedIndex == 1 ? 1 : 0;
         _structure.Length = ParseOpt(LenBox.Text);
