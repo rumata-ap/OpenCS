@@ -6,6 +6,7 @@ using Microsoft.Data.Sqlite;
 using netDxf;
 using netDxf.Entities;
 using OpenCS.Cli;
+using OpenCS.Services.Ground;
 using OpenCS.Utilites;
 using Xunit;
 
@@ -79,6 +80,27 @@ public sealed class CliGroundTests : IDisposable
         {
             Assert.Equal(101.0, j.RootElement.GetProperty("zTop").GetDouble(), 3);
         }
+
+        var calc = await Run("ground", "calc", project, "--target", "1", "--kind", "subgrade_field", "--method", "2", "--json");
+        Assert.True(calc.Code == CliExitCode.Ok, calc.Err);
+        using (var db = new DatabaseService(project))
+        {
+            var b = GroundSiteBundle.Load(db, 1)!;
+            var saved = Assert.Single(b.CalcResults);
+            var report = JsonSerializer.Deserialize<CSground.Calculations.Sp22.GroundReport>(saved.ResultJson)!;
+            Assert.Equal(2, report.Options.Method);
+            Assert.NotEmpty(report.Points);
+            Assert.Equal(saved.InputSnapshotJson, GroundCalculationService.Snapshot(b, report.Options));
+            b.Bores[0].Wl = 96;
+            Assert.NotEqual(saved.InputSnapshotJson, GroundCalculationService.Snapshot(b, report.Options));
+            var csv = PathOf("layers.csv");
+            GroundCalculationService.Export(report, csv, true);
+            Assert.Equal(report.Layers.Length + 1, File.ReadAllLines(csv).Length);
+            var fieldDxf = PathOf("field.dxf");
+            GroundCalculationService.Export(report, fieldDxf, false);
+            Assert.Equal(5 * report.Points.Length, DxfDocument.Load(fieldDxf).Entities.Points.Count());
+        }
+        SqliteConnection.ClearAllPools();
 
         // УГВ не сохраняется в SLD, предупреждение должно содержать рекомендацию.
         using (var conn = new SqliteConnection($"Data Source={project}"))

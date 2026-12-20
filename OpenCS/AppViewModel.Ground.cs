@@ -223,7 +223,7 @@ namespace OpenCS
                     CurrentPage = new Views.Ground.GroundSitePage(this, cf.SiteId);
                     break;
                 case GroundCalcResultTreeNode cr:
-                    CurrentPage = new Views.Ground.GroundFoundationPage(this, cr.SiteId, cr.Result.TargetId, initialTab: 3);
+                    CurrentPage = new Views.Ground.GroundFoundationPage(this, cr.SiteId, cr.Result.TargetId, initialTab: 3, resultId: cr.Result.Id);
                     break;
             }
         }

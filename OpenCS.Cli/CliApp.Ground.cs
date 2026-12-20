@@ -1,4 +1,5 @@
 using System.CommandLine;
+using CSground.Calculations.Sp22;
 using CSground.Domain;
 using CSground.Formats.Sld;
 using CSground.Loads;
@@ -26,6 +27,18 @@ sealed partial class CliApp
     readonly Option<int?> _groundStructure = new("--structure");
     readonly Option<int?> _groundFoundation = new("--foundation");
     readonly Option<string?> _groundLayer = new("--layer");
+    readonly Option<int?> _groundMethod = new("--method");
+    readonly Option<double?> _pitMargin = new("--pit-margin");
+    readonly Option<double?> _eeRatio = new("--ee-ratio");
+    readonly Option<bool> _tabStrength = new("--tabulated-strength");
+    readonly Option<int?> _fieldGrid = new("--grid");
+    readonly Option<string?> _bedC1 = new("--c1");
+    readonly Option<string?> _bedC2 = new("--c2");
+    readonly Option<string?> _plateModulus = new("--plate-e");
+    readonly Option<string?> _plateHeight = new("--plate-h");
+    readonly Option<string?> _platePoisson = new("--plate-nu");
+    readonly Option<string?> _soilPadding = new("--padding");
+    readonly Option<int?> _soilReactions = new("--reactions-from");
 
     void DescribeGroundOptions()
     {
@@ -75,11 +88,49 @@ sealed partial class CliApp
         };
         loadField.SetAction((p, ct) => Handle(p, ct, GroundLoadFieldAsync));
 
+        var calc = EditCommand("calc","GroundCalcRun",GroundCalcAsync,_groundSite,_groundKind,_groundTarget,
+            _groundMethod,_pitMargin,_eeRatio,_tabStrength,_fieldGrid,
+            _bedC1,_bedC2,_plateModulus,_plateHeight,_platePoisson,_soilPadding,_soilReactions);
         return new Command("ground", Loc.S("CliCmdGround"))
         {
-            list, importSld, exportSld, importCsv, importDxf, exportCsv, interp, loadField
+            list, importSld, exportSld, importCsv, importDxf, exportCsv, interp, loadField, calc
         };
     }
+
+    Task<int> GroundCalcAsync(CliCall call) => Edit(call, session =>
+    {
+        var p=call.Parse;
+        var db=session.Context.Db;
+        var target=p.GetValue(_groundTarget);
+        var code=p.GetValue(_groundKind);
+        var kind=GroundEnumCodes.ParseCalcKind(code);
+        if(target==null || code!=kind.ToDbCode() || kind is not (GroundCalcKind.Sp22RP or GroundCalcKind.Sp22Settlement or GroundCalcKind.SubgradeField or GroundCalcKind.Pasternak))
+            throw new CliException(CliExitCode.Usage,Loc.S("GroundCalcUsage"));
+        var site=p.GetValue(_groundSite) is string id ? RequireGroundSite(db,id) :
+            db.GetGroundSites().FirstOrDefault(s=>db.GetGroundFoundationsBySite(s.Id).Any(f=>f.Id==target))
+            ?? throw new CliException(CliExitCode.Usage,Loc.S("GroundErrFoundationNotFound"));
+        try
+        {
+            var options=new Sp22Options(p.GetValue(_groundMethod)??1,p.GetValue(_tabStrength),
+                p.GetValue(_eeRatio)??5,p.GetValue(_pitMargin)??0,p.GetValue(_fieldGrid)??11,
+                ReactionsFrom:p.GetValue(_soilReactions));
+            double? Number(Option<string?> flag)
+            {
+                if(p.GetValue(flag) is not string value) return null;
+                return double.TryParse(value.Replace(',','.'),System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture,out var number) && double.IsFinite(number)
+                    ? number : throw new GroundInputException("GroundCalcGeometry");
+            }
+            if(kind==GroundCalcKind.Pasternak)
+                options=options with { Pasternak=new(Number(_bedC1),Number(_bedC2),Number(_plateModulus),
+                    Number(_platePoisson)??.2,Number(_plateHeight),Number(_soilPadding)??6) };
+            var (result,report)=GroundCalculationService.Calculate(GroundSiteBundle.Load(db,site.Id)!,target.Value,kind,options);
+            db.InsertGroundCalcResult(result);
+            if(call.Json) CliOutput.WriteJson(call.Out,new {result.Id,result.TargetId,Kind=code,Report=report});
+            else call.Out.WriteLine(GroundCalculationService.Summary(report));
+        }
+        catch(GroundInputException ex) { throw new CliException(CliExitCode.Usage,Loc.S(ex.Issue.MessageKey)); }
+    });
 
     static GroundSite RequireGroundSite(DatabaseService db, string? siteRef)
     {

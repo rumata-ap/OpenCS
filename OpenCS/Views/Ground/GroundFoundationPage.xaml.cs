@@ -47,7 +47,7 @@ public partial class GroundFoundationPage : UserControl
     bool _displayInTf;
     bool _loadingFieldSettings;
 
-    public GroundFoundationPage(AppViewModel vm, int siteId, int foundationId, int initialTab = 0)
+    public GroundFoundationPage(AppViewModel vm, int siteId, int foundationId, int initialTab = 0, int? resultId = null)
     {
         InitializeComponent();
         _vm = vm;
@@ -57,6 +57,8 @@ public partial class GroundFoundationPage : UserControl
         PilesGrid.ItemsSource = _piles;
         RefreshPileEnumChoices();
         LoadAll();
+        if (resultId.HasValue)
+            CalcsGrid.SelectedItem = CalcsGrid.Items.OfType<GroundCalcResult>().FirstOrDefault(r=>r.Id==resultId);
         MainTabs.SelectedIndex = Math.Clamp(initialTab, 0, MainTabs.Items.Count - 1);
         _vm.PropertyChanged += OnVmPropertyChanged;
         Unloaded += (_, _) => _vm.PropertyChanged -= OnVmPropertyChanged;

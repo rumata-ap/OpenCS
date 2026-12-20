@@ -1,0 +1,174 @@
+using CSground.Calculations.Sp22;
+using CSground.Calculations.Subgrade;
+using CSground.Domain;
+using CSground.Geometry;
+using CSground.Interpolation;
+using CSground.Loads;
+using Xunit;
+
+namespace CSground.Tests;
+
+public class Sp22Tests
+{
+    static VirtualLayer Soil(double top, double bottom, double e = 20) => new()
+    {
+        AbsTop = top,
+        AbsBot = bottom,
+        DepthFrom = 2 - top,
+        DepthTo = 2 - bottom,
+        Name = "",
+        Color = "",
+        IgeId = 1,
+        Props = new() { ["RoII"] = 20, ["E"] = e, ["Nu"] = .3, ["CII"] = 10, ["FiII"] = 20 }
+    };
+
+    static Sp22Column Column(params VirtualLayer[] layers) => new(
+        new() { ZTop = 2, Layers = layers.ToList() }, 0, 2, 2, new());
+
+    [Fact]
+    public void Tables_InterpolateAndRespectDomainOrder()
+    {
+        Assert.Equal((1d, 1d), Sp22Tables.Conditions(5, 1.5));
+        Assert.Equal((1.25, 1.1), Sp22Tables.Conditions(6, 1.5));
+        Assert.Equal(1.3, Sp22Tables.Conditions(1, 2.75).C2, 8);
+        Assert.Equal(.535, Sp22Tables.M(20.5).Mg, 8);
+        Assert.Equal(.375, Sp22Tables.Alpha(2, 1.2), 8);
+        Assert.Equal(.106, Sp22Tables.Alpha(12, 10), 8);
+        Assert.Equal(.28, Sp22Tables.Ke(2, false), 8);
+    }
+
+    [Fact]
+    public void Resistance_Formula57AndBasement()
+    {
+        var f = new GroundFoundation { Basement = true, Db = 3, Hs = .5, Hcf = .4, Ycf = 25 };
+        var r = Column(Soil(2, -10)).Check(f, new(), 2, 6, 400, 0, 410, 460, true);
+        Assert.Equal(1.25 * (.51 * 2 * 20 + 3.06 * 20 + 2.06 * 2 * 20 + 5.66 * 10), r.R, 6);
+        Assert.False(r.MeanOk);
+        Assert.False(r.EdgeOk);
+        Assert.False(r.FullContact);
+    }
+
+    [Fact]
+    public void Excavation_SecondaryBranchAndMinimumThickness()
+    {
+        var rows = Column(Soil(2, -10)).Settle(4, 20, _ => 20, _ => 1);
+        Assert.Equal(2, rows[^1].Z, 7);
+        Assert.Equal(.32, rows.Sum(t => t.SiMm), 7);
+        Assert.Equal(.91 / 20000 * .5 * 100 / 8, Sp22Column.Tilt(rows, 100, 4, 4), 9);
+    }
+
+    [Theory]
+    [InlineData(-5, 5)]
+    [InlineData(-15, 8)]
+    public void WeakLayer_StopsAtBottomOrPointTwo(double bottom, double expected)
+    {
+        var rows = Column(Soil(2, -2), Soil(-2, bottom, 7), Soil(bottom, -20)).Settle(4, 40, _ => 40, _ => 1);
+        Assert.Equal(expected, rows[^1].Z, 5);
+    }
+
+    [Fact]
+    public void UnexploredDepth_Blocks()
+    {
+        Assert.Throws<GroundInputException>(() => Column(Soil(2, -1)).Settle(4, 100, _ => 100, _ => 1));
+    }
+
+    [Fact]
+    public void Polygon_IntegralMatchesTableAndNumericalQuadrature()
+    {
+        Point2d[] ring = [new(-1, -1), new(1, -1), new(1, 1), new(-1, 1)];
+        double center = BoussinesqStressField.Integral(ring, 0, 0, 2);
+        Assert.InRange(center, .3355, .3365);
+        double total = 0;
+        for (int i = 0; i < 200; i++)
+            for (int j = 0; j < 200; j++)
+            {
+                double x = (i + .5) * .01 - 1, y = (j + .5) * .01 - 1;
+                double r2 = (x - .3) * (x - .3) + (y + .1) * (y + .1) + 1;
+                total += (100 + 10 * x + 20 * y) * 3 / (2 * Math.PI * Math.Pow(r2, 2.5)) * .0001;
+            }
+        Assert.InRange(Math.Abs(total - BoussinesqStressField.Integral(ring, .3, -.1, 1, 101, 10, 20)), 0, .002);
+        Assert.Equal(center, BoussinesqStressField.Integral(ring.Reverse().ToArray(), 0, 0, 2), 9);
+    }
+
+    [Fact]
+    public void Pasternak_HomogeneousAndLayered_Equations80To89()
+    {
+        var m = new PasternakMethod(false);
+        var one = m.Compute(0, 0, [new(3, 18000, .3)]);
+        Assert.Equal(18000 / (3 * (1 - 2 * .09)), one.C1, 7);
+        Assert.Equal(18000 * 3 / (6 * 1.3), one.C2, 7);
+        var two = m.Compute(0, 0, [new(2, 12000, .3), new(3, 24000, .35)]);
+        double chi = 2 * (1 - 2 * .09) / (1 - 2 * .35 * .35) * 2 / 3;
+        Assert.Equal((24000 / 1.3 * (3 + 3 * chi + chi * chi) + 72000 / 1.35) / (6 * Math.Pow(1 + chi, 2)), two.C2, 7);
+    }
+
+    [Fact]
+    public void CornerPoint_Table58_AndDifferentBaseElevations()
+    {
+        Point2d[] ring = [new(0,0), new(2,0), new(2,2), new(0,2)];
+        var patch = new ContactPressurePatch(1,1,"",GroundFoundationKind.Column,1,ring,[],95,1,1,4,100,100,100,0,0,400,false);
+        var field = new BoussinesqStressField([patch]);
+        Assert.Equal(0, field.At(0,0,96));
+        // (5.20): ζ = z/b = 2, η = 1. В таблице α округлено до 0,001.
+        Assert.InRange(Math.Abs(field.At(0,0,91)-100*Sp22Tables.Alpha(2,1)/4),0,.013);
+        // (5.21): точка снаружи, четыре прямоугольника. Вырожденные углы имеют нулевой вклад.
+        double Expected(double a,double b) => BoussinesqStressField.Integral(
+            [new(0,0),new(a,0),new(a,b),new(0,b)],0,0,4,100);
+        Assert.Equal(Expected(3,3)-Expected(3,1)-Expected(1,3)+Expected(1,1),field.At(-1,-1,91),9);
+    }
+
+    [Fact]
+    public void Cross_UsesUpdatedReactionsAndReportsLimit()
+    {
+        Moduli[] Update(IReadOnlyList<Moduli> x) => [new(300 - x[0].C1 / 2, 80)];
+        var r = CrossIteration.Run([new(100, 50)], Update);
+        Assert.True(r.Converged);
+        Assert.InRange(r.Field[0].C1, 199.9, 200.1);
+        Assert.False(CrossIteration.Run([new(100, 50)], Update, limit: 1).Converged);
+    }
+
+    [Fact]
+    public void Cross_ReplacesElementPressureAndPreservesNeighbor()
+    {
+        var f = new GroundFoundation { Id = 1, Fl = 0, B = 2, L = 2, X = 0, Y = 0 };
+        var other = new GroundFoundation { Id = 2, Fl = 0, B = 2, L = 2, X = 3, Y = 0 };
+        var site = SiteLoadFieldBuilder.BuildSite(new(), [new() { Id = 1 }],
+            new Dictionary<int, List<GroundFoundation>> { [1] = [f, other] },
+            new Dictionary<int, List<GroundFoundationLoad>> { [1] = [new() { N = 600, InFoot = true }], [2] = [new() { N = 600, InFoot = true }] },
+            new Dictionary<int, List<GroundPile>>());
+        var mesh = site.Foundations[0] with { SourceKind = LoadFieldSourceKind.FemReactions };
+        site = site with { Foundations = [mesh, site.Foundations[1]] };
+        GroundReport Calculate(SiteLoadField input)
+        {
+            Assert.Equal(2, input.AllPatches.Count);
+            Assert.Equal(600, input.AllPatches.Single(p => p.FoundationId == 2).ForceN);
+            return ShallowCalculation.Run(GroundCalcKind.SubgradeField, f, new(), input, [],
+                (_, _) => new() { ZTop = 2, Layers = [Soil(2, -30)] }, [], new());
+        }
+        var result = CrossIteration.Solve(site, 1, _ => [100], Calculate, relaxation: 1);
+        Assert.True(result.Converged);
+        Assert.Equal(2, result.Iterations);
+        Assert.Equal(150, mesh.Patches[0].PressureAvg);
+    }
+
+    [Fact]
+    public void SiteInteraction_NeighborChangesSettlementAndTilt()
+    {
+        var f = new GroundFoundation { Id = 1, Fl = 0, B = 2, L = 2, X = 0, Y = 0 };
+        var other = new GroundFoundation { Id = 2, Fl = 0, B = 2, L = 2, X = 3, Y = 0 };
+        GroundReport Solve(bool neighbor)
+        {
+            var site = SiteLoadFieldBuilder.BuildSite(new(), [new() { Id = 1 }],
+                new Dictionary<int, List<GroundFoundation>> { [1] = neighbor ? [f, other] : [f] },
+                new Dictionary<int, List<GroundFoundationLoad>> { [1] = [new() { N = 600, InFoot = true }], [2] = [new() { N = 600, InFoot = true }] },
+                new Dictionary<int, List<GroundPile>>());
+            return ShallowCalculation.Run(GroundCalcKind.SubgradeField, f, new(), site, [],
+                (_, _) => new() { ZTop = 2, Layers = [Soil(2, -30)] }, [], new(Grid: 3));
+        }
+        var a = Solve(false); var b = Solve(true);
+        Assert.Equal(9, a.Points.Length);
+        Assert.Equal(0, a.TiltX!.Value, 9);
+        Assert.True(b.Smm > a.Smm && b.TiltX > 0);
+        Assert.Equal(0, b.TiltY!.Value, 9);
+    }
+}

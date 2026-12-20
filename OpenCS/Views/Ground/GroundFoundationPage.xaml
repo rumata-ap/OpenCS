@@ -223,8 +223,45 @@
       <!-- Вкладка 4: Расчёты -->
       <TabItem Header="{DynamicResource GroundTabCalcs}">
          <DockPanel Margin="4">
-            <TextBlock DockPanel.Dock="Top" Text="{DynamicResource GroundLblCalcsStageNote}" Foreground="DimGray" Margin="4,0,4,6"/>
-            <DataGrid x:Name="CalcsGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False">
+            <StackPanel DockPanel.Dock="Top">
+               <TextBlock Text="{DynamicResource GroundCalcHint}" TextWrapping="Wrap" Margin="4"/>
+               <WrapPanel VerticalAlignment="Center" Margin="4">
+                  <ComboBox x:Name="CalcKindBox" SelectedIndex="0" MinWidth="165" SelectionChanged="KindChanged">
+                     <ComboBoxItem Content="{DynamicResource GroundCalcR}"/>
+                     <ComboBoxItem Content="{DynamicResource GroundCalcS}"/>
+                     <ComboBoxItem Content="{DynamicResource GroundCalcField}"/>
+                     <ComboBoxItem Content="{DynamicResource GroundCalcPasternak}"/>
+                  </ComboBox>
+                  <ComboBox x:Name="MethodBox" SelectedIndex="0" Margin="6,0">
+                     <ComboBoxItem Content="{DynamicResource GroundCalcOne}"/>
+                     <ComboBoxItem Content="{DynamicResource GroundCalcTwo}"/>
+                  </ComboBox>
+                  <Button x:Name="RunGroundCalc" Content="{DynamicResource GroundCalcRun}" Click="Calculate_Click" Padding="10,3"/>
+                  <Button x:Name="ExportCalc" Content="{DynamicResource GroundCalcExport}" Click="ExportCalc_Click" Margin="6,0" Padding="10,3" IsEnabled="False"/>
+                  <Button x:Name="FromReactions" Content="{DynamicResource GroundCalcFromReactions}" Click="Calculate_Click" Visibility="Collapsed" Padding="10,3"/>
+               </WrapPanel>
+               <WrapPanel Margin="4">
+                  <CheckBox x:Name="TabStrength" Content="{DynamicResource GroundCalcTab}" VerticalAlignment="Center"/>
+                  <TextBlock Text="{DynamicResource GroundCalcPit}" Margin="12,0,4,0" VerticalAlignment="Center"/>
+                  <TextBox x:Name="PitBox" Width="50" Text="0"/>
+                  <TextBlock Text="{DynamicResource GroundCalcEe}" Margin="12,0,4,0" VerticalAlignment="Center"/>
+                  <TextBox x:Name="EeBox" Width="50" Text="5"/>
+               </WrapPanel>
+               <StackPanel x:Name="PasternakPanel" Visibility="Collapsed">
+                  <TextBlock Text="{DynamicResource GroundCalcBedHint}" TextWrapping="Wrap" Margin="4"/>
+                  <WrapPanel Margin="4">
+                     <TextBlock Text="{DynamicResource GroundCalcC1}"/><TextBox x:Name="Bed1" Width="65" Margin="4,0,10,0"/>
+                     <TextBlock Text="{DynamicResource GroundCalcC2}"/><TextBox x:Name="Bed2" Width="65" Margin="4,0,10,0"/>
+                     <TextBlock Text="{DynamicResource GroundCalcPlateE}"/><TextBox x:Name="PlateE" Width="60" Margin="4,0,10,0"/>
+                     <TextBlock Text="{DynamicResource GroundCalcPlateH}"/><TextBox x:Name="PlateH" Width="45" Margin="4,0,10,0"/>
+                     <TextBlock Text="{DynamicResource GroundCalcNu}"/><TextBox x:Name="PlateNu" Width="42" Text="0.2" Margin="4,0,10,0"/>
+                     <TextBlock Text="{DynamicResource GroundCalcGrid}"/><TextBox x:Name="SoilGrid" Width="40" Text="11" Margin="4,0,10,0"/>
+                     <TextBlock Text="{DynamicResource GroundCalcPadding}"/><TextBox x:Name="SoilPad" Width="40" Text="6" Margin="4,0,10,0"/>
+                  </WrapPanel>
+               </StackPanel>
+               <TextBlock x:Name="CalcMessage" TextWrapping="Wrap" Margin="4" Foreground="DarkOrange"/>
+            </StackPanel>
+            <DataGrid DockPanel.Dock="Top" Height="98" x:Name="CalcsGrid" SelectionMode="Single" SelectionChanged="CalcSelected" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False">
                <DataGrid.Columns>
                   <DataGridTextColumn Binding="{Binding Name}" Width="180">
                      <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundLblName}"/></DataGridTextColumn.Header>
@@ -237,6 +274,18 @@
                   </DataGridTextColumn>
                </DataGrid.Columns>
             </DataGrid>
+            <ScrollViewer DockPanel.Dock="Top" MaxHeight="125" VerticalScrollBarVisibility="Auto">
+               <TextBlock x:Name="CalcSummary" TextWrapping="Wrap" Margin="4"/>
+            </ScrollViewer>
+            <ComboBox DockPanel.Dock="Top" x:Name="PlotKind" HorizontalAlignment="Left" MinWidth="130" Margin="4" Visibility="Collapsed" SelectionChanged="PlotChanged"/>
+            <Grid>
+               <Grid.ColumnDefinitions><ColumnDefinition Width="3*"/><ColumnDefinition Width="2*"/></Grid.ColumnDefinitions>
+               <DataGrid x:Name="CalcRows" IsReadOnly="True" CanUserAddRows="False" AutoGenerateColumns="True" AutoGeneratingColumn="CalcHeader"/>
+               <DockPanel Grid.Column="1" Margin="8,4">
+                  <TextBlock DockPanel.Dock="Bottom" x:Name="Legend" TextWrapping="Wrap"/>
+                  <Canvas x:Name="Plot" ClipToBounds="True" SizeChanged="PlotResized"/>
+               </DockPanel>
+            </Grid>
          </DockPanel>
       </TabItem>
       <TabItem x:Name="MeshTab" Header="{DynamicResource GroundMesh}" Visibility="Collapsed">

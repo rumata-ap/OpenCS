@@ -426,7 +426,7 @@ public static class SiteLoadFieldBuilder
             Diagnostics: diagnostics);
     }
 
-    static Point2d[] ResolveShallowFootprint(GroundFoundation foundation, SldMesh? sldMesh, out Point2d[][] holes)
+    public static Point2d[] ResolveShallowFootprint(GroundFoundation foundation, SldMesh? sldMesh, out Point2d[][] holes)
     {
         holes = sldMesh?.Holes ?? [];
         var pts = FoundationCentroid.ParseContour(foundation.ContourJson);

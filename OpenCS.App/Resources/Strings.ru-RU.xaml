@@ -10139,7 +10139,6 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="GroundLblLegend">Легенда</system:String>
     <system:String x:Key="GroundLblNoSite">Создайте или импортируйте площадку во вкладке «Грунт».</system:String>
     <system:String x:Key="GroundLblNotPileFoundation">Чтобы редактировать сваи и ростверк, измените тип фундамента на «Свайный».</system:String>
-    <system:String x:Key="GroundLblCalcsStageNote">Автоматические расчёты СП 22, поля C1/C2 и СП 24 подключаются на Этапах 2–3.</system:String>
     <system:String x:Key="GroundLblSaved">Сохранено.</system:String>
     <system:String x:Key="GroundLblImportedBores">Импортировано скважин: {0}.</system:String>
     <system:String x:Key="GroundLblImportedCsv">Импортировано записей CSV: {0}.</system:String>
@@ -10267,4 +10266,89 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="CliCmdGroundLoadField">Построить сводку единого поля контактных давлений площадки (взаимовлияние)</system:String>
     <system:String x:Key="CliOptGroundStructure">Фильтр по ID сооружения</system:String>
     <system:String x:Key="CliOptGroundFoundation">Фильтр по ID фундамента</system:String>
+    <system:String x:Key="GroundCalcRun">Выполнить расчёт</system:String>
+    <system:String x:Key="GroundCalcR">СП 22 · R и давления</system:String>
+    <system:String x:Key="GroundCalcS">СП 22 · Осадка и крен</system:String>
+    <system:String x:Key="GroundCalcField">Поле C₁ / C₂</system:String>
+    <system:String x:Key="GroundCalcUsage">Укажите --target ID и --kind sp22_r_p, sp22_settlement, subgrade_field или pasternak.</system:String>
+    <system:String x:Key="GroundCalcGeometry">Проверьте размеры, отметки, подвал, L/H, метод (1–2), сетку (2–201) и параметры котлована.</system:String>
+    <system:String x:Key="GroundCalcLoad">Проверьте поле нагрузок площадки. Требуется загруженный фундамент мелкого заложения с единой отметкой подошвы.</system:String>
+    <system:String x:Key="GroundCalcSoil">Проверьте свойства слоёв и тип ИГЭ под подошвой по таблице 5.4 для расчёта R.</system:String>
+    <system:String x:Key="GroundCalcDepth">Геологическая колонка не покрывает расчётную глубину или содержит разрыв. Проверьте отметки и скважины.</system:String>
+    <system:String x:Key="GroundCalcSettlement">Для определения постели требуется положительная осадка и неотрицательное давление. Проверьте котлован и нагрузки.</system:String>
+    <system:String x:Key="GroundCalcReview">Проверьте предупреждения на вкладке поля нагрузок площадки.</system:String>
+    <system:String x:Key="GroundCalcBounds">Для ширины и котлована принят габаритный прямоугольник в осях фундамента.</system:String>
+    <system:String x:Key="GroundCalcMesh">По КЭ проверяется максимум давления, включая внутренние точки.</system:String>
+    <system:String x:Key="GroundCalcNoTilt">Крен по табл. 5.9 не определён для этой формы или отношения сторон.</system:String>
+    <system:String x:Key="GroundCalcPass">да</system:String>
+    <system:String x:Key="GroundCalcFail">нет</system:String>
+    <system:String x:Key="GroundCalcRSummary">R = {0:F2} кПа · p = {1:F2} ≤ R ({2}) · pкр = {3:F2} ≤ 1,2R ({4}) · pmax = {5:F2} ≤ 1,5R ({6}) · pmin = {7:F2} кПа · полный контакт ({8})&#10;γc₁ / γc₂ = {9:G4} / {10:G4} · k = {11} · kz = {12:G4} · d₁ / db = {13:F2} / {14:F2} м · γ / γ′ = {15:F2} / {16:F2} кН/м³ · φ = {17:F2}° · c = {18:F2} кПа · Mγ / Mq / Mc = {19:F3} / {20:F3} / {21:F3}</system:String>
+    <system:String x:Key="GroundCalcSSummary">Sp = {0:F2} мм · Hc = {1:F3} м · ix = {2:G5} · iy = {3:G5} · Ee/E = {4} · отступ котлована {5} м</system:String>
+    <system:String x:Key="GroundCalcRange">Метод {0} · точек {1} · C₁ = {2:F1}…{3:F1} кН/м³ · C₂ = {4:F1}…{5:F1} кН/м</system:String>
+    <system:String x:Key="GroundCalcExportError">Не удалось сохранить файл.</system:String>
+    <system:String x:Key="GroundCalcStale">Исходные данные изменены. Повторите расчёт.</system:String>
+    <system:String x:Key="GroundCalcHint">По сохранённым данным. Основное сочетание II группы. УГВ гидростатический. Ee = 5E допускается для категорий 1–2 при отсутствии испытаний.</system:String>
+    <system:String x:Key="GroundCalcTab">φ и c из приложения А</system:String>
+    <system:String x:Key="GroundCalcPit">Отступ котлована, м</system:String>
+    <system:String x:Key="GroundCalcOne">1 · q / Sp</system:String>
+    <system:String x:Key="GroundCalcTwo">2 · Власов–Леонтьев</system:String>
+    <system:String x:Key="GroundCalcLayer">σzg / σzp</system:String>
+    <system:String x:Key="GroundCalcFormat">CSV (*.csv)|*.csv|DXF (*.dxf)|*.dxf</system:String>
+    <system:String x:Key="GroundCalcCsv">CSV (*.csv)|*.csv</system:String>
+    <system:String x:Key="GroundCalcExport">Экспорт</system:String>
+    <system:String x:Key="GroundCalcBusy">Выполняется расчёт…</system:String>
+    <system:String x:Key="GroundCalcEe">Ee / E</system:String>
+    <system:String x:Key="GroundCalcSmm">Sp, мм</system:String>
+    <system:String x:Key="GroundCalcHc">Hc, м</system:String>
+    <system:String x:Key="GroundCalcC1">C₁, кН/м³</system:String>
+    <system:String x:Key="GroundCalcC2">C₂, кН/м</system:String>
+    <system:String x:Key="GroundCalcQ">q, кПа</system:String>
+    <system:String x:Key="GroundCalcZ">z, м</system:String>
+    <system:String x:Key="GroundCalcH">h, м</system:String>
+    <system:String x:Key="GroundCalcE">E, кПа</system:String>
+    <system:String x:Key="GroundCalcNu">ν</system:String>
+    <system:String x:Key="GroundCalcSigmaG">σzg, кПа</system:String>
+    <system:String x:Key="GroundCalcSigmaP">σzp, кПа</system:String>
+    <system:String x:Key="GroundCalcSigmaY">σzy, кПа</system:String>
+    <system:String x:Key="GroundCalcSiMm">Si, мм</system:String>
+    <system:String x:Key="GroundCalcMeanP">σzp,i, кПа</system:String>
+    <system:String x:Key="GroundCalcX">X, м</system:String>
+    <system:String x:Key="GroundCalcY">Y, м</system:String>
+    <system:String x:Key="GroundCalcLegend">σzg (синий), σzp (оранжевый), кПа · 0…{0:F1} · z ↓ 0…{1:F2} м</system:String>
+    <system:String x:Key="GroundCalcScale">{0} · синий {1:G5} → красный {2:G5}</system:String>
+    <system:String x:Key="GroundCalcFit">Крен оценён по плоскости осадок методом наименьших квадратов вне области таблицы 5.9.</system:String>
+    <system:String x:Key="GroundCalcCross">Метод 3 требует итерационного расчёта плиты с обновляемыми реакциями КЭ.</system:String>
+    <system:String x:Key="GroundCalcLocalOnly">Показаны локальные коэффициенты под подошвой. Отпор грунта за контуром и совместная работа плиты с основанием здесь не рассчитаны.</system:String>
+    <system:String x:Key="GroundCalcSecant">C₁ = q/Sp. Совместное применение с C₂ требует отдельной проверки осадок.</system:String>
+    <system:String x:Key="GroundCalcPasternak">Пастернак · плита и грунт</system:String>
+    <system:String x:Key="GroundCalcRigid">Жёсткий штамп</system:String>
+    <system:String x:Key="GroundCalcFlexible">Упругая плита</system:String>
+    <system:String x:Key="GroundCalcPResult">{0} · wср = {1:F3} мм · ix = {2:G4} · iy = {3:G4} · узлов {11}, КЭ {12}&#10;Нагрузка {4:F2} кН · отпор под плитой {5:F2} кН · вне плиты {6:F2} кН · контакт плиты {7:F2} кН · невязка {8:E2} · отступ {9:F2} м · Δw при расширении {10:P3}</system:String>
+    <system:String x:Key="GroundCalcBilateral">Линейный двусторонний контакт. Краевые узловые давления зависят от шага сетки.</system:String>
+    <system:String x:Key="GroundCalcAdjacent">Соседи на той же отметке заданы давлениями. Внешний отпор включает их нагрузки.</system:String>
+    <system:String x:Key="GroundCalcLevel">Соседи на других отметках учтены приближённо через осадку свободного грунта по Буссинеску в пределах Hc.</system:String>
+    <system:String x:Key="GroundCalcEquivalent">Давления КЭ использованы как эквивалентная нагрузка на плиту. Исходная схема нагрузок здания не восстанавливается.</system:String>
+    <system:String x:Key="GroundCalcExtension">Hc принят от ближайшей расчётной вертикали подошвы. E и ν определены по местной колонке.</system:String>
+    <system:String x:Key="GroundCalcPadWarning">При расширении области осадка изменилась более чем на 0,5 %. Увеличьте отступ.</system:String>
+    <system:String x:Key="GroundCalcTension">Выявлено растяжение контакта. Требуется проверка с отрывом.</system:String>
+    <system:String x:Key="GroundCalcPlate">Для упругой плиты нужны E и h больше нуля, ν от 0 до 0,5 без верхней границы.</system:String>
+    <system:String x:Key="GroundCalcSize">Проверьте сетку (3–201), отступ (3–20) и размер области. Допустимо до 120 000 точек регулярной сетки.</system:String>
+    <system:String x:Key="GroundCalcConstants">Задайте оба положительных коэффициента C₁ и C₂ или оставьте оба поля пустыми для расчёта по слоям.</system:String>
+    <system:String x:Key="GroundCalcTransfer">Нарушен баланс нагрузок или реакций. Проверьте геометрию, сетку и нагрузки.</system:String>
+    <system:String x:Key="GroundCalcBedHint">Пустые C₁ и C₂ — по слоям. Для жёсткого штампа оставьте E плиты пустым. Отступ задан в долях √(C₂/C₁).</system:String>
+    <system:String x:Key="GroundCalcPlateE">E плиты, МПа</system:String>
+    <system:String x:Key="GroundCalcPlateH">h плиты, м</system:String>
+    <system:String x:Key="GroundCalcGrid">Делений</system:String>
+    <system:String x:Key="GroundCalcPadding">Отступ</system:String>
+    <system:String x:Key="GroundCalcWmm">w, мм</system:String>
+    <system:String x:Key="GroundCalcContactKpa">Контакт, кПа</system:String>
+    <system:String x:Key="GroundCalcReactionKn">Отпор, кН</system:String>
+    <system:String x:Key="GroundCalcAppliedKn">Нагрузка, кН</system:String>
+    <system:String x:Key="GroundCalcArea">Площадь плиты, м²</system:String>
+    <system:String x:Key="GroundCalcMeshView">Сетка плиты и грунта</system:String>
+    <system:String x:Key="GroundCalcBackgroundMm">Осадка от других отметок, мм</system:String>
+    <system:String x:Key="GroundCalcFromReactions">СП 22 по реакциям</system:String>
+    <system:String x:Key="GroundCalcReactionTension">В контакте есть растяжение. Передача реакций в СП 22 заблокирована до расчёта с отрывом.</system:String>
+    <system:String x:Key="GroundCalcReactionSource">Выберите результат Пастернака этого фундамента для расчёта осадки или поля постели.</system:String>
+    <system:String x:Key="GroundCalcReactionInfo">Давления на КЭ получены линейной интерполяцией контактных реакций CSfea. Суммарная сила сохранена.</system:String>
 </ResourceDictionary>

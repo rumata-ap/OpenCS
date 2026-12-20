@@ -1,0 +1,153 @@
+using CSground.Calculations.Subgrade;
+using CSground.Domain;
+using CSground.Interpolation;
+
+namespace CSground.Calculations.Sp22;
+
+public sealed class GroundInputException(string key) : Exception(key)
+{
+    public ValidationIssue Issue { get; } = new(ValidationSeverity.Error, key, key);
+}
+
+public sealed record Sp22Options(int Method = 1, bool TabulatedStrength = false, double EeRatio = 5,
+    double PitMargin = 0, int Grid = 11, double Step = .2, PasternakSettings? Pasternak = null,
+    int? ReactionsFrom = null);
+
+/// <summary>Пустые C1, C2 — расчёт по слоям. Пустой E плиты — жёсткий штамп.</summary>
+public sealed record PasternakSettings(double? C1 = null, double? C2 = null, double? PlateEMPa = null,
+    double PlateNu = .2, double? Thickness = null, double Padding = 6);
+
+public sealed record PasternakNode(double X, double Y, double Wmm, double? ContactKpa, double ReactionKn,
+    double AppliedKn, double Area, double BackgroundMm);
+public sealed record PasternakCell(int A, int B, int C, bool Plate, double C1, double C2);
+public sealed record PasternakReport(PasternakNode[] Nodes, PasternakCell[] Cells, double AppliedKn,
+    double InsideKn, double OutsideKn, double ContactKn, double Balance, double Residual,
+    double PaddingM, double DomainChange, double MeanWmm, double TiltX, double TiltY);
+
+public sealed record StressRow(double Z, double H, double SigmaG, double SigmaP, double SigmaY,
+    double E, double Nu, double SiMm, double MeanP);
+
+public sealed record Resistance(double R, double P, double Min, double Edge, double Max,
+    bool MeanOk, bool EdgeOk, bool CornerOk, bool FullContact,
+    double Gamma1, double Gamma2, double K, double Kz, double D1, double Db,
+    double GammaBelow, double GammaAbove, double Phi, double Cohesion, double Mg, double Mq, double Mc);
+
+/// <summary>Одна вертикаль. Отметки в м, напряжения и модули в кПа. УГВ задаёт гидростатическое приближение.</summary>
+public sealed class Sp22Column(VirtualBorehole bore, double fl, double dl, double nl, Sp22Options options)
+{
+    const double Water = 9.81;
+    VirtualLayer Layer(double elevation) => bore.Layers.FirstOrDefault(l => l.AbsTop + 1e-7 >= elevation && l.AbsBot + 1e-8 < elevation)
+        ?? throw new GroundInputException("GroundCalcDepth");
+
+    static double Read(VirtualLayer l, string key) =>
+        l.Props.TryGetValue(key, out var v) && double.IsFinite(v) ? v : throw new GroundInputException("GroundCalcSoil");
+
+    double Integral(double top, double bottom, string key)
+    {
+        if (top <= bottom) return 0;
+        double sum = 0;
+        while (top > bottom + 1e-8)
+        {
+            var l = Layer(top);
+            double end = Math.Max(bottom, l.AbsBot);
+            double value = Read(l, key);
+            if (value < 0 || key == "RoII" && value == 0) throw new GroundInputException("GroundCalcSoil");
+            sum += value * (top - end);
+            top = end;
+        }
+        return sum;
+    }
+
+    double Weight(double top, double bottom)
+    {
+        double wet = bore.Wl is double wl ? Math.Max(0, Math.Min(wl, top) - bottom) : 0;
+        double result = Integral(top, bottom, "RoII") - Water * wet;
+        if (result < 0) throw new GroundInputException("GroundCalcSoil");
+        return result;
+    }
+
+    public Resistance Check(GroundFoundation f, GroundStructure structure, double width, int soil,
+        double p, double min, double edge, double max, bool lift)
+    {
+        double depth = dl - fl, h = width < 10 ? width / 2 : 4 + .1 * width;
+        if (depth < 0 || soil is < 1 or > 8) throw new GroundInputException("GroundCalcSoil");
+        double below = Weight(fl, fl - h) / h, above = depth > 0 ? Weight(dl, fl) / depth : below;
+        double phi = Integral(fl, fl - h, "FiII") / h, c = Integral(fl, fl - h, "CII") / h;
+        if (phi > 45 || above <= 0 || below <= 0) throw new GroundInputException("GroundCalcSoil");
+        double? ratio = structure.FlexType == 1 ? structure.Length / structure.Height : null;
+        if (structure.FlexType == 1 && !(ratio > 0 && double.IsFinite(ratio.Value))) throw new GroundInputException("GroundCalcGeometry");
+        var (g1, g2) = Sp22Tables.Conditions(soil, ratio);
+        var (mg, mq, mc) = Sp22Tables.M(phi);
+        double k = options.TabulatedStrength ? 1.1 : 1, kz = width < 10 ? 1 : 8 / width + .2;
+        double db = 0, d1 = depth;
+        if (f.Basement)
+        {
+            if (!(f.Db >= 0)) throw new GroundInputException("GroundCalcGeometry");
+            db = Math.Min(2, f.Db.Value);
+            if (f.Kind != GroundFoundationKind.Raft)
+            {
+                if (!(f.Hs >= 0 && f.Hcf >= 0 && f.Ycf > 0)) throw new GroundInputException("GroundCalcGeometry");
+                d1 = f.Hs.Value + f.Hcf.Value * f.Ycf.Value / above;
+                if (d1 > depth) { d1 = depth; db = 0; }
+            }
+        }
+        double r = g1 * g2 / k * (mg * kz * width * below + mq * d1 * above + (mq - 1) * db * above + mc * c);
+        return new(r, p, min, edge, max, p <= r, edge <= 1.2 * r, max <= 1.5 * r, !lift && min >= 0,
+            g1, g2, k, kz, d1, db, below, above, phi, c, mg, mq, mc);
+    }
+
+    public List<StressRow> Settle(double width, double p, Func<double, double> stress, Func<double, double> pit)
+    {
+        if (!(width > 0 && options.Step > 0 && options.EeRatio > 0 && nl >= fl && dl >= fl))
+            throw new GroundInputException("GroundCalcGeometry");
+        double minimum = Math.Min(10, width <= 10 ? width / 2 : 4 + .1 * width);
+        double removed = Weight(Math.Min(dl, nl), fl);
+        double z = 0, prevP = stress(0), prevY = pit(0) * removed;
+        var rows = new List<StressRow>();
+        double? weakBottom = null;
+        while (true)
+        {
+            var l = Layer(fl - z);
+            double e = Read(l, "E") * 1000, nu = Read(l, "Nu");
+            if (e <= 0 || nu < 0 || nu >= .5) throw new GroundInputException("GroundCalcSoil");
+            double bottom = fl - l.AbsBot;
+            double end = Math.Min(bottom, z + Math.Min(options.Step, .4 * width));
+            if (z < minimum) end = Math.Min(end, minimum);
+            if (bottom - end < 1e-8) end = bottom;
+            if (end <= z || rows.Count >= 100000) throw new GroundInputException("GroundCalcDepth");
+            double g = Weight(nl, fl - end), sp = stress(end);
+            bool stop = false;
+            if (end >= minimum && (weakBottom != null || sp <= .5 * g))
+            {
+                double criterion = weakBottom == null ? .5 : .2;
+                if (z >= minimum && prevP > criterion * Weight(nl, fl - z) && sp <= criterion * g)
+                {
+                    double low = z, high = end;
+                    for (int i = 0; i < 18; i++)
+                    {
+                        double mid = (low + high) / 2;
+                        if (stress(mid) > criterion * Weight(nl, fl - mid)) low = mid; else high = mid;
+                    }
+                    end = high; g = Weight(nl, fl - end); sp = stress(end);
+                }
+                if (weakBottom == null)
+                {
+                    var atLimit = bottom - end < 1e-8 ? Layer(fl - end) : l;
+                    if (Read(atLimit, "E") <= 7) weakBottom = fl - atLimit.AbsBot;
+                }
+                stop = weakBottom == null || end >= weakBottom || sp <= .2 * g;
+            }
+            double sy = removed * pit(end), h = end - z, mean = (prevP + sp) / 2, unload = (prevY + sy) / 2;
+            double strain = p <= removed ? mean / options.EeRatio : mean - unload + unload / options.EeRatio;
+            rows.Add(new(end, h, g, sp, sy, e, nu, 800 * h * strain / e, mean));
+            if (stop) return rows;
+            z = end; prevP = sp; prevY = sy;
+        }
+    }
+
+    public static double Tilt(IReadOnlyList<StressRow> rows, double moment, double side, double other)
+    {
+        double d = rows.Sum(r => r.MeanP * r.H * (1 - r.Nu * r.Nu) / r.E) / rows.Sum(r => r.MeanP * r.H);
+        return d * Sp22Tables.Ke(Math.Max(side / other, other / side), side >= other) * moment / Math.Pow(side / 2, 3);
+    }
+}

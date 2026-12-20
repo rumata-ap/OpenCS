@@ -1,0 +1,196 @@
+using CSground.Calculations.Subgrade;
+using CSground.Domain;
+using CSground.Formats.Sld;
+using CSground.Geometry;
+using CSground.Interpolation;
+using CSground.Loads;
+
+namespace CSground.Calculations.Sp22;
+
+public sealed record FieldPoint(double X, double Y, double Q, double Smm, double Hc, double C1, double C2);
+public sealed record GroundReport(Sp22Options Options, Resistance? Resistance, StressRow[] Layers,
+    double Smm, double Hc, double? TiltX, double? TiltY, FieldPoint[] Points, string[] Warnings,
+    PasternakReport? Coupled = null);
+
+/// <summary>Расчёты площадки по единому снимку нагрузок, геологии и планировки.</summary>
+public static class ShallowCalculation
+{
+    // Угол наклона аппроксимирующей плоскости по осадкам в центрах КЭ или ячеек.
+    public static (double? X, double? Y) FitTilt(IEnumerable<(Point2d Point, double S, double Area)> samples)
+    {
+        var data = samples.ToArray();
+        double area = data.Sum(t => t.Area);
+        if (area <= 0) return (null, null);
+        double x = data.Sum(t => t.Area * t.Point.X) / area, y = data.Sum(t => t.Area * t.Point.Y) / area;
+        double xx = 0, yy = 0, xy = 0, xs = 0, ys = 0;
+        foreach (var (point, s, w) in data)
+        {
+            double dx = point.X - x, dy = point.Y - y;
+            xx += w * dx * dx; yy += w * dy * dy; xy += w * dx * dy;
+            xs += w * dx * s; ys += w * dy * s;
+        }
+        double det = xx * yy - xy * xy;
+        if (det <= 1e-12 * xx * yy) return (null, null);
+        return ((xs * yy - ys * xy) / det, (ys * xx - xs * xy) / det);
+    }
+
+    public static GroundReport Run(GroundCalcKind kind, GroundFoundation f, GroundStructure structure,
+        SiteLoadField site, IReadOnlyList<GroundIge> soils, Func<double, double, VirtualBorehole> geology,
+        IReadOnlyList<GroundPlanningVertex> vertices, Sp22Options options)
+    {
+        var field = site.Foundations.Single(t => t.FoundationId == f.Id);
+        var s = field.Summary;
+        if (f.Kind == GroundFoundationKind.Pile || s.BaseElevationZ is not double fl ||
+           f.Fl == null || s.AvgPressureQ <= 0 || field.Patches.Count == 0 ||
+           site.Diagnostics.Any(d => d.Severity == ValidationSeverity.Error))
+            throw new GroundInputException("GroundCalcLoad");
+        if (options.Method is not (1 or 2) || options.Grid is < 2 or > 201 ||
+           !(options.PitMargin >= 0 && options.EeRatio > 0 && options.Step > 0 &&
+             double.IsFinite(options.PitMargin + options.EeRatio + options.Step)))
+            throw new GroundInputException("GroundCalcGeometry");
+        var ring = SiteLoadFieldBuilder.ResolveShallowFootprint(f, SldMesh.Read(f), out var holes);
+        if (ring.Length < 3) throw new GroundInputException("GroundCalcGeometry");
+        var shape = PolygonMoments.Compute(ring, holes);
+        double x = shape.CentroidX, y = shape.CentroidY, angle = (f.AlfaDeg ?? 0) * Math.PI / 180;
+        double cos = Math.Cos(angle), sin = Math.Sin(angle);
+        double U(Point2d p) => (p.X - x) * cos + (p.Y - y) * sin;
+        double V(Point2d p) => (p.Y - y) * cos - (p.X - x) * sin;
+        Point2d Global(double u, double v) => new(x + u * cos - v * sin, y + u * sin + v * cos);
+        double u0 = ring.Min(U), v0 = ring.Min(V), a = ring.Max(U) - u0, b = ring.Max(V) - v0;
+        double width = Math.Min(a, b), length = Math.Max(a, b);
+        if (!(width > 0 && shape.Area > 0)) throw new GroundInputException("GroundCalcGeometry");
+        bool rect = holes.Length == 0 && Math.Abs(shape.Area - a * b) < 1e-5 * a * b;
+        SurfaceMesh Surface(GroundPlanningKind k)
+        {
+            var v = vertices.Where(t => t.Kind == k && t.RingIndex == 0).ToArray();
+            return FanTriangulator.Triangulate(v.Select(t => new Point2d(t.X, t.Y)).ToArray(), v.Select(t => t.Z).ToArray());
+        }
+        var red = Surface(GroundPlanningKind.Red); var black = Surface(GroundPlanningKind.Black);
+        var warnings = new List<string>();
+        if (site.Diagnostics.Count > 0) warnings.Add("GroundCalcReview");
+        if (!rect) warnings.Add("GroundCalcBounds");
+        if (kind == GroundCalcKind.Sp22RP && field.SourceKind == LoadFieldSourceKind.SldMeshElements) warnings.Add("GroundCalcMesh");
+        double Design(Point2d t, double natural) => red.TrySampleElevation(t.X, t.Y) ??
+            (f.D1 is double depth ? fl + depth : f.Dl ?? natural);
+        Sp22Column Column(Point2d t, bool resistance = false)
+        {
+            var bore = geology(t.X, t.Y);
+            double nl = black.TrySampleElevation(t.X, t.Y) ?? f.Nl ?? bore.ZTop;
+            double dl = Design(t, nl);
+            if (resistance && f.Kind == GroundFoundationKind.Raft)
+                dl = Math.Min(dl, ring.Min(p => Design(p, black.TrySampleElevation(p.X, p.Y) ?? f.Nl ?? geology(p.X, p.Y).ZTop)));
+            return new(bore, fl, dl, nl, options);
+        }
+
+        Point2d center = new(x, y);
+        if (kind == GroundCalcKind.Sp22RP)
+        {
+            var l = geology(x, y).Layers.FirstOrDefault(t => t.AbsTop >= fl && t.AbsBot < fl);
+            int soil = soils.FirstOrDefault(t => t.Id == l?.IgeId)?.GroundTypeIdx ?? 0;
+            double edge = s.MaxPressureQ;
+            if (rect && field.Patches.Count == 1)
+            {
+                var patch = field.Patches[0];
+                edge = new[] { Global(a / 2, 0), Global(-a / 2, 0), Global(0, b / 2), Global(0, -b / 2) }
+                    .Max(t => patch.EvaluatePressureAt(t.X, t.Y));
+            }
+            var r = Column(center, true).Check(f, structure, width, soil, s.AvgPressureQ, s.MinPressureQ,
+                edge, s.MaxPressureQ, s.HasPartialLiftOff);
+            return new(options, r, [], 0, 0, null, null, [], warnings.ToArray());
+        }
+
+        var own = new BoussinesqStressField(field.Patches);
+        var nearby = new BoussinesqStressField(site.AllPatches.Where(t => t.FoundationId != f.Id));
+        double pa = a / 2 + options.PitMargin, pb = b / 2 + options.PitMargin;
+        Point2d[] pit = [Global(-pa, -pb), Global(pa, -pb), Global(pa, pb), Global(-pa, pb)];
+        bool regular = rect && field.Patches.Count == 1 && !s.HasPartialLiftOff;
+        List<StressRow> Vertical(Point2d t, bool uniform = false)
+        {
+            bool central = t == center;
+            double Pit(double z) => central && z <= 6 * Math.Min(2 * pa, 2 * pb)
+                ? Sp22Tables.Alpha(z / Math.Min(pa, pb), Math.Max(pa / pb, pb / pa))
+                : BoussinesqStressField.Integral(pit, t.X, t.Y, z);
+            double Stress(double z)
+            {
+                double local = central && regular && z <= 6 * width
+                    ? s.AvgPressureQ * Sp22Tables.Alpha(2 * z / width, length / width)
+                    : uniform ? s.AvgPressureQ * BoussinesqStressField.Integral(ring, t.X, t.Y, z)
+                    : own.At(t.X, t.Y, fl - z);
+                return local + nearby.At(t.X, t.Y, fl - z);
+            }
+            return Column(t).Settle(width, s.AvgPressureQ, Stress, Pit);
+        }
+        var rows = Vertical(center);
+        double? tx = null, ty = null;
+        if (rect && length / width <= 10)
+        {
+            // Отдельно определяем крен от момента и уклон осадок при центральной нагрузке.
+            double Background(double u, double v) => Vertical(Global(u, v), true).Sum(r => r.SiMm) / 1000;
+            Point2d resultant = new(s.ResultantX, s.ResultantY);
+            double tu = Sp22Column.Tilt(rows, s.TotalForceN * U(resultant), a, b)
+                       + (Background(a / 4, 0) - Background(-a / 4, 0)) / (a / 2);
+            double tv = Sp22Column.Tilt(rows, s.TotalForceN * V(resultant), b, a)
+                       + (Background(0, b / 4) - Background(0, -b / 4)) / (b / 2);
+            tx = tu * cos - tv * sin; ty = tu * sin + tv * cos;
+        }
+        else if (kind == GroundCalcKind.Sp22Settlement)
+        {
+            var sample = new List<(Point2d, double, double)>();
+            for (int i = 0; i < 9; i++)
+                for (int j = 0; j < 9; j++)
+                {
+                    var t = Global(u0 + a * (i + .5) / 9, v0 + b * (j + .5) / 9);
+                    if (BoussinesqStressField.Integral(ring, t.X, t.Y, 0) > .5 &&
+                        !holes.Any(h => BoussinesqStressField.Integral(h, t.X, t.Y, 0) > .5))
+                        sample.Add((t, Vertical(t).Sum(r => r.SiMm) / 1000, 1));
+                }
+            (tx, ty) = FitTilt(sample);
+        }
+
+        FieldPoint[] points = [];
+        if (kind == GroundCalcKind.SubgradeField)
+        {
+            warnings.Add("GroundCalcLocalOnly");
+            if (options.Method == 1) warnings.Add("GroundCalcSecant");
+            var samples = new List<(Point2d Point, double Q)>();
+            bool mesh = field.Patches.Count > 1 || field.SourceKind is LoadFieldSourceKind.SldMeshElements or LoadFieldSourceKind.FemReactions;
+            if (mesh)
+            {
+                foreach (var p in field.Patches)
+                    samples.Add((new(p.CentroidX, p.CentroidY), p.PressureAvg));
+            }
+            else
+            {
+                var patch = field.Patches[0];
+                for (int i = 0; i < options.Grid; i++)
+                    for (int j = 0; j < options.Grid; j++)
+                    {
+                        var t = Global(u0 + a * (i + .5) / options.Grid, v0 + b * (j + .5) / options.Grid);
+                        if (BoussinesqStressField.Integral(patch.OuterRing, t.X, t.Y, 0) > .5 &&
+                           !patch.Holes.Any(h => BoussinesqStressField.Integral(h, t.X, t.Y, 0) > .5))
+                            samples.Add((t, patch.EvaluatePressureAt(t.X, t.Y)));
+                    }
+            }
+            if (samples.Count == 0) throw new GroundInputException("GroundCalcGeometry");
+            points = new FieldPoint[samples.Count];
+            ISubgradeModulusMethod method = new PasternakMethod(options.Method == 1);
+            try
+            {
+                Parallel.For(0, samples.Count, i =>
+                {
+                    var (t, q) = samples[i];
+                    var profile = Vertical(t);
+                    double mm = profile.Sum(r => r.SiMm);
+                    if (!(mm > 0 && q >= 0)) throw new GroundInputException("GroundCalcSettlement");
+                    var m = method.Compute(q, mm / 1000, profile.Select(r => new BedLayer(r.H, r.E, r.Nu)).ToArray());
+                    points[i] = new(t.X, t.Y, q, mm, profile[^1].Z, m.C1, m.C2);
+                });
+            }
+            catch (AggregateException ex) when (ex.InnerException is GroundInputException input) { throw input; }
+            if (tx == null)
+                (tx, ty) = FitTilt(points.Select((p, i) => (new Point2d(p.X, p.Y), p.Smm / 1000, mesh ? field.Patches[i].Area : 1)));
+        }
+        if (!rect || length / width > 10) warnings.Add(tx == null ? "GroundCalcNoTilt" : "GroundCalcFit");
+        return new(options, null, rows.ToArray(), rows.Sum(r => r.SiMm), rows[^1].Z, tx, ty, points, warnings.ToArray());
+    }
+}

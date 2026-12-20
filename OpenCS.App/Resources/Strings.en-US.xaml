@@ -10139,7 +10139,6 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="GroundLblLegend">Legend</system:String>
     <system:String x:Key="GroundLblNoSite">Create or import a site in the Ground tab.</system:String>
     <system:String x:Key="GroundLblNotPileFoundation">Change foundation type to Pile to edit piles and pile cap.</system:String>
-    <system:String x:Key="GroundLblCalcsStageNote">Automated SP 22, C1/C2 field and SP 24 calculations are added in Stages 2–3.</system:String>
     <system:String x:Key="GroundLblSaved">Saved.</system:String>
     <system:String x:Key="GroundLblImportedBores">Imported boreholes: {0}.</system:String>
     <system:String x:Key="GroundLblImportedCsv">Imported CSV rows: {0}.</system:String>
@@ -10267,4 +10266,89 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="CliCmdGroundLoadField">Build unified site footing contact pressure field summary (interaction)</system:String>
     <system:String x:Key="CliOptGroundStructure">Filter by structure ID</system:String>
     <system:String x:Key="CliOptGroundFoundation">Filter by foundation ID</system:String>
+    <system:String x:Key="GroundCalcRun">Run calculation</system:String>
+    <system:String x:Key="GroundCalcR">SP 22 · R and pressures</system:String>
+    <system:String x:Key="GroundCalcS">SP 22 · Settlement and tilt</system:String>
+    <system:String x:Key="GroundCalcField">C₁ / C₂ field</system:String>
+    <system:String x:Key="GroundCalcUsage">Specify --target ID and --kind sp22_r_p, sp22_settlement, subgrade_field or pasternak.</system:String>
+    <system:String x:Key="GroundCalcGeometry">Check dimensions, levels, basement, L/H, method (1–2), grid (2–201) and pit settings.</system:String>
+    <system:String x:Key="GroundCalcLoad">Check site loads. A loaded shallow foundation with a single base elevation is required.</system:String>
+    <system:String x:Key="GroundCalcSoil">Check soil properties and the soil type below the base per Table 5.4 for R.</system:String>
+    <system:String x:Key="GroundCalcDepth">The soil profile has gaps or does not cover the required depth. Check levels and boreholes.</system:String>
+    <system:String x:Key="GroundCalcSettlement">Subgrade analysis requires positive settlement and nonnegative pressure. Check excavation and loads.</system:String>
+    <system:String x:Key="GroundCalcReview">Review warnings on the site load field tab.</system:String>
+    <system:String x:Key="GroundCalcBounds">Width and pit use the bounding rectangle in the footing axes.</system:String>
+    <system:String x:Key="GroundCalcMesh">The mesh pressure maximum includes interior points.</system:String>
+    <system:String x:Key="GroundCalcNoTilt">Table 5.9 tilt unavailable for this shape or aspect ratio.</system:String>
+    <system:String x:Key="GroundCalcPass">yes</system:String>
+    <system:String x:Key="GroundCalcFail">no</system:String>
+    <system:String x:Key="GroundCalcRSummary">R = {0:F2} kPa · p = {1:F2} ≤ R ({2}) · edge = {3:F2} ≤ 1.2R ({4}) · max = {5:F2} ≤ 1.5R ({6}) · min = {7:F2} kPa · full contact ({8})&#10;γc₁ / γc₂ = {9:G4} / {10:G4} · k = {11} · kz = {12:G4} · d₁ / db = {13:F2} / {14:F2} m · γ / γ′ = {15:F2} / {16:F2} kN/m³ · φ = {17:F2}° · c = {18:F2} kPa · Mγ / Mq / Mc = {19:F3} / {20:F3} / {21:F3}</system:String>
+    <system:String x:Key="GroundCalcSSummary">Sp = {0:F2} mm · Hc = {1:F3} m · ix = {2:G5} · iy = {3:G5} · Ee/E = {4} · pit margin {5} m</system:String>
+    <system:String x:Key="GroundCalcRange">Method {0} · points {1} · C₁ = {2:F1}…{3:F1} kN/m³ · C₂ = {4:F1}…{5:F1} kN/m</system:String>
+    <system:String x:Key="GroundCalcExportError">Could not save file.</system:String>
+    <system:String x:Key="GroundCalcStale">Inputs changed. Recalculate.</system:String>
+    <system:String x:Key="GroundCalcHint">Saved inputs. Basic SLS combination. Hydrostatic water pressure. Ee = 5E allowed for categories 1–2 without tests.</system:String>
+    <system:String x:Key="GroundCalcTab">φ and c from Annex A</system:String>
+    <system:String x:Key="GroundCalcPit">Pit margin, m</system:String>
+    <system:String x:Key="GroundCalcOne">1 · q / Sp</system:String>
+    <system:String x:Key="GroundCalcTwo">2 · Vlasov–Leontiev</system:String>
+    <system:String x:Key="GroundCalcLayer">σzg / σzp</system:String>
+    <system:String x:Key="GroundCalcFormat">CSV (*.csv)|*.csv|DXF (*.dxf)|*.dxf</system:String>
+    <system:String x:Key="GroundCalcCsv">CSV (*.csv)|*.csv</system:String>
+    <system:String x:Key="GroundCalcExport">Export</system:String>
+    <system:String x:Key="GroundCalcBusy">Calculating…</system:String>
+    <system:String x:Key="GroundCalcEe">Ee / E</system:String>
+    <system:String x:Key="GroundCalcSmm">Sp, mm</system:String>
+    <system:String x:Key="GroundCalcHc">Hc, m</system:String>
+    <system:String x:Key="GroundCalcC1">C₁, kN/m³</system:String>
+    <system:String x:Key="GroundCalcC2">C₂, kN/m</system:String>
+    <system:String x:Key="GroundCalcQ">q, kPa</system:String>
+    <system:String x:Key="GroundCalcZ">z, m</system:String>
+    <system:String x:Key="GroundCalcH">h, m</system:String>
+    <system:String x:Key="GroundCalcE">E, kPa</system:String>
+    <system:String x:Key="GroundCalcNu">ν</system:String>
+    <system:String x:Key="GroundCalcSigmaG">σzg, kPa</system:String>
+    <system:String x:Key="GroundCalcSigmaP">σzp, kPa</system:String>
+    <system:String x:Key="GroundCalcSigmaY">σzy, kPa</system:String>
+    <system:String x:Key="GroundCalcSiMm">Si, mm</system:String>
+    <system:String x:Key="GroundCalcMeanP">σzp,i, kPa</system:String>
+    <system:String x:Key="GroundCalcX">X, m</system:String>
+    <system:String x:Key="GroundCalcY">Y, m</system:String>
+    <system:String x:Key="GroundCalcLegend">σzg (blue), σzp (orange), kPa · 0…{0:F1} · z ↓ 0…{1:F2} m</system:String>
+    <system:String x:Key="GroundCalcScale">{0} · blue {1:G5} → red {2:G5}</system:String>
+    <system:String x:Key="GroundCalcFit">Outside Table 5.9, tilt is estimated from a least-squares settlement plane.</system:String>
+    <system:String x:Key="GroundCalcCross">Method 3 requires an iterative slab solver with updated element reactions.</system:String>
+    <system:String x:Key="GroundCalcLocalOnly">Local coefficients under the footing only. Exterior soil reaction and coupled slab response are not calculated.</system:String>
+    <system:String x:Key="GroundCalcSecant">C₁ = q/Sp. Check settlements separately before using it together with C₂.</system:String>
+    <system:String x:Key="GroundCalcPasternak">Pasternak · plate and soil</system:String>
+    <system:String x:Key="GroundCalcRigid">Rigid footing</system:String>
+    <system:String x:Key="GroundCalcFlexible">Elastic plate</system:String>
+    <system:String x:Key="GroundCalcPResult">{0} · mean w = {1:F3} mm · ix = {2:G4} · iy = {3:G4} · nodes {11}, elements {12}&#10;Load {4:F2} kN · soil under plate {5:F2} kN · outside {6:F2} kN · plate contact {7:F2} kN · imbalance {8:E2} · margin {9:F2} m · Δw on expansion {10:P3}</system:String>
+    <system:String x:Key="GroundCalcBilateral">Linear bilateral contact. Edge nodal pressures depend on mesh spacing.</system:String>
+    <system:String x:Key="GroundCalcAdjacent">Neighbours at the same elevation are applied as pressures. Exterior resistance includes their loads.</system:String>
+    <system:String x:Key="GroundCalcLevel">Other elevations contribute approximate free-field settlement from Boussinesq stresses within Hc.</system:String>
+    <system:String x:Key="GroundCalcEquivalent">Element pressures act as equivalent slab loads. The original structural loads are not reconstructed.</system:String>
+    <system:String x:Key="GroundCalcExtension">Hc comes from the nearest footing sample. E and ν use the local profile.</system:String>
+    <system:String x:Key="GroundCalcPadWarning">Settlement changed by more than 0.5% on domain expansion. Increase the margin.</system:String>
+    <system:String x:Key="GroundCalcTension">Contact tension detected. Check for lift-off.</system:String>
+    <system:String x:Key="GroundCalcPlate">Elastic slab requires positive E and h with 0 ≤ ν &lt; 0.5.</system:String>
+    <system:String x:Key="GroundCalcSize">Check grid (3–201), margin (3–20) and domain size. Up to 120,000 regular grid points.</system:String>
+    <system:String x:Key="GroundCalcConstants">Specify positive C₁ and C₂ or leave both empty to use soil layers.</system:String>
+    <system:String x:Key="GroundCalcTransfer">Load or reaction imbalance. Check geometry, mesh and loads.</system:String>
+    <system:String x:Key="GroundCalcBedHint">Blank C₁ and C₂ use soil layers. Leave plate E blank for rigid footing. Margin in multiples of √(C₂/C₁).</system:String>
+    <system:String x:Key="GroundCalcPlateE">Slab E, MPa</system:String>
+    <system:String x:Key="GroundCalcPlateH">Slab h, m</system:String>
+    <system:String x:Key="GroundCalcGrid">Divisions</system:String>
+    <system:String x:Key="GroundCalcPadding">Margin</system:String>
+    <system:String x:Key="GroundCalcWmm">w, mm</system:String>
+    <system:String x:Key="GroundCalcContactKpa">Contact, kPa</system:String>
+    <system:String x:Key="GroundCalcReactionKn">Reaction, kN</system:String>
+    <system:String x:Key="GroundCalcAppliedKn">Load, kN</system:String>
+    <system:String x:Key="GroundCalcArea">Plate area, m²</system:String>
+    <system:String x:Key="GroundCalcMeshView">Slab and soil mesh</system:String>
+    <system:String x:Key="GroundCalcBackgroundMm">Settlement from other elevations, mm</system:String>
+    <system:String x:Key="GroundCalcFromReactions">SP 22 from reactions</system:String>
+    <system:String x:Key="GroundCalcReactionTension">Contact tension detected. Recalculate with lift-off before sending pressures to SP 22.</system:String>
+    <system:String x:Key="GroundCalcReactionSource">Select a Pasternak result for this footing to calculate settlement or the subgrade field.</system:String>
+    <system:String x:Key="GroundCalcReactionInfo">Element pressures use interpolated CSfea contact reactions. Total force is preserved.</system:String>
 </ResourceDictionary>

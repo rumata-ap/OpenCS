@@ -126,7 +126,9 @@ public enum GroundCalcKind
     Sp24Settlement,
 
     /// <summary>Жёсткости пружин свай Kz, Kx, Ky, Kφx, Kφy.</summary>
-    Sp24Stiffness
+    Sp24Stiffness,
+    /// <summary>Совместный расчёт плиты и основания Пастернака.</summary>
+    Pasternak
 }
 
 /// <summary>Уровень диагностического сообщения валидации.</summary>
@@ -237,6 +239,7 @@ public static class GroundEnumCodes
         GroundCalcKind.Sp22RP => "sp22_r_p",
         GroundCalcKind.Sp22Settlement => "sp22_settlement",
         GroundCalcKind.SubgradeField => "subgrade_field",
+        GroundCalcKind.Pasternak => "pasternak",
         GroundCalcKind.Sp24Single => "sp24_single",
         GroundCalcKind.Sp24Horizontal => "sp24_horizontal",
         GroundCalcKind.Sp24Group => "sp24_group",
@@ -250,6 +253,7 @@ public static class GroundEnumCodes
     {
         "sp22_settlement" => GroundCalcKind.Sp22Settlement,
         "subgrade_field" => GroundCalcKind.SubgradeField,
+        "pasternak" => GroundCalcKind.Pasternak,
         "sp24_single" => GroundCalcKind.Sp24Single,
         "sp24_horizontal" => GroundCalcKind.Sp24Horizontal,
         "sp24_group" => GroundCalcKind.Sp24Group,
