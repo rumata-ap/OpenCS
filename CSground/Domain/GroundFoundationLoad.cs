@@ -24,6 +24,9 @@ public sealed class GroundFoundationLoad
     /// <summary>Признак приложения нагрузки на уровне подошвы фундамента.</summary>
     public bool InFoot { get; set; }
 
+    /// <summary>Признак определяющего сочетания нагрузок для расчёта поля контактных давлений и взаимовлияния.</summary>
+    public bool IsGoverning { get; set; }
+
     /// <summary>Метаданные источника (например, ссылка на узел/элемент и загружение МКЭ).</summary>
     public string SourceMetaJson { get; set; } = "{}";
 }

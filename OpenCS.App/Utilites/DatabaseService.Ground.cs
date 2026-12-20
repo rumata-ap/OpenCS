@@ -833,7 +833,7 @@ namespace OpenCS.Utilites
             using var cmd = _connection.CreateCommand();
             cmd.CommandText = """
                 SELECT id, foundation_id, num, name, n, mx, my, qx, qy, q,
-                       nc, mxc, myc, qxc, qyc, in_foot, source_meta_json
+                       nc, mxc, myc, qxc, qyc, in_foot, is_governing, source_meta_json
                 FROM ground_foundation_loads WHERE foundation_id = $fid ORDER BY num, id
                 """;
             cmd.Parameters.AddWithValue("$fid", foundationId);
@@ -858,7 +858,8 @@ namespace OpenCS.Utilites
                     Qxc = r.GetDouble(13),
                     Qyc = r.GetDouble(14),
                     InFoot = r.GetInt32(15) != 0,
-                    SourceMetaJson = r.GetString(16)
+                    IsGoverning = r.GetInt32(16) != 0,
+                    SourceMetaJson = r.GetString(17)
                 });
             }
             return list;
@@ -869,9 +870,9 @@ namespace OpenCS.Utilites
             using var cmd = _connection.CreateCommand();
             cmd.CommandText = """
                 INSERT INTO ground_foundation_loads (foundation_id, num, name, n, mx, my, qx, qy, q,
-                                                     nc, mxc, myc, qxc, qyc, in_foot, source_meta_json)
+                                                     nc, mxc, myc, qxc, qyc, in_foot, is_governing, source_meta_json)
                 VALUES ($fid, $num, $name, $n, $mx, $my, $qx, $qy, $q,
-                        $nc, $mxc, $myc, $qxc, $qyc, $inFoot, $meta)
+                        $nc, $mxc, $myc, $qxc, $qyc, $inFoot, $isGov, $meta)
                 """;
             BindLoadParams(cmd, load);
             cmd.ExecuteNonQuery();
@@ -885,12 +886,27 @@ namespace OpenCS.Utilites
             cmd.CommandText = """
                 UPDATE ground_foundation_loads
                 SET foundation_id = $fid, num = $num, name = $name, n = $n, mx = $mx, my = $my, qx = $qx, qy = $qy, q = $q,
-                    nc = $nc, mxc = $mxc, myc = $myc, qxc = $qxc, qyc = $qyc, in_foot = $inFoot, source_meta_json = $meta
+                    nc = $nc, mxc = $mxc, myc = $myc, qxc = $qxc, qyc = $qyc, in_foot = $inFoot, is_governing = $isGov, source_meta_json = $meta
                 WHERE id = $id
                 """;
             cmd.Parameters.AddWithValue("$id", load.Id);
             BindLoadParams(cmd, load);
             cmd.ExecuteNonQuery();
+        }
+
+        /// <summary>Устанавливает единственное определяющее сочетание нагрузок для указанного фундамента.</summary>
+        public void SetGroundGoverningLoad(int foundationId, int? loadId)
+        {
+            using var tx = _connection.BeginTransaction();
+            using (var cmd = _connection.CreateCommand())
+            {
+                cmd.Transaction = tx;
+                cmd.CommandText = "UPDATE ground_foundation_loads SET is_governing = CASE WHEN id = $id THEN 1 ELSE 0 END WHERE foundation_id = $fid";
+                cmd.Parameters.AddWithValue("$fid", foundationId);
+                cmd.Parameters.AddWithValue("$id", loadId ?? -1);
+                cmd.ExecuteNonQuery();
+            }
+            tx.Commit();
         }
 
         static void BindLoadParams(SqliteCommand cmd, GroundFoundationLoad l)
@@ -910,6 +926,7 @@ namespace OpenCS.Utilites
             cmd.Parameters.AddWithValue("$qxc", l.Qxc);
             cmd.Parameters.AddWithValue("$qyc", l.Qyc);
             cmd.Parameters.AddWithValue("$inFoot", l.InFoot ? 1 : 0);
+            cmd.Parameters.AddWithValue("$isGov", l.IsGoverning ? 1 : 0);
             cmd.Parameters.AddWithValue("$meta", l.SourceMetaJson ?? "{}");
         }
 
@@ -1140,7 +1157,7 @@ namespace OpenCS.Utilites
             using var cmd = _connection.CreateCommand();
             cmd.CommandText = """
                 SELECT l.id, l.foundation_id, l.num, l.name, l.n, l.mx, l.my, l.qx, l.qy, l.q,
-                       l.nc, l.mxc, l.myc, l.qxc, l.qyc, l.in_foot, l.source_meta_json
+                       l.nc, l.mxc, l.myc, l.qxc, l.qyc, l.in_foot, l.is_governing, l.source_meta_json
                 FROM ground_foundation_loads l
                 JOIN ground_foundations f ON f.id = l.foundation_id
                 JOIN ground_structures s ON s.id = f.structure_id
@@ -1169,7 +1186,8 @@ namespace OpenCS.Utilites
                     Qxc = r.GetDouble(13),
                     Qyc = r.GetDouble(14),
                     InFoot = r.GetInt32(15) != 0,
-                    SourceMetaJson = r.GetString(16)
+                    IsGoverning = r.GetInt32(16) != 0,
+                    SourceMetaJson = r.GetString(17)
                 });
             }
             return list;
@@ -1548,9 +1566,9 @@ namespace OpenCS.Utilites
                 lCmd.Transaction = tx;
                 lCmd.CommandText = """
                     INSERT INTO ground_foundation_loads (foundation_id, num, name, n, mx, my, qx, qy, q,
-                                                         nc, mxc, myc, qxc, qyc, in_foot, source_meta_json)
+                                                         nc, mxc, myc, qxc, qyc, in_foot, is_governing, source_meta_json)
                     VALUES ($fid, $num, $name, $n, $mx, $my, $qx, $qy, $q,
-                            $nc, $mxc, $myc, $qxc, $qyc, $inFoot, $meta)
+                            $nc, $mxc, $myc, $qxc, $qyc, $inFoot, $isGov, $meta)
                     """;
                 var lpFid = lCmd.Parameters.Add("$fid", SqliteType.Integer);
                 var lpNum = lCmd.Parameters.Add("$num", SqliteType.Integer);
@@ -1567,6 +1585,7 @@ namespace OpenCS.Utilites
                 var lpQxc = lCmd.Parameters.Add("$qxc", SqliteType.Real);
                 var lpQyc = lCmd.Parameters.Add("$qyc", SqliteType.Real);
                 var lpInFoot = lCmd.Parameters.Add("$inFoot", SqliteType.Integer);
+                var lpIsGov = lCmd.Parameters.Add("$isGov", SqliteType.Integer);
                 var lpMeta = lCmd.Parameters.Add("$meta", SqliteType.Text);
                 lCmd.Prepare();
 
@@ -1588,6 +1607,7 @@ namespace OpenCS.Utilites
                     lpQxc.Value = l.Qxc;
                     lpQyc.Value = l.Qyc;
                     lpInFoot.Value = l.InFoot ? 1 : 0;
+                    lpIsGov.Value = l.IsGoverning ? 1 : 0;
                     lpMeta.Value = l.SourceMetaJson ?? "{}";
                     lCmd.ExecuteNonQuery();
                     l.Id = (int)Convert.ToInt64(lastIdCmd.ExecuteScalar());

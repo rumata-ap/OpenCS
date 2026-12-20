@@ -106,6 +106,14 @@ public sealed class SoilLoad
     public float Flt1 { get; set; }
     public float Flt2 { get; set; }
     public float Flt3 { get; set; }
+
+    /// <summary>Побитовое целое значение поля Flt3 (в ЛИРА-ГРУНТ: 1 — элементарный КЭ, 0 — обобщённая/ручная область).</summary>
+    public uint Flt3Bits
+    {
+        get => BitConverter.SingleToUInt32Bits(Flt3);
+        set => Flt3 = BitConverter.UInt32BitsToSingle(value);
+    }
+
     public float Width { get; set; }
     public float Length { get; set; }
 

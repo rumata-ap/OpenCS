@@ -5,7 +5,9 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using CSground.Domain;
+using CSground.Formats.Sld;
 using CSground.Interpolation;
+using CSground.Loads;
 using OpenCS.Services.Ground;
 using OpenCS.Utilites;
 
@@ -26,6 +28,7 @@ public partial class GroundFoundationPage : UserControl
         public double Qy { get; set; }
         public double Q { get; set; }
         public bool InFoot { get; set; }
+        public bool IsGoverning { get; set; }
 
         internal bool HasCanonical { get; set; }
         internal double CanonN, CanonMx, CanonMy, CanonQx, CanonQy, CanonQ;
@@ -42,6 +45,7 @@ public partial class GroundFoundationPage : UserControl
     readonly ObservableCollection<LoadDisplayRow> _loadRows = [];
     readonly ObservableCollection<GroundPile> _piles = [];
     bool _displayInTf;
+    bool _loadingFieldSettings;
 
     public GroundFoundationPage(AppViewModel vm, int siteId, int foundationId, int initialTab = 0)
     {
@@ -63,6 +67,8 @@ public partial class GroundFoundationPage : UserControl
         if (e.PropertyName == nameof(AppViewModel.LangID))
         {
             DrawOutline();
+            UpdateMeshSummary();
+            RefreshLoadFieldSummary();
             RefreshPileEnumChoices();
             GroundGridHelper.SafeRefresh(PilesGrid);
         }
@@ -116,6 +122,7 @@ public partial class GroundFoundationPage : UserControl
         foreach (var l in _vm.GroundDb.GetGroundFoundationLoads(_foundationId))
             _loadsKn.Add(l);
         RebuildLoadRows();
+        LoadFieldSettings();
 
         _piles.Clear();
         foreach (var p in _vm.GroundDb.GetGroundPiles(_foundationId))
@@ -152,6 +159,7 @@ public partial class GroundFoundationPage : UserControl
         UpdatePileTabAvailability();
         RefreshCentroidColumn();
         RedrawPileSketch();
+        RefreshLoadFieldSummary();
 
         CalcsGrid.ItemsSource = _vm.GroundDb.GetGroundCalcResults(_siteId)
             .Where(r => r.TargetType == GroundCalcTargetType.Foundation && r.TargetId == _foundationId)
@@ -211,6 +219,7 @@ public partial class GroundFoundationPage : UserControl
                 Qy = qy,
                 Q = q,
                 InFoot = l.InFoot,
+                IsGoverning = l.IsGoverning,
                 HasCanonical = true,
                 CanonN = l.N,
                 CanonMx = l.Mx,
@@ -246,8 +255,141 @@ public partial class GroundFoundationPage : UserControl
                 Qx = ResolveCanonical(r.HasCanonical, r.CanonQx, r.ShownQx, r.Qx, k),
                 Qy = ResolveCanonical(r.HasCanonical, r.CanonQy, r.ShownQy, r.Qy, k),
                 Q = ResolveCanonical(r.HasCanonical, r.CanonQ, r.ShownQ, r.Q, k),
-                InFoot = r.InFoot
+                InFoot = r.InFoot,
+                IsGoverning = r.IsGoverning
             });
+        }
+    }
+
+    void LoadFieldSettings()
+    {
+        if (_f is null) return;
+        _loadingFieldSettings = true;
+        var fp = _f.GetLoadFieldParams();
+        IncludeInInteractionCheck.IsChecked = !fp.ExcludeFromInteraction;
+        FieldSourcePanel.Visibility = SldMesh.IsImported(_f) ? Visibility.Visible : Visibility.Collapsed;
+        FieldSourceCombo.SelectedIndex = fp.SourcePreference switch
+        {
+            LoadFieldSourcePreference.GoverningLoad => 1,
+            LoadFieldSourcePreference.SldMeshElements => 2,
+            _ => 0
+        };
+        _loadingFieldSettings = false;
+    }
+
+    void FieldSettings_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_loadingFieldSettings || _f is null) return;
+        ApplyFieldSettingsAndSave();
+    }
+
+    void FieldSourceCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loadingFieldSettings || _f is null) return;
+        ApplyFieldSettingsAndSave();
+    }
+
+    void ApplyFieldSettingsAndSave()
+    {
+        if (_f is null) return;
+        var fp = new GroundFoundationFieldParams
+        {
+            ExcludeFromInteraction = IncludeInInteractionCheck.IsChecked != true,
+            SourcePreference = FieldSourceCombo.SelectedIndex switch
+            {
+                1 => LoadFieldSourcePreference.GoverningLoad,
+                2 => LoadFieldSourcePreference.SldMeshElements,
+                _ => LoadFieldSourcePreference.Auto
+            }
+        };
+        _f.SetLoadFieldParams(fp);
+        _vm.GroundDb.UpdateGroundFoundation(_f);
+        _vm.MarkDirty();
+        RefreshLoadFieldSummary();
+    }
+
+    void LoadsGrid_CellEditEnding(object sender, DataGridCellEditEndingEventArgs e)
+    {
+        if (e.EditAction != DataGridEditAction.Commit) return;
+        GroundGridHelper.FlushEditingElement(e.EditingElement);
+        if (e.Row.Item is LoadDisplayRow editedRow && editedRow.IsGoverning)
+        {
+            foreach (var r in _loadRows)
+            {
+                if (!ReferenceEquals(r, editedRow) && r.IsGoverning)
+                    r.IsGoverning = false;
+            }
+            Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () =>
+            {
+                GroundGridHelper.SafeRefresh(LoadsGrid);
+                SyncRowsToCanonical();
+                RefreshLoadFieldSummary();
+            });
+        }
+        else
+        {
+            Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () =>
+            {
+                SyncRowsToCanonical();
+                RefreshLoadFieldSummary();
+            });
+        }
+    }
+
+    void RefreshLoadFieldSummary()
+    {
+        if (_f is null || LoadFieldSummaryText is null) return;
+        var field = SiteLoadFieldBuilder.BuildFoundation(_f, "", _loadsKn, _piles, new SiteLoadFieldOptions());
+
+        if (field.ExcludedFromInteraction)
+        {
+            LoadFieldSummaryText.Text = Loc.S("GroundLoadFieldSummaryExcluded");
+            LoadFieldConvPileText.Visibility = Visibility.Collapsed;
+            LoadFieldWarningsText.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        if (field.Summary.PatchCount == 0)
+        {
+            LoadFieldSummaryText.Text = Loc.S("GroundLoadFieldSummaryEmpty");
+        }
+        else
+        {
+            var srcName = GroundLoadFieldService.SourceDisplayName(field.SourceKind);
+            var z = field.Summary.BaseElevationZ ?? 0.0;
+            LoadFieldSummaryText.Text = field.Summary.HasPartialLiftOff
+                ? string.Format(Loc.S("GroundLoadFieldSummaryLiftOff"),
+                    srcName, field.Summary.PatchCount, z,
+                    field.Summary.ActiveArea, field.Summary.TotalForceN,
+                    field.Summary.AvgPressureQ, field.Summary.MinPressureQ, field.Summary.MaxPressureQ,
+                    field.Summary.FootprintArea)
+                : string.Format(Loc.S("GroundLoadFieldSummary"),
+                    srcName, field.Summary.PatchCount, z,
+                    field.Summary.ActiveArea, field.Summary.TotalForceN,
+                    field.Summary.AvgPressureQ, field.Summary.MinPressureQ, field.Summary.MaxPressureQ);
+        }
+
+        if (field.ConventionalPile is { } cp)
+        {
+            LoadFieldConvPileText.Text = string.Format(Loc.S("GroundLoadFieldConvPileInfo"),
+                cp.PileCount, cp.CharacteristicSpacingM, cp.CharacteristicSizeM,
+                cp.MarginM, cp.TipElevationZ, cp.FootprintAreaM2);
+            LoadFieldConvPileText.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            LoadFieldConvPileText.Visibility = Visibility.Collapsed;
+        }
+
+        var diags = GroundLoadFieldService.FormatDiagnostics(field.Diagnostics);
+        if (diags.Count > 0)
+        {
+            LoadFieldWarningsText.Text = string.Join(" ", diags);
+            LoadFieldWarningsText.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            LoadFieldWarningsText.Visibility = Visibility.Collapsed;
         }
     }
 
@@ -285,6 +427,7 @@ public partial class GroundFoundationPage : UserControl
         UpdatePileTabAvailability();
         RefreshCentroidColumn();
         RedrawPileSketch();
+        RefreshLoadFieldSummary();
         _vm.MarkDirty();
         _vm.RefreshGroundTree();
         _vm.LogService.Info(Loc.S("GroundLblSaved"));
@@ -293,7 +436,10 @@ public partial class GroundFoundationPage : UserControl
     void AddLoad_Click(object sender, RoutedEventArgs e)
     {
         var next = _loadRows.Count == 0 ? 1 : _loadRows.Max(r => r.Num) + 1;
-        _loadRows.Add(new LoadDisplayRow { Num = next, Name = $"РСН-{next}", InFoot = true });
+        var makeGoverning = _loadRows.All(r => !r.IsGoverning);
+        _loadRows.Add(new LoadDisplayRow { Num = next, Name = $"РСН-{next}", InFoot = true, IsGoverning = makeGoverning });
+        SyncRowsToCanonical();
+        RefreshLoadFieldSummary();
     }
 
     void DeleteLoad_Click(object sender, RoutedEventArgs e)
@@ -303,6 +449,7 @@ public partial class GroundFoundationPage : UserControl
             if (row.Id > 0) _vm.GroundDb.DeleteGroundFoundationLoad(row.Id);
             _loadRows.Remove(row);
             SyncRowsToCanonical();
+            RefreshLoadFieldSummary();
             _vm.MarkDirty();
             _vm.RefreshGroundTree();
         }
@@ -311,6 +458,15 @@ public partial class GroundFoundationPage : UserControl
     void SaveLoads_Click(object sender, RoutedEventArgs e)
     {
         GroundGridHelper.CommitEdits(LoadsGrid);
+        bool seenGov = false;
+        foreach (var r in _loadRows)
+        {
+            if (r.IsGoverning)
+            {
+                if (seenGov) r.IsGoverning = false;
+                else seenGov = true;
+            }
+        }
         SyncRowsToCanonical();
         for (var i = 0; i < _loadsKn.Count; i++)
         {
@@ -319,6 +475,7 @@ public partial class GroundFoundationPage : UserControl
             else _vm.GroundDb.InsertGroundFoundationLoad(l);
         }
         RebuildLoadRows();
+        RefreshLoadFieldSummary();
         _vm.MarkDirty();
         _vm.RefreshGroundTree();
         _vm.LogService.Info(Loc.S("GroundLblSaved"));
@@ -378,6 +535,7 @@ public partial class GroundFoundationPage : UserControl
         }
         _vm.GroundDb.ReplaceGroundPiles(_foundationId, _piles.ToList());
         RefreshCentroidColumn();
+        RefreshLoadFieldSummary();
         _vm.MarkDirty();
         _vm.RefreshGroundTree();
         _vm.LogService.Info(Loc.S("GroundLblSaved"));
@@ -401,8 +559,17 @@ public partial class GroundFoundationPage : UserControl
         if (w < 60 || h < 60 || _f == null) return;
 
         var outline = Footprint();
-        var xs = outline.Select(p => p.X).Concat(_piles.SelectMany(p => new[] { p.X - p.SizeA / 2, p.X + p.SizeA / 2 })).ToArray();
-        var ys = outline.Select(p => p.Y).Concat(_piles.SelectMany(p => new[] { p.Y - p.SizeB / 2, p.Y + p.SizeB / 2 })).ToArray();
+        var conv = _f.Kind == GroundFoundationKind.Pile && _piles.Count > 0
+            ? ConventionalPileFootprintBuilder.Build(_f, _piles)
+            : null;
+        var xs = outline.Select(p => p.X)
+            .Concat(conv?.Outline.Select(p => p.X) ?? [])
+            .Concat(_piles.SelectMany(p => new[] { p.X - p.SizeA / 2, p.X + p.SizeA / 2 }))
+            .ToArray();
+        var ys = outline.Select(p => p.Y)
+            .Concat(conv?.Outline.Select(p => p.Y) ?? [])
+            .Concat(_piles.SelectMany(p => new[] { p.Y - p.SizeB / 2, p.Y + p.SizeB / 2 }))
+            .ToArray();
         if (xs.Length == 0 || !xs.All(double.IsFinite) || !ys.All(double.IsFinite)) return;
         double minX = xs.Min(), maxX = xs.Max();
         double minY = ys.Min(), maxY = ys.Max();
@@ -413,6 +580,20 @@ public partial class GroundFoundationPage : UserControl
         double cy = (minY + maxY) * 0.5;
         double X(double x) => w * 0.5 + (x - cx) * scale;
         double Y(double y) => h * 0.5 - (y - cy) * scale;
+
+        // Граница условного фундамента по п. 7.4.9 СП 24.13330 (пунктир).
+        if (conv is { Outline.Length: >= 3 })
+        {
+            var convPoly = new Polygon
+            {
+                Points = new PointCollection(conv.Outline.Select(p => new Point(X(p.X), Y(p.Y)))),
+                Stroke = Brushes.SeaGreen,
+                StrokeThickness = 1.4,
+                StrokeDashArray = [5, 3],
+                Fill = new SolidColorBrush(Color.FromArgb(18, 16, 185, 129))
+            };
+            PileSketchCanvas.Children.Add(convPoly);
+        }
 
         // Контур ростверка в тех же координатах, что и сваи.
         if (outline.Count >= 3)

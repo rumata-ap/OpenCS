@@ -18,6 +18,7 @@ public sealed class SldMappedSite
     public GroundStructure Structure { get; set; } = new();
     public List<GroundFoundation> Foundations { get; set; } = [];
     public List<GroundFoundationLoad> Loads { get; set; } = [];
+    public List<ValidationIssue> ImportWarnings { get; set; } = [];
 }
 
 /// <summary>Двунаправленный маппер между бинарной моделью ЛИРА-ГРУНТ (тс, м) и доменом CSground (СИ).</summary>
@@ -281,7 +282,7 @@ public static class SldSiteMapper
         {
             if (SldMesh.Read(f) is { } mesh)
             {
-                original.AddRange(mesh.Elements.Zip(mesh.Export(f), (e, load) => (e.Number, load)));
+                original.AddRange(mesh.ExportWithNumbers(f));
                 continue;
             }
             var contourPts = FoundationCentroid.ParseContour(f.ContourJson)

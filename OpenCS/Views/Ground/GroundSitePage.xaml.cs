@@ -10,9 +10,21 @@ namespace OpenCS.Views.Ground;
 /// <summary>Страница площадки: интерактивный план, настройки интерполяции S2/S3, DXF-привязка и клик-интерполяция.</summary>
 public partial class GroundSitePage : UserControl
 {
+    public sealed record SiteLoadFieldRow(
+        string StructureName,
+        string FoundationName,
+        string SourceDisplay,
+        int PatchCount,
+        string BaseZText,
+        double ActiveArea,
+        double TotalForceN,
+        double AvgPressureQ,
+        double MaxPressureQ);
+
     readonly AppViewModel _vm;
     readonly int _siteId;
     GroundSite? _site;
+    GroundSiteBundle? _bundle;
 
     public GroundSitePage(AppViewModel vm, int siteId)
     {
@@ -20,7 +32,15 @@ public partial class GroundSitePage : UserControl
         _vm = vm;
         _siteId = siteId;
         PlanView.PointClicked += OnPlanPointClicked;
+        _vm.PropertyChanged += OnVmPropertyChanged;
+        Unloaded += (_, _) => _vm.PropertyChanged -= OnVmPropertyChanged;
         Reload();
+    }
+
+    void OnVmPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(AppViewModel.LangID))
+            RefreshSiteLoadField();
     }
 
     static double ParseD(string? s, double def) =>
@@ -30,6 +50,7 @@ public partial class GroundSitePage : UserControl
     {
         var bundle = GroundSiteBundle.Load(_vm.GroundDb, _siteId);
         if (bundle is null) return;
+        _bundle = bundle;
         _site = bundle.Site;
         PlanView.SiteBundle = bundle;
 
@@ -42,6 +63,48 @@ public partial class GroundSitePage : UserControl
         DxfOffYBox.Text = _site.DxfOffsetY.ToString(CultureInfo.InvariantCulture);
         DxfScaleBox.Text = _site.DxfScale.ToString(CultureInfo.InvariantCulture);
         DxfRotBox.Text = _site.DxfRotation.ToString(CultureInfo.InvariantCulture);
+        RefreshSiteLoadField();
+    }
+
+    void RefreshSiteLoadField()
+    {
+        if (_bundle is null || SiteLoadFieldSummaryText is null) return;
+        var field = GroundLoadFieldService.BuildSiteField(_bundle);
+        int activeFounds = field.Foundations.Count(f => !f.ExcludedFromInteraction && f.Summary.PatchCount > 0);
+        int activeStructs = field.Foundations.Where(f => !f.ExcludedFromInteraction && f.Summary.PatchCount > 0)
+            .Select(f => f.StructureId).Distinct().Count();
+        SiteLoadFieldSummaryText.Text = string.Format(
+            Loc.S("GroundSiteLoadFieldSummary"),
+            activeFounds,
+            field.Foundations.Count,
+            activeStructs,
+            field.Summary.PatchCount,
+            field.Summary.ActiveArea,
+            field.Summary.TotalForceN,
+            field.Summary.AvgPressureQ,
+            field.Summary.MaxPressureQ);
+
+        SiteLoadFieldGrid.ItemsSource = field.Foundations.Select(f => new SiteLoadFieldRow(
+            f.StructureName,
+            f.FoundationName,
+            f.ExcludedFromInteraction ? Loc.S("GroundLoadSourceNone") : GroundLoadFieldService.SourceDisplayName(f.SourceKind),
+            f.Summary.PatchCount,
+            f.Summary.BaseElevationZ.HasValue ? f.Summary.BaseElevationZ.Value.ToString("F2") : "—",
+            f.Summary.ActiveArea,
+            f.Summary.TotalForceN,
+            f.Summary.AvgPressureQ,
+            f.Summary.MaxPressureQ)).ToList();
+
+        var diags = GroundLoadFieldService.FormatDiagnostics(field.Diagnostics);
+        if (diags.Count > 0)
+        {
+            SiteLoadFieldWarningsText.Text = string.Join(" ", diags);
+            SiteLoadFieldWarningsText.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            SiteLoadFieldWarningsText.Visibility = Visibility.Collapsed;
+        }
     }
 
     void OnPlanPointClicked(double x, double y)

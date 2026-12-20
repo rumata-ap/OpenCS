@@ -10214,4 +10214,57 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="GroundSldLossFoundations">strip/pile foundation types, piles, pile-grid generator settings, and basement</system:String>
     <system:String x:Key="GroundSldLossMeshEdits">changes to imported raft load totals (original element pressures are exported)</system:String>
     <system:String x:Key="GroundSldLossLoads">additional load cases, moments (Mx/My), and shear forces (Qx/Qy)</system:String>
+    <system:String x:Key="GroundSldWarnPartialOverlap">SLD: aggregate zone #{0} (Z={1:F2} m) partially overlaps FE cells ({2:F1}%, uncovered area {3:F3} m²); excluded from the calculation sum to avoid double counting and kept for export only.</system:String>
+    <system:String x:Key="GroundSldWarnUncoveredAggregate">SLD: aggregate zone #{0} (Z={1:F2} m) is not covered by FE cells and is kept as an independent calculation load.</system:String>
+    <system:String x:Key="GroundSldWarnAggregateForceMismatch">SLD: force mismatch in group U4={0} (Z={1:F2} m): aggregate N={2:F2} kN, sum of FE cells N={3:F2} kN.</system:String>
+    <system:String x:Key="GroundSldWarnOverlapDedup">SLD: at level Z={0:F2} m, excluded {1} overlapping coarse regions (Flt3=0) that duplicate FE cells; kept for export only.</system:String>
+    <system:String x:Key="GroundSldWarnOverlappingLoads">SLD: at level Z={0:F2} m, detected overlapping independent loads of {1:F3} m²; all records are kept in the calculation sum.</system:String>
+    <system:String x:Key="GroundSldWarnOnlyAggregates">SLD: at level Z={0:F2} m, found only aggregate zones ({1}) and cutouts ({2}) without FE cells; verify the load values.</system:String>
+    <system:String x:Key="GroundMeshSummary">Calculation elements: {0}, area: {1:F2} m², N = {2:F2} kN, q_avg = {3:F2} kPa</system:String>
+    <system:String x:Key="GroundMeshSummaryWithAux">Calculation elements: {0}, area: {1:F2} m², N = {2:F2} kN, q_avg = {3:F2} kPa (auxiliary records preserved for SLD export: {4}, not double-counted)</system:String>
+    <system:String x:Key="GroundSldCode_SLD_PARTIAL_OVERLAP">Partial overlap between aggregate zone and FE cells — check loads</system:String>
+    <system:String x:Key="GroundSldCode_SLD_UNCOVERED_AGGREGATE">Uncovered aggregate zone kept as an independent load</system:String>
+    <system:String x:Key="GroundSldCode_SLD_FORCE_MISMATCH">Force mismatch between aggregate zone and FE cells</system:String>
+    <system:String x:Key="GroundSldCode_SLD_OVERLAP_DEDUP">Deduplicated overlapping coarse regions without U3 flag</system:String>
+    <system:String x:Key="GroundSldCode_SLD_OVERLAPPING_LOADS">Overlapping independent loads detected — summed</system:String>
+    <system:String x:Key="GroundSldCode_SLD_ONLY_AGGREGATES">Only aggregate zones without FE cells found at this elevation</system:String>
+    <system:String x:Key="GroundErrFoundationNotFound">Foundation not found.</system:String>
+    <system:String x:Key="GroundColGoverning">Governing</system:String>
+    <system:String x:Key="GroundTabLoadField">Load field</system:String>
+    <system:String x:Key="GroundLoadFieldHeader">Design footing contact pressure field</system:String>
+    <system:String x:Key="GroundLoadIncludeInteraction">Include in site interaction</system:String>
+    <system:String x:Key="GroundLoadFieldSourceLabel">Field source:</system:String>
+    <system:String x:Key="GroundLoadSourcePrefAuto">Auto</system:String>
+    <system:String x:Key="GroundLoadSourcePrefGoverning">Governing load case</system:String>
+    <system:String x:Key="GroundLoadSourcePrefSldMesh">FE mesh (SLD)</system:String>
+    <system:String x:Key="GroundLoadSourceNone">None</system:String>
+    <system:String x:Key="GroundLoadSourceGoverning">Governing load case</system:String>
+    <system:String x:Key="GroundLoadSourceSldMesh">FE mesh (SLD)</system:String>
+    <system:String x:Key="GroundLoadSourceConvPile">Conventional foundation (SP 24)</system:String>
+    <system:String x:Key="GroundLoadSourceFem">FEM reactions</system:String>
+    <system:String x:Key="GroundLoadFieldSummary">Source: {0} | Patches: {1} | Z = {2:F2} m | A = {3:F2} m² | N = {4:F2} kN | p_avg = {5:F2}, p_min = {6:F2}, p_max = {7:F2} kPa</system:String>
+    <system:String x:Key="GroundLoadFieldSummaryLiftOff">Source: {0} | Patches: {1} | Z = {2:F2} m | A_comp = {3:F2}/{8:F2} m² (partial lift-off) | N = {4:F2} kN | p_avg = {5:F2}, p_min = {6:F2}, p_max = {7:F2} kPa</system:String>
+    <system:String x:Key="GroundLoadFieldSummaryExcluded">Foundation is excluded from the site interaction field.</system:String>
+    <system:String x:Key="GroundLoadFieldSummaryEmpty">No active pressure field (define footprint/dimensions and load).</system:String>
+    <system:String x:Key="GroundLoadFieldConvPileInfo">Conventional foundation (cl. 7.4.9 SP 24): {0} piles, spacing a = {1:F2} m, size d = {2:F2} m, margin Δ = {3:F2} m, Z_AB = {4:F2} m, A_conv = {5:F2} m² (soil weight inside conventional block is not added).</system:String>
+    <system:String x:Key="GroundSiteLoadFieldSummary">Active foundations: {0} of {1} (structures: {2}) | Patches: {3} | A = {4:F2} m² | ΣN = {5:F2} kN | p_avg = {6:F2}, p_max = {7:F2} kPa</system:String>
+    <system:String x:Key="GroundColStructure">Structure</system:String>
+    <system:String x:Key="GroundColFoundation">Foundation</system:String>
+    <system:String x:Key="GroundColSource">Source</system:String>
+    <system:String x:Key="GroundColPatches">Patches</system:String>
+    <system:String x:Key="GroundColActiveArea">A, m²</system:String>
+    <system:String x:Key="GroundColBaseZ">Z, m</system:String>
+    <system:String x:Key="GroundColQAvg">p_avg, kPa</system:String>
+    <system:String x:Key="GroundColQMax">p_max, kPa</system:String>
+    <system:String x:Key="GroundLoadWarnMissingBaseZ">Foundation "{0}": base elevation Fl is not set; Z = 0.00 m is assumed for the pressure field.</system:String>
+    <system:String x:Key="GroundLoadWarnMultipleGoverning">Foundation "{0}": multiple governing load cases ({1}) are marked; using the first one "{2}".</system:String>
+    <system:String x:Key="GroundLoadWarnAutoGoverning">Foundation "{0}": no governing load case is marked among {1} cases; auto-selected "{2}" (max vertical load).</system:String>
+    <system:String x:Key="GroundLoadWarnPartialLiftOff">Foundation "{0}" ({1}): partial footing lift-off (compressed area {2:F2} of {3:F2} m²).</system:String>
+    <system:String x:Key="GroundLoadWarnPileNoPiles">Pile foundation "{0}": no piles defined; cannot build SP 24 conventional foundation.</system:String>
+    <system:String x:Key="GroundLoadWarnPileMixedTips">Pile foundation "{0}": varying pile tip elevations ({1:F2}…{2:F2} m); using mean elevation {3:F2} m for plane AB.</system:String>
+    <system:String x:Key="GroundLoadErrInvalidFootprint">Foundation "{0}": invalid footprint dimensions or contour (zero area).</system:String>
+    <system:String x:Key="GroundLoadErrOverturning">Foundation "{0}" ({1}): resultant lies outside the footing contour (overturning).</system:String>
+    <system:String x:Key="CliCmdGroundLoadField">Build unified site footing contact pressure field summary (interaction)</system:String>
+    <system:String x:Key="CliOptGroundStructure">Filter by structure ID</system:String>
+    <system:String x:Key="CliOptGroundFoundation">Filter by foundation ID</system:String>
 </ResourceDictionary>

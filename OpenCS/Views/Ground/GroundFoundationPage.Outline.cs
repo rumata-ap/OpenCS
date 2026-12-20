@@ -29,6 +29,7 @@ public partial class GroundFoundationPage
         {
             MeshTab.Visibility = Visibility.Visible;
             MeshGrid.ItemsSource = _mesh.Elements;
+            UpdateMeshSummary();
             OutlineGrid.IsReadOnly = true;
             OutlineActions.Visibility = OutlineModes.Visibility = Visibility.Collapsed;
             ImportedOutline.Visibility = Visibility.Visible;
@@ -42,6 +43,40 @@ public partial class GroundFoundationPage
             box.TextChanged += (_, _) => DrawOutline();
         _loadingOutline = false;
         UpdateOutlineMode();
+    }
+
+    void UpdateMeshSummary()
+    {
+        if (_mesh == null || _f == null) return;
+        var calcCount = _mesh.Elements.Length;
+        var auxCount = _mesh.AuxiliaryRecords?.Length ?? 0;
+        var nSum = _mesh.Elements.Sum(e => e.N);
+        var outerPts = FoundationCentroid.ParseContour(_f.ContourJson);
+        var footprintArea = FoundationCentroid.PolygonArea(outerPts)
+            - _mesh.Holes.Sum(hole => FoundationCentroid.PolygonArea(hole));
+        var area = footprintArea > 1e-9 ? footprintArea : _mesh.Elements.Sum(e => e.Area);
+        var qAvg = area > 1e-9 ? nSum / area : 0.0;
+
+        MeshSummaryText.Text = auxCount > 0
+            ? string.Format(Loc.S("GroundMeshSummaryWithAux"), calcCount, area, nSum, qAvg, auxCount)
+            : string.Format(Loc.S("GroundMeshSummary"), calcCount, area, nSum, qAvg);
+
+        if (_mesh.Warnings is { Length: > 0 })
+        {
+            var lines = _mesh.Warnings.Select(code =>
+            {
+                var key = $"GroundSldCode_{code}";
+                var text = Loc.S(key);
+                return text == key ? code : text;
+            });
+            MeshWarningsText.Text = string.Join("; ", lines);
+            MeshWarningsText.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            MeshWarningsText.Text = "";
+            MeshWarningsText.Visibility = Visibility.Collapsed;
+        }
     }
 
     List<Point2d> Footprint()

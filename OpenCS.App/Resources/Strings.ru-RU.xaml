@@ -10214,4 +10214,57 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="GroundSldLossFoundations">ленточные/свайные типы фундаментов, сваи, параметры генератора свай и подвал</system:String>
     <system:String x:Key="GroundSldLossMeshEdits">изменения сводных нагрузок импортированных плит (экспортируются исходные давления КЭ)</system:String>
     <system:String x:Key="GroundSldLossLoads">дополнительные загружения, моменты (Mx/My) и поперечные силы (Qx/Qy)</system:String>
+    <system:String x:Key="GroundSldWarnPartialOverlap">SLD: укрупнённая зона #{0} (Z={1:F2} м) частично перекрывается с КЭ ({2:F1}%, непокрытая площадь {3:F3} м²); во избежание двойного учёта исключена из расчётной суммы и сохранена только для экспорта.</system:String>
+    <system:String x:Key="GroundSldWarnUncoveredAggregate">SLD: укрупнённая зона #{0} (Z={1:F2} м) не покрыта КЭ и принята как самостоятельная расчётная нагрузка.</system:String>
+    <system:String x:Key="GroundSldWarnAggregateForceMismatch">SLD: расхождение нагрузки группы U4={0} (Z={1:F2} м): укрупнённая зона N={2:F2} кН, сумма КЭ N={3:F2} кН.</system:String>
+    <system:String x:Key="GroundSldWarnOverlapDedup">SLD: на уровне Z={0:F2} м исключено {1} перекрывающих обобщённых областей (Flt3=0), полностью дублирующих КЭ; записи сохранены для экспорта.</system:String>
+    <system:String x:Key="GroundSldWarnOverlappingLoads">SLD: на уровне Z={0:F2} м обнаружено перекрытие независимых нагрузок площадью {1:F3} м²; все записи оставлены в расчётной сумме.</system:String>
+    <system:String x:Key="GroundSldWarnOnlyAggregates">SLD: на уровне Z={0:F2} м найдены только укрупнённые зоны ({1}) и вырезы ({2}) без КЭ; проверьте корректность нагрузки.</system:String>
+    <system:String x:Key="GroundMeshSummary">Расчётных КЭ: {0}, площадь: {1:F2} м², N = {2:F2} кН, q_ср = {3:F2} кПа</system:String>
+    <system:String x:Key="GroundMeshSummaryWithAux">Расчётных КЭ: {0}, площадь: {1:F2} м², N = {2:F2} кН, q_ср = {3:F2} кПа (для экспорта SLD сохранено вспомогательных записей: {4}, в расчёте не дублируются)</system:String>
+    <system:String x:Key="GroundSldCode_SLD_PARTIAL_OVERLAP">Частичное перекрытие укрупнённой зоны и КЭ — проверьте нагрузку</system:String>
+    <system:String x:Key="GroundSldCode_SLD_UNCOVERED_AGGREGATE">Укрупнённая зона без КЭ принята как самостоятельная нагрузка</system:String>
+    <system:String x:Key="GroundSldCode_SLD_FORCE_MISMATCH">Расхождение суммарной силы укрупнённой зоны и КЭ</system:String>
+    <system:String x:Key="GroundSldCode_SLD_OVERLAP_DEDUP">Исключены перекрывающие обобщённые области без флага U3</system:String>
+    <system:String x:Key="GroundSldCode_SLD_OVERLAPPING_LOADS">Обнаружено перекрытие независимых нагрузок — учтены суммарно</system:String>
+    <system:String x:Key="GroundSldCode_SLD_ONLY_AGGREGATES">На уровне подошвы найдены только укрупнённые зоны без КЭ</system:String>
+    <system:String x:Key="GroundErrFoundationNotFound">Фундамент не найден.</system:String>
+    <system:String x:Key="GroundColGoverning">Определ.</system:String>
+    <system:String x:Key="GroundTabLoadField">Поле нагрузок</system:String>
+    <system:String x:Key="GroundLoadFieldHeader">Расчётное поле контактных давлений подошвы</system:String>
+    <system:String x:Key="GroundLoadIncludeInteraction">Учитывать во взаимовлиянии площадки</system:String>
+    <system:String x:Key="GroundLoadFieldSourceLabel">Источник поля:</system:String>
+    <system:String x:Key="GroundLoadSourcePrefAuto">Авто</system:String>
+    <system:String x:Key="GroundLoadSourcePrefGoverning">Определяющее РСН</system:String>
+    <system:String x:Key="GroundLoadSourcePrefSldMesh">Сетка КЭ (SLD)</system:String>
+    <system:String x:Key="GroundLoadSourceNone">Нет данных</system:String>
+    <system:String x:Key="GroundLoadSourceGoverning">Определяющее РСН</system:String>
+    <system:String x:Key="GroundLoadSourceSldMesh">Сетка КЭ (SLD)</system:String>
+    <system:String x:Key="GroundLoadSourceConvPile">Условный фундамент (СП 24)</system:String>
+    <system:String x:Key="GroundLoadSourceFem">Отпоры МКЭ</system:String>
+    <system:String x:Key="GroundLoadFieldSummary">Источник: {0} | Участков: {1} | Z = {2:F2} м | A = {3:F2} м² | N = {4:F2} кН | p_ср = {5:F2}, p_min = {6:F2}, p_max = {7:F2} кПа</system:String>
+    <system:String x:Key="GroundLoadFieldSummaryLiftOff">Источник: {0} | Участков: {1} | Z = {2:F2} м | A_сж = {3:F2}/{8:F2} м² (краевой отрыв) | N = {4:F2} кН | p_ср = {5:F2}, p_min = {6:F2}, p_max = {7:F2} кПа</system:String>
+    <system:String x:Key="GroundLoadFieldSummaryExcluded">Фундамент исключён из поля взаимовлияния площадки.</system:String>
+    <system:String x:Key="GroundLoadFieldSummaryEmpty">Активное поле давлений отсутствует (задайте контур/размеры и нагрузку).</system:String>
+    <system:String x:Key="GroundLoadFieldConvPileInfo">Условный фундамент (п. 7.4.9 СП 24): свай {0}, шаг a = {1:F2} м, размер d = {2:F2} м, отступ Δ = {3:F2} м, Z_АБ = {4:F2} м, A_усл = {5:F2} м² (вес грунта в пределах условного фундамента не добавляется).</system:String>
+    <system:String x:Key="GroundSiteLoadFieldSummary">Активных фундаментов: {0} из {1} (сооружений: {2}) | Участков: {3} | A = {4:F2} м² | ΣN = {5:F2} кН | p_ср = {6:F2}, p_max = {7:F2} кПа</system:String>
+    <system:String x:Key="GroundColStructure">Сооружение</system:String>
+    <system:String x:Key="GroundColFoundation">Фундамент</system:String>
+    <system:String x:Key="GroundColSource">Источник</system:String>
+    <system:String x:Key="GroundColPatches">Участк.</system:String>
+    <system:String x:Key="GroundColActiveArea">A, м²</system:String>
+    <system:String x:Key="GroundColBaseZ">Z, м</system:String>
+    <system:String x:Key="GroundColQAvg">p_ср, кПа</system:String>
+    <system:String x:Key="GroundColQMax">p_max, кПа</system:String>
+    <system:String x:Key="GroundLoadWarnMissingBaseZ">Фундамент «{0}»: не задана отметка подошвы Fl, для поля давлений принято Z = 0,00 м.</system:String>
+    <system:String x:Key="GroundLoadWarnMultipleGoverning">Фундамент «{0}»: отмечено несколько определяющих сочетаний ({1}), принято первое «{2}».</system:String>
+    <system:String x:Key="GroundLoadWarnAutoGoverning">Фундамент «{0}»: из {1} сочетаний не отмечено определяющее — автоматически выбрано «{2}» (максимум вертикальной нагрузки).</system:String>
+    <system:String x:Key="GroundLoadWarnPartialLiftOff">Фундамент «{0}» ({1}): краевой отрыв подошвы (сжатая площадь {2:F2} из {3:F2} м²).</system:String>
+    <system:String x:Key="GroundLoadWarnPileNoPiles">Свайный фундамент «{0}»: не заданы сваи, невозможно построить условный фундамент по СП 24.</system:String>
+    <system:String x:Key="GroundLoadWarnPileMixedTips">Свайный фундамент «{0}»: разные отметки нижних концов свай ({1:F2}…{2:F2} м), для плоскости АБ условного фундамента принята средняя отметка {3:F2} м.</system:String>
+    <system:String x:Key="GroundLoadErrInvalidFootprint">Фундамент «{0}»: некорректные размеры или контур подошвы (нулевая площадь).</system:String>
+    <system:String x:Key="GroundLoadErrOverturning">Фундамент «{0}» ({1}): равнодействующая выходит за пределы ядра/контура подошвы (опрокидывание).</system:String>
+    <system:String x:Key="CliCmdGroundLoadField">Построить сводку единого поля контактных давлений площадки (взаимовлияние)</system:String>
+    <system:String x:Key="CliOptGroundStructure">Фильтр по ID сооружения</system:String>
+    <system:String x:Key="CliOptGroundFoundation">Фильтр по ID фундамента</system:String>
 </ResourceDictionary>

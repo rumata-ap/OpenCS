@@ -89,6 +89,8 @@ namespace OpenCS
                 CurrentPage = new Views.Ground.GroundSitePage(this, site.Id);
                 LogService.Info(string.Format(Loc.S("CliGroundImportedSld"), site.Id, site.Name,
                     mapped.Iges.Count, mapped.Bores.Count, mapped.Foundations.Count));
+                foreach (var warning in GroundSldService.FormatImportWarnings(mapped))
+                    LogService.Warning(warning);
             }
             catch (OperationCanceledException)
             {

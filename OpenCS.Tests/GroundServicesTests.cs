@@ -326,10 +326,28 @@ public sealed class GroundServicesTests : IDisposable
         Assert.Equal(17, bundle.Bores.Count);
         Assert.Equal(3, bundle.AllFoundations.Count);
         Assert.All(bundle.AllFoundations, f => Assert.Equal(GroundFoundationKind.Raft, f.Kind));
-        var elements = bundle.AllFoundations.SelectMany(f => SldMesh.Read(f)!.Elements).ToArray();
-        Assert.Equal(14693, elements.Length);
-        Assert.Equal(14693, elements.Select(e => e.Number).Distinct().Count());
+        Assert.Empty(mapped.ImportWarnings);
+
+        var meshes = bundle.AllFoundations.OrderBy(f => f.Num).Select(f => SldMesh.Read(f)!).ToArray();
+        Assert.Equal([2794, 5748, 6136], meshes.Select(m => m.Elements.Length).ToArray());
+        Assert.Equal([4, 4, 7], meshes.Select(m => m.AuxiliaryRecords?.Length ?? 0).ToArray());
+
+        var elements = meshes.SelectMany(m => m.Elements).ToArray();
+        var aux = meshes.SelectMany(m => m.AuxiliaryRecords ?? []).ToArray();
+        Assert.Equal(14678, elements.Length);
+        Assert.Equal(15, aux.Length);
+        Assert.Equal(14693, elements.Concat(aux).Select(e => e.Number).Distinct().Count());
         Assert.All(elements, e => Assert.True(e.HasCenter));
+        Assert.All(aux, e => Assert.True(e.HasCenter));
+
+        var raftLoads = bundle.AllFoundations.OrderBy(f => f.Num)
+            .Select(f => bundle.LoadsByFoundation[f.Id].Single().N)
+            .ToArray();
+        Assert.InRange(raftLoads[0], 50084.1, 50086.1);
+        Assert.InRange(raftLoads[1], 102850.9, 102852.9);
+        Assert.InRange(raftLoads[2], 108198.6, 108200.6);
+        Assert.InRange(raftLoads.Sum(), 261135.6, 261137.6);
+
         var exported = PathOf("raft_export.sld");
         sldSvc.ExportSld(site.Id, exported);
         var original = SldReader.Read(realPath).Loads;
@@ -341,8 +359,54 @@ public sealed class GroundServicesTests : IDisposable
             Assert.Equal(a.BaseX, b.BaseX);
             Assert.Equal(a.BaseY, b.BaseY);
             Assert.Equal(a.Pressure, b.Pressure);
+            Assert.Equal(a.U3, b.U3);
+            Assert.Equal(a.U4, b.U4);
+            Assert.Equal(a.Flt3Bits, b.Flt3Bits);
+            Assert.Equal(a.U1, b.U1);
+            Assert.Equal(a.U2, b.U2);
+            Assert.Equal(a.U5, b.U5);
         }
         Assert.True(sw.Elapsed.TotalSeconds < 15.0,
             $"Реальный Ground_Export_Test.sld: read={readMs}ms, save={saveMs}ms, load={loadMs}ms, total={sw.ElapsedMilliseconds}ms");
+    }
+
+    [Fact]
+    public void LoadFieldService_GoverningLoadAndSiteInteraction_PersistsAndBuildsAcrossStructures()
+    {
+        using var db = new DatabaseService(PathOf("load_field.ocs"));
+        var proj = new GroundProjectService(db);
+        var site = proj.CreateSite("Взаимовлияние");
+        var st1 = db.GetGroundStructures(site.Id)[0];
+        var st2Id = db.InsertGroundStructure(new GroundStructure { SiteId = site.Id, Num = 2, Name = "Сооружение 2" });
+
+        var f1Id = db.InsertGroundFoundation(new GroundFoundation
+        {
+            StructureId = st1.Id, Num = 1, Name = "Ф-1", Kind = GroundFoundationKind.Column,
+            X = 0, Y = 0, B = 2, L = 2, Fl = 118
+        });
+        var l1Id = db.InsertGroundFoundationLoad(new GroundFoundationLoad { FoundationId = f1Id, Num = 1, Name = "РСН-1", N = 400, InFoot = true });
+        var l2Id = db.InsertGroundFoundationLoad(new GroundFoundationLoad { FoundationId = f1Id, Num = 2, Name = "РСН-2", N = 800, InFoot = true });
+
+        var f2 = new GroundFoundation
+        {
+            StructureId = st2Id, Num = 1, Name = "СФ-1", Kind = GroundFoundationKind.Pile,
+            X = 10, Y = 0, B = 3, L = 3, Fl = 118
+        };
+        f2.SetPileGridParams(new GroundPileGridParams { OriginX = 10, OriginY = 0, Nx = 2, Ny = 2, StepX = 1.2, StepY = 1.2, LengthM = 10, SizeA = 0.3, SizeB = 0.3 });
+        var f2Id = db.InsertGroundFoundation(f2);
+        db.ReplaceGroundPiles(f2Id, PileGridGenerator.Generate(10, 0, 2, 2, 1.2, 1.2, 0, new GroundPile { FoundationId = f2Id, LengthM = 10, SizeA = 0.3, SizeB = 0.3 }));
+        db.InsertGroundFoundationLoad(new GroundFoundationLoad { FoundationId = f2Id, Num = 1, Name = "РСН-св", N = 1200, InFoot = true, IsGoverning = true });
+
+        var svc = new GroundLoadFieldService(db);
+        svc.SetGoverningLoad(f1Id, l1Id);
+        var loadsAfter = db.GetGroundFoundationLoads(f1Id);
+        Assert.True(loadsAfter.Single(x => x.Id == l1Id).IsGoverning);
+        Assert.False(loadsAfter.Single(x => x.Id == l2Id).IsGoverning);
+
+        var field = svc.BuildSiteField(site.Id);
+        Assert.Equal(2, field.Foundations.Count);
+        Assert.Equal(2, field.AllPatches.Count);
+        Assert.Equal(400.0 + 1200.0, field.Summary.TotalForceN, 2);
+        Assert.Equal(108.0, field.Foundations.Single(x => x.FoundationId == f2Id).Summary.BaseElevationZ!.Value, 3);
     }
 }

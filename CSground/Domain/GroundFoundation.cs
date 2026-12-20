@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using CSground.Loads;
 
 namespace CSground.Domain;
 
@@ -107,6 +108,38 @@ public sealed class GroundFoundation
             root = new JsonObject();
         }
         root["pileGrid"] = JsonSerializer.SerializeToNode(pileGrid);
+        ParamsJson = root.ToJsonString();
+    }
+
+    /// <summary>Читает настройки формирования расчётного поля контактных давлений из <see cref="ParamsJson"/>.</summary>
+    public GroundFoundationFieldParams GetLoadFieldParams()
+    {
+        if (string.IsNullOrWhiteSpace(ParamsJson)) return new GroundFoundationFieldParams();
+        try
+        {
+            var root = JsonNode.Parse(ParamsJson) as JsonObject;
+            var node = root?["loadField"];
+            return node?.Deserialize<GroundFoundationFieldParams>() ?? new GroundFoundationFieldParams();
+        }
+        catch (JsonException)
+        {
+            return new GroundFoundationFieldParams();
+        }
+    }
+
+    /// <summary>Записывает настройки формирования расчётного поля давлений в узел <c>loadField</c> без затирания остальных ключей <see cref="ParamsJson"/>.</summary>
+    public void SetLoadFieldParams(GroundFoundationFieldParams fieldParams)
+    {
+        JsonObject root;
+        try
+        {
+            root = JsonNode.Parse(string.IsNullOrWhiteSpace(ParamsJson) ? "{}" : ParamsJson) as JsonObject ?? new JsonObject();
+        }
+        catch (JsonException)
+        {
+            root = new JsonObject();
+        }
+        root["loadField"] = JsonSerializer.SerializeToNode(fieldParams);
         ParamsJson = root.ToJsonString();
     }
 }

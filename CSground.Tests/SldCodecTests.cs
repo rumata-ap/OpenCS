@@ -233,4 +233,257 @@ public class SldCodecTests
         Assert.Single(reimported.Loads);
         Assert.Equal(1, reimported.Loads[0].FoundationId);
     }
+
+    static SoilLoad MakeRectLoad(
+        float bx,
+        float by,
+        float w,
+        float h,
+        float z,
+        float pressure,
+        uint u3,
+        uint u4,
+        uint flt3Bits,
+        uint u1 = 1,
+        uint u2 = 1,
+        uint u5 = 1,
+        bool withCenter = true,
+        bool closed = false,
+        float centerDx = 0f,
+        float centerDy = 0f)
+    {
+        var pts = new List<ContourPoint>();
+        if (withCenter)
+            pts.Add(new(w * 0.5f + centerDx, h * 0.5f + centerDy));
+        pts.Add(new(0, 0));
+        pts.Add(new(w, 0));
+        pts.Add(new(w, h));
+        pts.Add(new(0, h));
+        if (closed)
+            pts.Add(new(0, 0));
+
+        var load = new SoilLoad
+        {
+            Id = 1,
+            Pressure = pressure,
+            ZBase = z,
+            BaseX = bx,
+            BaseY = by,
+            U1 = u1,
+            U2 = u2,
+            U3 = u3,
+            U4 = u4,
+            U5 = u5,
+            Points = pts
+        };
+        load.Flt3Bits = flt3Bits;
+        return load;
+    }
+
+    [Fact]
+    public void SldMesh_DuplicateAggregatesInAnyOrder_NoDoubleCountingAndLosslessExport()
+    {
+        SoilLoad Fe(float x, float y, float p) => MakeRectLoad(x, y, 1, 1, 100, p, u3: 0, u4: 0, flt3Bits: 1);
+        SoilLoad Agg() => MakeRectLoad(0, 0, 2, 2, 100, 10, u3: 1, u4: 0, flt3Bits: 0, closed: true);
+        SoilLoad Cut() => MakeRectLoad(2, 0, 1, 1, 100, 10, u3: 2, u4: 1, flt3Bits: 0, closed: true);
+
+        SoilLoad[] feCells = [Fe(0, 0, 10), Fe(1, 0, 10), Fe(0, 1, 10), Fe(1, 1, 10)];
+
+        // Вариант 1: агрегат в начале; вариант 2: в конце; вариант 3: вперемешку.
+        List<SoilLoad>[] orders =
+        [
+            [Agg(), Cut(), .. feCells],
+            [.. feCells, Agg(), Cut()],
+            [feCells[0], Agg(), feCells[1], Cut(), feCells[2], feCells[3]]
+        ];
+
+        foreach (var order in orders)
+        {
+            var doc = new SoilDocument { Loads = order.ToList() };
+            var site = SldSiteMapper.FromSoilDocument(doc, "Dedup");
+
+            Assert.Single(site.Foundations);
+            var mesh = SldMesh.Read(site.Foundations[0])!;
+            Assert.Equal(4, mesh.Elements.Length);
+            Assert.NotNull(mesh.AuxiliaryRecords);
+            Assert.Equal(2, mesh.AuxiliaryRecords!.Length);
+            Assert.Contains(mesh.AuxiliaryRecords, r => r.Role == SldRecordRole.Aggregate && r.U3 == 1);
+            Assert.Contains(mesh.AuxiliaryRecords, r => r.Role == SldRecordRole.AggregateCutout && r.U3 == 2);
+            Assert.Equal(GroundUnits.TfPerM2ToKpa(40), site.Loads[0].N, 3);
+            Assert.Equal(GroundUnits.TfPerM2ToKpa(10), site.Loads[0].Q, 3);
+            Assert.Empty(site.ImportWarnings);
+
+            var exported = SldSiteMapper.ToSoilDocument(site);
+            Assert.Equal(order.Count, exported.Loads.Count);
+            for (int i = 0; i < order.Count; i++)
+            {
+                Assert.Equal(order[i].U3, exported.Loads[i].U3);
+                Assert.Equal(order[i].U4, exported.Loads[i].U4);
+                Assert.Equal(order[i].Flt3Bits, exported.Loads[i].Flt3Bits);
+                Assert.Equal(order[i].U1, exported.Loads[i].U1);
+                Assert.Equal(order[i].U2, exported.Loads[i].U2);
+                Assert.Equal(order[i].U5, exported.Loads[i].U5);
+                Assert.Equal(order[i].Points, exported.Loads[i].Points);
+                Assert.Equal(order[i].Pressure, exported.Loads[i].Pressure);
+            }
+        }
+    }
+
+    [Fact]
+    public void SldMesh_VariablePressuresAndMultipleLevels_PreservesElementPressuresAndChecksMismatch()
+    {
+        var doc = new SoilDocument
+        {
+            Loads =
+            [
+                // Уровень 100: согласованное переменное давление (10 + 30) / 2 = 20
+                MakeRectLoad(0, 0, 1, 1, 100, 10, u3: 0, u4: 0, flt3Bits: 1),
+                MakeRectLoad(1, 0, 1, 1, 100, 30, u3: 0, u4: 0, flt3Bits: 1),
+                MakeRectLoad(0, 0, 2, 1, 100, 20, u3: 1, u4: 0, flt3Bits: 0, closed: true),
+                // Уровень 102: расхождение N_agg = 40 vs N_fe = 20
+                MakeRectLoad(0, 0, 1, 1, 102, 10, u3: 0, u4: 0, flt3Bits: 1),
+                MakeRectLoad(1, 0, 1, 1, 102, 10, u3: 0, u4: 0, flt3Bits: 1),
+                MakeRectLoad(0, 0, 2, 1, 102, 20, u3: 1, u4: 0, flt3Bits: 0, closed: true)
+            ]
+        };
+
+        var site = SldSiteMapper.FromSoilDocument(doc, "MultiLevel");
+        Assert.Equal(2, site.Foundations.Count);
+        var raft1 = site.Foundations[0];
+        var mesh1 = SldMesh.Read(raft1)!;
+        Assert.Equal([10f, 30f], mesh1.Elements.Select(e => e.Pressure).OrderBy(p => p).ToArray());
+        Assert.Equal(GroundUnits.TfPerM2ToKpa(40), site.Loads[0].N, 3);
+        Assert.Equal(GroundUnits.TfPerM2ToKpa(20), site.Loads[1].N, 3);
+        Assert.Contains(site.ImportWarnings, w => w.Code == "SLD_FORCE_MISMATCH" && w.MessageKey == "GroundSldWarnAggregateForceMismatch");
+    }
+
+    [Fact]
+    public void SldMesh_PartialAggregateOverlap_EmitsWarningAndAvoidsDoubleCount()
+    {
+        var doc = new SoilDocument
+        {
+            Loads =
+            [
+                // КЭ покрывает только половину агрегата [0..2] x [0..1]
+                MakeRectLoad(0, 0, 1, 1, 100, 10, u3: 0, u4: 0, flt3Bits: 1),
+                MakeRectLoad(0, 0, 2, 1, 100, 10, u3: 1, u4: 0, flt3Bits: 0, closed: true)
+            ]
+        };
+
+        var site = SldSiteMapper.FromSoilDocument(doc, "Partial");
+        Assert.Single(site.Foundations);
+        var mesh = SldMesh.Read(site.Foundations[0])!;
+        Assert.Single(mesh.Elements);
+        Assert.Single(mesh.AuxiliaryRecords!);
+        Assert.Equal(GroundUnits.TfPerM2ToKpa(10), site.Loads[0].N, 3);
+        Assert.Contains(site.ImportWarnings, w => w.Code == "SLD_PARTIAL_OVERLAP" && w.MessageKey == "GroundSldWarnPartialOverlap");
+
+        var exported = SldSiteMapper.ToSoilDocument(site);
+        Assert.Equal(2, exported.Loads.Count);
+    }
+
+    [Fact]
+    public void SldMesh_IndependentOverlappingLoads_PreservesBothAndWarns()
+    {
+        var doc = new SoilDocument
+        {
+            Loads =
+            [
+                MakeRectLoad(0, 0, 2, 2, 100, 10, u3: 0, u4: 0, flt3Bits: 1),
+                MakeRectLoad(1, 0, 2, 2, 100, 15, u3: 0, u4: 1, flt3Bits: 1)
+            ]
+        };
+
+        var site = SldSiteMapper.FromSoilDocument(doc, "OverlapIndep");
+        Assert.Single(site.Foundations);
+        var mesh = SldMesh.Read(site.Foundations[0])!;
+        Assert.Equal(2, mesh.Elements.Length);
+        Assert.Null(mesh.AuxiliaryRecords);
+        // N = 4*10 + 4*15 = 100 tf; площадь объединения = 6 м²; q_ср = 100 / 6 tf/м²
+        Assert.Equal(GroundUnits.TfPerM2ToKpa(100), site.Loads[0].N, 3);
+        Assert.Equal(GroundUnits.TfPerM2ToKpa(100.0 / 6.0), site.Loads[0].Q, 3);
+        Assert.Contains(site.ImportWarnings, w => w.Code == "SLD_OVERLAPPING_LOADS" && w.MessageKey == "GroundSldWarnOverlappingLoads");
+    }
+
+    [Fact]
+    public void SldMesh_LegacyOverlapWithoutU3_DeduplicatesFlt3ZeroAndWarns()
+    {
+        var doc = new SoilDocument
+        {
+            Loads =
+            [
+                MakeRectLoad(0, 0, 2, 1, 100, 12, u3: 0, u4: 0, flt3Bits: 0),
+                MakeRectLoad(0, 0, 1, 1, 100, 12, u3: 0, u4: 0, flt3Bits: 1),
+                MakeRectLoad(1, 0, 1, 1, 100, 12, u3: 0, u4: 0, flt3Bits: 1)
+            ]
+        };
+
+        var site = SldSiteMapper.FromSoilDocument(doc, "Legacy");
+        var mesh = SldMesh.Read(site.Foundations[0])!;
+        Assert.Equal(2, mesh.Elements.Length);
+        Assert.Single(mesh.AuxiliaryRecords!);
+        Assert.Equal(GroundUnits.TfPerM2ToKpa(24), site.Loads[0].N, 3);
+        Assert.Contains(site.ImportWarnings, w => w.Code == "SLD_OVERLAP_DEDUP" && w.MessageKey == "GroundSldWarnOverlapDedup");
+        Assert.Equal(3, SldSiteMapper.ToSoilDocument(site).Loads.Count);
+    }
+
+    [Fact]
+    public void SldMesh_AggregateWithHoleAndCutout_PreservesHoleOnRoundtrip()
+    {
+        var loads = new List<SoilLoad>();
+        for (int x = 0; x < 3; x++)
+            for (int y = 0; y < 3; y++)
+                if (x != 1 || y != 1)
+                    loads.Add(MakeRectLoad(x, y, 1, 1, 100, 10, u3: 0, u4: 0, flt3Bits: 1));
+        loads.Add(MakeRectLoad(0, 0, 3, 3, 100, 10, u3: 1, u4: 0, flt3Bits: 0, closed: true));
+        loads.Add(MakeRectLoad(1, 1, 1, 1, 100, 10, u3: 2, u4: 0, flt3Bits: 0, closed: true));
+
+        var site = SldSiteMapper.FromSoilDocument(new SoilDocument { Loads = loads }, "Hole");
+        Assert.Single(site.Foundations);
+        var mesh = SldMesh.Read(site.Foundations[0])!;
+        Assert.Single(mesh.Holes);
+        Assert.Equal(8, mesh.Elements.Length);
+        Assert.Equal(2, mesh.AuxiliaryRecords!.Length);
+        Assert.Equal(GroundUnits.TfPerM2ToKpa(80), site.Loads[0].N, 3);
+        Assert.Equal(GroundUnits.TfPerM2ToKpa(10), site.Loads[0].Q, 3);
+
+        var back = SldSiteMapper.FromSoilDocument(SldSiteMapper.ToSoilDocument(site), "Hole");
+        Assert.Single(SldMesh.Read(back.Foundations[0])!.Holes);
+        Assert.Equal(8, SldMesh.Read(back.Foundations[0])!.Elements.Length);
+        Assert.Equal(2, SldMesh.Read(back.Foundations[0])!.AuxiliaryRecords!.Length);
+    }
+
+    [Fact]
+    public void SldMesh_OffsetCentroidInLiraFe_DetectsCenterAndPreservesArea()
+    {
+        var fe = MakeRectLoad(10, 20, 0.2f, 0.2f, 100, 5, u3: 0, u4: 0, flt3Bits: 1, u1: 1, centerDx: 0.002f, centerDy: -0.001f);
+        var site = SldSiteMapper.FromSoilDocument(new SoilDocument { Loads = [fe] }, "OffsetCenter");
+
+        var mesh = SldMesh.Read(site.Foundations[0])!;
+        Assert.Single(mesh.Elements);
+        Assert.True(mesh.Elements[0].HasCenter);
+        Assert.NotNull(mesh.Elements[0].LocalCenter);
+        Assert.Equal(0.04, mesh.Elements[0].Area, 5);
+        Assert.Equal(4, mesh.Elements[0].Nodes.Length);
+
+        var exported = SldSiteMapper.ToSoilDocument(site);
+        Assert.Equal(fe.Points, exported.Loads[0].Points);
+    }
+
+    [Fact]
+    public void SldMesh_StandaloneAggregateWithoutCells_KeptAsCalculation()
+    {
+        var doc = new SoilDocument
+        {
+            Loads = [MakeRectLoad(0, 0, 3, 2, 100, 15, u3: 1, u4: 0, flt3Bits: 0, closed: true)]
+        };
+
+        var site = SldSiteMapper.FromSoilDocument(doc, "StandaloneAgg");
+        Assert.Single(site.Foundations);
+        var mesh = SldMesh.Read(site.Foundations[0])!;
+        Assert.Single(mesh.Elements);
+        Assert.Null(mesh.AuxiliaryRecords);
+        Assert.Equal(GroundUnits.TfPerM2ToKpa(90), site.Loads[0].N, 3);
+        Assert.Equal(GroundUnits.TfPerM2ToKpa(15), site.Loads[0].Q, 3);
+    }
 }

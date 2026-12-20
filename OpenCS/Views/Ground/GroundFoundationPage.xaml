@@ -103,7 +103,30 @@
                   <Button Style="{StaticResource GroundButton}" Content="{StaticResource GroundIconSave}" ToolTip="{DynamicResource GroundSave}" Click="SaveLoads_Click"/>
                </ToolBar>
             </ToolBarTray>
-            <DataGrid x:Name="LoadsGrid" AutoGenerateColumns="False" CanUserAddRows="False">
+
+            <Border DockPanel.Dock="Bottom" Margin="0,6,0,0" Padding="8,6" BorderBrush="#CBD5E1" BorderThickness="1" Background="#F8FAFC">
+               <StackPanel>
+                  <WrapPanel Margin="0,0,0,4" VerticalAlignment="Center">
+                     <TextBlock Text="{DynamicResource GroundLoadFieldHeader}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,14,0"/>
+                     <CheckBox x:Name="IncludeInInteractionCheck" Content="{DynamicResource GroundLoadIncludeInteraction}"
+                               IsChecked="True" VerticalAlignment="Center" Margin="0,0,14,0"
+                               Checked="FieldSettings_Changed" Unchecked="FieldSettings_Changed"/>
+                     <StackPanel x:Name="FieldSourcePanel" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed">
+                        <TextBlock Text="{DynamicResource GroundLoadFieldSourceLabel}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <ComboBox x:Name="FieldSourceCombo" Width="175" SelectionChanged="FieldSourceCombo_SelectionChanged">
+                           <ComboBoxItem Content="{DynamicResource GroundLoadSourcePrefAuto}" Tag="0"/>
+                           <ComboBoxItem Content="{DynamicResource GroundLoadSourcePrefGoverning}" Tag="1"/>
+                           <ComboBoxItem Content="{DynamicResource GroundLoadSourcePrefSldMesh}" Tag="2"/>
+                        </ComboBox>
+                     </StackPanel>
+                  </WrapPanel>
+                  <TextBlock x:Name="LoadFieldSummaryText" Foreground="#1E293B" TextWrapping="Wrap"/>
+                  <TextBlock x:Name="LoadFieldConvPileText" Foreground="#0F766E" TextWrapping="Wrap" Margin="0,3,0,0" Visibility="Collapsed"/>
+                  <TextBlock x:Name="LoadFieldWarningsText" Foreground="DarkOrange" TextWrapping="Wrap" Margin="0,3,0,0" Visibility="Collapsed"/>
+               </StackPanel>
+            </Border>
+
+            <DataGrid x:Name="LoadsGrid" AutoGenerateColumns="False" CanUserAddRows="False" CellEditEnding="LoadsGrid_CellEditEnding">
                <DataGrid.Columns>
                   <DataGridTextColumn Binding="{Binding Num}" Width="40">
                      <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColNum}"/></DataGridTextColumn.Header>
@@ -119,6 +142,9 @@
                   <DataGridTextColumn Header="q" Binding="{Binding Q}" Width="76"/>
                   <DataGridCheckBoxColumn Binding="{Binding InFoot}" Width="78">
                      <DataGridCheckBoxColumn.Header><TextBlock Text="{DynamicResource GroundColInFoot}"/></DataGridCheckBoxColumn.Header>
+                  </DataGridCheckBoxColumn>
+                  <DataGridCheckBoxColumn Binding="{Binding IsGoverning, UpdateSourceTrigger=PropertyChanged}" Width="74">
+                     <DataGridCheckBoxColumn.Header><TextBlock Text="{DynamicResource GroundColGoverning}"/></DataGridCheckBoxColumn.Header>
                   </DataGridCheckBoxColumn>
                </DataGrid.Columns>
             </DataGrid>
@@ -214,28 +240,34 @@
          </DockPanel>
       </TabItem>
       <TabItem x:Name="MeshTab" Header="{DynamicResource GroundMesh}" Visibility="Collapsed">
-         <DataGrid x:Name="MeshGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" EnableRowVirtualization="True">
-            <DataGrid.Columns>
-               <DataGridTextColumn Binding="{Binding Number}" Width="*">
-                  <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColNum}"/></DataGridTextColumn.Header>
-               </DataGridTextColumn>
-               <DataGridTextColumn Binding="{Binding X, StringFormat=F4}" Width="*">
-                  <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColX}"/></DataGridTextColumn.Header>
-               </DataGridTextColumn>
-               <DataGridTextColumn Binding="{Binding Y, StringFormat=F4}" Width="*">
-                  <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColY}"/></DataGridTextColumn.Header>
-               </DataGridTextColumn>
-               <DataGridTextColumn Binding="{Binding Area, StringFormat=F5}" Width="*">
-                  <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundCellArea}"/></DataGridTextColumn.Header>
-               </DataGridTextColumn>
-               <DataGridTextColumn Binding="{Binding Q, StringFormat=F4}" Width="*">
-                  <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundCellPressure}"/></DataGridTextColumn.Header>
-               </DataGridTextColumn>
-               <DataGridTextColumn Binding="{Binding N, StringFormat=F4}" Width="*">
-                  <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundCellForce}"/></DataGridTextColumn.Header>
-               </DataGridTextColumn>
-            </DataGrid.Columns>
-         </DataGrid>
+         <DockPanel Margin="4">
+            <StackPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+               <TextBlock x:Name="MeshSummaryText" Foreground="DimGray" TextWrapping="Wrap"/>
+               <TextBlock x:Name="MeshWarningsText" Foreground="DarkOrange" TextWrapping="Wrap" Margin="0,4,0,0" Visibility="Collapsed"/>
+            </StackPanel>
+            <DataGrid x:Name="MeshGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" EnableRowVirtualization="True">
+               <DataGrid.Columns>
+                  <DataGridTextColumn Binding="{Binding Number}" Width="*">
+                     <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColNum}"/></DataGridTextColumn.Header>
+                  </DataGridTextColumn>
+                  <DataGridTextColumn Binding="{Binding X, StringFormat=F4}" Width="*">
+                     <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColX}"/></DataGridTextColumn.Header>
+                  </DataGridTextColumn>
+                  <DataGridTextColumn Binding="{Binding Y, StringFormat=F4}" Width="*">
+                     <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColY}"/></DataGridTextColumn.Header>
+                  </DataGridTextColumn>
+                  <DataGridTextColumn Binding="{Binding Area, StringFormat=F5}" Width="*">
+                     <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundCellArea}"/></DataGridTextColumn.Header>
+                  </DataGridTextColumn>
+                  <DataGridTextColumn Binding="{Binding Q, StringFormat=F4}" Width="*">
+                     <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundCellPressure}"/></DataGridTextColumn.Header>
+                  </DataGridTextColumn>
+                  <DataGridTextColumn Binding="{Binding N, StringFormat=F4}" Width="*">
+                     <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundCellForce}"/></DataGridTextColumn.Header>
+                  </DataGridTextColumn>
+               </DataGrid.Columns>
+            </DataGrid>
+         </DockPanel>
       </TabItem>
    </TabControl>
 </UserControl>

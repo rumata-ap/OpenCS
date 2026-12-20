@@ -1,5 +1,7 @@
 using System.CommandLine;
 using CSground.Domain;
+using CSground.Formats.Sld;
+using CSground.Loads;
 using OpenCS.Services;
 using OpenCS.Services.Ground;
 using OpenCS.Utilites;
@@ -21,6 +23,8 @@ sealed partial class CliApp
     readonly Option<double?> _groundY = new("--y");
     readonly Option<bool> _groundAllFoundations = new("--all-foundations");
     readonly Option<int?> _groundTarget = new("--target");
+    readonly Option<int?> _groundStructure = new("--structure");
+    readonly Option<int?> _groundFoundation = new("--foundation");
     readonly Option<string?> _groundLayer = new("--layer");
 
     void DescribeGroundOptions()
@@ -34,6 +38,8 @@ sealed partial class CliApp
         _groundY.Description = Loc.S("CliOptGroundY");
         _groundAllFoundations.Description = Loc.S("CliOptGroundAllFoundations");
         _groundTarget.Description = Loc.S("CliOptGroundTarget");
+        _groundStructure.Description = Loc.S("CliOptGroundStructure");
+        _groundFoundation.Description = Loc.S("CliOptGroundFoundation");
         _groundLayer.Description = Loc.S("CliOptGroundLayer");
     }
 
@@ -63,9 +69,15 @@ sealed partial class CliApp
         };
         interp.SetAction((p, ct) => Handle(p, ct, GroundInterpolateAsync));
 
+        var loadField = new Command("load-field", Loc.S("CliCmdGroundLoadField"))
+        {
+            _project, _groundSite, _groundStructure, _groundFoundation
+        };
+        loadField.SetAction((p, ct) => Handle(p, ct, GroundLoadFieldAsync));
+
         return new Command("ground", Loc.S("CliCmdGround"))
         {
-            list, importSld, exportSld, importCsv, importDxf, exportCsv, interp
+            list, importSld, exportSld, importCsv, importDxf, exportCsv, interp, loadField
         };
     }
 
@@ -117,8 +129,14 @@ sealed partial class CliApp
         var file = call.Parse.GetValue(_groundFile)!;
         var siteName = call.Parse.GetValue(_groundSiteName);
         var db = session.Context.Db;
-        var site = new GroundSldService(db).ImportSld(file, siteName);
+        var mapped = GroundSldService.ReadAndMapSld(file, siteName);
+        var site = new GroundSldService(db).SaveMappedSite(mapped);
         var bundle = GroundSiteBundle.Load(db, site.Id)!;
+        var warnings = GroundSldService.FormatImportWarnings(mapped);
+        var meshes = bundle.AllFoundations.Select(SldMesh.Read).Where(m => m is not null).Cast<SldMesh>().ToList();
+        var calcElementCount = meshes.Sum(m => m.Elements.Length);
+        var auxRecordCount = meshes.Sum(m => m.AuxiliaryRecords?.Length ?? 0);
+        var totalForceKn = Math.Round(bundle.LoadsByFoundation.Values.SelectMany(x => x).Sum(l => l.N), 4);
 
         if (call.Json)
             CliOutput.WriteJson(call.Out, new
@@ -128,10 +146,18 @@ sealed partial class CliApp
                 site.Name,
                 IgeCount = bundle.Iges.Count,
                 BoreCount = bundle.Bores.Count,
-                FoundationCount = bundle.AllFoundations.Count
+                FoundationCount = bundle.AllFoundations.Count,
+                CalculationElementCount = calcElementCount,
+                AuxiliaryRecordCount = auxRecordCount,
+                TotalForceKn = totalForceKn,
+                Warnings = warnings
             });
         else
+        {
             call.Out.WriteLine(string.Format(Loc.S("CliGroundImportedSld"), site.Id, site.Name, bundle.Iges.Count, bundle.Bores.Count, bundle.AllFoundations.Count));
+            foreach (var warning in warnings)
+                call.Out.WriteLine(warning);
+        }
     });
 
     Task<int> GroundExportSldAsync(CliCall call)
@@ -244,5 +270,74 @@ sealed partial class CliApp
         }
 
         throw new CliException(CliExitCode.Usage, Loc.S("CliErrGroundNeedPointOrAll"));
+    }
+
+    Task<int> GroundLoadFieldAsync(CliCall call)
+    {
+        using var session = call.OpenProject();
+        var db = session.Context.Db;
+        var site = RequireGroundSite(db, call.Parse.GetValue(_groundSite));
+        var structureId = call.Parse.GetValue(_groundStructure);
+        var foundationId = call.Parse.GetValue(_groundFoundation);
+
+        var options = new SiteLoadFieldOptions
+        {
+            IncludedStructureIds = structureId.HasValue ? new HashSet<int> { structureId.Value } : null,
+            IncludedFoundationIds = foundationId.HasValue ? new HashSet<int> { foundationId.Value } : null
+        };
+
+        var field = new GroundLoadFieldService(db).BuildSiteField(site.Id, options);
+        var formattedDiagnostics = GroundLoadFieldService.FormatDiagnostics(field.Diagnostics);
+
+        if (call.Json)
+        {
+            CliOutput.WriteJson(call.Out, new
+            {
+                field.SiteId,
+                field.SiteName,
+                field.Summary,
+                Foundations = field.Foundations.Select(f => new
+                {
+                    f.FoundationId,
+                    f.StructureId,
+                    f.StructureName,
+                    f.FoundationName,
+                    Kind = f.Kind.ToString(),
+                    f.ExcludedFromInteraction,
+                    Source = f.SourceKind.ToString(),
+                    SelectionMode = f.SelectionMode.ToString(),
+                    f.SelectedLoadId,
+                    f.SelectedLoadName,
+                    f.Summary,
+                    ConventionalPile = f.ConventionalPile is { } cp
+                        ? new { cp.PileCount, cp.CharacteristicSpacingM, cp.CharacteristicSizeM, cp.MarginM, cp.TipElevationZ, cp.FootprintAreaM2 }
+                        : null,
+                    Diagnostics = GroundLoadFieldService.FormatDiagnostics(f.Diagnostics)
+                }),
+                Diagnostics = formattedDiagnostics
+            });
+        }
+        else
+        {
+            CliOutput.WriteTable(call.Out,
+                ["Structure", "Foundation", "Kind", "Source", "Patches", "Area_m2", "Z_m", "N_kN", "qAvg_kPa", "qMax_kPa"],
+                field.Foundations.Select(f => new[]
+                {
+                    f.StructureName,
+                    f.FoundationName,
+                    f.Kind.ToString(),
+                    GroundLoadFieldService.SourceDisplayName(f.SourceKind),
+                    f.Summary.PatchCount.ToString(),
+                    $"{f.Summary.ActiveArea:F2}",
+                    f.Summary.BaseElevationZ.HasValue ? $"{f.Summary.BaseElevationZ.Value:F2}" : "-",
+                    $"{f.Summary.TotalForceN:F2}",
+                    $"{f.Summary.AvgPressureQ:F2}",
+                    $"{f.Summary.MaxPressureQ:F2}"
+                }));
+            foreach (var msg in formattedDiagnostics)
+                call.Out.WriteLine(msg);
+        }
+
+        return Task.FromResult(CliExitCode.Ok);
     }
 }

@@ -91,6 +91,46 @@
                   </DataGrid>
                </DockPanel>
             </TabItem>
+
+            <TabItem x:Name="LoadFieldTab" Header="{DynamicResource GroundTabLoadField}">
+               <DockPanel Margin="6">
+                  <StackPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                     <TextBlock x:Name="SiteLoadFieldSummaryText" Foreground="#1E293B" TextWrapping="Wrap"/>
+                     <TextBlock x:Name="SiteLoadFieldWarningsText" Foreground="DarkOrange" TextWrapping="Wrap" Margin="0,4,0,0" Visibility="Collapsed"/>
+                  </StackPanel>
+                  <DataGrid x:Name="SiteLoadFieldGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False">
+                     <DataGrid.Columns>
+                        <DataGridTextColumn Binding="{Binding StructureName}" Width="90">
+                           <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColStructure}"/></DataGridTextColumn.Header>
+                        </DataGridTextColumn>
+                        <DataGridTextColumn Binding="{Binding FoundationName}" Width="70">
+                           <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColFoundation}"/></DataGridTextColumn.Header>
+                        </DataGridTextColumn>
+                        <DataGridTextColumn Binding="{Binding SourceDisplay}" Width="115">
+                           <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColSource}"/></DataGridTextColumn.Header>
+                        </DataGridTextColumn>
+                        <DataGridTextColumn Binding="{Binding PatchCount}" Width="54">
+                           <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColPatches}"/></DataGridTextColumn.Header>
+                        </DataGridTextColumn>
+                        <DataGridTextColumn Binding="{Binding BaseZText}" Width="58">
+                           <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColBaseZ}"/></DataGridTextColumn.Header>
+                        </DataGridTextColumn>
+                        <DataGridTextColumn Binding="{Binding ActiveArea, StringFormat=F2}" Width="64">
+                           <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColActiveArea}"/></DataGridTextColumn.Header>
+                        </DataGridTextColumn>
+                        <DataGridTextColumn Binding="{Binding TotalForceN, StringFormat=F2}" Width="78">
+                           <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundCellForce}"/></DataGridTextColumn.Header>
+                        </DataGridTextColumn>
+                        <DataGridTextColumn Binding="{Binding AvgPressureQ, StringFormat=F2}" Width="68">
+                           <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColQAvg}"/></DataGridTextColumn.Header>
+                        </DataGridTextColumn>
+                        <DataGridTextColumn Binding="{Binding MaxPressureQ, StringFormat=F2}" Width="68">
+                           <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColQMax}"/></DataGridTextColumn.Header>
+                        </DataGridTextColumn>
+                     </DataGrid.Columns>
+                  </DataGrid>
+               </DockPanel>
+            </TabItem>
          </TabControl>
       </Grid>
    </DockPanel>

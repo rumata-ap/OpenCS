@@ -2,6 +2,13 @@ namespace OpenCS.Utilites
 {
     public partial class DatabaseService
     {
+        /// <summary>Миграция v112: признак определяющего сочетания нагрузок для поля контактных давлений и взаимовлияния.</summary>
+        void MigrateV112()
+        {
+            if (!ColumnExists("ground_foundation_loads", "is_governing"))
+                MigExec("ALTER TABLE ground_foundation_loads ADD COLUMN is_governing INTEGER NOT NULL DEFAULT 0");
+        }
+
         /// <summary>Контур 0 — внешний, положительные номера — отверстия. Старые вершины сохраняются.</summary>
         void MigrateV111()
         {

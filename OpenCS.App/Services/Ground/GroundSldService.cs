@@ -137,6 +137,21 @@ public sealed class GroundSldService(DatabaseService db)
         return keys;
     }
 
+    /// <summary>Форматирует локализованные диагностические сообщения импорта SLD.</summary>
+    public static IReadOnlyList<string> FormatImportWarnings(SldMappedSite mapped)
+    {
+        if (mapped.ImportWarnings.Count == 0)
+            return [];
+
+        var result = new List<string>(mapped.ImportWarnings.Count);
+        foreach (var issue in mapped.ImportWarnings)
+        {
+            var template = Loc.S(issue.MessageKey);
+            result.Add(issue.Args.Length > 0 ? string.Format(template, issue.Args) : template);
+        }
+        return result;
+    }
+
     /// <summary>Формирует локализованное предупреждение со списком всех потерь данных при экспорте площадки в .sld.</summary>
     public string? BuildSldExportWarning(int siteId)
     {
