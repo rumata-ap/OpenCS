@@ -32,7 +32,7 @@ public static class GroundCalculationService
         });
         return JsonSerializer.Serialize(new
         {
-            Version = 2,
+            Version = 3,
             options,
             Hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(data))
         });
@@ -81,34 +81,250 @@ public static class GroundCalculationService
         }, report);
     }
 
-    /// <summary>Заменяет исходную нагрузку расчётными реакциями плиты. Узловые давления
-    /// переносятся линейно внутри треугольника, интеграл равен сумме узловых реакций.</summary>
+    readonly record struct ReactionTri(Point2d A, Point2d B, Point2d C, double Qa, double Qb, double Qc);
+
+    static bool Solve3x3(double[,] a, double[] b, out double[] x)
+    {
+        x = new double[3];
+        var m = new double[3, 4];
+        for (int i = 0; i < 3; i++)
+        {
+            for (int j = 0; j < 3; j++) m[i, j] = a[i, j];
+            m[i, 3] = b[i];
+        }
+        for (int col = 0; col < 3; col++)
+        {
+            int pivot = col;
+            double best = Math.Abs(m[col, col]);
+            for (int r = col + 1; r < 3; r++)
+                if (Math.Abs(m[r, col]) > best) { best = Math.Abs(m[r, col]); pivot = r; }
+            if (best < 1e-18) return false;
+            if (pivot != col)
+                for (int j = col; j < 4; j++) (m[col, j], m[pivot, j]) = (m[pivot, j], m[col, j]);
+            double diag = m[col, col];
+            for (int r = col + 1; r < 3; r++)
+            {
+                double factor = m[r, col] / diag;
+                for (int j = col; j < 4; j++) m[r, j] -= factor * m[col, j];
+            }
+        }
+        for (int i = 2; i >= 0; i--)
+        {
+            double s = m[i, 3];
+            for (int j = i + 1; j < 3; j++) s -= m[i, j] * x[j];
+            x[i] = s / m[i, i];
+            if (!double.IsFinite(x[i])) return false;
+        }
+        return true;
+    }
+
+    static List<ReactionTri> Subdivide(List<ReactionTri> items)
+    {
+        var result = new List<ReactionTri>(items.Count * 4);
+        foreach (var t in items)
+        {
+            Point2d ab = new(0.5 * (t.A.X + t.B.X), 0.5 * (t.A.Y + t.B.Y));
+            Point2d bc = new(0.5 * (t.B.X + t.C.X), 0.5 * (t.B.Y + t.C.Y));
+            Point2d ca = new(0.5 * (t.C.X + t.A.X), 0.5 * (t.C.Y + t.A.Y));
+            double qab = 0.5 * (t.Qa + t.Qb), qbc = 0.5 * (t.Qb + t.Qc), qca = 0.5 * (t.Qc + t.Qa);
+            result.Add(new(t.A, ab, ca, t.Qa, qab, qca));
+            result.Add(new(ab, t.B, bc, qab, t.Qb, qbc));
+            result.Add(new(ca, bc, t.C, qca, qbc, t.Qc));
+            result.Add(new(ab, bc, ca, qab, qbc, qca));
+        }
+        return result;
+    }
+
+    static bool TryBalanceWeights(List<ReactionTri> tris, double refN, double xR, double yR, double charLen, out double[]? weights)
+    {
+        int m = tris.Count;
+        weights = null;
+        if (m == 0) return false;
+
+        var f = new double[m];
+        var u = new double[m];
+        var v = new double[m];
+        for (int i = 0; i < m; i++)
+        {
+            var t = tris[i];
+            double dx = t.B.X - t.A.X, dy = t.B.Y - t.A.Y, ex = t.C.X - t.A.X, ey = t.C.Y - t.A.Y;
+            double det = dx * ey - dy * ex;
+            double area = Math.Abs(det) / 2;
+            double avg = (t.Qa + t.Qb + t.Qc) / 3;
+            double force = area * avg;
+            f[i] = force;
+            if (force <= 1e-14 || Math.Abs(det) <= 1e-18) continue;
+            double gx = ((t.Qb - t.Qa) * ey - (t.Qc - t.Qa) * dy) / det;
+            double gy = ((t.Qc - t.Qa) * dx - (t.Qb - t.Qa) * ex) / det;
+            var props = PolygonMoments.Compute([t.A, t.B, t.C], []);
+            double my = force * props.CentroidX + props.Iyy * gx + props.Ixy * gy;
+            double mx = force * props.CentroidY + props.Ixy * gx + props.Ixx * gy;
+            u[i] = my / force - xR;
+            v[i] = mx / force - yR;
+        }
+
+        var active = new bool[m];
+        for (int i = 0; i < m; i++) active[i] = f[i] > 1e-14;
+
+        for (int iter = 0; iter < 15; iter++)
+        {
+            double s00 = 0, s01 = 0, s02 = 0, s11 = 0, s12 = 0, s22 = 0;
+            int activeCount = 0;
+            for (int i = 0; i < m; i++)
+            {
+                if (!active[i]) continue;
+                activeCount++;
+                double fi = f[i];
+                s00 += fi; s01 += fi * u[i]; s02 += fi * v[i];
+                s11 += fi * u[i] * u[i]; s12 += fi * u[i] * v[i]; s22 += fi * v[i] * v[i];
+            }
+            if (activeCount == 0 || s00 <= 1e-14) return false;
+
+            double[] c;
+            var mat = new double[,] { { s00, s01, s02 }, { s01, s11, s12 }, { s02, s12, s22 } };
+            if (!Solve3x3(mat, [refN, 0, 0], out c))
+            {
+                double reg = 1e-10 * s00 * charLen * charLen;
+                mat[1, 1] += reg; mat[2, 2] += reg;
+                if (!Solve3x3(mat, [refN, 0, 0], out c)) return false;
+            }
+
+            var w = new double[m];
+            var neg = new List<(int Idx, double Val)>();
+            for (int i = 0; i < m; i++)
+            {
+                if (!active[i]) continue;
+                double wi = c[0] + c[1] * u[i] + c[2] * v[i];
+                w[i] = wi;
+                if (wi < -1e-9) neg.Add((i, wi));
+            }
+
+            if (neg.Count == 0)
+            {
+                double sumN = 0, sumDu = 0, sumDv = 0;
+                for (int i = 0; i < m; i++)
+                {
+                    if (!active[i]) continue;
+                    w[i] = Math.Max(0, w[i]);
+                    sumN += w[i] * f[i];
+                    sumDu += w[i] * f[i] * u[i];
+                    sumDv += w[i] * f[i] * v[i];
+                }
+                double nErr = Math.Abs(sumN - refN) / Math.Max(1, refN);
+                double mErr = Math.Max(Math.Abs(sumDu), Math.Abs(sumDv)) / Math.Max(1, refN * charLen);
+                if (nErr < 1e-4 && mErr < 1e-4)
+                {
+                    weights = w;
+                    return true;
+                }
+                return false;
+            }
+
+            if (neg.Count < activeCount)
+            {
+                foreach (var (idx, _) in neg) active[idx] = false;
+            }
+            else
+            {
+                int worst = neg.OrderBy(t => t.Val).First().Idx;
+                active[worst] = false;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>Консервативно строит полигональные патчи контактных давлений из узловых реакций
+    /// с точным сохранением суммарной силы N и обоих моментов Mx, My (при q &gt;= 0).</summary>
+    public static List<ContactPressurePatch> BuildReactionPatches(GroundFoundation f, PasternakReport result,
+        double[]? nodePressuresKpa = null)
+    {
+        if (nodePressuresKpa == null && result.Nodes.Any(n => n.ContactKpa < -1e-4))
+            throw new GroundInputException("GroundCalcReactionTension");
+        var qNodes = new double[result.Nodes.Length];
+        double refN = 0, refMy = 0, refMx = 0, plateArea = 0;
+        for (int i = 0; i < result.Nodes.Length; i++)
+        {
+            var n = result.Nodes[i];
+            if (n.Area <= 0) continue;
+            double q = nodePressuresKpa != null ? Math.Max(0, nodePressuresKpa[i]) : Math.Max(0, n.ContactKpa ?? 0);
+            qNodes[i] = q;
+            double r = q * n.Area;
+            refN += r;
+            refMy += n.X * r;
+            refMx += n.Y * r;
+            plateArea += n.Area;
+        }
+        if (!(refN > 0 && plateArea > 0)) throw new GroundInputException("GroundCalcTransfer");
+        double xR = refMy / refN, yR = refMx / refN, charLen = Math.Sqrt(plateArea);
+
+        var tris = new List<ReactionTri>();
+        foreach (var cell in result.Cells.Where(c => c.Plate))
+        {
+            double qa = qNodes[cell.A], qb = qNodes[cell.B], qc = qNodes[cell.C];
+            if (qa + qb + qc <= 1e-12) continue;
+            var a = result.Nodes[cell.A]; var b = result.Nodes[cell.B]; var c = result.Nodes[cell.C];
+            tris.Add(new(new(a.X, a.Y), new(b.X, b.Y), new(c.X, c.Y), qa, qb, qc));
+        }
+
+        double[]? weights = null;
+        for (int level = 0; level <= 2; level++)
+        {
+            if (TryBalanceWeights(tris, refN, xR, yR, charLen, out weights)) break;
+            if (level < 2) tris = Subdivide(tris);
+        }
+
+        if (weights == null)
+        {
+            double rawSum = tris.Sum(t =>
+                0.5 * Math.Abs((t.B.X - t.A.X) * (t.C.Y - t.A.Y) - (t.C.X - t.A.X) * (t.B.Y - t.A.Y)) * (t.Qa + t.Qb + t.Qc) / 3);
+            double scale = rawSum > 0 ? refN / rawSum : 0;
+            weights = Enumerable.Repeat(scale, tris.Count).ToArray();
+        }
+
+        var patches = new List<ContactPressurePatch>(tris.Count);
+        for (int i = 0; i < tris.Count; i++)
+        {
+            double w = weights[i];
+            if (w <= 1e-12) continue;
+            var t = tris[i];
+            double qa = t.Qa * w, qb = t.Qb * w, qc = t.Qc * w;
+            double dx = t.B.X - t.A.X, dy = t.B.Y - t.A.Y, ex = t.C.X - t.A.X, ey = t.C.Y - t.A.Y, det = dx * ey - dy * ex;
+            double avg = (qa + qb + qc) / 3, area = Math.Abs(det) / 2;
+            if (area <= 1e-14 || avg <= 1e-12) continue;
+            patches.Add(new(f.Id, f.StructureId, f.Name, f.Kind, patches.Count + 1,
+                [t.A, t.B, t.C], [], f.Fl!.Value,
+                (t.A.X + t.B.X + t.C.X) / 3, (t.A.Y + t.B.Y + t.C.Y) / 3, area, avg,
+                Math.Min(qa, Math.Min(qb, qc)), Math.Max(qa, Math.Max(qb, qc)),
+                ((qb - qa) * ey - (qc - qa) * dy) / det, ((qc - qa) * dx - (qb - qa) * ex) / det,
+                area * avg, false));
+        }
+
+        double totalForce = patches.Sum(p => p.ForceN);
+        if (Math.Abs(totalForce - refN) > 1e-4 * Math.Max(1, refN))
+            throw new GroundInputException("GroundCalcTransfer");
+        return patches;
+    }
+
+    /// <summary>Заменяет исходную нагрузку расчётными реакциями плиты с сохранением силы и моментов.</summary>
     public static SiteLoadField ReplaceReactions(SiteLoadField site, GroundFoundation f, PasternakReport result)
     {
         var original = site.Foundations.Single(t => t.FoundationId == f.Id);
-        if (result.Nodes.Any(n => n.ContactKpa < 0)) throw new GroundInputException("GroundCalcReactionTension");
-        var patches = new List<ContactPressurePatch>();
-        foreach (var cell in result.Cells.Where(c => c.Plate))
-        {
-            var a = result.Nodes[cell.A]; var b = result.Nodes[cell.B]; var c = result.Nodes[cell.C];
-            double qa = a.ContactKpa!.Value, qb = b.ContactKpa!.Value, qc = c.ContactKpa!.Value;
-            double dx = b.X - a.X, dy = b.Y - a.Y, ex = c.X - a.X, ey = c.Y - a.Y, det = dx * ey - dy * ex;
-            double avg = (qa + qb + qc) / 3, area = Math.Abs(det) / 2;
-            patches.Add(new(f.Id, f.StructureId, f.Name, f.Kind, patches.Count + 1,
-                [new(a.X, a.Y), new(b.X, b.Y), new(c.X, c.Y)], [], f.Fl!.Value,
-                (a.X + b.X + c.X) / 3, (a.Y + b.Y + c.Y) / 3, area, avg, Math.Min(qa, Math.Min(qb, qc)), Math.Max(qa, Math.Max(qb, qc)),
-                ((qb - qa) * ey - (qc - qa) * dy) / det, ((qc - qa) * dx - (qb - qa) * ex) / det, area * avg, false));
-        }
+        var patches = BuildReactionPatches(f, result);
         var summary = LoadFieldSummary.FromPatches(patches, original.Summary.FootprintArea);
-        if (Math.Abs(summary.TotalForceN - result.ContactKn) > 1e-4 * Math.Max(1, result.ContactKn))
-            throw new GroundInputException("GroundCalcTransfer");
+        double refN = result.Nodes.Where(n => n.Area > 0).Sum(n => n.Area * Math.Max(0, n.ContactKpa ?? 0));
         double Resultant(Func<PasternakNode, double> coordinate) => result.Nodes
-            .Sum(n => coordinate(n) * n.Area * n.ContactKpa.GetValueOrDefault()) / result.ContactKn;
+            .Where(n => n.Area > 0)
+            .Sum(n => coordinate(n) * n.Area * Math.Max(0, n.ContactKpa ?? 0)) / refN;
         var revised = original with
         {
             Patches = patches,
             SourceKind = LoadFieldSourceKind.FemReactions,
-            Summary = summary with { ResultantX = Resultant(n => n.X), ResultantY = Resultant(n => n.Y) }
+            Summary = summary with
+            {
+                ResultantX = Resultant(n => n.X),
+                ResultantY = Resultant(n => n.Y),
+                HasPartialLiftOff = result.LiftOffRatio > 1e-6
+            }
         };
         var all = site.AllPatches.Where(p => p.FoundationId != f.Id).Concat(patches).ToArray();
         return site with
@@ -160,6 +376,7 @@ public static class GroundCalculationService
                 {
                     Point("W_mm", t.X, t.Y, t.Wmm);
                     if (t.ContactKpa is double q) Point("Contact_kPa", t.X, t.Y, q);
+                    if (t.GapMm > 0) Point("Gap_mm", t.X, t.Y, t.GapMm);
                 }
             else if (layers)
                 foreach (var t in r.Layers) { Point("SigmaG", t.SigmaG, -t.Z, 0); Point("SigmaP", t.SigmaP, -t.Z, 0); }

@@ -101,4 +101,102 @@ public class GroundPasternakTests
         Assert.Equal(4 - .64, r.Nodes.Sum(n => n.Area), 6);
         Assert.Contains(r.Nodes, n => Math.Abs(n.X) < .3 && Math.Abs(n.Y) < .3 && n.Area == 0 && n.Wmm > 0);
     }
+
+    [Fact]
+    public void LiftOff_EccentricFooting_ZeroTensionAndMomentPreservedInReplaceReactions()
+    {
+        var f = Square();
+        var site = SiteLoadFieldBuilder.BuildSite(new(), [new() { Id = 1 }],
+            new Dictionary<int, List<GroundFoundation>> { [1] = [f] },
+            new Dictionary<int, List<GroundFoundationLoad>>
+            {
+                [1] = [new() { N = 1000, My = 650, InFoot = true }]
+            }, new Dictionary<int, List<GroundPile>>());
+        var settings = new Sp22Options(2, Grid: 12, Pasternak: new(10000, 10000, null, .2, .3, 6, AllowLiftOff: true));
+        var report = PasternakAnalysis.Run(f, site, settings, null, Column);
+        var r = report.Coupled!;
+
+        Assert.True(r.LiftOffEnabled);
+        Assert.True(r.LiftOffRatio > 0.05);
+        Assert.True(r.ContactIterations >= 2);
+        Assert.True(r.MomentBalance < 1e-4);
+        Assert.All(r.Nodes.Where(n => n.Area > 0), n => Assert.True(n.ContactKpa >= -1e-5));
+        Assert.Contains(r.Nodes, n => n.Area > 0 && !n.InContact && n.GapMm > 0.01);
+
+        // Перенос реакций в СП 22 не блокируется при физическом отрыве и сохраняет и силу, и моменты.
+        var revised = GroundCalculationService.ReplaceReactions(site, f, r);
+        var patches = revised.Foundations.Single(t => t.FoundationId == f.Id).Patches;
+        Assert.NotEmpty(patches);
+        Assert.All(patches, p => Assert.True(p.PressureMin >= -1e-4));
+
+        double sumN = patches.Sum(p => p.ForceN);
+        double sumMy = 0, sumMx = 0;
+        foreach (var p in patches)
+        {
+            var m = PolygonMoments.Compute(p.OuterRing, p.Holes);
+            sumMy += p.ForceN * m.CentroidX + m.Iyy * p.GradientX + m.Ixy * p.GradientY;
+            sumMx += p.ForceN * m.CentroidY + m.Ixy * p.GradientX + m.Ixx * p.GradientY;
+        }
+        double refMy = r.Nodes.Where(n => n.Area > 0).Sum(n => n.X * n.Area * Math.Max(0, n.ContactKpa!.Value));
+        double refMx = r.Nodes.Where(n => n.Area > 0).Sum(n => n.Y * n.Area * Math.Max(0, n.ContactKpa!.Value));
+        Assert.InRange(Math.Abs(sumN - 1000) / 1000, 0, 1e-4);
+        Assert.InRange(Math.Abs(sumMy - refMy) / 2000, 0, 1e-4);
+        Assert.InRange(Math.Abs(sumMx - refMx) / 2000, 0, 1e-4);
+    }
+
+    [Fact]
+    public void DeepNeighbor_BelowTargetHc_ProducesBackgroundSettlementAndTilt()
+    {
+        var f = Square(); // Fl = 0, 2x2, N = 400 => свой Hc ~ 2.5 м (до Z = -2.5 м)
+        var deep = new GroundFoundation { Id = 2, Fl = -6, B = 4, L = 4, X = 3.0, Y = 0 };
+        var siteRef = SiteLoadFieldBuilder.BuildSite(new(), [new() { Id = 1 }],
+            new Dictionary<int, List<GroundFoundation>> { [1] = [f] },
+            new Dictionary<int, List<GroundFoundationLoad>> { [1] = [new() { N = 400, InFoot = true }] },
+            new Dictionary<int, List<GroundPile>>());
+        var siteWithDeep = SiteLoadFieldBuilder.BuildSite(new(), [new() { Id = 1 }],
+            new Dictionary<int, List<GroundFoundation>> { [1] = [f, deep] },
+            new Dictionary<int, List<GroundFoundationLoad>>
+            {
+                [1] = [new() { N = 400, InFoot = true }],
+                [2] = [new() { N = 4000, InFoot = true }]
+            }, new Dictionary<int, List<GroundPile>>());
+        var settings = new Sp22Options(2, Grid: 10, Pasternak: new(10000, 10000, null, .2, .3, 6));
+        var profRef = ShallowCalculation.Run(GroundCalcKind.SubgradeField, f, new(), siteRef, [], Column, [], settings);
+        var profDeep = ShallowCalculation.Run(GroundCalcKind.SubgradeField, f, new(), siteWithDeep, [], Column, [], settings);
+
+        var rRef = PasternakAnalysis.Run(f, siteRef, settings, profRef, Column).Coupled!;
+        var rDeep = PasternakAnalysis.Run(f, siteWithDeep, settings, profDeep, Column).Coupled!;
+
+        Assert.True(rDeep.Nodes.Max(n => n.BackgroundMm) > 0.5,
+            $"Expected deep neighbor background settlement > 0.5 mm, got {rDeep.Nodes.Max(n => n.BackgroundMm)}");
+        Assert.True(rDeep.MeanWmm > rRef.MeanWmm + 0.5);
+        Assert.True(rDeep.TiltX > 0);
+    }
+
+    [Fact]
+    public void Overturning_ProducesGroundCalcOverturning()
+    {
+        var f = Square();
+        var site = SiteLoadFieldBuilder.BuildSite(new(), [new() { Id = 1 }],
+            new Dictionary<int, List<GroundFoundation>> { [1] = [f] },
+            new Dictionary<int, List<GroundFoundationLoad>>
+            {
+                [1] = [new() { N = 1000, My = 0, InFoot = true }]
+            }, new Dictionary<int, List<GroundPile>>());
+        // Патч на полном контуре [-1, 1] с большим градиентом => равнодействующая за контуром (опрокидывание).
+        var patch = site.Foundations[0].Patches[0] with
+        {
+            GradientX = 1500, // Iyy = 4/3 => My = 2000 кН·м => e = 2.0 > 1.0 м
+            PressureMin = -1250,
+            PressureMax = 1750
+        };
+        var overturningSite = site with
+        {
+            AllPatches = [patch],
+            Foundations = [site.Foundations[0] with { Patches = [patch] }]
+        };
+        var settings = new Sp22Options(2, Grid: 8, Pasternak: new(10000, 10000, null, .2, .3, 6, AllowLiftOff: true));
+        var ex = Assert.Throws<GroundInputException>(() => PasternakAnalysis.Run(f, overturningSite, settings, null, Column));
+        Assert.Equal("GroundCalcOverturning", ex.Issue.MessageKey);
+    }
 }
