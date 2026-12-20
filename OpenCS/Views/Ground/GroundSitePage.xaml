@@ -97,6 +97,21 @@
                   <StackPanel DockPanel.Dock="Top" Margin="0,0,0,6">
                      <TextBlock x:Name="SiteLoadFieldSummaryText" Foreground="#1E293B" TextWrapping="Wrap"/>
                      <TextBlock x:Name="SiteLoadFieldWarningsText" Foreground="DarkOrange" TextWrapping="Wrap" Margin="0,4,0,0" Visibility="Collapsed"/>
+                     <Border Margin="0,6,0,0" Padding="6" BorderBrush="#CBD5E1" BorderThickness="1" Background="#F8FAFC">
+                        <StackPanel>
+                           <WrapPanel VerticalAlignment="Center">
+                              <CheckBox x:Name="SitePasternakLiftOffCheck" Content="{DynamicResource GroundCalcAllowLiftOff}" IsChecked="True" VerticalAlignment="Center" Margin="0,0,10,4"/>
+                              <ComboBox x:Name="SitePasternakBedModeBox" SelectedIndex="0" MinWidth="160" Margin="0,0,10,4">
+                                 <ComboBoxItem Content="{DynamicResource GroundCalcBedMode2}"/>
+                                 <ComboBoxItem Content="{DynamicResource GroundCalcBedMode3}"/>
+                              </ComboBox>
+                              <TextBlock Text="{DynamicResource GroundCalcGrid}" VerticalAlignment="Center" Margin="0,0,4,4"/>
+                              <TextBox x:Name="SitePasternakGridBox" Width="38" Text="11" Margin="0,0,10,4"/>
+                              <Button x:Name="RunSitePasternakBtn" Content="{DynamicResource GroundCalcSiteRun}" Click="RunSitePasternak_Click" Padding="8,2" Margin="0,0,0,4"/>
+                           </WrapPanel>
+                           <TextBlock x:Name="SitePasternakStatusText" Foreground="#0F766E" TextWrapping="Wrap" Visibility="Collapsed"/>
+                        </StackPanel>
+                     </Border>
                   </StackPanel>
                   <DataGrid x:Name="SiteLoadFieldGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False">
                      <DataGrid.Columns>

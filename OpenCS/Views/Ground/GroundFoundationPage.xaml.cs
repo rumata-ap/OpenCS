@@ -118,6 +118,14 @@ public partial class GroundFoundationPage : UserControl
         HsBox.Text = _f.Hs?.ToString(CultureInfo.InvariantCulture) ?? "";
         HcfBox.Text = _f.Hcf?.ToString(CultureInfo.InvariantCulture) ?? "";
         YcfBox.Text = (_f.Ycf ?? 22.0).ToString(CultureInfo.InvariantCulture);
+        var plateParams = _f.GetPlateParams();
+        PlateEPropBox.Text = plateParams?.PlateEMPa?.ToString(CultureInfo.InvariantCulture) ?? "";
+        PlateNuPropBox.Text = (plateParams?.PlateNu ?? 0.2).ToString(CultureInfo.InvariantCulture);
+        if (string.IsNullOrWhiteSpace(PlateE.Text) && plateParams?.PlateEMPa is double pe)
+        {
+            PlateE.Text = pe.ToString(CultureInfo.InvariantCulture);
+            PlateNu.Text = plateParams.PlateNu.ToString(CultureInfo.InvariantCulture);
+        }
         LoadOutline();
 
         _loadsKn.Clear();
@@ -423,6 +431,23 @@ public partial class GroundFoundationPage : UserControl
         _f.Hs = ParseOpt(HsBox.Text);
         _f.Hcf = ParseOpt(HcfBox.Text);
         _f.Ycf = ParseOpt(YcfBox.Text) ?? 22.0;
+        if (string.IsNullOrWhiteSpace(PlateEPropBox.Text))
+        {
+            _f.SetPlateParams(null);
+        }
+        else
+        {
+            double? pe = ParseOpt(PlateEPropBox.Text);
+            double? pnu = ParseOpt(PlateNuPropBox.Text) ?? 0.2;
+            if (!(pe > 0 && pnu >= 0 && pnu < 0.5 && double.IsFinite(pe.Value + pnu.Value)))
+            {
+                _vm.LogService.Error(Loc.S("GroundCalcPlate"));
+                return;
+            }
+            _f.SetPlateParams(new GroundFoundationPlateParams { PlateEMPa = pe, PlateNu = pnu.Value });
+            PlateE.Text = pe.Value.ToString(CultureInfo.InvariantCulture);
+            PlateNu.Text = pnu.Value.ToString(CultureInfo.InvariantCulture);
+        }
         _outlineEdited = false;
 
         _vm.GroundDb.UpdateGroundFoundation(_f);

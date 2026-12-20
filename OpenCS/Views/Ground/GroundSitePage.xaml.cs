@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
+using CSground.Calculations.Sp22;
 using CSground.Domain;
 using OpenCS.Services.Ground;
 using OpenCS.Utilites;
@@ -186,6 +187,64 @@ public partial class GroundSitePage : UserControl
         catch (Exception ex)
         {
             _vm.LogService.Error(ex.Message);
+        }
+    }
+
+    async void RunSitePasternak_Click(object sender, RoutedEventArgs e)
+    {
+        RunSitePasternakBtn.IsEnabled = false;
+        SitePasternakStatusText.Foreground = System.Windows.Media.Brushes.SlateGray;
+        SitePasternakStatusText.Text = Loc.S("GroundCalcBusy");
+        SitePasternakStatusText.Visibility = Visibility.Visible;
+        try
+        {
+            var b = GroundSiteBundle.Load(_vm.GroundDb, _siteId)
+                ?? throw new GroundInputException("GroundCalcLoad");
+            int grid = int.TryParse((SitePasternakGridBox.Text ?? "").Trim(), out var g) ? g : -1;
+            int bedMode = SitePasternakBedModeBox.SelectedIndex == 1 ? 3 : 2;
+            bool allowLiftOff = SitePasternakLiftOffCheck.IsChecked == true;
+            var options = new Sp22Options(2, Grid: grid, Pasternak: new(
+                AllowLiftOff: allowLiftOff,
+                IterateReactions: true,
+                CoupledNeighbors: true,
+                BedMode: bedMode,
+                MaxIterations: bedMode == 3 ? 25 : 15));
+
+            var calculated = await Task.Run(() => GroundCalculationService.CalculateSitePasternak(b, options));
+            if (!IsLoaded) return;
+            var current = GroundSiteBundle.Load(_vm.GroundDb, _siteId)!;
+            if (calculated.Count > 0 && calculated[0].Result.InputSnapshotJson != GroundCalculationService.Snapshot(current, calculated[0].Report.Options))
+                throw new GroundInputException("GroundCalcStale");
+
+            foreach (var (res, _) in calculated)
+                _vm.GroundDb.InsertGroundCalcResult(res);
+
+            _vm.MarkDirty();
+            _vm.RefreshGroundTree();
+            var sample = calculated[0].Report.Coupled!;
+            SitePasternakStatusText.Foreground = sample.Converged
+                ? System.Windows.Media.Brushes.Teal
+                : System.Windows.Media.Brushes.DarkOrange;
+            SitePasternakStatusText.Text = string.Format(
+                Loc.S("GroundCalcSiteDone"),
+                calculated.Count,
+                sample.OuterIterations,
+                sample.OuterResidual,
+                Loc.S(sample.Converged ? "GroundCalcPass" : "GroundCalcFail"));
+        }
+        catch (GroundInputException ex)
+        {
+            SitePasternakStatusText.Foreground = System.Windows.Media.Brushes.DarkOrange;
+            SitePasternakStatusText.Text = Loc.S(ex.Issue.MessageKey);
+        }
+        catch (Exception ex)
+        {
+            SitePasternakStatusText.Foreground = System.Windows.Media.Brushes.DarkOrange;
+            SitePasternakStatusText.Text = ex.Message;
+        }
+        finally
+        {
+            RunSitePasternakBtn.IsEnabled = true;
         }
     }
 }

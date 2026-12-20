@@ -43,6 +43,11 @@
                      <StackPanel Margin="0,0,10,6" Width="82"><TextBlock Text="{DynamicResource GroundColHcf}"/><TextBox x:Name="HcfBox"/></StackPanel>
                      <StackPanel Margin="0,0,10,6" Width="100"><TextBlock Text="{DynamicResource GroundColYcf}"/><TextBox x:Name="YcfBox"/></StackPanel>
                   </WrapPanel>
+                  <TextBlock Text="{DynamicResource GroundCalcPlateSectionHeader}" Foreground="DimGray" Margin="0,4,0,4"/>
+                  <WrapPanel>
+                     <StackPanel Margin="0,0,10,6" Width="100"><TextBlock Text="{DynamicResource GroundCalcPlateE}"/><TextBox x:Name="PlateEPropBox"/></StackPanel>
+                     <StackPanel Margin="0,0,10,6" Width="70"><TextBlock Text="{DynamicResource GroundCalcNu}"/><TextBox x:Name="PlateNuPropBox" Text="0.2"/></StackPanel>
+                  </WrapPanel>
                   <DockPanel Margin="0,10,0,6">
                      <Button DockPanel.Dock="Right" Style="{StaticResource GroundButton}" Content="{StaticResource GroundIconSave}"
                              ToolTip="{DynamicResource GroundSave}" Click="SaveGeometry_Click"/>
@@ -257,6 +262,22 @@
                      <TextBlock Text="{DynamicResource GroundCalcNu}"/><TextBox x:Name="PlateNu" Width="42" Text="0.2" Margin="4,0,10,0"/>
                      <TextBlock Text="{DynamicResource GroundCalcGrid}"/><TextBox x:Name="SoilGrid" Width="40" Text="11" Margin="4,0,10,0"/>
                      <TextBlock Text="{DynamicResource GroundCalcPadding}"/><TextBox x:Name="SoilPad" Width="40" Text="6" Margin="4,0,10,0"/>
+                  </WrapPanel>
+                  <WrapPanel Margin="4" VerticalAlignment="Center">
+                     <CheckBox x:Name="AllowLiftOffCheck" Content="{DynamicResource GroundCalcAllowLiftOff}" IsChecked="True" VerticalAlignment="Center" Margin="0,0,12,4"/>
+                     <CheckBox x:Name="IterateReactionsCheck" Content="{DynamicResource GroundCalcIterate}" VerticalAlignment="Center" Margin="0,0,12,4"
+                               Checked="IterateOptionsChanged" Unchecked="IterateOptionsChanged"/>
+                     <CheckBox x:Name="CoupledNeighborsCheck" Content="{DynamicResource GroundCalcCoupledNeighbors}" VerticalAlignment="Center" Margin="0,0,12,4" IsEnabled="False"/>
+                  </WrapPanel>
+                  <WrapPanel x:Name="IterateParamsPanel" Margin="4" VerticalAlignment="Center" IsEnabled="False">
+                     <TextBlock Text="{DynamicResource GroundCalcBedMode}" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                     <ComboBox x:Name="BedModeBox" SelectedIndex="0" MinWidth="170" Margin="0,0,10,0">
+                        <ComboBoxItem Content="{DynamicResource GroundCalcBedMode2}"/>
+                        <ComboBoxItem Content="{DynamicResource GroundCalcBedMode3}"/>
+                     </ComboBox>
+                     <TextBlock Text="{DynamicResource GroundCalcMaxIter}" VerticalAlignment="Center"/><TextBox x:Name="MaxIterBox" Width="38" Text="15" Margin="4,0,10,0"/>
+                     <TextBlock Text="{DynamicResource GroundCalcTol}" VerticalAlignment="Center"/><TextBox x:Name="TolBox" Width="54" Text="0.001" Margin="4,0,10,0"/>
+                     <TextBlock Text="{DynamicResource GroundCalcRelax}" VerticalAlignment="Center"/><TextBox x:Name="RelaxBox" Width="42" Text="0.6" Margin="4,0,0,0"/>
                   </WrapPanel>
                </StackPanel>
                <TextBlock x:Name="CalcMessage" TextWrapping="Wrap" Margin="4" Foreground="DarkOrange"/>

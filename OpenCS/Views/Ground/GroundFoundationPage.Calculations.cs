@@ -24,6 +24,15 @@ public partial class GroundFoundationPage
         TabStrength.IsEnabled = CalcKindBox.SelectedIndex == 0;
     }
 
+    void IterateOptionsChanged(object sender, RoutedEventArgs e)
+    {
+        if (IterateParamsPanel == null || CoupledNeighborsCheck == null) return;
+        bool on = IterateReactionsCheck.IsChecked == true;
+        CoupledNeighborsCheck.IsEnabled = on;
+        if (!on) CoupledNeighborsCheck.IsChecked = false;
+        IterateParamsPanel.IsEnabled = on;
+    }
+
     async void Calculate_Click(object sender, RoutedEventArgs e)
     {
         RunGroundCalc.IsEnabled = false;
@@ -50,10 +59,25 @@ public partial class GroundFoundationPage
             {
                 double? Read(TextBox box) => string.IsNullOrWhiteSpace(box.Text) ? null :
                     ParseOpt(box.Text) is double d && double.IsFinite(d) ? d : throw new GroundInputException("GroundCalcGeometry");
+                bool allowLiftOff = AllowLiftOffCheck.IsChecked == true;
+                bool iterate = IterateReactionsCheck.IsChecked == true;
+                bool coupled = iterate && CoupledNeighborsCheck.IsChecked == true;
+                int bedMode = iterate && BedModeBox.SelectedIndex == 1 ? 3 : 2;
+                int maxIter = ParseI(MaxIterBox.Text, -1);
+                double tol = Read(TolBox) ?? -1;
+                double relax = Read(RelaxBox) ?? -1;
                 settings = settings with
                 {
                     Grid = ParseI(SoilGrid.Text, -1),
-                    Pasternak = new(Read(Bed1), Read(Bed2), Read(PlateE), Read(PlateNu) ?? .2, Read(PlateH), Read(SoilPad) ?? 6)
+                    Pasternak = new(
+                        Read(Bed1), Read(Bed2), Read(PlateE), Read(PlateNu) ?? .2, Read(PlateH), Read(SoilPad) ?? 6,
+                        AllowLiftOff: allowLiftOff,
+                        IterateReactions: iterate,
+                        CoupledNeighbors: coupled,
+                        BedMode: bedMode,
+                        MaxIterations: iterate ? maxIter : 15,
+                        Tolerance: iterate ? tol : 1e-3,
+                        Relaxation: iterate ? relax : 0.6)
                 };
             }
             var (result, calculated) = await Task.Run(() => GroundCalculationService.Calculate(b, _foundationId, kind, settings));
@@ -106,7 +130,15 @@ public partial class GroundFoundationPage
                 Bed1.Text = p.C1?.ToString() ?? ""; Bed2.Text = p.C2?.ToString() ?? "";
                 PlateE.Text = p.PlateEMPa?.ToString() ?? ""; PlateH.Text = p.Thickness?.ToString() ?? "";
                 PlateNu.Text = p.PlateNu.ToString(); SoilGrid.Text = data.Options.Grid.ToString(); SoilPad.Text = p.Padding.ToString();
-                PlotKind.ItemsSource = new[] { "Wmm", "ContactKpa", "BackgroundMm", "C1", "C2", "MeshView" }
+                AllowLiftOffCheck.IsChecked = p.AllowLiftOff;
+                IterateReactionsCheck.IsChecked = p.IterateReactions;
+                CoupledNeighborsCheck.IsChecked = p.CoupledNeighbors;
+                BedModeBox.SelectedIndex = p.BedMode == 3 ? 1 : 0;
+                MaxIterBox.Text = p.MaxIterations.ToString(CultureInfo.InvariantCulture);
+                TolBox.Text = p.Tolerance.ToString(CultureInfo.InvariantCulture);
+                RelaxBox.Text = p.Relaxation.ToString(CultureInfo.InvariantCulture);
+                IterateOptionsChanged(this, new RoutedEventArgs());
+                PlotKind.ItemsSource = new[] { "Wmm", "ContactKpa", "BackgroundMm", "GapMm", "C1", "C2", "MeshView" }
                     .Select(k => Loc.S("GroundCalc" + k)).ToArray();
                 PlotKind.Visibility = Visibility.Visible;
                 PlotKind.SelectedIndex = 0;
@@ -148,15 +180,16 @@ public partial class GroundFoundationPage
     void DrawBed(PasternakReport mesh, double width, double height)
     {
         int mode = PlotKind.SelectedIndex;
+        bool plateOnly = mode is 1 or 3;
         var nodes = mesh.Nodes;
-        var cells = mesh.Cells.Where(t => mode != 1 || t.Plate).ToArray();
-        var visible = nodes.Where(t => mode != 1 || t.Area > 0).ToArray();
+        var cells = mesh.Cells.Where(t => !plateOnly || t.Plate).ToArray();
+        var visible = nodes.Where(t => !plateOnly || t.Area > 0).ToArray();
         double x = visible.Min(p => p.X), y = visible.Max(p => p.Y);
         double scale = Math.Min((width - 4) / (visible.Max(p => p.X) - x), (height - 4) / (y - visible.Min(p => p.Y)));
         Point P(int i) => new((nodes[i].X - x) * scale, (y - nodes[i].Y) * scale);
-        double Value(int i) => mode switch { 1 => nodes[i].ContactKpa ?? 0, 2 => nodes[i].BackgroundMm, _ => nodes[i].Wmm };
-        double min = mode == 3 ? cells.Min(t => t.C1) : mode == 4 ? cells.Min(t => t.C2) : nodes.Select((_, i) => i).Where(i => mode != 1 || nodes[i].Area > 0).Min(Value);
-        double max = mode == 3 ? cells.Max(t => t.C1) : mode == 4 ? cells.Max(t => t.C2) : nodes.Select((_, i) => i).Where(i => mode != 1 || nodes[i].Area > 0).Max(Value);
+        double Value(int i) => mode switch { 1 => nodes[i].ContactKpa ?? 0, 2 => nodes[i].BackgroundMm, 3 => nodes[i].GapMm, _ => nodes[i].Wmm };
+        double min = mode == 4 ? cells.Min(t => t.C1) : mode == 5 ? cells.Min(t => t.C2) : nodes.Select((_, i) => i).Where(i => !plateOnly || nodes[i].Area > 0).Min(Value);
+        double max = mode == 4 ? cells.Max(t => t.C1) : mode == 5 ? cells.Max(t => t.C2) : nodes.Select((_, i) => i).Where(i => !plateOnly || nodes[i].Area > 0).Max(Value);
         var drawing = new DrawingGroup();
         var edges = new HashSet<(int, int)>();
         void Edge(int a, int b)
@@ -171,8 +204,8 @@ public partial class GroundFoundationPage
             foreach (var t in cells)
             {
                 if (t.Plate) { Edge(t.A, t.B); Edge(t.B, t.C); Edge(t.C, t.A); }
-                double v = mode switch { 3 => t.C1, 4 => t.C2, _ => (Value(t.A) + Value(t.B) + Value(t.C)) / 3 };
-                var brush = mode == 5 ? (t.Plate ? Brushes.SkyBlue : Brushes.LightGray) :
+                double v = mode switch { 4 => t.C1, 5 => t.C2, _ => (Value(t.A) + Value(t.B) + Value(t.C)) / 3 };
+                var brush = mode == 6 ? (t.Plate ? Brushes.SkyBlue : Brushes.LightGray) :
                     palette[max > min ? Math.Clamp((int)(100 * (v - min) / (max - min)), 0, 100) : 50];
                 var path = new StreamGeometry();
                 using (var ctx = path.Open())
@@ -180,14 +213,14 @@ public partial class GroundFoundationPage
                     ctx.BeginFigure(P(t.A), true, true);
                     ctx.LineTo(P(t.B), true, false); ctx.LineTo(P(t.C), true, false);
                 }
-                dc.DrawGeometry(brush, new Pen(mode == 5 ? Brushes.SlateGray : brush, .55), path);
+                dc.DrawGeometry(brush, new Pen(mode == 6 ? Brushes.SlateGray : brush, .55), path);
             }
             var border = new Pen(Brushes.Black, 1.3);
             foreach (var (a, b) in edges) dc.DrawLine(border, P(a), P(b));
         }
         drawing.Freeze();
         Plot.Children.Add(new Image { Source = new DrawingImage(drawing) });
-        Legend.Text = mode == 5 ? Loc.S("GroundCalcMeshView") : string.Format(Loc.S("GroundCalcScale"), PlotKind.SelectedItem, min, max);
+        Legend.Text = mode == 6 ? Loc.S("GroundCalcMeshView") : string.Format(Loc.S("GroundCalcScale"), PlotKind.SelectedItem, min, max);
     }
 
     void DrawCalculation()
