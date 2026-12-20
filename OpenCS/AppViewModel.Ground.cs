@@ -48,8 +48,8 @@ namespace OpenCS
             foreach (var root in GroundTreeBuilder.BuildRoots(db, expanded))
                 GroundTreeRoots.Add(root);
 
-            if (CurrentGroundSiteId is null && GroundTreeRoots.Count > 0)
-                CurrentGroundSiteId = GroundTreeRoots[0].SiteId;
+            if (!GroundTreeRoots.Any(s => s.SiteId == CurrentGroundSiteId))
+                CurrentGroundSiteId = GroundTreeRoots.FirstOrDefault()?.SiteId;
         }
 
         /// <summary>Создаёт новую площадку (с «Сооружением 1») и открывает её страницу.</summary>
@@ -133,19 +133,17 @@ namespace OpenCS
         /// <summary>Импортирует скважины из DXF в указанную или первую площадку.</summary>
         public void ImportGroundDxf(int? siteId)
         {
-            var targetId = siteId ?? db.GetGroundSites().FirstOrDefault()?.Id;
-            if (targetId is null)
-            {
-                targetId = new GroundProjectService(db).CreateSite().Id;
-            }
             var path = FileDialogService.OpenFile(Loc.S("GroundFilterDxf"), Loc.S("GroundImportDxf"));
             if (string.IsNullOrWhiteSpace(path)) return;
             try
             {
-                var added = new GroundCadService(db).ImportBores(targetId.Value, path);
+                var targetId = siteId ?? db.GetGroundSites().FirstOrDefault()?.Id ?? new GroundProjectService(db).CreateSite().Id;
+                var added = new GroundCadService(db).ImportBores(targetId, path);
                 CurrentGroundSiteId = targetId;
                 MarkDirty();
                 RefreshGroundTree();
+                if (CurrentPage is Views.Ground.GroundSitePage page) page.Reload();
+                if (CurrentPage is Views.Ground.GroundBoresPage bores) bores.Reload();
                 LogService.Info(string.Format(Loc.S("GroundLblImportedBores"), added));
             }
             catch (Exception ex)

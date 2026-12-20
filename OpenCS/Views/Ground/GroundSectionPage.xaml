@@ -9,12 +9,12 @@
             <TextBox x:Name="NameBox" Width="120" Margin="0,0,8,0"/>
             <TextBlock Text="{DynamicResource GroundLblStepM}" VerticalAlignment="Center" Margin="4,0"/>
             <TextBox x:Name="StepBox" Width="60" Text="2.0" Margin="0,0,8,0"/>
-            <Button Content="{DynamicResource GroundByAllBores}" Click="ByAllBores_Click" Padding="6,2"/>
-            <Button Content="{DynamicResource GroundRebuild}" Click="Rebuild_Click" Padding="6,2"/>
-            <Button Content="{DynamicResource GroundSave}" Click="Save_Click" Padding="6,2"/>
+            <Button Style="{StaticResource GroundButton}" Content="{StaticResource GroundIconBore}" ToolTip="{DynamicResource GroundByAllBores}" Click="ByAllBores_Click"/>
+            <Button Style="{StaticResource GroundButton}" Content="{StaticResource CmdIcon_Refresh}" ToolTip="{DynamicResource GroundRebuild}" Click="Rebuild_Click"/>
+            <Button Style="{StaticResource GroundButton}" Content="{StaticResource GroundIconSave}" ToolTip="{DynamicResource GroundSave}" Click="Save_Click"/>
             <Separator/>
-            <Button Content="{DynamicResource GroundExportCsv}" Click="ExportCsv_Click" Padding="6,2"/>
-            <Button Content="{DynamicResource GroundExportDxf}" Click="ExportDxf_Click" Padding="6,2"/>
+            <Button Style="{StaticResource GroundButton}" Content="{StaticResource GroundIconExportCsv}" ToolTip="{DynamicResource GroundExportCsv}" Click="ExportCsv_Click"/>
+            <Button Style="{StaticResource GroundButton}" Content="{StaticResource GroundIconExportDxf}" ToolTip="{DynamicResource GroundExportDxf}" Click="ExportDxf_Click"/>
          </ToolBar>
       </ToolBarTray>
 
@@ -27,8 +27,8 @@
 
          <DockPanel Grid.Row="0">
             <StackPanel DockPanel.Dock="Right" Margin="4,0,0,0">
-               <Button Content="{DynamicResource GroundAddPoint}" Click="AddPoint_Click" Padding="6,2" Margin="0,0,0,4"/>
-               <Button Content="{DynamicResource GroundDelete}" Click="DeletePoint_Click" Padding="6,2"/>
+               <Button Style="{StaticResource GroundButton}" Content="{StaticResource CmdIcon_CreateNode}" ToolTip="{DynamicResource GroundAddPoint}" Click="AddPoint_Click" Margin="0,0,0,4"/>
+               <Button Style="{StaticResource GroundButton}" Content="{StaticResource CmdIcon_Delete}" ToolTip="{DynamicResource GroundDelete}" Click="DeletePoint_Click"/>
             </StackPanel>
             <DataGrid x:Name="PointsGrid" AutoGenerateColumns="False" CanUserAddRows="False">
                <DataGrid.Columns>

@@ -8,16 +8,16 @@
    <DockPanel Margin="4">
       <ToolBarTray DockPanel.Dock="Top" Margin="0,0,0,4">
          <ToolBar>
-            <Button Content="{DynamicResource GroundAddIge}" Click="Add_Click" Padding="6,2"/>
-            <Button Content="{DynamicResource GroundDelete}" Click="Delete_Click" Padding="6,2"/>
+            <Button Style="{StaticResource GroundButton}" Content="{StaticResource GroundIconPlusIge}" ToolTip="{DynamicResource GroundAddIge}" Click="Add_Click"/>
+            <Button Style="{StaticResource GroundButton}" Content="{StaticResource CmdIcon_Delete}" ToolTip="{DynamicResource GroundDelete}" Click="Delete_Click"/>
             <Separator/>
-            <ComboBox x:Name="PresetCombo" Width="160" DisplayMemberPath="Name" Margin="2,0"/>
-            <Button Content="{DynamicResource GroundPresetApply}" Click="ApplyPreset_Click" Padding="6,2"/>
+            <ComboBox x:Name="PresetCombo" Width="160" Margin="2,0"/>
+            <Button Style="{StaticResource GroundButton}" Content="{StaticResource GroundIconPreset}" ToolTip="{DynamicResource GroundPresetApply}" Click="ApplyPreset_Click"/>
             <Separator/>
-            <Button Content="{DynamicResource GroundImportCsv}" Click="ImportCsv_Click" Padding="6,2"/>
-            <Button Content="{DynamicResource GroundExportCsv}" Click="ExportCsv_Click" Padding="6,2"/>
+            <Button Style="{StaticResource GroundButton}" Content="{StaticResource GroundIconImportCsv}" ToolTip="{DynamicResource GroundImportCsv}" Click="ImportCsv_Click"/>
+            <Button Style="{StaticResource GroundButton}" Content="{StaticResource GroundIconExportCsv}" ToolTip="{DynamicResource GroundExportCsv}" Click="ExportCsv_Click"/>
             <Separator/>
-            <Button Content="{DynamicResource GroundSave}" Click="Save_Click" Padding="8,2"/>
+            <Button Style="{StaticResource GroundButton}" Content="{StaticResource GroundIconSave}" ToolTip="{DynamicResource GroundSave}" Click="Save_Click"/>
          </ToolBar>
       </ToolBarTray>
 

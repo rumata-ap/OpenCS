@@ -11,21 +11,21 @@
          <TextBlock Text="Y:" VerticalAlignment="Center" Margin="0,0,3,0"/>
          <TextBox x:Name="YBox" Width="60" Margin="0,0,8,0"/>
          <TextBlock Text="Z:" VerticalAlignment="Center" Margin="0,0,3,0"/>
-         <TextBox x:Name="ZTopBox" Width="64" Margin="0,0,8,0" LostFocus="BoreHeader_LostFocus"/>
+         <TextBox x:Name="ZTopBox" Width="64" Margin="0,0,8,0" TextChanged="BoreHeader_TextChanged"/>
          <TextBlock Text="{DynamicResource GroundLblWl}" VerticalAlignment="Center" Margin="0,0,3,0"/>
-         <TextBox x:Name="WlBox" Width="64" Margin="0,0,8,0" LostFocus="BoreHeader_LostFocus"/>
+         <TextBox x:Name="WlBox" Width="64" Margin="0,0,8,0" TextChanged="BoreHeader_TextChanged"/>
       </WrapPanel>
 
       <ToolBarTray DockPanel.Dock="Top" Margin="0,0,0,4">
          <ToolBar>
-            <Button Content="{DynamicResource GroundAddLayer}" Click="AddLayer_Click" Padding="6,2"/>
-            <Button Content="{DynamicResource GroundDelete}" Click="DeleteLayer_Click" Padding="6,2"/>
+            <Button Style="{StaticResource GroundButton}" Content="{StaticResource GroundIconPlusIge}" ToolTip="{DynamicResource GroundAddLayer}" Click="AddLayer_Click"/>
+            <Button Style="{StaticResource GroundButton}" Content="{StaticResource CmdIcon_Delete}" ToolTip="{DynamicResource GroundDelete}" Click="DeleteLayer_Click"/>
             <Separator/>
             <RadioButton x:Name="ModeDepthRadio" Content="{DynamicResource GroundLayerModeDepth}" IsChecked="True" Checked="Mode_Changed" Margin="4,0"/>
             <RadioButton x:Name="ModeThickRadio" Content="{DynamicResource GroundLayerModeThickness}" Checked="Mode_Changed" Margin="4,0"/>
             <RadioButton x:Name="ModeElevRadio" Content="{DynamicResource GroundLayerModeElevation}" Checked="Mode_Changed" Margin="4,0"/>
             <Separator/>
-            <Button Content="{DynamicResource GroundSave}" Click="Save_Click" Padding="8,2"/>
+            <Button Style="{StaticResource GroundButton}" Content="{StaticResource GroundIconSave}" ToolTip="{DynamicResource GroundSave}" Click="Save_Click"/>
          </ToolBar>
       </ToolBarTray>
 

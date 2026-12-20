@@ -24,7 +24,12 @@ public partial class GroundIgesPage : UserControl
         _vm = vm;
         _siteId = siteId;
         GroundTypeCol.ItemsSource = Sp22GroundTypes.All;
-        PresetCombo.ItemsSource = IgePresets.All;
+        for (int i = 0; i < IgePresets.All.Count; i++)
+        {
+            var item = new ComboBoxItem { Tag = IgePresets.All[i] };
+            item.SetResourceReference(ContentControl.ContentProperty, $"GroundPreset{i}");
+            PresetCombo.Items.Add(item);
+        }
         PresetCombo.SelectedIndex = 0;
         IgesGrid.ItemsSource = _iges;
         Load(selectIgeId);
@@ -115,7 +120,7 @@ public partial class GroundIgesPage : UserControl
     void ApplyPreset_Click(object sender, RoutedEventArgs e)
     {
         GroundGridHelper.CommitEdits(IgesGrid);
-        if (IgesGrid.SelectedItem is not GroundIge ige || PresetCombo.SelectedItem is not IgePreset preset)
+        if (IgesGrid.SelectedItem is not GroundIge ige || PresetCombo.SelectedItem is not ComboBoxItem { Tag: IgePreset preset })
             return;
         new GroundProjectService(_vm.GroundDb).ApplyIgePreset(ige, preset);
         GroundGridHelper.SafeRefresh(IgesGrid);

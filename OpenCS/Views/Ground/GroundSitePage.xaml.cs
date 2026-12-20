@@ -68,12 +68,6 @@ public partial class GroundSitePage : UserControl
     }
 
     void FitView_Click(object sender, RoutedEventArgs e) => PlanView.FitToView();
-    void ClickInterp_Changed(object sender, RoutedEventArgs e) => PlanView.IsClickInterpolateEnabled = ClickInterpToggle.IsChecked == true;
-    void ShowFoundations_Changed(object sender, RoutedEventArgs e) => PlanView.ShowFoundations = ShowFoundationsToggle.IsChecked == true;
-    void ImportSld_Click(object sender, RoutedEventArgs e) => _vm.ImportGroundSld();
-    void ExportSld_Click(object sender, RoutedEventArgs e) => _vm.ExportGroundSld(_siteId);
-    void ImportDxf_Click(object sender, RoutedEventArgs e) { _vm.ImportGroundDxf(_siteId); Reload(); }
-
     void AddBore_Click(object sender, RoutedEventArgs e)
     {
         var next = _vm.GroundDb.GetGroundBores(_siteId, false).Select(b => b.Num).DefaultIfEmpty(0).Max() + 1;

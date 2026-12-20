@@ -126,6 +126,9 @@ public sealed class GroundSldService(DatabaseService db)
             || bundle.PilesByFoundation.Values.Any(p => p.Count > 0))
             keys.Add("GroundSldLossFoundations");
 
+        if (bundle.AllFoundations.Any(SldMesh.IsImported))
+            keys.Add("GroundSldLossMeshEdits");
+
         if (bundle.LoadsByFoundation.Values.Any(list =>
                 list.Count > 1
                 || list.Any(l => Math.Abs(l.Mx) > 1e-9 || Math.Abs(l.My) > 1e-9 || Math.Abs(l.Qx) > 1e-9 || Math.Abs(l.Qy) > 1e-9)))

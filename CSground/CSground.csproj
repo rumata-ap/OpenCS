@@ -9,6 +9,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="NetTopologySuite" Version="2.5.0" />
     <InternalsVisibleTo Include="CSground.Tests" />
   </ItemGroup>
 

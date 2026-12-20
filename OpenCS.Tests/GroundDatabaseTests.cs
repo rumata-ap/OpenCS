@@ -56,12 +56,12 @@ public sealed class GroundDatabaseTests : IDisposable
     }
 
     [Fact]
-    public void NewDatabase_HasSchemaVersion110AndAll11GroundTables()
+    public void NewDatabase_HasSchemaVersion111AndAll11GroundTables()
     {
         var dbPath = PathOf("fresh.ocs");
         using (var db = new DatabaseService(dbPath))
         {
-            Assert.Equal(110, DatabaseService.SchemaVersion);
+            Assert.Equal(111, DatabaseService.SchemaVersion);
             db.LoadAll();
             Assert.Empty(db.GroundSites);
         }
@@ -104,6 +104,47 @@ public sealed class GroundDatabaseTests : IDisposable
 
         foreach (var t in GroundTables)
             Assert.True(TableExists(dbPath, t), $"После миграции v109→v110 отсутствует {t}");
+    }
+
+    [Fact]
+    public void GroundBoundary_MigratesLegacyRowsAndPersistsOpening()
+    {
+        var path = PathOf("opening.ocs");
+        int sid, id;
+        using (var db = new DatabaseService(path))
+        {
+            sid = db.InsertGroundSite(new GroundSite { Num = 1 });
+            id = db.InsertGroundStructure(new GroundStructure { SiteId = sid, Num = 1 });
+            db.ReplaceGroundPlanningVertices(id, [new GroundPlanningVertex { Z = 110 }]);
+        }
+        SqliteConnection.ClearAllPools();
+        using (var conn = new SqliteConnection($"Data Source={path}"))
+        {
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "ALTER TABLE ground_planning_vertices DROP COLUMN ring_index; UPDATE settings SET value_json='110' WHERE key='schema_version'";
+            cmd.ExecuteNonQuery();
+        }
+        using (var db = new DatabaseService(path))
+        {
+            var old = Assert.Single(StructureVertex.Combine(db.GetGroundPlanningVertices(id)));
+            Assert.Equal(110, old.Red);
+            Assert.Null(old.Black);
+            Assert.Equal(0, old.RingIndex);
+            var vertices = new List<StructureVertex>();
+            foreach (var (ring, x, y) in new[] { (0,0,0),(0,5,0),(0,5,4),(0,0,4),(1,1,1),(1,2,1),(1,2,2),(1,1,2) })
+                vertices.Add(new() { RingIndex = ring, X = x, Y = y, Red = 100 + x, Black = 110 + y });
+            db.ReplaceGroundPlanningVertices(id, vertices.SelectMany(v => v.Split()).ToList());
+        }
+        using var reopened = new DatabaseService(path);
+        var rows = StructureVertex.Combine(reopened.GetGroundPlanningVerticesBySite(sid));
+        Assert.Equal(8, rows.Count);
+        Assert.Equal(8, reopened.GetGroundPlanningCountsBySite(sid)[id]);
+        Assert.Equal(19, StructureVertex.Boundary(rows)!.Area);
+        Assert.Equal(102, rows[5].Red);
+        Assert.Equal(111, rows[5].Black);
+        rows[5].X = 7;
+        Assert.Null(StructureVertex.Boundary(rows));
     }
 
     [Fact]

@@ -2,6 +2,13 @@ namespace OpenCS.Utilites
 {
     public partial class DatabaseService
     {
+        /// <summary>Контур 0 — внешний, положительные номера — отверстия. Старые вершины сохраняются.</summary>
+        void MigrateV111()
+        {
+            if (!ColumnExists("ground_planning_vertices", "ring_index"))
+                MigExec("ALTER TABLE ground_planning_vertices ADD COLUMN ring_index INTEGER NOT NULL DEFAULT 0");
+        }
+
         /// <summary>Миграция v110: создание 11 таблиц подсистемы «Грунт» (ground_*).</summary>
         void MigrateV110()
         {

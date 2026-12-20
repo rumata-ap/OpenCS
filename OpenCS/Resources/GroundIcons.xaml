@@ -1,0 +1,432 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+   <ResourceDictionary.MergedDictionaries>
+      <ResourceDictionary Source="FemIconPalette.xaml"/>
+   </ResourceDictionary.MergedDictionaries>
+   <DataTemplate x:Key="GroundActionImage">
+      <Image Width="19" Height="19" Source="{Binding}" SnapsToDevicePixels="True"/>
+   </DataTemplate>
+   <Style x:Key="GroundButton" TargetType="Button" BasedOn="{StaticResource {x:Static ToolBar.ButtonStyleKey}}">
+      <Setter Property="ContentTemplate" Value="{StaticResource GroundActionImage}"/>
+      <Setter Property="Padding" Value="5,4"/>
+      <Setter Property="Margin" Value="1,0"/>
+      <Setter Property="AutomationProperties.Name" Value="{Binding ToolTip, RelativeSource={RelativeSource Self}}"/>
+      <Setter Property="ToolTipService.InitialShowDelay" Value="250"/>
+      <Style.Triggers>
+         <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45"/></Trigger>
+      </Style.Triggers>
+   </Style>
+   <Style x:Key="GroundToggleButton" TargetType="ToggleButton" BasedOn="{StaticResource {x:Static ToolBar.ToggleButtonStyleKey}}">
+      <Setter Property="ContentTemplate" Value="{StaticResource GroundActionImage}"/>
+      <Setter Property="Padding" Value="5,4"/>
+      <Setter Property="Margin" Value="1,0"/>
+      <Setter Property="AutomationProperties.Name" Value="{Binding ToolTip, RelativeSource={RelativeSource Self}}"/>
+      <Setter Property="ToolTipService.InitialShowDelay" Value="250"/>
+      <Style.Triggers>
+         <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45"/></Trigger>
+      </Style.Triggers>
+   </Style>
+   <!-- Общая сетка 16 × 16. У команд добавления и обмена своя метка поверх пиктограммы объекта. -->
+   <DrawingGroup x:Key="GroundShapeSite">
+      <GeometryDrawing Brush="{StaticResource FemIconTealLight}" Geometry="M1,4 L6,1.8 10,4 15,2 V12 L10,14 6,12 1,14 Z M6,2 V12 M10,4 V14">
+         <GeometryDrawing.Pen><Pen Brush="{StaticResource FemIconTeal}" Thickness="1.15" LineJoin="Round"/></GeometryDrawing.Pen>
+      </GeometryDrawing>
+      <GeometryDrawing Brush="{StaticResource FemIconOrange}" Geometry="M12,6 A3,3 0 1 0 6,6 Q6,8 9,11 Q12,8 12,6 Z">
+         <GeometryDrawing.Pen><Pen Brush="{StaticResource FemIconBlueDark}" Thickness="1.15" LineJoin="Round"/></GeometryDrawing.Pen>
+      </GeometryDrawing>
+      <GeometryDrawing Brush="White" Geometry="M10,6 A1,1 0 1 1 8,6 A1,1 0 1 1 10,6"/>
+   </DrawingGroup>
+   <DrawingGroup x:Key="GroundShapeIge">
+      <GeometryDrawing Brush="{StaticResource FemIconOrangeLight}" Geometry="M1,10 L8,7 15,10 8,14 Z">
+         <GeometryDrawing.Pen><Pen Brush="{StaticResource FemIconOrange}" Thickness="1.15" LineJoin="Round"/></GeometryDrawing.Pen>
+      </GeometryDrawing>
+      <GeometryDrawing Brush="{StaticResource FemIconTealLight}" Geometry="M1,7 L8,4 15,7 8,11 Z">
+         <GeometryDrawing.Pen><Pen Brush="{StaticResource FemIconTeal}" Thickness="1.15" LineJoin="Round"/></GeometryDrawing.Pen>
+      </GeometryDrawing>
+      <GeometryDrawing Brush="{StaticResource FemIconBlueLight}" Geometry="M1,4 L8,1 15,4 8,8 Z">
+         <GeometryDrawing.Pen><Pen Brush="{StaticResource FemIconBlue}" Thickness="1.15" LineJoin="Round"/></GeometryDrawing.Pen>
+      </GeometryDrawing>
+   </DrawingGroup>
+   <DrawingGroup x:Key="GroundShapeBore">
+      <GeometryDrawing Brush="{StaticResource FemIconOrangeLight}" Geometry="M5.5,1.5 H8.5 V14.5 H5.5 Z"/>
+      <GeometryDrawing Brush="{StaticResource FemIconTeal}" Geometry="M5.5,6 H8.5 V10 H5.5 Z"/>
+      <GeometryDrawing Geometry="M1,1.5 H15 M5.5,1.5 V14.5 H8.5 V1.5 M2,5.5 H4 M2,8.5 H4 M2,11.5 H4 M2,14.5 H4">
+         <GeometryDrawing.Pen><Pen Brush="{StaticResource FemIconBlueDark}" Thickness="1" LineJoin="Round"/></GeometryDrawing.Pen>
+      </GeometryDrawing>
+      <GeometryDrawing Brush="{StaticResource FemIconBlue}" Geometry="M10,4 H15 L12.5,7 Z M10,7.5 H15 V8.5 H10 Z"/>
+   </DrawingGroup>
+   <DrawingGroup x:Key="GroundShapeSection">
+      <GeometryDrawing Brush="{StaticResource FemIconOrangeLight}" Geometry="M1,5 L6,3 11,5 15,2 V14 H1 Z">
+         <GeometryDrawing.Pen><Pen Brush="{StaticResource FemIconOrange}" Thickness="1.15" LineJoin="Round"/></GeometryDrawing.Pen>
+      </GeometryDrawing>
+      <GeometryDrawing Brush="{StaticResource FemIconTealLight}" Geometry="M1,9 L6,7 11,10 15,8 V14 H1 Z">
+         <GeometryDrawing.Pen><Pen Brush="{StaticResource FemIconTeal}" Thickness="1.15" LineJoin="Round"/></GeometryDrawing.Pen>
+      </GeometryDrawing>
+      <GeometryDrawing Geometry="M4,2 V13 M12,1 V13">
+         <GeometryDrawing.Pen><Pen Brush="{StaticResource FemIconBlueDark}" Thickness="1.15" LineJoin="Round"/></GeometryDrawing.Pen>
+      </GeometryDrawing>
+   </DrawingGroup>
+   <DrawingGroup x:Key="GroundShapeStructure">
+      <GeometryDrawing Brush="{StaticResource FemIconBlueLight}" Geometry="M2,14 V5 L9,1 14,4 V14 Z M2,5 L8,8 14,4 M8,8 V14">
+         <GeometryDrawing.Pen><Pen Brush="{StaticResource FemIconBlueDark}" Thickness="1.15" LineJoin="Round"/></GeometryDrawing.Pen>
+      </GeometryDrawing>
+      <GeometryDrawing Geometry="M4,8 V11 M6,9 V12 M11,8 V11">
+         <GeometryDrawing.Pen><Pen Brush="{StaticResource FemIconBlue}" Thickness="1.15" LineJoin="Round"/></GeometryDrawing.Pen>
+      </GeometryDrawing>
+   </DrawingGroup>
+   <DrawingGroup x:Key="GroundShapePlanning">
+      <GeometryDrawing Brush="{StaticResource FemIconTealLight}" Geometry="M2,5 L10,2 14,6 11,13 3,12 Z">
+         <GeometryDrawing.Pen><Pen Brush="{StaticResource FemIconTeal}" Thickness="1.15" LineJoin="Round"/></GeometryDrawing.Pen>
+      </GeometryDrawing>
+      <GeometryDrawing Geometry="M2,5 L14,6 3,12 M10,2 L11,13">
+         <GeometryDrawing.Pen><Pen Brush="{StaticResource FemIconRed}" Thickness="1.15" LineJoin="Round"/></GeometryDrawing.Pen>
+      </GeometryDrawing>
+      <GeometryDrawing Brush="{StaticResource FemIconBlueDark}" Geometry="M1,4 H4 V7 H1 Z M9,1 H12 V4 H9 Z M12,5 H15 V8 H12 Z M10,12 H13 V15 H10 Z M2,11 H5 V14 H2 Z"/>
+   </DrawingGroup>
+   <DrawingGroup x:Key="GroundShapeColumn">
+      <GeometryDrawing Brush="{StaticResource FemIconBlueLight}" Geometry="M1,10 H15 V14 H1 Z M4,7 H12 V10 H4 Z M6,1 H10 V7 H6 Z">
+         <GeometryDrawing.Pen><Pen Brush="{StaticResource FemIconBlueDark}" Thickness="1.15" LineJoin="Round"/></GeometryDrawing.Pen>
+      </GeometryDrawing>
+      <GeometryDrawing Geometry="M2,14 H14">
+         <GeometryDrawing.Pen><Pen Brush="{StaticResource FemIconBlue}" Thickness="1.15" LineJoin="Round"/></GeometryDrawing.Pen>
+      </GeometryDrawing>
+   </DrawingGroup>
+   <DrawingGroup x:Key="GroundShapeStrip">
+      <GeometryDrawing Brush="{StaticResource FemIconTealLight}" Geometry="M1,10 L11,4 15,6 V9 L5,15 1,13 Z M1,10 L5,12 15,6 M5,12 V15">
+         <GeometryDrawing.Pen><Pen Brush="{StaticResource FemIconTeal}" Thickness="1.15" LineJoin="Round"/></GeometryDrawing.Pen>
+      </GeometryDrawing>
+      <GeometryDrawing Brush="{StaticResource FemIconBlueLight}" Geometry="M3,10 V6 L12,1 V5 Z">
+         <GeometryDrawing.Pen><Pen Brush="{StaticResource FemIconBlueDark}" Thickness="1.15" LineJoin="Round"/></GeometryDrawing.Pen>
+      </GeometryDrawing>
+   </DrawingGroup>
+   <DrawingGroup x:Key="GroundShapeRaft">
+      <GeometryDrawing Brush="{StaticResource FemIconBlueLight}" Geometry="M1,7 L9,3 15,6 V9 L7,13 1,10 Z M1,7 L7,10 15,6 M7,10 V13">
+         <GeometryDrawing.Pen><Pen Brush="{StaticResource FemIconIndigo}" Thickness="1.15" LineJoin="Round"/></GeometryDrawing.Pen>
+      </GeometryDrawing>
+   </DrawingGroup>
+   <DrawingGroup x:Key="GroundShapePile">
+      <GeometryDrawing Brush="{StaticResource FemIconOrangeLight}" Geometry="M3,6 H5 V13 L4,15 3,13 Z M7,6 H9 V13 L8,15 7,13 Z M11,6 H13 V13 L12,15 11,13 Z">
+         <GeometryDrawing.Pen><Pen Brush="{StaticResource FemIconOrange}" Thickness="1.15" LineJoin="Round"/></GeometryDrawing.Pen>
+      </GeometryDrawing>
+      <GeometryDrawing Brush="{StaticResource FemIconBlueLight}" Geometry="M1,3 H15 V7 H1 Z">
+         <GeometryDrawing.Pen><Pen Brush="{StaticResource FemIconBlueDark}" Thickness="1.15" LineJoin="Round"/></GeometryDrawing.Pen>
+      </GeometryDrawing>
+   </DrawingGroup>
+   <DrawingGroup x:Key="GroundShapeMesh">
+      <GeometryDrawing Brush="{StaticResource FemIconTealLight}" Geometry="M1,2 H15 V14 H1 Z M1,2 L15,14 M1,14 L15,2 M8,2 V14 M1,8 H15">
+         <GeometryDrawing.Pen><Pen Brush="{StaticResource FemIconTeal}" Thickness="1.15" LineJoin="Round"/></GeometryDrawing.Pen>
+      </GeometryDrawing>
+   </DrawingGroup>
+   <DrawingGroup x:Key="GroundShapeSave">
+      <GeometryDrawing Brush="{StaticResource FemIconBlueLight}" Geometry="M2,1.5 H11 L14,4.5 V14.5 H2 Z">
+         <GeometryDrawing.Pen><Pen Brush="{StaticResource FemIconBlueDark}" Thickness="1.15" LineJoin="Round"/></GeometryDrawing.Pen>
+      </GeometryDrawing>
+      <GeometryDrawing Brush="White" Geometry="M5,2 V6 H11 V2 Z M4,14 V9 H12 V14 Z">
+         <GeometryDrawing.Pen><Pen Brush="{StaticResource FemIconBlueDark}" Thickness="1.15" LineJoin="Round"/></GeometryDrawing.Pen>
+      </GeometryDrawing>
+      <GeometryDrawing Brush="{StaticResource FemIconBlue}" Geometry="M9,2 H10 V5 H9 Z"/>
+   </DrawingGroup>
+   <DrawingGroup x:Key="GroundShapePick">
+      <GeometryDrawing Geometry="M12,6 A5,5 0 1 1 2,6 A5,5 0 1 1 12,6 M7,0 V4 M1,6 H5">
+         <GeometryDrawing.Pen><Pen Brush="{StaticResource FemIconTeal}" Thickness="1.15" LineJoin="Round"/></GeometryDrawing.Pen>
+      </GeometryDrawing>
+      <GeometryDrawing Brush="{StaticResource FemIconBlueLight}" Geometry="M7,6 L15,10 12,11 14,14 12,15 10,12 8,14 Z">
+         <GeometryDrawing.Pen><Pen Brush="{StaticResource FemIconBlueDark}" Thickness="1.15" LineJoin="Round"/></GeometryDrawing.Pen>
+      </GeometryDrawing>
+   </DrawingGroup>
+   <DrawingGroup x:Key="GroundShapeHole">
+      <GeometryDrawing Brush="{StaticResource FemIconBlueLight}" Geometry="M1,2 H15 V14 H1 Z M5,5 H11 V11 H5 Z">
+         <GeometryDrawing.Pen><Pen Brush="{StaticResource FemIconBlue}" Thickness="1.15" LineJoin="Round"/></GeometryDrawing.Pen>
+      </GeometryDrawing>
+      <GeometryDrawing Geometry="M12,9 V15 M9,12 H15">
+         <GeometryDrawing.Pen><Pen Brush="{StaticResource FemIconGreen}" Thickness="1.15" LineJoin="Round"/></GeometryDrawing.Pen>
+      </GeometryDrawing>
+   </DrawingGroup>
+   <DrawingGroup x:Key="GroundShapePreset">
+      <GeometryDrawing Brush="{StaticResource FemIconOrangeLight}" Geometry="M1,2 H10 V12 H1 Z M3,5 H8 M3,8 H6">
+         <GeometryDrawing.Pen><Pen Brush="{StaticResource FemIconOrange}" Thickness="1.15" LineJoin="Round"/></GeometryDrawing.Pen>
+      </GeometryDrawing>
+      <GeometryDrawing Geometry="M5,11 L8,14 15,6">
+         <GeometryDrawing.Pen><Pen Brush="{StaticResource FemIconGreen}" Thickness="1.15" LineJoin="Round"/></GeometryDrawing.Pen>
+      </GeometryDrawing>
+   </DrawingGroup>
+   <DrawingGroup x:Key="GroundShapeCsv">
+      <GeometryDrawing Brush="{StaticResource FemIconTealLight}" Geometry="M1,1 H12 V13 H1 Z M1,4 H12 M1,8 H12 M5,1 V13">
+         <GeometryDrawing.Pen><Pen Brush="{StaticResource FemIconTeal}" Thickness="1.15" LineJoin="Round"/></GeometryDrawing.Pen>
+      </GeometryDrawing>
+   </DrawingGroup>
+   <DrawingGroup x:Key="GroundShapeDxf">
+      <GeometryDrawing Brush="{StaticResource FemIconBlueLight}" Geometry="M1,1 H11 V13 H1 Z M2,9 L5,4 10,9 Z">
+         <GeometryDrawing.Pen><Pen Brush="{StaticResource FemIconBlue}" Thickness="1.15" LineJoin="Round"/></GeometryDrawing.Pen>
+      </GeometryDrawing>
+   </DrawingGroup>
+   <DrawingGroup x:Key="GroundShapeSld">
+      <GeometryDrawing Brush="{StaticResource FemIconOrangeLight}" Geometry="M1,1 H11 V13 H1 Z M1,5 L6,4 11,6 M1,9 L5,7 11,9">
+         <GeometryDrawing.Pen><Pen Brush="{StaticResource FemIconOrange}" Thickness="1.15" LineJoin="Round"/></GeometryDrawing.Pen>
+      </GeometryDrawing>
+   </DrawingGroup>
+   <DrawingGroup x:Key="GroundShapePlus">
+      <GeometryDrawing Brush="{StaticResource FemIconGreen}" Geometry="M8,12 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0">
+         <GeometryDrawing.Pen><Pen Brush="White" Thickness="1.15" LineJoin="Round"/></GeometryDrawing.Pen>
+      </GeometryDrawing>
+      <GeometryDrawing Geometry="M9.6,12 H14.4 M12,9.6 V14.4">
+         <GeometryDrawing.Pen><Pen Brush="White" Thickness="1.15" LineJoin="Round"/></GeometryDrawing.Pen>
+      </GeometryDrawing>
+   </DrawingGroup>
+   <DrawingGroup x:Key="GroundShapeImport">
+      <GeometryDrawing Brush="{StaticResource FemIconGreen}" Geometry="M8,11 H10 V6 H14 V11 H16 L12,16 Z">
+         <GeometryDrawing.Pen><Pen Brush="White" Thickness="1.15" LineJoin="Round"/></GeometryDrawing.Pen>
+      </GeometryDrawing>
+   </DrawingGroup>
+   <DrawingGroup x:Key="GroundShapeExport">
+      <GeometryDrawing Brush="{StaticResource FemIconBlue}" Geometry="M8,10 H10 V15 H14 V10 H16 L12,5 Z">
+         <GeometryDrawing.Pen><Pen Brush="White" Thickness="1.15" LineJoin="Round"/></GeometryDrawing.Pen>
+      </GeometryDrawing>
+   </DrawingGroup>
+   <DrawingImage x:Key="GroundIconSite">
+      <DrawingImage.Drawing>
+         <DrawingGroup>
+            <GeometryDrawing Brush="Transparent" Geometry="M0,0 H16 V16 H0 Z"/>
+            <StaticResource ResourceKey="GroundShapeSite"/>
+         </DrawingGroup>
+      </DrawingImage.Drawing>
+   </DrawingImage>
+   <DrawingImage x:Key="GroundIconPlusSite">
+      <DrawingImage.Drawing>
+         <DrawingGroup>
+            <GeometryDrawing Brush="Transparent" Geometry="M0,0 H16 V16 H0 Z"/>
+            <StaticResource ResourceKey="GroundShapeSite"/>
+            <StaticResource ResourceKey="GroundShapePlus"/>
+         </DrawingGroup>
+      </DrawingImage.Drawing>
+   </DrawingImage>
+   <DrawingImage x:Key="GroundIconIge">
+      <DrawingImage.Drawing>
+         <DrawingGroup>
+            <GeometryDrawing Brush="Transparent" Geometry="M0,0 H16 V16 H0 Z"/>
+            <StaticResource ResourceKey="GroundShapeIge"/>
+         </DrawingGroup>
+      </DrawingImage.Drawing>
+   </DrawingImage>
+   <DrawingImage x:Key="GroundIconPlusIge">
+      <DrawingImage.Drawing>
+         <DrawingGroup>
+            <GeometryDrawing Brush="Transparent" Geometry="M0,0 H16 V16 H0 Z"/>
+            <StaticResource ResourceKey="GroundShapeIge"/>
+            <StaticResource ResourceKey="GroundShapePlus"/>
+         </DrawingGroup>
+      </DrawingImage.Drawing>
+   </DrawingImage>
+   <DrawingImage x:Key="GroundIconBore">
+      <DrawingImage.Drawing>
+         <DrawingGroup>
+            <GeometryDrawing Brush="Transparent" Geometry="M0,0 H16 V16 H0 Z"/>
+            <StaticResource ResourceKey="GroundShapeBore"/>
+         </DrawingGroup>
+      </DrawingImage.Drawing>
+   </DrawingImage>
+   <DrawingImage x:Key="GroundIconPlusBore">
+      <DrawingImage.Drawing>
+         <DrawingGroup>
+            <GeometryDrawing Brush="Transparent" Geometry="M0,0 H16 V16 H0 Z"/>
+            <StaticResource ResourceKey="GroundShapeBore"/>
+            <StaticResource ResourceKey="GroundShapePlus"/>
+         </DrawingGroup>
+      </DrawingImage.Drawing>
+   </DrawingImage>
+   <DrawingImage x:Key="GroundIconSection">
+      <DrawingImage.Drawing>
+         <DrawingGroup>
+            <GeometryDrawing Brush="Transparent" Geometry="M0,0 H16 V16 H0 Z"/>
+            <StaticResource ResourceKey="GroundShapeSection"/>
+         </DrawingGroup>
+      </DrawingImage.Drawing>
+   </DrawingImage>
+   <DrawingImage x:Key="GroundIconPlusSection">
+      <DrawingImage.Drawing>
+         <DrawingGroup>
+            <GeometryDrawing Brush="Transparent" Geometry="M0,0 H16 V16 H0 Z"/>
+            <StaticResource ResourceKey="GroundShapeSection"/>
+            <StaticResource ResourceKey="GroundShapePlus"/>
+         </DrawingGroup>
+      </DrawingImage.Drawing>
+   </DrawingImage>
+   <DrawingImage x:Key="GroundIconStructure">
+      <DrawingImage.Drawing>
+         <DrawingGroup>
+            <GeometryDrawing Brush="Transparent" Geometry="M0,0 H16 V16 H0 Z"/>
+            <StaticResource ResourceKey="GroundShapeStructure"/>
+         </DrawingGroup>
+      </DrawingImage.Drawing>
+   </DrawingImage>
+   <DrawingImage x:Key="GroundIconPlanning">
+      <DrawingImage.Drawing>
+         <DrawingGroup>
+            <GeometryDrawing Brush="Transparent" Geometry="M0,0 H16 V16 H0 Z"/>
+            <StaticResource ResourceKey="GroundShapePlanning"/>
+         </DrawingGroup>
+      </DrawingImage.Drawing>
+   </DrawingImage>
+   <DrawingImage x:Key="GroundIconColumn">
+      <DrawingImage.Drawing>
+         <DrawingGroup>
+            <GeometryDrawing Brush="Transparent" Geometry="M0,0 H16 V16 H0 Z"/>
+            <StaticResource ResourceKey="GroundShapeColumn"/>
+         </DrawingGroup>
+      </DrawingImage.Drawing>
+   </DrawingImage>
+   <DrawingImage x:Key="GroundIconPlusColumn">
+      <DrawingImage.Drawing>
+         <DrawingGroup>
+            <GeometryDrawing Brush="Transparent" Geometry="M0,0 H16 V16 H0 Z"/>
+            <StaticResource ResourceKey="GroundShapeColumn"/>
+            <StaticResource ResourceKey="GroundShapePlus"/>
+         </DrawingGroup>
+      </DrawingImage.Drawing>
+   </DrawingImage>
+   <DrawingImage x:Key="GroundIconStrip">
+      <DrawingImage.Drawing>
+         <DrawingGroup>
+            <GeometryDrawing Brush="Transparent" Geometry="M0,0 H16 V16 H0 Z"/>
+            <StaticResource ResourceKey="GroundShapeStrip"/>
+         </DrawingGroup>
+      </DrawingImage.Drawing>
+   </DrawingImage>
+   <DrawingImage x:Key="GroundIconPlusStrip">
+      <DrawingImage.Drawing>
+         <DrawingGroup>
+            <GeometryDrawing Brush="Transparent" Geometry="M0,0 H16 V16 H0 Z"/>
+            <StaticResource ResourceKey="GroundShapeStrip"/>
+            <StaticResource ResourceKey="GroundShapePlus"/>
+         </DrawingGroup>
+      </DrawingImage.Drawing>
+   </DrawingImage>
+   <DrawingImage x:Key="GroundIconRaft">
+      <DrawingImage.Drawing>
+         <DrawingGroup>
+            <GeometryDrawing Brush="Transparent" Geometry="M0,0 H16 V16 H0 Z"/>
+            <StaticResource ResourceKey="GroundShapeRaft"/>
+         </DrawingGroup>
+      </DrawingImage.Drawing>
+   </DrawingImage>
+   <DrawingImage x:Key="GroundIconPlusRaft">
+      <DrawingImage.Drawing>
+         <DrawingGroup>
+            <GeometryDrawing Brush="Transparent" Geometry="M0,0 H16 V16 H0 Z"/>
+            <StaticResource ResourceKey="GroundShapeRaft"/>
+            <StaticResource ResourceKey="GroundShapePlus"/>
+         </DrawingGroup>
+      </DrawingImage.Drawing>
+   </DrawingImage>
+   <DrawingImage x:Key="GroundIconPile">
+      <DrawingImage.Drawing>
+         <DrawingGroup>
+            <GeometryDrawing Brush="Transparent" Geometry="M0,0 H16 V16 H0 Z"/>
+            <StaticResource ResourceKey="GroundShapePile"/>
+         </DrawingGroup>
+      </DrawingImage.Drawing>
+   </DrawingImage>
+   <DrawingImage x:Key="GroundIconPlusPile">
+      <DrawingImage.Drawing>
+         <DrawingGroup>
+            <GeometryDrawing Brush="Transparent" Geometry="M0,0 H16 V16 H0 Z"/>
+            <StaticResource ResourceKey="GroundShapePile"/>
+            <StaticResource ResourceKey="GroundShapePlus"/>
+         </DrawingGroup>
+      </DrawingImage.Drawing>
+   </DrawingImage>
+   <DrawingImage x:Key="GroundIconMesh">
+      <DrawingImage.Drawing>
+         <DrawingGroup>
+            <GeometryDrawing Brush="Transparent" Geometry="M0,0 H16 V16 H0 Z"/>
+            <StaticResource ResourceKey="GroundShapeMesh"/>
+         </DrawingGroup>
+      </DrawingImage.Drawing>
+   </DrawingImage>
+   <DrawingImage x:Key="GroundIconSave">
+      <DrawingImage.Drawing>
+         <DrawingGroup>
+            <GeometryDrawing Brush="Transparent" Geometry="M0,0 H16 V16 H0 Z"/>
+            <StaticResource ResourceKey="GroundShapeSave"/>
+         </DrawingGroup>
+      </DrawingImage.Drawing>
+   </DrawingImage>
+   <DrawingImage x:Key="GroundIconPick">
+      <DrawingImage.Drawing>
+         <DrawingGroup>
+            <GeometryDrawing Brush="Transparent" Geometry="M0,0 H16 V16 H0 Z"/>
+            <StaticResource ResourceKey="GroundShapePick"/>
+         </DrawingGroup>
+      </DrawingImage.Drawing>
+   </DrawingImage>
+   <DrawingImage x:Key="GroundIconHole">
+      <DrawingImage.Drawing>
+         <DrawingGroup>
+            <GeometryDrawing Brush="Transparent" Geometry="M0,0 H16 V16 H0 Z"/>
+            <StaticResource ResourceKey="GroundShapeHole"/>
+         </DrawingGroup>
+      </DrawingImage.Drawing>
+   </DrawingImage>
+   <DrawingImage x:Key="GroundIconPreset">
+      <DrawingImage.Drawing>
+         <DrawingGroup>
+            <GeometryDrawing Brush="Transparent" Geometry="M0,0 H16 V16 H0 Z"/>
+            <StaticResource ResourceKey="GroundShapePreset"/>
+         </DrawingGroup>
+      </DrawingImage.Drawing>
+   </DrawingImage>
+   <DrawingImage x:Key="GroundIconImportCsv">
+      <DrawingImage.Drawing>
+         <DrawingGroup>
+            <GeometryDrawing Brush="Transparent" Geometry="M0,0 H16 V16 H0 Z"/>
+            <StaticResource ResourceKey="GroundShapeCsv"/>
+            <StaticResource ResourceKey="GroundShapeImport"/>
+         </DrawingGroup>
+      </DrawingImage.Drawing>
+   </DrawingImage>
+   <DrawingImage x:Key="GroundIconExportCsv">
+      <DrawingImage.Drawing>
+         <DrawingGroup>
+            <GeometryDrawing Brush="Transparent" Geometry="M0,0 H16 V16 H0 Z"/>
+            <StaticResource ResourceKey="GroundShapeCsv"/>
+            <StaticResource ResourceKey="GroundShapeExport"/>
+         </DrawingGroup>
+      </DrawingImage.Drawing>
+   </DrawingImage>
+   <DrawingImage x:Key="GroundIconImportDxf">
+      <DrawingImage.Drawing>
+         <DrawingGroup>
+            <GeometryDrawing Brush="Transparent" Geometry="M0,0 H16 V16 H0 Z"/>
+            <StaticResource ResourceKey="GroundShapeDxf"/>
+            <StaticResource ResourceKey="GroundShapeImport"/>
+         </DrawingGroup>
+      </DrawingImage.Drawing>
+   </DrawingImage>
+   <DrawingImage x:Key="GroundIconExportDxf">
+      <DrawingImage.Drawing>
+         <DrawingGroup>
+            <GeometryDrawing Brush="Transparent" Geometry="M0,0 H16 V16 H0 Z"/>
+            <StaticResource ResourceKey="GroundShapeDxf"/>
+            <StaticResource ResourceKey="GroundShapeExport"/>
+         </DrawingGroup>
+      </DrawingImage.Drawing>
+   </DrawingImage>
+   <DrawingImage x:Key="GroundIconImportSld">
+      <DrawingImage.Drawing>
+         <DrawingGroup>
+            <GeometryDrawing Brush="Transparent" Geometry="M0,0 H16 V16 H0 Z"/>
+            <StaticResource ResourceKey="GroundShapeSld"/>
+            <StaticResource ResourceKey="GroundShapeImport"/>
+         </DrawingGroup>
+      </DrawingImage.Drawing>
+   </DrawingImage>
+   <DrawingImage x:Key="GroundIconExportSld">
+      <DrawingImage.Drawing>
+         <DrawingGroup>
+            <GeometryDrawing Brush="Transparent" Geometry="M0,0 H16 V16 H0 Z"/>
+            <StaticResource ResourceKey="GroundShapeSld"/>
+            <StaticResource ResourceKey="GroundShapeExport"/>
+         </DrawingGroup>
+      </DrawingImage.Drawing>
+   </DrawingImage>
+</ResourceDictionary>

@@ -10069,8 +10069,22 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="GroundLayerModeDepth">Depth from–to</system:String>
     <system:String x:Key="GroundLayerModeThickness">Thickness</system:String>
     <system:String x:Key="GroundLayerModeElevation">Abs. elevation</system:String>
-    <system:String x:Key="GroundPlanningRed">Red elevations</system:String>
-    <system:String x:Key="GroundPlanningBlack">Black elevations</system:String>
+    <system:String x:Key="GroundPreset0">Fill soil</system:String>
+    <system:String x:Key="GroundPreset1">Sand</system:String>
+    <system:String x:Key="GroundPreset2">Sandy loam</system:String>
+    <system:String x:Key="GroundPreset3">Loam</system:String>
+    <system:String x:Key="GroundPreset4">Clay</system:String>
+    <system:String x:Key="GroundNewHole">+ Opening</system:String>
+    <system:String x:Key="GroundRing">Ring</system:String>
+    <system:String x:Key="GroundRingHint">Ring 0 is the outer boundary. Use a separate number for each opening. Enter vertices in perimeter order. Rings close automatically. New points join the selected ring.</system:String>
+    <system:String x:Key="GroundInvalidRing">Check both elevations and boundaries. Each ring needs at least three vertices without crossings. Openings must lie inside.</system:String>
+    <system:String x:Key="GroundBoundarySummary">Design {0} m    Existing {1} m    Net area {2} m²</system:String>
+    <system:String x:Key="GroundMesh">Raft elements</system:String>
+    <system:String x:Key="GroundCellArea">Area, m²</system:String>
+    <system:String x:Key="GroundCellForce">N, kN</system:String>
+    <system:String x:Key="GroundCellPressure">q, kPa</system:String>
+    <system:String x:Key="GroundPlanningRed">Red elev.</system:String>
+    <system:String x:Key="GroundPlanningBlack">Black elev.</system:String>
     <system:String x:Key="GroundLoadUnitKn">kN / kN·m / kPa</system:String>
     <system:String x:Key="GroundLoadUnitTf">tf / tf·m / tf/m²</system:String>
     <system:String x:Key="GroundTabSiteSettings">Site settings</system:String>
@@ -10095,7 +10109,14 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="GroundLblHeight">Height H (m)</system:String>
     <system:String x:Key="GroundLblNullLevel">Datum 0.000 (m)</system:String>
     <system:String x:Key="GroundLblBasement">Has basement</system:String>
-    <system:String x:Key="GroundLblContourJson">Contour JSON [[x,y], ...]</system:String>
+    <system:String x:Key="GroundNodeSites">Sites</system:String>
+    <system:String x:Key="GroundFootprint">Footing / pile cap outline</system:String>
+    <system:String x:Key="GroundByDimensions">By dimensions</system:String>
+    <system:String x:Key="GroundByVertices">By vertices</system:String>
+    <system:String x:Key="GroundOutlineImported">SLD outline. Coordinates are read-only.</system:String>
+    <system:String x:Key="GroundInsertVertex">Insert vertex after selection</system:String>
+    <system:String x:Key="GroundOutlineArea">Area {0:F2} m²</system:String>
+    <system:String x:Key="GroundOutlineInvalid">Enter at least three vertices without crossings.</system:String>
     <system:String x:Key="GroundLblSp24Props">SP 24 parameters for selected IGE</system:String>
     <system:String x:Key="GroundLblPropK">Coeff. K (kN/m⁴)</system:String>
     <system:String x:Key="GroundLblVoidRatioE0">Void ratio e0</system:String>
@@ -10191,5 +10212,6 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="GroundSldLossPlanning">vertical grading (red/black elevations)</system:String>
     <system:String x:Key="GroundSldLossSections">geological cross-sections</system:String>
     <system:String x:Key="GroundSldLossFoundations">strip/pile foundation types, piles, pile-grid generator settings, and basement</system:String>
+    <system:String x:Key="GroundSldLossMeshEdits">changes to imported raft load totals (original element pressures are exported)</system:String>
     <system:String x:Key="GroundSldLossLoads">additional load cases, moments (Mx/My), and shear forces (Qx/Qy)</system:String>
 </ResourceDictionary>

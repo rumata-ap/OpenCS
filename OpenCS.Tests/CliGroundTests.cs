@@ -80,8 +80,22 @@ public sealed class CliGroundTests : IDisposable
             Assert.Equal(101.0, j.RootElement.GetProperty("zTop").GetDouble(), 3);
         }
 
+        // УГВ не сохраняется в SLD, предупреждение должно содержать рекомендацию.
+        using (var conn = new SqliteConnection($"Data Source={project}"))
+        {
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "UPDATE ground_bores SET wl = 97";
+            cmd.ExecuteNonQuery();
+        }
         var expSld = await Run("ground", "export-sld", project, "--site", "1", "--out", sldOut, "--json");
         Assert.True(expSld.Code == CliExitCode.Ok, expSld.Err);
+        using (var j = JsonDocument.Parse(expSld.Out))
+        {
+            var warning = Assert.Single(j.RootElement.GetProperty("warnings").EnumerateArray()).GetString();
+            Assert.Contains("*.ocs", warning);
+            Assert.Contains(".sld", warning);
+        }
         Assert.Equal(2, SldReader.Read(sldOut).Drills.Count);
 
         var expCsv = await Run("ground", "export-csv", project, "--site", "1", "--kind", "iges", "--out", csvOut, "--json");

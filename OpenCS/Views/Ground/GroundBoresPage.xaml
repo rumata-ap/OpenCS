@@ -5,17 +5,18 @@
    <DockPanel Margin="4">
       <ToolBarTray DockPanel.Dock="Top" Margin="0,0,0,4">
          <ToolBar>
-            <Button Content="{DynamicResource GroundAddBore}" Click="Add_Click" Padding="6,2"/>
-            <Button Content="{DynamicResource GroundDelete}" Click="Delete_Click" Padding="6,2"/>
+            <Button Style="{StaticResource GroundButton}" Content="{StaticResource GroundIconPlusBore}" ToolTip="{DynamicResource GroundAddBore}" Click="Add_Click"/>
+            <Button Style="{StaticResource GroundButton}" Content="{StaticResource CmdIcon_Delete}" ToolTip="{DynamicResource GroundDelete}" Click="Delete_Click"/>
             <Separator/>
-            <Button Content="{DynamicResource GroundImportDxf}" Click="ImportDxf_Click" Padding="6,2"/>
-            <Button Content="{DynamicResource GroundImportCsv}" Click="ImportCsv_Click" Padding="6,2"/>
-            <Button Content="{DynamicResource GroundExportCsv}" Click="ExportCsv_Click" Padding="6,2"/>
+            <Button Style="{StaticResource GroundButton}" Content="{StaticResource GroundIconImportDxf}" ToolTip="{DynamicResource GroundImportDxf}" Click="ImportDxf_Click"/>
+            <Button Style="{StaticResource GroundButton}" Content="{StaticResource GroundIconImportCsv}" ToolTip="{DynamicResource GroundImportCsv}" Click="ImportCsv_Click"/>
+            <Button Style="{StaticResource GroundButton}" Content="{StaticResource GroundIconExportCsv}" ToolTip="{DynamicResource GroundExportCsv}" Click="ExportCsv_Click"/>
             <Separator/>
-            <ToggleButton x:Name="ShowFoundationsToggle" Content="{DynamicResource GroundShowFoundations}" IsChecked="True"
-                          Checked="ShowFoundations_Changed" Unchecked="ShowFoundations_Changed" Padding="6,2"/>
+            <ToggleButton x:Name="MeshToggle" Style="{StaticResource GroundToggleButton}" Content="{StaticResource GroundIconMesh}" ToolTip="{DynamicResource GroundMesh}"
+                          IsEnabled="{Binding IsChecked, ElementName=ShowFoundationsToggle}"/>
+            <ToggleButton x:Name="ShowFoundationsToggle" Style="{StaticResource GroundToggleButton}" Content="{StaticResource FemIcon_Foundation}" ToolTip="{DynamicResource GroundShowFoundations}" IsChecked="True"/>
             <Separator/>
-            <Button Content="{DynamicResource GroundSave}" Click="Save_Click" Padding="8,2"/>
+            <Button Style="{StaticResource GroundButton}" Content="{StaticResource GroundIconSave}" ToolTip="{DynamicResource GroundSave}" Click="Save_Click"/>
          </ToolBar>
       </ToolBarTray>
 
@@ -57,7 +58,9 @@
          </DataGrid>
 
          <GridSplitter Grid.Column="1" Width="4" HorizontalAlignment="Center" VerticalAlignment="Stretch"/>
-         <ctrl:GroundPlanView x:Name="PlanView" Grid.Column="2"/>
+         <ctrl:GroundPlanView x:Name="PlanView"
+                              ShowMesh="{Binding IsChecked, ElementName=MeshToggle}"
+                              ShowFoundations="{Binding IsChecked, ElementName=ShowFoundationsToggle}" Grid.Column="2"/>
       </Grid>
    </DockPanel>
 </UserControl>

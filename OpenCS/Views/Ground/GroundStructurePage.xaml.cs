@@ -3,20 +3,18 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using CSground.Domain;
-using CSground.Geometry;
 using OpenCS.Utilites;
 
 namespace OpenCS.Views.Ground;
 
-/// <summary>Страница сооружения и вертикальной планировки (красные и чёрные отметки + сводка триангуляции).</summary>
+/// <summary>Страница сооружения и вертикальной планировки (замкнутые контуры с двумя отметками в вершинах).</summary>
 public partial class GroundStructurePage : UserControl
 {
     readonly AppViewModel _vm;
     readonly int _siteId;
     readonly int _structureId;
     GroundStructure? _structure;
-    readonly ObservableCollection<GroundPlanningVertex> _red = [];
-    readonly ObservableCollection<GroundPlanningVertex> _black = [];
+    readonly ObservableCollection<StructureVertex> _vertices = [];
 
     public GroundStructurePage(AppViewModel vm, int siteId, int structureId, bool focusPlanning = false)
     {
@@ -24,10 +22,9 @@ public partial class GroundStructurePage : UserControl
         _vm = vm;
         _siteId = siteId;
         _structureId = structureId;
-        RedGrid.ItemsSource = _red;
-        BlackGrid.ItemsSource = _black;
+        PlanGrid.ItemsSource = _vertices;
         Load();
-        if (focusPlanning) PlanTabs.SelectedIndex = 0;
+        if (focusPlanning) PlanGrid.Focus();
         _vm.PropertyChanged += OnVmPropertyChanged;
         Unloaded += (_, _) => _vm.PropertyChanged -= OnVmPropertyChanged;
     }
@@ -51,53 +48,53 @@ public partial class GroundStructurePage : UserControl
         HeightBox.Text = _structure.Height?.ToString(CultureInfo.InvariantCulture) ?? "";
         NullBox.Text = _structure.NullLevel?.ToString(CultureInfo.InvariantCulture) ?? "";
 
-        _red.Clear();
-        _black.Clear();
-        foreach (var v in _vm.GroundDb.GetGroundPlanningVertices(_structureId))
-        {
-            if (v.Kind == GroundPlanningKind.Black) _black.Add(v);
-            else _red.Add(v);
-        }
+        foreach (var v in StructureVertex.Combine(_vm.GroundDb.GetGroundPlanningVertices(_structureId)))
+            _vertices.Add(v);
         UpdateSummary();
     }
+
+    bool Complete => _vertices.All(v => v.Red is double r && double.IsFinite(r)
+        && v.Black is double b && double.IsFinite(b));
 
     void UpdateSummary()
     {
-        var active = PlanTabs.SelectedIndex == 1 ? _black : _red;
-        var mesh = FanTriangulator.Triangulate(
-            active.Select(v => new Point2d(v.X, v.Y)).ToList(),
-            active.Select(v => v.Z).ToList());
-        SummaryText.Text = string.Format(
-            Loc.S("GroundLblTriangSummary"),
-            mesh.Triangles.Count,
-            mesh.MinElevation?.ToString("F2") ?? "-",
-            mesh.MaxElevation?.ToString("F2") ?? "-");
+        static string Range(IEnumerable<double?> values) =>
+            $"{values.Min():F2} … {values.Max():F2}";
+        var boundary = StructureVertex.Boundary(_vertices);
+        SummaryText.Text = _vertices.Count == 0 ? "" : string.Format(Loc.S("GroundBoundarySummary"),
+            Range(_vertices.Select(v => v.Red)), Range(_vertices.Select(v => v.Black)),
+            boundary?.Area.ToString("F2") ?? "—");
+        if (_vertices.Count > 0 && (!Complete || boundary == null))
+            SummaryText.Text += "  " + Loc.S("GroundInvalidRing");
     }
 
-    void AddRed_Click(object sender, RoutedEventArgs e)
+    void AddVertex(int ring)
     {
-        GroundGridHelper.CommitEdits(RedGrid);
-        _red.Add(new GroundPlanningVertex { StructureId = _structureId, Kind = GroundPlanningKind.Red });
+        var row = new StructureVertex { RingIndex = ring };
+        int i = _vertices.ToList().FindLastIndex(v => v.RingIndex == ring);
+        _vertices.Insert(i < 0 ? _vertices.Count : i + 1, row);
+        PlanGrid.SelectedItem = row;
+        PlanGrid.ScrollIntoView(row);
         UpdateSummary();
     }
 
-    void DelRed_Click(object sender, RoutedEventArgs e)
+    void Add_Click(object sender, RoutedEventArgs e)
     {
-        GroundGridHelper.CommitEdits(RedGrid);
-        if (RedGrid.SelectedItem is GroundPlanningVertex v) { _red.Remove(v); UpdateSummary(); }
+        GroundGridHelper.CommitEdits(PlanGrid);
+        AddVertex((PlanGrid.SelectedItem as StructureVertex)?.RingIndex ?? 0);
     }
 
-    void AddBlack_Click(object sender, RoutedEventArgs e)
+    void AddHole_Click(object sender, RoutedEventArgs e)
     {
-        GroundGridHelper.CommitEdits(BlackGrid);
-        _black.Add(new GroundPlanningVertex { StructureId = _structureId, Kind = GroundPlanningKind.Black });
+        GroundGridHelper.CommitEdits(PlanGrid);
+        AddVertex(_vertices.Select(v => v.RingIndex).DefaultIfEmpty().Max() + 1);
+    }
+
+    void Delete_Click(object sender, RoutedEventArgs e)
+    {
+        GroundGridHelper.CommitEdits(PlanGrid);
+        if (PlanGrid.SelectedItem is StructureVertex v) _vertices.Remove(v);
         UpdateSummary();
-    }
-
-    void DelBlack_Click(object sender, RoutedEventArgs e)
-    {
-        GroundGridHelper.CommitEdits(BlackGrid);
-        if (BlackGrid.SelectedItem is GroundPlanningVertex v) { _black.Remove(v); UpdateSummary(); }
     }
 
     void PlanGrid_CellEditEnding(object sender, DataGridCellEditEndingEventArgs e)
@@ -108,16 +105,15 @@ public partial class GroundStructurePage : UserControl
         Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, UpdateSummary);
     }
 
-    void PlanTabs_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (ReferenceEquals(e.Source, PlanTabs))
-            UpdateSummary();
-    }
-
     void Save_Click(object sender, RoutedEventArgs e)
     {
         if (_structure is null) return;
-        GroundGridHelper.CommitEdits(RedGrid, BlackGrid);
+        GroundGridHelper.CommitEdits(PlanGrid);
+        if (_vertices.Count > 0 && (!Complete || StructureVertex.Boundary(_vertices) == null))
+        {
+            MessageBox.Show(Loc.S("GroundInvalidRing"));
+            return;
+        }
         _structure.Name = NameBox.Text.Trim();
         _structure.FlexType = FlexCombo.SelectedIndex == 1 ? 1 : 0;
         _structure.Length = ParseOpt(LenBox.Text);
@@ -125,7 +121,7 @@ public partial class GroundStructurePage : UserControl
         _structure.NullLevel = ParseOpt(NullBox.Text);
         _vm.GroundDb.UpdateGroundStructure(_structure);
 
-        var all = _red.Concat(_black).ToList();
+        var all = _vertices.SelectMany(v => v.Split()).ToList();
         _vm.GroundDb.ReplaceGroundPlanningVertices(_structureId, all);
         _vm.MarkDirty();
         _vm.RefreshGroundTree();

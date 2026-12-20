@@ -91,6 +91,25 @@ public partial class GroundBoreLayersPage : UserControl
     static double? ParseOpt(string? s) =>
         double.TryParse((s ?? "").Trim().Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : null;
 
+    void AddRow(LayerEditRow row)
+    {
+        row.PropertyChanged += (_, e) =>
+        {
+            if (ModeDepthRadio.IsChecked == true && e.PropertyName is nameof(LayerEditRow.DepthFrom) or nameof(LayerEditRow.DepthTo))
+            {
+                int i = _rows.IndexOf(row);
+                if (e.PropertyName == nameof(LayerEditRow.DepthFrom) && i > 0)
+                    _rows[i - 1].DepthTo = row.DepthFrom;
+                if (e.PropertyName == nameof(LayerEditRow.DepthTo) && i >= 0 && i + 1 < _rows.Count)
+                    _rows[i + 1].DepthFrom = row.DepthTo;
+                ScheduleRefreshPreview();
+            }
+            if (e.PropertyName == nameof(LayerEditRow.IgeId))
+                ScheduleRefreshPreview();
+        };
+        _rows.Add(row);
+    }
+
     void Load()
     {
         _iges = _vm.GroundDb.GetGroundIges(_siteId);
@@ -109,7 +128,7 @@ public partial class GroundBoreLayersPage : UserControl
         var src = _bore.Layers.OrderBy(l => l.SortOrder).ToList();
         for (var i = 0; i < mapped.Count; i++)
         {
-            _rows.Add(new LayerEditRow
+            AddRow(new LayerEditRow
             {
                 IgeId = mapped[i].IgeId,
                 DepthFrom = mapped[i].DepthFrom,
@@ -190,7 +209,7 @@ public partial class GroundBoreLayersPage : UserControl
         });
     }
 
-    void BoreHeader_LostFocus(object sender, RoutedEventArgs e) => RefreshPreview();
+    void BoreHeader_TextChanged(object sender, TextChangedEventArgs e) => ScheduleRefreshPreview();
 
     void Mode_Changed(object sender, RoutedEventArgs e)
     {
@@ -214,7 +233,7 @@ public partial class GroundBoreLayersPage : UserControl
         var defaultIge = _iges.FirstOrDefault()?.Id ?? 0;
         var lastDepth = _rows.Count == 0 ? 0.0 : _rows[^1].DepthTo;
         var zTop = ParseD(ZTopBox.Text, 0);
-        _rows.Add(new LayerEditRow
+        AddRow(new LayerEditRow
         {
             IgeId = defaultIge,
             DepthFrom = lastDepth,

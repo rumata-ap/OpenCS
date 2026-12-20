@@ -39,6 +39,31 @@ public class InterpolationTests
     }
 
     [Fact]
+    public void S2_AlternativeMiddleIges_ShareBoundariesAndPreserveThickness()
+    {
+        var (iges, bores) = CreateTwoBores();
+        iges.Add(new GroundIge { Id = 3, Num = 3 });
+        iges.Add(new GroundIge { Id = 4, Num = 4 });
+        bores[0].Layers[1].IgeId = 4;
+        foreach (var b in bores)
+        {
+            var start = b.Layers[1].DepthTo;
+            b.Layers.Add(new GroundBoreLayer { SortOrder = 2, IgeId = 3, DepthFrom = start, DepthTo = start + 7 });
+        }
+
+        var mapped = BoreholeMapper.Map(bores, iges);
+        var layers = InterpolateS2.Evaluate(mapped, 5, 0).Layers;
+        Assert.Equal(new[] { 1, 2, 4, 3 }, layers.Select(l => l.IgeId));
+        Assert.Equal(new[] { 5d, 8d, 11d, 18d }, layers.Select(l => l.DepthTo));
+        for (int i = 1; i < layers.Count; i++)
+        {
+            Assert.Equal(layers[i - 1].AbsBot, layers[i].AbsTop);
+            Assert.Equal(layers[i - 1].DepthTo, layers[i].DepthFrom);
+        }
+        Assert.Equal(new[] { 1, 4, 3 }, InterpolateS2.Evaluate(mapped, 0, 0).Layers.Select(l => l.IgeId));
+    }
+
+    [Fact]
     public void S2_Midpoint_AveragesTopWlAndLayerThickness()
     {
         var (iges, bores) = CreateTwoBores();

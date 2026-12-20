@@ -12,7 +12,7 @@
                <ColumnDefinition Width="*" MinWidth="240"/>
             </Grid.ColumnDefinitions>
 
-            <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto">
+            <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                <StackPanel Margin="4">
                   <WrapPanel>
                      <StackPanel Margin="0,0,10,6" Width="150"><TextBlock Text="{DynamicResource GroundLblName}"/><TextBox x:Name="NameBox"/></StackPanel>
@@ -43,9 +43,44 @@
                      <StackPanel Margin="0,0,10,6" Width="82"><TextBlock Text="{DynamicResource GroundColHcf}"/><TextBox x:Name="HcfBox"/></StackPanel>
                      <StackPanel Margin="0,0,10,6" Width="100"><TextBlock Text="{DynamicResource GroundColYcf}"/><TextBox x:Name="YcfBox"/></StackPanel>
                   </WrapPanel>
-                  <TextBlock Text="{DynamicResource GroundLblContourJson}" Margin="0,4,0,2"/>
-                  <TextBox x:Name="ContourBox" Height="74" TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" FontFamily="Consolas"/>
-                  <Button Content="{DynamicResource GroundSave}" Click="SaveGeometry_Click" Padding="10,4" Margin="0,8,0,0" HorizontalAlignment="Left"/>
+                  <DockPanel Margin="0,10,0,6">
+                     <Button DockPanel.Dock="Right" Style="{StaticResource GroundButton}" Content="{StaticResource GroundIconSave}"
+                             ToolTip="{DynamicResource GroundSave}" Click="SaveGeometry_Click"/>
+                     <TextBlock Text="{DynamicResource GroundFootprint}" VerticalAlignment="Center" FontWeight="SemiBold"/>
+                  </DockPanel>
+                  <WrapPanel x:Name="OutlineModes" Margin="0,0,0,8">
+                     <RadioButton x:Name="RectangleMode" Content="{DynamicResource GroundByDimensions}" Checked="OutlineMode_Changed" Margin="0,0,14,0"/>
+                     <RadioButton x:Name="PolygonMode" Content="{DynamicResource GroundByVertices}" Checked="OutlineMode_Changed"/>
+                  </WrapPanel>
+                  <TextBlock x:Name="ImportedOutline" Text="{DynamicResource GroundOutlineImported}" Visibility="Collapsed"
+                             Foreground="DimGray" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                  <TextBlock x:Name="OutlineArea" Margin="0,0,0,6" Foreground="DimGray" TextWrapping="Wrap"/>
+                  <DockPanel Height="222">
+                     <DockPanel DockPanel.Dock="Left" Width="218" Margin="0,0,8,0" x:Name="OutlineTable">
+                        <StackPanel x:Name="OutlineActions" DockPanel.Dock="Top" Orientation="Horizontal">
+                           <Button Style="{StaticResource GroundButton}" Content="{StaticResource CmdIcon_CreateNode}" ToolTip="{DynamicResource GroundInsertVertex}" Click="AddVertex_Click"/>
+                           <Button Style="{StaticResource GroundButton}" Content="{StaticResource CmdIcon_Delete}" ToolTip="{DynamicResource GroundDelete}" Click="RemoveVertex_Click"/>
+                        </StackPanel>
+                        <DataGrid x:Name="OutlineGrid" CanUserAddRows="False" CanUserDeleteRows="False" CanUserSortColumns="False"
+                                  AutoGenerateColumns="False" SelectionMode="Single" HeadersVisibility="Column" LoadingRow="NumberOutlineRow"
+                                  CellEditEnding="OutlineGrid_CellEditEnding" SelectionChanged="OutlineSelectionChanged">
+                           <DataGrid.Columns>
+                              <DataGridTextColumn Width="38" IsReadOnly="True" Binding="{Binding RelativeSource={RelativeSource AncestorType=DataGridRow}, Path=Header}">
+                                 <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColNum}"/></DataGridTextColumn.Header>
+                              </DataGridTextColumn>
+                              <DataGridTextColumn Width="*" Binding="{Binding X}">
+                                 <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColX}"/></DataGridTextColumn.Header>
+                              </DataGridTextColumn>
+                              <DataGridTextColumn Width="*" Binding="{Binding Y}">
+                                 <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColY}"/></DataGridTextColumn.Header>
+                              </DataGridTextColumn>
+                           </DataGrid.Columns>
+                        </DataGrid>
+                     </DockPanel>
+                     <Border BorderBrush="#CBD5E1" BorderThickness="1" Background="#F8FAFC">
+                        <Canvas x:Name="OutlineCanvas" SizeChanged="OutlineSizeChanged" ClipToBounds="True"/>
+                     </Border>
+                  </DockPanel>
                </StackPanel>
             </ScrollViewer>
 
@@ -59,13 +94,13 @@
          <DockPanel Margin="4">
             <ToolBarTray DockPanel.Dock="Top" Margin="0,0,0,4">
                <ToolBar>
-                  <Button Content="{DynamicResource GroundAddLoad}" Click="AddLoad_Click" Padding="6,2"/>
-                  <Button Content="{DynamicResource GroundDelete}" Click="DeleteLoad_Click" Padding="6,2"/>
+                  <Button Style="{StaticResource GroundButton}" Content="{StaticResource CmdIcon_ForceSetNew}" ToolTip="{DynamicResource GroundAddLoad}" Click="AddLoad_Click"/>
+                  <Button Style="{StaticResource GroundButton}" Content="{StaticResource CmdIcon_Delete}" ToolTip="{DynamicResource GroundDelete}" Click="DeleteLoad_Click"/>
                   <Separator/>
                   <RadioButton x:Name="UnitKnRadio" Content="{DynamicResource GroundLoadUnitKn}" IsChecked="True" Checked="LoadUnit_Changed" Margin="4,0"/>
                   <RadioButton x:Name="UnitTfRadio" Content="{DynamicResource GroundLoadUnitTf}" Checked="LoadUnit_Changed" Margin="4,0"/>
                   <Separator/>
-                  <Button Content="{DynamicResource GroundSave}" Click="SaveLoads_Click" Padding="8,2"/>
+                  <Button Style="{StaticResource GroundButton}" Content="{StaticResource GroundIconSave}" ToolTip="{DynamicResource GroundSave}" Click="SaveLoads_Click"/>
                </ToolBar>
             </ToolBarTray>
             <DataGrid x:Name="LoadsGrid" AutoGenerateColumns="False" CanUserAddRows="False">
@@ -107,8 +142,8 @@
                   <StackPanel Margin="0,0,8,4" Width="60"><TextBlock Text="{DynamicResource GroundLblPileLength}" FontSize="10.5"/><TextBox x:Name="PLenBox" Text="10"/></StackPanel>
                   <StackPanel Margin="0,0,8,4" Width="56"><TextBlock Text="{DynamicResource GroundColSizeA}" FontSize="10.5"/><TextBox x:Name="PSizeABox" Text="0.3"/></StackPanel>
                   <StackPanel Margin="0,0,8,4" Width="56"><TextBlock Text="{DynamicResource GroundColSizeB}" FontSize="10.5"/><TextBox x:Name="PSizeBBox" Text="0.3"/></StackPanel>
-                  <Button Content="{DynamicResource GroundGeneratePiles}" Click="GeneratePiles_Click" VerticalAlignment="Bottom" Padding="6,2" Margin="0,0,6,4"/>
-                  <Button Content="{DynamicResource GroundSavePiles}" Click="SavePiles_Click" VerticalAlignment="Bottom" Padding="6,2" Margin="0,0,0,4"/>
+                  <Button Style="{StaticResource GroundButton}" Content="{StaticResource GroundIconMesh}" ToolTip="{DynamicResource GroundGeneratePiles}" Click="GeneratePiles_Click" VerticalAlignment="Bottom" Margin="0,0,6,4"/>
+                  <Button Style="{StaticResource GroundButton}" Content="{StaticResource GroundIconSave}" ToolTip="{DynamicResource GroundSavePiles}" Click="SavePiles_Click" VerticalAlignment="Bottom" Margin="0,0,0,4"/>
                </WrapPanel>
                <Grid Height="360">
                   <Grid.ColumnDefinitions>
@@ -177,6 +212,30 @@
                </DataGrid.Columns>
             </DataGrid>
          </DockPanel>
+      </TabItem>
+      <TabItem x:Name="MeshTab" Header="{DynamicResource GroundMesh}" Visibility="Collapsed">
+         <DataGrid x:Name="MeshGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" EnableRowVirtualization="True">
+            <DataGrid.Columns>
+               <DataGridTextColumn Binding="{Binding Number}" Width="*">
+                  <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColNum}"/></DataGridTextColumn.Header>
+               </DataGridTextColumn>
+               <DataGridTextColumn Binding="{Binding X, StringFormat=F4}" Width="*">
+                  <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColX}"/></DataGridTextColumn.Header>
+               </DataGridTextColumn>
+               <DataGridTextColumn Binding="{Binding Y, StringFormat=F4}" Width="*">
+                  <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColY}"/></DataGridTextColumn.Header>
+               </DataGridTextColumn>
+               <DataGridTextColumn Binding="{Binding Area, StringFormat=F5}" Width="*">
+                  <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundCellArea}"/></DataGridTextColumn.Header>
+               </DataGridTextColumn>
+               <DataGridTextColumn Binding="{Binding Q, StringFormat=F4}" Width="*">
+                  <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundCellPressure}"/></DataGridTextColumn.Header>
+               </DataGridTextColumn>
+               <DataGridTextColumn Binding="{Binding N, StringFormat=F4}" Width="*">
+                  <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundCellForce}"/></DataGridTextColumn.Header>
+               </DataGridTextColumn>
+            </DataGrid.Columns>
+         </DataGrid>
       </TabItem>
    </TabControl>
 </UserControl>

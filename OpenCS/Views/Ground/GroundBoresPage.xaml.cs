@@ -23,7 +23,7 @@ public partial class GroundBoresPage : UserControl
         Reload();
     }
 
-    void Reload()
+    internal void Reload()
     {
         _bores.Clear();
         foreach (var b in _vm.GroundDb.GetGroundBores(_siteId, false))
@@ -36,7 +36,6 @@ public partial class GroundBoresPage : UserControl
         PlanView.HighlightedBoreId = (BoresGrid.SelectedItem as GroundBore)?.Id;
     }
 
-    void ShowFoundations_Changed(object sender, RoutedEventArgs e) => PlanView.ShowFoundations = ShowFoundationsToggle.IsChecked == true;
 
     void Add_Click(object sender, RoutedEventArgs e)
     {
@@ -73,7 +72,6 @@ public partial class GroundBoresPage : UserControl
     void ImportDxf_Click(object sender, RoutedEventArgs e)
     {
         _vm.ImportGroundDxf(_siteId);
-        Reload();
     }
 
     void ImportCsv_Click(object sender, RoutedEventArgs e)

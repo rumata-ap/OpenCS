@@ -126,59 +126,6 @@ public static class SldSiteMapper
             Name = "Сооружение 1"
         };
 
-        var foundations = new List<GroundFoundation>(doc.Loads.Count);
-        var loads = new List<GroundFoundationLoad>(doc.Loads.Count);
-        for (var i = 0; i < doc.Loads.Count; i++)
-        {
-            var sl = doc.Loads[i];
-            var globalPts = sl.GlobalPoints.Select(p => new Point2d(Math.Round(p.X, 4), Math.Round(p.Y, 4))).ToList();
-            var area = FoundationCentroid.PolygonArea(globalPts);
-            var centroid = globalPts.Count >= 3
-                ? FoundationCentroid.PolygonCentroid(globalPts)
-                : new Point2d(sl.BaseX, sl.BaseY);
-
-            double? b = sl.Width > 0 ? sl.Width : null;
-            double? l = sl.Length > 0 ? sl.Length : null;
-            if (globalPts.Count >= 3)
-            {
-                b = Math.Round(globalPts.Max(p => p.X) - globalPts.Min(p => p.X), 4);
-                l = Math.Round(globalPts.Max(p => p.Y) - globalPts.Min(p => p.Y), 4);
-            }
-
-            var isRaft = globalPts.Count > 4 || area >= 25.0;
-            var fId = sl.Id > 0 ? sl.Id : i + 1;
-
-            var f = new GroundFoundation
-            {
-                Id = fId,
-                Num = i + 1,
-                Name = isRaft ? $"ПФ-{i + 1}" : $"Ф-{i + 1}",
-                Kind = isRaft ? GroundFoundationKind.Raft : GroundFoundationKind.Column,
-                X = centroid.X,
-                Y = centroid.Y,
-                Fl = Math.Round(sl.ZBase, 4),
-                B = b,
-                L = l,
-                ContourJson = SerializeContour(globalPts)
-            };
-            foundations.Add(f);
-
-            if (Math.Abs(sl.Pressure) > 1e-9)
-            {
-                var qKpa = Math.Round(GroundUnits.TfPerM2ToKpa(sl.Pressure), 4);
-                var effArea = area > 1e-6 ? area : (b ?? 0) * (l ?? 0);
-                loads.Add(new GroundFoundationLoad
-                {
-                    FoundationId = fId,
-                    Num = 1,
-                    Name = $"SLD-{sl.Id}",
-                    Q = qKpa,
-                    N = Math.Round(qKpa * effArea, 4),
-                    InFoot = true
-                });
-            }
-        }
-
         var mapped = new SldMappedSite
         {
             Site = new GroundSite
@@ -190,11 +137,10 @@ public static class SldSiteMapper
             Meta = meta,
             Iges = iges,
             Bores = bores,
-            Structure = structure,
-            Foundations = foundations,
-            Loads = loads
+            Structure = structure
         };
 
+        SldMesh.Import(doc.Loads, mapped);
         meta.GeometryFingerprint = ComputeGeometryFingerprint(mapped);
         mapped.Site.SldMetaJson = JsonSerializer.Serialize(meta);
         return mapped;
@@ -329,9 +275,15 @@ public static class SldSiteMapper
             doc.Drills.Add(drill);
         }
 
+        var original = new List<(int Number, SoilLoad Load)>();
         var loadsByFoundation = mapped.Loads.GroupBy(l => l.FoundationId).ToDictionary(g => g.Key, g => g.ToList());
         foreach (var f in mapped.Foundations.OrderBy(f => f.Num))
         {
+            if (SldMesh.Read(f) is { } mesh)
+            {
+                original.AddRange(mesh.Elements.Zip(mesh.Export(f), (e, load) => (e.Number, load)));
+                continue;
+            }
             var contourPts = FoundationCentroid.ParseContour(f.ContourJson)
                 .Select(p => new ContourPoint((float)p.X, (float)p.Y))
                 .ToList();
@@ -371,6 +323,7 @@ public static class SldSiteMapper
             });
         }
 
+        doc.Loads.InsertRange(0, original.OrderBy(item => item.Number).Select(item => item.Load));
         return doc;
     }
 
@@ -416,12 +369,5 @@ public static class SldSiteMapper
                 (float)(x + c.dx * cos - c.dy * sin),
                 (float)(y + c.dx * sin + c.dy * cos)))
             .ToList();
-    }
-
-    static string SerializeContour(IReadOnlyList<Point2d> pts)
-    {
-        if (pts.Count == 0)
-            return "[]";
-        return JsonSerializer.Serialize(pts.Select(p => new[] { p.X, p.Y }));
     }
 }

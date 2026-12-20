@@ -5,16 +5,16 @@
    <DockPanel Margin="4">
       <ToolBarTray DockPanel.Dock="Top" Margin="0,0,0,4">
          <ToolBar>
-            <Button Content="{DynamicResource GroundAddColumn}" Click="AddColumn_Click" Padding="6,2"/>
-            <Button Content="{DynamicResource GroundAddStrip}" Click="AddStrip_Click" Padding="6,2"/>
-            <Button Content="{DynamicResource GroundAddRaft}" Click="AddRaft_Click" Padding="6,2"/>
-            <Button Content="{DynamicResource GroundAddPile}" Click="AddPile_Click" Padding="6,2"/>
+            <Button Style="{StaticResource GroundButton}" Content="{StaticResource GroundIconPlusColumn}" ToolTip="{DynamicResource GroundAddColumn}" Click="AddColumn_Click"/>
+            <Button Style="{StaticResource GroundButton}" Content="{StaticResource GroundIconPlusStrip}" ToolTip="{DynamicResource GroundAddStrip}" Click="AddStrip_Click"/>
+            <Button Style="{StaticResource GroundButton}" Content="{StaticResource GroundIconPlusRaft}" ToolTip="{DynamicResource GroundAddRaft}" Click="AddRaft_Click"/>
+            <Button Style="{StaticResource GroundButton}" Content="{StaticResource GroundIconPlusPile}" ToolTip="{DynamicResource GroundAddPile}" Click="AddPile_Click"/>
             <Separator/>
-            <Button Content="{DynamicResource GroundDuplicate}" Click="Duplicate_Click" Padding="6,2"/>
-            <Button Content="{DynamicResource GroundDelete}" Click="Delete_Click" Padding="6,2"/>
+            <Button Style="{StaticResource GroundButton}" Content="{StaticResource CmdIcon_Duplicate}" ToolTip="{DynamicResource GroundDuplicate}" Click="Duplicate_Click"/>
+            <Button Style="{StaticResource GroundButton}" Content="{StaticResource CmdIcon_Delete}" ToolTip="{DynamicResource GroundDelete}" Click="Delete_Click"/>
             <Separator/>
-            <Button Content="{DynamicResource GroundImportCsv}" Click="ImportCsv_Click" Padding="6,2"/>
-            <Button Content="{DynamicResource GroundExportCsv}" Click="ExportCsv_Click" Padding="6,2"/>
+            <Button Style="{StaticResource GroundButton}" Content="{StaticResource GroundIconImportCsv}" ToolTip="{DynamicResource GroundImportCsv}" Click="ImportCsv_Click"/>
+            <Button Style="{StaticResource GroundButton}" Content="{StaticResource GroundIconExportCsv}" ToolTip="{DynamicResource GroundExportCsv}" Click="ExportCsv_Click"/>
          </ToolBar>
       </ToolBarTray>
 

@@ -672,7 +672,21 @@ namespace OpenCS
 
          void AddItem(string headerKey, Action action)
          {
+            var icon = headerKey switch
+            {
+               "GroundExportSld" => "GroundIconExportSld",
+               "GroundImportDxf" => "GroundIconImportDxf",
+               "GroundAddColumn" => "GroundIconPlusColumn",
+               "GroundAddStrip" => "GroundIconPlusStrip",
+               "GroundAddRaft" => "GroundIconPlusRaft",
+               "GroundAddPile" => "GroundIconPlusPile",
+               "GroundDuplicate" => "CmdIcon_Duplicate",
+               "GroundDelete" => "CmdIcon_Delete",
+               _ => null
+            };
             var mi = new MenuItem { Header = Loc.S(headerKey) };
+            if (icon != null)
+               mi.Icon = new System.Windows.Controls.Image { Width = 16, Height = 16, Source = (System.Windows.Media.ImageSource)FindResource(icon) };
             mi.Click += (_, _) => action();
             menu.Items.Add(mi);
          }

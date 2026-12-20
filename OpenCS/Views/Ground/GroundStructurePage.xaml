@@ -17,55 +17,69 @@
             <TextBox x:Name="HeightBox" Width="64" Margin="0,0,8,0"/>
             <TextBlock Text="{DynamicResource GroundLblNullLevel}" VerticalAlignment="Center" Margin="4,0"/>
             <TextBox x:Name="NullBox" Width="64" Margin="0,0,8,0"/>
-            <Button Content="{DynamicResource GroundSave}" Click="Save_Click" Padding="8,2"/>
+            <Button Style="{StaticResource GroundButton}" Content="{StaticResource GroundIconSave}" ToolTip="{DynamicResource GroundSave}" Click="Save_Click"/>
          </ToolBar>
       </ToolBarTray>
 
       <TextBlock x:Name="SummaryText" DockPanel.Dock="Bottom" Margin="4,4" Foreground="DimGray"/>
 
-      <TabControl x:Name="PlanTabs" SelectionChanged="PlanTabs_SelectionChanged">
-         <TabItem Header="{DynamicResource GroundPlanningRed}">
-            <DockPanel Margin="4">
-               <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,4">
-                  <Button Content="{DynamicResource GroundAddPoint}" Click="AddRed_Click" Padding="6,2" Margin="0,0,4,0"/>
-                  <Button Content="{DynamicResource GroundDelete}" Click="DelRed_Click" Padding="6,2"/>
-               </StackPanel>
-               <DataGrid x:Name="RedGrid" AutoGenerateColumns="False" CanUserAddRows="False" CellEditEnding="PlanGrid_CellEditEnding">
-                  <DataGrid.Columns>
-                     <DataGridTextColumn Binding="{Binding X}" Width="120">
-                        <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColX}"/></DataGridTextColumn.Header>
-                     </DataGridTextColumn>
-                     <DataGridTextColumn Binding="{Binding Y}" Width="120">
-                        <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColY}"/></DataGridTextColumn.Header>
-                     </DataGridTextColumn>
-                     <DataGridTextColumn Binding="{Binding Z}" Width="120">
-                        <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColZ}"/></DataGridTextColumn.Header>
-                     </DataGridTextColumn>
-                  </DataGrid.Columns>
-               </DataGrid>
-            </DockPanel>
-         </TabItem>
-         <TabItem Header="{DynamicResource GroundPlanningBlack}">
-            <DockPanel Margin="4">
-               <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,4">
-                  <Button Content="{DynamicResource GroundAddPoint}" Click="AddBlack_Click" Padding="6,2" Margin="0,0,4,0"/>
-                  <Button Content="{DynamicResource GroundDelete}" Click="DelBlack_Click" Padding="6,2"/>
-               </StackPanel>
-               <DataGrid x:Name="BlackGrid" AutoGenerateColumns="False" CanUserAddRows="False" CellEditEnding="PlanGrid_CellEditEnding">
-                  <DataGrid.Columns>
-                     <DataGridTextColumn Binding="{Binding X}" Width="120">
-                        <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColX}"/></DataGridTextColumn.Header>
-                     </DataGridTextColumn>
-                     <DataGridTextColumn Binding="{Binding Y}" Width="120">
-                        <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColY}"/></DataGridTextColumn.Header>
-                     </DataGridTextColumn>
-                     <DataGridTextColumn Binding="{Binding Z}" Width="120">
-                        <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColZ}"/></DataGridTextColumn.Header>
-                     </DataGridTextColumn>
-                  </DataGrid.Columns>
-               </DataGrid>
-            </DockPanel>
-         </TabItem>
-      </TabControl>
+      <WrapPanel DockPanel.Dock="Top" Margin="4">
+         <Button Style="{StaticResource GroundButton}" Content="{StaticResource CmdIcon_CreateNode}" ToolTip="{DynamicResource GroundAddPoint}" Click="Add_Click"/>
+         <Button Style="{StaticResource GroundButton}" Content="{StaticResource GroundIconHole}" ToolTip="{DynamicResource GroundNewHole}" Click="AddHole_Click" Margin="6,0"/>
+         <Button Style="{StaticResource GroundButton}" Content="{StaticResource CmdIcon_Delete}" ToolTip="{DynamicResource GroundDelete}" Click="Delete_Click"/>
+      </WrapPanel>
+      <TextBlock DockPanel.Dock="Top" Text="{DynamicResource GroundRingHint}" Margin="4" TextWrapping="Wrap"/>
+      <DataGrid x:Name="PlanGrid" AutoGenerateColumns="False" CanUserAddRows="False" CanUserSortColumns="False"
+                CellEditEnding="PlanGrid_CellEditEnding">
+         <DataGrid.Resources>
+            <SolidColorBrush x:Key="RedLevelBrush" Color="#FDE7ED"/>
+            <SolidColorBrush x:Key="BlackLevelBrush" Color="#EEEEEE"/>
+         </DataGrid.Resources>
+         <DataGrid.Columns>
+               <DataGridTextColumn Binding="{Binding RingIndex}" Width="*">
+                  <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundRing}"/></DataGridTextColumn.Header>
+               </DataGridTextColumn>
+               <DataGridTextColumn Binding="{Binding X}" Width="*">
+                  <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColX}"/></DataGridTextColumn.Header>
+               </DataGridTextColumn>
+               <DataGridTextColumn Binding="{Binding Y}" Width="*">
+                  <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColY}"/></DataGridTextColumn.Header>
+               </DataGridTextColumn>
+               <DataGridTextColumn Binding="{Binding Red}" Width="*">
+                  <DataGridTextColumn.HeaderStyle>
+                     <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
+                        <Setter Property="Background" Value="{StaticResource RedLevelBrush}"/>
+                     </Style>
+                  </DataGridTextColumn.HeaderStyle>
+                  <DataGridTextColumn.CellStyle>
+                     <Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
+                        <Style.Triggers>
+                           <Trigger Property="IsSelected" Value="False">
+                              <Setter Property="Background" Value="{StaticResource RedLevelBrush}"/>
+                           </Trigger>
+                        </Style.Triggers>
+                     </Style>
+                  </DataGridTextColumn.CellStyle>
+                  <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundPlanningRed}"/></DataGridTextColumn.Header>
+               </DataGridTextColumn>
+               <DataGridTextColumn Binding="{Binding Black}" Width="*">
+                  <DataGridTextColumn.HeaderStyle>
+                     <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
+                        <Setter Property="Background" Value="{StaticResource BlackLevelBrush}"/>
+                     </Style>
+                  </DataGridTextColumn.HeaderStyle>
+                  <DataGridTextColumn.CellStyle>
+                     <Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
+                        <Style.Triggers>
+                           <Trigger Property="IsSelected" Value="False">
+                              <Setter Property="Background" Value="{StaticResource BlackLevelBrush}"/>
+                           </Trigger>
+                        </Style.Triggers>
+                     </Style>
+                  </DataGridTextColumn.CellStyle>
+                  <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundPlanningBlack}"/></DataGridTextColumn.Header>
+               </DataGridTextColumn>
+         </DataGrid.Columns>
+      </DataGrid>
    </DockPanel>
 </UserControl>

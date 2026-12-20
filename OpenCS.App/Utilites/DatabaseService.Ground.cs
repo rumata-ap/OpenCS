@@ -651,7 +651,7 @@ namespace OpenCS.Utilites
             var list = new List<GroundPlanningVertex>();
             using var cmd = _connection.CreateCommand();
             cmd.CommandText = """
-                SELECT id, structure_id, kind, x, y, z
+                SELECT id, structure_id, kind, x, y, z, ring_index
                 FROM ground_planning_vertices WHERE structure_id = $sid ORDER BY kind, id
                 """;
             cmd.Parameters.AddWithValue("$sid", structureId);
@@ -662,6 +662,7 @@ namespace OpenCS.Utilites
                 {
                     Id = r.GetInt32(0),
                     StructureId = r.GetInt32(1),
+                    RingIndex = r.GetInt32(6),
                     Kind = GroundEnumCodes.ParsePlanningKind(r.GetString(2)),
                     X = r.GetDouble(3),
                     Y = r.GetDouble(4),
@@ -680,10 +681,11 @@ namespace OpenCS.Utilites
                 using var cmd = _connection.CreateCommand();
                 cmd.Transaction = tx;
                 cmd.CommandText = """
-                    INSERT INTO ground_planning_vertices (structure_id, kind, x, y, z)
-                    VALUES ($sid, $kind, $x, $y, $z)
+                    INSERT INTO ground_planning_vertices (structure_id, kind, x, y, z, ring_index)
+                    VALUES ($sid, $kind, $x, $y, $z, $ring)
                     """;
                 cmd.Parameters.AddWithValue("$sid", structureId);
+                cmd.Parameters.AddWithValue("$ring", v.RingIndex);
                 cmd.Parameters.AddWithValue("$kind", v.Kind.ToDbCode());
                 cmd.Parameters.AddWithValue("$x", v.X);
                 cmd.Parameters.AddWithValue("$y", v.Y);
@@ -1108,7 +1110,7 @@ namespace OpenCS.Utilites
             var list = new List<GroundPlanningVertex>();
             using var cmd = _connection.CreateCommand();
             cmd.CommandText = """
-                SELECT v.id, v.structure_id, v.kind, v.x, v.y, v.z
+                SELECT v.id, v.structure_id, v.kind, v.x, v.y, v.z, v.ring_index
                 FROM ground_planning_vertices v
                 JOIN ground_structures s ON s.id = v.structure_id
                 WHERE s.site_id = $siteId
@@ -1122,6 +1124,7 @@ namespace OpenCS.Utilites
                 {
                     Id = r.GetInt32(0),
                     StructureId = r.GetInt32(1),
+                    RingIndex = r.GetInt32(6),
                     Kind = GroundEnumCodes.ParsePlanningKind(r.GetString(2)),
                     X = r.GetDouble(3),
                     Y = r.GetDouble(4),
@@ -1229,11 +1232,16 @@ namespace OpenCS.Utilites
 
         public Dictionary<int, int> GetGroundPlanningCountsBySite(int siteId) =>
             ReadCounts("""
-                SELECT v.structure_id, COUNT(*)
-                FROM ground_planning_vertices v
-                JOIN ground_structures s ON s.id = v.structure_id
-                WHERE s.site_id = $siteId
-                GROUP BY v.structure_id
+                SELECT structure_id, SUM(n)
+                FROM (
+                    SELECT v.structure_id, MAX(COUNT(*) FILTER (WHERE v.kind = 'red'),
+                                               COUNT(*) FILTER (WHERE v.kind = 'black')) AS n
+                    FROM ground_planning_vertices v
+                    JOIN ground_structures s ON s.id = v.structure_id
+                    WHERE s.site_id = $siteId
+                    GROUP BY v.structure_id, v.ring_index, v.x, v.y
+                )
+                GROUP BY structure_id
                 """, "$siteId", siteId);
 
         public Dictionary<int, int> GetGroundFoundationCountsBySite(int siteId) =>

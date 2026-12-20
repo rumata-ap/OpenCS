@@ -4,7 +4,7 @@ namespace CSground.Interpolation;
 
 /// <summary>
 /// Стратегия S2: послойная IDW-интерполяция с нулевой мощностью выклинившихся слоёв.
-/// Для каждого ИГЭ кровля и подошва интерполируются отдельно.
+/// Интерполированные кровли задают порядок, мощности — общие границы соседних слоёв.
 /// </summary>
 public static class InterpolateS2
 {
@@ -83,7 +83,7 @@ public static class InterpolateS2
             }
         }
 
-        // Карты скважин: защита от повторяющегося IgeId в одной скважине (объединяем интервал [minBot, maxTop]).
+        // Карты скважин: защита от повторяющегося IgeId в одной скважине (суммируем мощности без промежуточных чужих слоёв).
         // Используем только скважины с геологией, чтобы пустые скважины (DXF/CSV без слоёв) не схлопывали слои в ноль.
         var bhMaps = new List<BoreholeMap>(geoBoreholes.Count);
         foreach (var b in geoBoreholes)
@@ -98,7 +98,9 @@ public static class InterpolateS2
                     var mergedProps = new Dictionary<string, double>(existing.Props, StringComparer.OrdinalIgnoreCase);
                     foreach (var (k, v) in l.Props)
                         mergedProps.TryAdd(k, v);
-                    present[l.IgeId] = (Math.Max(existing.Top, lTop), Math.Min(existing.Bot, lBot), mergedProps);
+                    var top = Math.Max(existing.Top, lTop);
+                    var thickness = (existing.Top - existing.Bot) + (lTop - lBot);
+                    present[l.IgeId] = (top, top - thickness, mergedProps);
                 }
                 else
                 {
@@ -162,7 +164,7 @@ public static class InterpolateS2
             bhMaps.Add(new BoreholeMap((b.X, b.Y), full));
         }
 
-        var result = new List<VirtualLayer>();
+        var result = new List<(int IgeId, double AbsTop, double Thickness, Dictionary<string, double> Props)>();
         var pts = bhMaps.Select(m => m.Xy).ToList();
         foreach (var ige in igeSorted)
         {
@@ -190,62 +192,37 @@ public static class InterpolateS2
                     props[prop] = Math.Round(Idw.Interpolate(pPts, pVals, tx, ty, power), 3);
             }
 
-            var (name, color) = igeMeta[ige];
-            result.Add(new VirtualLayer
-            {
-                IgeId = ige,
-                Name = name,
-                Color = color,
-                AbsTop = Math.Round(atop, 3),
-                AbsBot = Math.Round(abot, 3),
-                DepthFrom = Math.Round(zTop - atop, 3),
-                DepthTo = Math.Round(zTop - abot, 3),
-                Props = props
-            });
+            result.Add((ige, atop, atop - abot, props));
         }
 
-        result.Sort((a, b) => b.AbsTop.CompareTo(a.AbsTop));
-
-        // Подрезаем слои, выходящие выше интерполированной поверхности zTop, и убираем вырожденные.
+        // При замещении ИГЭ кровли могут совпасть. Откладываем каждую мощность
+        // один раз, не округляя промежуточные границы до сборки колонки.
         var clamped = new List<VirtualLayer>(result.Count);
-        foreach (var l in result)
+        double? boundary = null;
+        foreach (var l in result.OrderByDescending(l => Math.Round(l.AbsTop, 3)).ThenBy(l => l.IgeId))
         {
-            var top = Math.Min(l.AbsTop, zTop);
-            if (top - l.AbsBot < 0.05)
+            boundary ??= l.AbsTop;
+            var bot = boundary.Value - l.Thickness;
+            var top = Math.Min(boundary.Value, zTop);
+            boundary = bot;
+            if (clamped.Count == 0 && geoBoreholes.Any(b => b.Layers.Any(
+                layer => layer.IgeId == l.IgeId && layer.DepthFrom <= 1e-3)))
+                top = zTop;
+            if (top - bot < 0.05)
                 continue;
+
+            var (name, color) = igeMeta[l.IgeId];
             clamped.Add(new VirtualLayer
             {
                 IgeId = l.IgeId,
-                Name = l.Name,
-                Color = l.Color,
+                Name = name,
+                Color = color,
                 AbsTop = Math.Round(top, 3),
-                AbsBot = Math.Round(l.AbsBot, 3),
-                DepthFrom = Math.Round(Math.Max(0.0, zTop - top), 3),
-                DepthTo = Math.Round(Math.Max(0.0, zTop - l.AbsBot), 3),
+                AbsBot = Math.Round(bot, 3),
+                DepthFrom = Math.Round(zTop - top, 3),
+                DepthTo = Math.Round(zTop - bot, 3),
                 Props = l.Props
             });
-        }
-
-        // Если верхний слой в скважинах начинается с поверхности, подтягиваем его кровлю к zTop (без воздушного зазора).
-        if (clamped.Count > 0 && clamped[0].AbsTop < zTop - 1e-3)
-        {
-            var topIgeId = clamped[0].IgeId;
-            var startsAtSurface = geoBoreholes.Any(b => b.Layers.Any(l => l.IgeId == topIgeId && l.DepthFrom <= 1e-3));
-            if (startsAtSurface)
-            {
-                var first = clamped[0];
-                clamped[0] = new VirtualLayer
-                {
-                    IgeId = first.IgeId,
-                    Name = first.Name,
-                    Color = first.Color,
-                    AbsTop = Math.Round(zTop, 3),
-                    AbsBot = first.AbsBot,
-                    DepthFrom = 0.0,
-                    DepthTo = Math.Round(Math.Max(0.0, zTop - first.AbsBot), 3),
-                    Props = first.Props
-                };
-            }
         }
 
         return new VirtualBorehole

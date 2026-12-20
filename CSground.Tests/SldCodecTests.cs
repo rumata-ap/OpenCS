@@ -7,6 +7,43 @@ namespace CSground.Tests;
 public class SldCodecTests
 {
     [Fact]
+    public void SldMesh_OpeningAndSeparateRafts_PreserveCellsAndCentroids()
+    {
+        var doc = new SoilDocument();
+        void Add(int x, int y, int z = 0)
+        {
+            doc.Loads.Add(new SoilLoad
+            {
+                Id = 1, BaseX = x, BaseY = y, ZBase = z, Pressure = x + 1,
+                Points = [new(.5f, .5f), new(0, 0), new(1, 0), new(1, 1), new(0, 1)]
+            });
+        }
+        for (int x = 0; x < 4; x++)
+            for (int y = 0; y < 3; y++)
+                if (x != 1 || y != 1) Add(x, y);
+        Add(4, 3); // касание в одной точке
+        Add(0, 0, 2); // другая подошва
+
+        var site = SldSiteMapper.FromSoilDocument(doc, "QA");
+        Assert.Equal(3, site.Foundations.Count);
+        Assert.All(site.Foundations, f => Assert.Equal(GroundFoundationKind.Raft, f.Kind));
+        var slab = site.Foundations[0];
+        var mesh = SldMesh.Read(slab)!;
+        Assert.Single(mesh.Holes);
+        Assert.Equal(11, mesh.Elements.Length);
+        Assert.Equal(11, mesh.Elements.Sum(e => e.Area), 6);
+        Assert.Equal((24 - 1.5) / 11, CSground.Interpolation.FoundationCentroid.Get(slab).X, 6);
+        Assert.Equal(0.5, mesh.Elements[0].X);
+        Assert.Equal(4, mesh.Elements[0].Nodes.Length);
+        Assert.Equal(GroundUnits.TfPerM2ToKpa(28), site.Loads[0].N, 4);
+        var exported = SldSiteMapper.ToSoilDocument(site);
+        Assert.Equal(doc.Loads.Count, exported.Loads.Count);
+        Assert.Equal(doc.Loads[0].Points, exported.Loads[0].Points);
+        var again = SldSiteMapper.FromSoilDocument(exported, "QA");
+        Assert.Single(SldMesh.Read(again.Foundations[0])!.Holes);
+    }
+
+    [Fact]
     public void SldRoundtrip_PreservesDrillsSoilsLoadsCyrillicLongStringAndTrailingData()
     {
         var longName = "Суглинок мягкопластичный " + new string('А', 260);

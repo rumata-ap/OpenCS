@@ -62,6 +62,7 @@ public partial class GroundFoundationPage : UserControl
     {
         if (e.PropertyName == nameof(AppViewModel.LangID))
         {
+            DrawOutline();
             RefreshPileEnumChoices();
             GroundGridHelper.SafeRefresh(PilesGrid);
         }
@@ -109,7 +110,7 @@ public partial class GroundFoundationPage : UserControl
         HsBox.Text = _f.Hs?.ToString(CultureInfo.InvariantCulture) ?? "";
         HcfBox.Text = _f.Hcf?.ToString(CultureInfo.InvariantCulture) ?? "";
         YcfBox.Text = (_f.Ycf ?? 22.0).ToString(CultureInfo.InvariantCulture);
-        ContourBox.Text = _f.ContourJson ?? "[]";
+        LoadOutline();
 
         _loadsKn.Clear();
         foreach (var l in _vm.GroundDb.GetGroundFoundationLoads(_foundationId))
@@ -262,6 +263,7 @@ public partial class GroundFoundationPage : UserControl
     void SaveGeometry_Click(object sender, RoutedEventArgs e)
     {
         if (_f is null) return;
+        if (!CommitOutline()) return;
         _f.Name = NameBox.Text.Trim();
         _f.Kind = KindCombo.SelectedIndex switch { 1 => GroundFoundationKind.Strip, 2 => GroundFoundationKind.Raft, 3 => GroundFoundationKind.Pile, _ => GroundFoundationKind.Column };
         _f.X = ParseOpt(XBox.Text);
@@ -277,11 +279,12 @@ public partial class GroundFoundationPage : UserControl
         _f.Hs = ParseOpt(HsBox.Text);
         _f.Hcf = ParseOpt(HcfBox.Text);
         _f.Ycf = ParseOpt(YcfBox.Text) ?? 22.0;
-        _f.ContourJson = string.IsNullOrWhiteSpace(ContourBox.Text) ? "[]" : ContourBox.Text.Trim();
+        _outlineEdited = false;
 
         _vm.GroundDb.UpdateGroundFoundation(_f);
         UpdatePileTabAvailability();
         RefreshCentroidColumn();
+        RedrawPileSketch();
         _vm.MarkDirty();
         _vm.RefreshGroundTree();
         _vm.LogService.Info(Loc.S("GroundLblSaved"));
@@ -395,12 +398,14 @@ public partial class GroundFoundationPage : UserControl
         PileSketchCanvas.Children.Clear();
         double w = PileSketchCanvas.ActualWidth;
         double h = PileSketchCanvas.ActualHeight;
-        if (w < 40 || h < 40 || _piles.Count == 0) return;
+        if (w < 60 || h < 60 || _f == null) return;
 
-        double minX = _piles.Min(p => p.X - p.SizeA * 0.5);
-        double maxX = _piles.Max(p => p.X + p.SizeA * 0.5);
-        double minY = _piles.Min(p => p.Y - p.SizeB * 0.5);
-        double maxY = _piles.Max(p => p.Y + p.SizeB * 0.5);
+        var outline = Footprint();
+        var xs = outline.Select(p => p.X).Concat(_piles.SelectMany(p => new[] { p.X - p.SizeA / 2, p.X + p.SizeA / 2 })).ToArray();
+        var ys = outline.Select(p => p.Y).Concat(_piles.SelectMany(p => new[] { p.Y - p.SizeB / 2, p.Y + p.SizeB / 2 })).ToArray();
+        if (xs.Length == 0 || !xs.All(double.IsFinite) || !ys.All(double.IsFinite)) return;
+        double minX = xs.Min(), maxX = xs.Max();
+        double minY = ys.Min(), maxY = ys.Max();
         double spanX = Math.Max(1.0, maxX - minX);
         double spanY = Math.Max(1.0, maxY - minY);
         double scale = Math.Min((w - 50) / spanX, (h - 50) / spanY);
@@ -409,18 +414,18 @@ public partial class GroundFoundationPage : UserControl
         double X(double x) => w * 0.5 + (x - cx) * scale;
         double Y(double y) => h * 0.5 - (y - cy) * scale;
 
-        // Контур ростверка с отступом
-        var cap = new Rectangle
+        // Контур ростверка в тех же координатах, что и сваи.
+        if (outline.Count >= 3)
         {
-            Width = spanX * scale + 20,
-            Height = spanY * scale + 20,
-            Stroke = Brushes.DimGray,
-            StrokeThickness = 1.4,
-            Fill = new SolidColorBrush(Color.FromArgb(24, 234, 88, 12))
-        };
-        Canvas.SetLeft(cap, X(minX) - 10);
-        Canvas.SetTop(cap, Y(maxY) - 10);
-        PileSketchCanvas.Children.Add(cap);
+            var cap = new Polygon
+            {
+                Points = new PointCollection(outline.Select(p => new Point(X(p.X), Y(p.Y)))),
+                Stroke = Brushes.DimGray,
+                StrokeThickness = 1.4,
+                Fill = new SolidColorBrush(Color.FromArgb(24, 234, 88, 12))
+            };
+            PileSketchCanvas.Children.Add(cap);
+        }
 
         foreach (var p in _piles)
         {

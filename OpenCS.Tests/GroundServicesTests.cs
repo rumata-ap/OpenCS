@@ -324,7 +324,24 @@ public sealed class GroundServicesTests : IDisposable
 
         Assert.Equal(10, bundle.Iges.Count);
         Assert.Equal(17, bundle.Bores.Count);
-        Assert.Equal(14693, bundle.AllFoundations.Count);
+        Assert.Equal(3, bundle.AllFoundations.Count);
+        Assert.All(bundle.AllFoundations, f => Assert.Equal(GroundFoundationKind.Raft, f.Kind));
+        var elements = bundle.AllFoundations.SelectMany(f => SldMesh.Read(f)!.Elements).ToArray();
+        Assert.Equal(14693, elements.Length);
+        Assert.Equal(14693, elements.Select(e => e.Number).Distinct().Count());
+        Assert.All(elements, e => Assert.True(e.HasCenter));
+        var exported = PathOf("raft_export.sld");
+        sldSvc.ExportSld(site.Id, exported);
+        var original = SldReader.Read(realPath).Loads;
+        var back = SldReader.Read(exported).Loads;
+        Assert.Equal(original.Count, back.Count);
+        foreach (var (a, b) in original.Zip(back))
+        {
+            Assert.Equal(a.Points, b.Points);
+            Assert.Equal(a.BaseX, b.BaseX);
+            Assert.Equal(a.BaseY, b.BaseY);
+            Assert.Equal(a.Pressure, b.Pressure);
+        }
         Assert.True(sw.Elapsed.TotalSeconds < 15.0,
             $"Реальный Ground_Export_Test.sld: read={readMs}ms, save={saveMs}ms, load={loadMs}ms, total={sw.ElapsedMilliseconds}ms");
     }

@@ -5,18 +5,14 @@
    <DockPanel Margin="4">
       <ToolBarTray DockPanel.Dock="Top" Margin="0,0,0,4">
          <ToolBar>
-            <Button Content="{DynamicResource GroundFitView}" Click="FitView_Click" Padding="6,2"/>
-            <ToggleButton x:Name="ClickInterpToggle" Content="{DynamicResource GroundClickInterpolate}"
-                          Checked="ClickInterp_Changed" Unchecked="ClickInterp_Changed" Padding="6,2"/>
-            <ToggleButton x:Name="ShowFoundationsToggle" Content="{DynamicResource GroundShowFoundations}" IsChecked="True"
-                          Checked="ShowFoundations_Changed" Unchecked="ShowFoundations_Changed" Padding="6,2"/>
+            <Button Style="{StaticResource GroundButton}" Content="{StaticResource CmdIcon_ShowAll}" ToolTip="{DynamicResource GroundFitView}" Click="FitView_Click"/>
+            <ToggleButton x:Name="ClickInterpToggle" Style="{StaticResource GroundToggleButton}" Content="{StaticResource GroundIconPick}" ToolTip="{DynamicResource GroundClickInterpolate}"/>
+            <ToggleButton x:Name="MeshToggle" Style="{StaticResource GroundToggleButton}" Content="{StaticResource GroundIconMesh}" ToolTip="{DynamicResource GroundMesh}"
+                          IsEnabled="{Binding IsChecked, ElementName=ShowFoundationsToggle}"/>
+            <ToggleButton x:Name="ShowFoundationsToggle" Style="{StaticResource GroundToggleButton}" Content="{StaticResource FemIcon_Foundation}" ToolTip="{DynamicResource GroundShowFoundations}" IsChecked="True"/>
             <Separator/>
-            <Button Content="{DynamicResource GroundImportSld}" Click="ImportSld_Click" Padding="6,2"/>
-            <Button Content="{DynamicResource GroundExportSld}" Click="ExportSld_Click" Padding="6,2"/>
-            <Button Content="{DynamicResource GroundImportDxf}" Click="ImportDxf_Click" Padding="6,2"/>
-            <Separator/>
-            <Button Content="{DynamicResource GroundAddBore}" Click="AddBore_Click" Padding="6,2"/>
-            <Button Content="{DynamicResource GroundAddSection}" Click="AddSection_Click" Padding="6,2"/>
+            <Button Style="{StaticResource GroundButton}" Content="{StaticResource GroundIconPlusBore}" ToolTip="{DynamicResource GroundAddBore}" Click="AddBore_Click"/>
+            <Button Style="{StaticResource GroundButton}" Content="{StaticResource GroundIconPlusSection}" ToolTip="{DynamicResource GroundAddSection}" Click="AddSection_Click"/>
          </ToolBar>
       </ToolBarTray>
 
@@ -27,7 +23,10 @@
             <ColumnDefinition Width="*" MinWidth="260"/>
          </Grid.ColumnDefinitions>
 
-         <ctrl:GroundPlanView x:Name="PlanView" Grid.Column="0"/>
+         <ctrl:GroundPlanView x:Name="PlanView"
+                              IsClickInterpolateEnabled="{Binding IsChecked, ElementName=ClickInterpToggle}"
+                              ShowMesh="{Binding IsChecked, ElementName=MeshToggle}"
+                              ShowFoundations="{Binding IsChecked, ElementName=ShowFoundationsToggle}" Grid.Column="0"/>
          <GridSplitter Grid.Column="1" Width="4" HorizontalAlignment="Center" VerticalAlignment="Stretch"/>
 
          <TabControl x:Name="RightTabs" Grid.Column="2">
@@ -58,7 +57,7 @@
                      <TextBlock Text="{DynamicResource GroundLblDxfRotation}" Margin="0,2"/>
                      <TextBox x:Name="DxfRotBox" Margin="0,0,0,10"/>
 
-                     <Button Content="{DynamicResource GroundSave}" Click="SaveSite_Click" Padding="10,4" HorizontalAlignment="Left"/>
+                     <Button Style="{StaticResource GroundButton}" Content="{StaticResource GroundIconSave}" ToolTip="{DynamicResource GroundSave}" Click="SaveSite_Click" HorizontalAlignment="Left"/>
                   </StackPanel>
                </ScrollViewer>
             </TabItem>
@@ -70,8 +69,8 @@
                      <TextBox x:Name="InterpXBox" Width="64" Text="0" Margin="0,0,8,0"/>
                      <TextBlock Text="Y:" VerticalAlignment="Center" Margin="0,0,3,0"/>
                      <TextBox x:Name="InterpYBox" Width="64" Text="0" Margin="0,0,8,0"/>
-                     <Button Content="{DynamicResource GroundInterpolate}" Click="Interpolate_Click" Padding="6,2" Margin="0,0,6,0"/>
-                     <Button Content="{DynamicResource GroundExportCsv}" Click="ExportVirtualCsv_Click" Padding="6,2"/>
+                     <Button Style="{StaticResource GroundButton}" Content="{StaticResource GroundIconPick}" ToolTip="{DynamicResource GroundInterpolate}" Click="Interpolate_Click" Margin="0,0,6,0"/>
+                     <Button Style="{StaticResource GroundButton}" Content="{StaticResource GroundIconExportCsv}" ToolTip="{DynamicResource GroundExportCsv}" Click="ExportVirtualCsv_Click"/>
                   </WrapPanel>
                   <ctrl:GroundBoreColumnView x:Name="VirtualColumnView" DockPanel.Dock="Top" Height="220" Margin="0,0,0,6"/>
                   <DataGrid x:Name="VirtualLayersGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False">

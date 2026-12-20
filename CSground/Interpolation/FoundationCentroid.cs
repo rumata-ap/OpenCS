@@ -10,6 +10,10 @@ public static class FoundationCentroid
     /// <summary>Возвращает центроид: сначала контур (>= 3 точек), если контура нет — явные координаты X/Y.</summary>
     public static Point2d Get(GroundFoundation foundation)
     {
+        // Для импортированной плиты X/Y уже учитывают все отверстия.
+        if (Formats.Sld.SldMesh.IsImported(foundation)
+            && foundation.X is double cx && foundation.Y is double cy)
+            return new Point2d(cx, cy);
         var verts = ParseContour(foundation.ContourJson);
         if (verts.Count >= 3)
             return PolygonCentroid(verts);

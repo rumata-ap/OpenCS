@@ -145,6 +145,16 @@ public partial class GroundPlanView : UserControl
         DependencyProperty.Register(nameof(IsClickInterpolateEnabled), typeof(bool), typeof(GroundPlanView),
             new PropertyMetadata(false));
 
+    public static readonly DependencyProperty ShowMeshProperty =
+        DependencyProperty.Register(nameof(ShowMesh), typeof(bool), typeof(GroundPlanView),
+            new FrameworkPropertyMetadata(false, OnVisualChanged));
+
+    public bool ShowMesh
+    {
+        get => (bool)GetValue(ShowMeshProperty);
+        set => SetValue(ShowMeshProperty, value);
+    }
+
     public static readonly DependencyProperty ShowFoundationsProperty =
         DependencyProperty.Register(nameof(ShowFoundations), typeof(bool), typeof(GroundPlanView),
             new PropertyMetadata(true, OnVisualChanged));
@@ -181,6 +191,9 @@ public partial class GroundPlanView : UserControl
 
     public event Action<double, double>? PointClicked;
 
+    readonly Dictionary<int, SldMesh> _meshes = [];
+    readonly List<Point[]> _boundaries = [];
+    StreamGeometry? _meshDrawing;
     CachedFoundation[] _foundations = [];
     CachedSection[] _sections = [];
     double _worldMinX = -10, _worldMaxX = 10, _worldMinY = -10, _worldMaxY = 10;
@@ -220,6 +233,9 @@ public partial class GroundPlanView : UserControl
 
     void RebuildCache()
     {
+        _meshes.Clear();
+        _boundaries.Clear();
+        _meshDrawing = null;
         var b = SiteBundle;
         if (b is null)
         {
@@ -241,10 +257,22 @@ public partial class GroundPlanView : UserControl
         foreach (var bore in b.Bores)
             AddBounds(bore.X, bore.Y);
 
+        foreach (var vertices in b.PlanningByStructure.Values)
+        {
+            var rows = StructureVertex.Combine(vertices);
+            if (StructureVertex.Boundary(rows) == null) continue;
+            foreach (var ring in rows.GroupBy(v => v.RingIndex))
+            {
+                foreach (var v in ring) AddBounds(v.X, v.Y);
+                _boundaries.Add(ring.Select(v => new Point(v.X, v.Y)).ToArray());
+            }
+        }
+
         var rawFounds = b.AllFoundations;
         var cachedFounds = new List<CachedFoundation>(rawFounds.Count);
         foreach (var f in rawFounds)
         {
+            if (SldMesh.Read(f) is { } mesh) _meshes.Add(f.Id, mesh);
             var pts = FoundationCentroid.ParseContour(f.ContourJson);
             Point[] worldPts;
             if (pts.Count >= 3)
@@ -381,6 +409,16 @@ public partial class GroundPlanView : UserControl
         // 1. Фундаменты (группировка в до 4 StreamGeometry + viewport culling)
         if (ShowFoundations && _foundations.Length > 0)
         {
+            void DrawHoles(StreamGeometryContext ctx, int id)
+            {
+                if (!_meshes.TryGetValue(id, out var mesh)) return;
+                foreach (var hole in mesh.Holes)
+                {
+                    ctx.BeginFigure(ToScreen(hole[0].X, hole[0].Y), true, true);
+                    foreach (var p in hole.Skip(1)) ctx.LineTo(ToScreen(p.X, p.Y), true, false);
+                }
+            }
+
             var dense = _foundations.Length > DenseFoundationThreshold;
             var geoms = new Dictionary<GroundFoundationKind, (StreamGeometry Geom, StreamGeometryContext Ctx)>();
             var visibleCount = 0;
@@ -411,6 +449,7 @@ public partial class GroundPlanView : UserControl
                 ctx.BeginFigure(ToScreen(pts[0].X, pts[0].Y), isFilled: true, isClosed: true);
                 for (var i = 1; i < pts.Length; i++)
                     ctx.LineTo(ToScreen(pts[i].X, pts[i].Y), isStroked: true, isSmoothJoin: false);
+                DrawHoles(ctx, f.Id);
             }
 
             foreach (var (kind, (geom, ctx)) in geoms)
@@ -430,6 +469,7 @@ public partial class GroundPlanView : UserControl
                     ctx.BeginFigure(ToScreen(pts[0].X, pts[0].Y), isFilled: true, isClosed: true);
                     for (var i = 1; i < pts.Length; i++)
                         ctx.LineTo(ToScreen(pts[i].X, pts[i].Y), isStroked: true, isSmoothJoin: false);
+                    DrawHoles(ctx, hiFound.Id);
                 }
                 hiGeom.Freeze();
                 dc.DrawGeometry(HighlightFoundationFill, HighlightFoundationPen, hiGeom);
@@ -457,6 +497,35 @@ public partial class GroundPlanView : UserControl
                     var cs = ToScreen(f.Cx, f.Cy);
                     foundationLabels.Add(new PendingLabel(f.Name, cs, 2, -8, FoundationStyles[f.Kind].Stroke, 10, false, false, false));
                 }
+            }
+        }
+
+        if (ShowFoundations && ShowMesh && _meshes.Count > 0)
+        {
+            if (_meshDrawing == null)
+            {
+                _meshDrawing = new StreamGeometry();
+                using (var ctx = _meshDrawing.Open())
+                    foreach (var e in _meshes.Values.SelectMany(m => m.Elements))
+                    {
+                        ctx.BeginFigure(new Point(e.Nodes[0].X, e.Nodes[0].Y), false, true);
+                        foreach (var p in e.Nodes.Skip(1)) ctx.LineTo(new Point(p.X, p.Y), true, false);
+                    }
+                _meshDrawing.Freeze();
+            }
+            dc.PushTransform(new MatrixTransform(_scale, 0, 0, -_scale, _offsetX, _offsetY));
+            dc.DrawGeometry(null, new Pen(Brushes.SlateGray, 0.6 / _scale), _meshDrawing);
+            dc.Pop();
+        }
+
+        foreach (var boundary in _boundaries)
+        {
+            var pen = new Pen(Brushes.DarkSlateGray, 1.8) { DashStyle = DashStyles.DashDot };
+            var prev = boundary[^1];
+            foreach (var p in boundary)
+            {
+                dc.DrawLine(pen, ToScreen(prev.X, prev.Y), ToScreen(p.X, p.Y));
+                prev = p;
             }
         }
 
@@ -616,9 +685,9 @@ public partial class GroundPlanView : UserControl
 
     void DrawGrid(DrawingContext dc, double w, double h, double x0, double xMax, double y0, double yMax, double dpi)
     {
-        double rawStep = 80.0 / Math.Max(0.01, _scale);
+        double rawStep = Math.Max(86, Math.Max(w, h) / 12) / _scale;
         double mag = Math.Pow(10, Math.Floor(Math.Log10(Math.Max(1e-6, rawStep))));
-        double step = rawStep / mag switch { < 2 => mag, < 5 => 2 * mag, _ => 5 * mag };
+        double step = (rawStep / mag) switch { <= 1 => mag, <= 2 => 2 * mag, <= 5 => 5 * mag, _ => 10 * mag };
 
         for (double x = Math.Floor(x0 / step) * step; x <= xMax; x += step)
         {

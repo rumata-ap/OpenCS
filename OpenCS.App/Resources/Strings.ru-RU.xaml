@@ -10069,8 +10069,22 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="GroundLayerModeDepth">Глубина от–до</system:String>
     <system:String x:Key="GroundLayerModeThickness">Мощность</system:String>
     <system:String x:Key="GroundLayerModeElevation">Абс. отметка</system:String>
-    <system:String x:Key="GroundPlanningRed">Красные отметки</system:String>
-    <system:String x:Key="GroundPlanningBlack">Чёрные отметки</system:String>
+    <system:String x:Key="GroundPreset0">Насыпной грунт</system:String>
+    <system:String x:Key="GroundPreset1">Песок</system:String>
+    <system:String x:Key="GroundPreset2">Супесь</system:String>
+    <system:String x:Key="GroundPreset3">Суглинок</system:String>
+    <system:String x:Key="GroundPreset4">Глина</system:String>
+    <system:String x:Key="GroundNewHole">+ Отверстие</system:String>
+    <system:String x:Key="GroundRing">Контур</system:String>
+    <system:String x:Key="GroundRingHint">Контур 0 — внешняя граница. Для каждого отверстия задайте отдельный номер. Вводите вершины по порядку обхода, замыкание автоматическое. Новая точка добавляется в выбранный контур.</system:String>
+    <system:String x:Key="GroundInvalidRing">Проверьте обе отметки и границы. Нужно не менее трёх вершин на контур, без пересечений. Отверстия должны быть внутри.</system:String>
+    <system:String x:Key="GroundBoundarySummary">Красные {0} м    Чёрные {1} м    Площадь {2} м²</system:String>
+    <system:String x:Key="GroundMesh">КЭ плиты</system:String>
+    <system:String x:Key="GroundCellArea">Площадь, м²</system:String>
+    <system:String x:Key="GroundCellForce">N, кН</system:String>
+    <system:String x:Key="GroundCellPressure">q, кПа</system:String>
+    <system:String x:Key="GroundPlanningRed">Красная отм.</system:String>
+    <system:String x:Key="GroundPlanningBlack">Черная отм.</system:String>
     <system:String x:Key="GroundLoadUnitKn">кН / кН·м / кПа</system:String>
     <system:String x:Key="GroundLoadUnitTf">тс / тс·м / тс/м²</system:String>
     <system:String x:Key="GroundTabSiteSettings">Настройки площадки</system:String>
@@ -10095,7 +10109,14 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="GroundLblHeight">Высота H (м)</system:String>
     <system:String x:Key="GroundLblNullLevel">Отметка 0.000 (м)</system:String>
     <system:String x:Key="GroundLblBasement">Есть подвал</system:String>
-    <system:String x:Key="GroundLblContourJson">Контур JSON [[x,y], ...]</system:String>
+    <system:String x:Key="GroundNodeSites">Площадки</system:String>
+    <system:String x:Key="GroundFootprint">Контур подошвы / ростверка</system:String>
+    <system:String x:Key="GroundByDimensions">По размерам</system:String>
+    <system:String x:Key="GroundByVertices">По вершинам</system:String>
+    <system:String x:Key="GroundOutlineImported">Контур из SLD. Координаты доступны только для просмотра.</system:String>
+    <system:String x:Key="GroundInsertVertex">Вставить вершину после выбранной</system:String>
+    <system:String x:Key="GroundOutlineArea">Площадь {0:F2} м²</system:String>
+    <system:String x:Key="GroundOutlineInvalid">Задайте минимум три вершины без пересечений.</system:String>
     <system:String x:Key="GroundLblSp24Props">Параметры СП 24 выбранного ИГЭ</system:String>
     <system:String x:Key="GroundLblPropK">Коэф. K (кН/м⁴)</system:String>
     <system:String x:Key="GroundLblVoidRatioE0">Пористость e0</system:String>
@@ -10191,5 +10212,6 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="GroundSldLossPlanning">вертикальную планировку (красные/чёрные отметки)</system:String>
     <system:String x:Key="GroundSldLossSections">геологические разрезы</system:String>
     <system:String x:Key="GroundSldLossFoundations">ленточные/свайные типы фундаментов, сваи, параметры генератора свай и подвал</system:String>
+    <system:String x:Key="GroundSldLossMeshEdits">изменения сводных нагрузок импортированных плит (экспортируются исходные давления КЭ)</system:String>
     <system:String x:Key="GroundSldLossLoads">дополнительные загружения, моменты (Mx/My) и поперечные силы (Qx/Qy)</system:String>
 </ResourceDictionary>
