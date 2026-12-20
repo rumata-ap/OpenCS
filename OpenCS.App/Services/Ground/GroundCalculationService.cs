@@ -32,7 +32,7 @@ public static class GroundCalculationService
         });
         return JsonSerializer.Serialize(new
         {
-            Version = 3,
+            Version = 4,
             options,
             Hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(data))
         });
@@ -62,9 +62,9 @@ public static class GroundCalculationService
         if (coupled)
         {
             var pSettings = options.Pasternak ?? new();
-            if (pSettings.BedMode == 3 || pSettings.CoupledNeighbors)
+            if (pSettings.BedMode is 3 or 4 || pSettings.CoupledNeighbors)
                 pSettings = pSettings with { IterateReactions = true };
-            options = options with { Method = 2, Pasternak = pSettings };
+            options = options with { Method = pSettings.BedMode == 4 ? 1 : 2, Pasternak = pSettings };
             if (pSettings.IterateReactions)
             {
                 var iterReport = PasternakSiteSolver.Solve(b, field, options, target)[target];
@@ -105,7 +105,7 @@ public static class GroundCalculationService
         GroundSiteBundle b, Sp22Options options)
     {
         var pSettings = (options.Pasternak ?? new()) with { IterateReactions = true, CoupledNeighbors = true };
-        var opts = options with { Method = 2, Pasternak = pSettings };
+        var opts = options with { Method = pSettings.BedMode == 4 ? 1 : 2, Pasternak = pSettings };
         var field = GroundLoadFieldService.BuildSiteField(b);
         var reports = PasternakSiteSolver.Solve(b, field, opts, targetFoundationId: null);
         var byId = b.AllFoundations.ToDictionary(f => f.Id);
@@ -414,14 +414,21 @@ public static class GroundCalculationService
         return string.Join(Environment.NewLine, new[] { result }.Concat(r.Warnings.Select(k => Loc.S(k))));
     }
 
-    public static void Export(GroundReport r, string path, bool layers)
+    public static void Export(GroundReport r, string path, bool layers, bool depthProfile = false)
     {
         if (Path.GetExtension(path).Equals(".dxf", StringComparison.OrdinalIgnoreCase))
         {
             var doc = new DxfDocument();
             void Point(string name, double x, double y, double z) => doc.Entities.Add(
                 new netDxf.Entities.Point(x, y, z) { Layer = new netDxf.Tables.Layer(name) });
-            if (r.Coupled is { } field)
+            if (depthProfile && r.Coupled?.DepthProfile is { Length: > 0 } dp)
+                foreach (var t in dp)
+                {
+                    Point("SigmaZp", t.SigmaZpKpa, -t.Z, 0);
+                    Point("SigmaX", t.SigmaXKpa, -t.Z, 0);
+                    Point("W_depth_mm", t.WMm, -t.Z, 0);
+                }
+            else if (r.Coupled is { } field)
                 foreach (var t in field.Nodes)
                 {
                     Point("W_mm", t.X, t.Y, t.Wmm);
@@ -446,7 +453,8 @@ public static class GroundCalculationService
             foreach (var row in rows)
                 writer.WriteLine(string.Join(";", props.Select(p => Convert.ToString(p.GetValue(row), CultureInfo.InvariantCulture))));
         }
-        if (r.Coupled is { } mesh) Write(mesh.Nodes);
+        if (depthProfile && r.Coupled?.DepthProfile is { Length: > 0 } profileRows) Write(profileRows);
+        else if (r.Coupled is { } mesh) Write(mesh.Nodes);
         else if (r.Resistance is { } resistance) Write(new[] { resistance });
         else if (layers) Write(r.Layers);
         else Write(r.Points);

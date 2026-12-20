@@ -319,4 +319,62 @@ public class GroundPasternakTests
         Assert.True(rt.TiltX > 0);  // Верхний наклоняется к глубокому правому соседу
         Assert.True(rl.TiltX < 0);  // Нижний наклоняется к верхнему левому соседу
     }
+
+    [Fact]
+    public void ShashkinFormula_And_DepthUnfolding_InPasternakAnalysis()
+    {
+        var f = new GroundFoundation { Id = 1, Name = "Ф1", Fl = 0, B = 4, L = 4, X = 0, Y = 0, H = 0.5 };
+        var bundle = MakeBundle([f], new() { [1] = [new() { N = 2400, InFoot = true }] });
+
+        var optP = new Sp22Options(2, Grid: 8, Pasternak: new(PlateEMPa: 30000, Thickness: 0.5), BedFormula: CSground.Calculations.Subgrade.SubgradeFormula.Pasternak);
+        var optS = optP with { BedFormula = CSground.Calculations.Subgrade.SubgradeFormula.Shashkin };
+
+        var repP = GroundCalculationService.Calculate(bundle, 1, GroundCalcKind.Pasternak, optP).Report.Coupled!;
+        var repS = GroundCalculationService.Calculate(bundle, 1, GroundCalcKind.Pasternak, optS).Report.Coupled!;
+
+        // Одометрический модуль Шашкина выше формулы Пастернака при ν=0.3 => осадка меньше.
+        Assert.True(repS.MeanWmm < repP.MeanWmm);
+        Assert.NotNull(repS.DepthProfile);
+        Assert.True(repS.DepthProfile!.Length > 5);
+        Assert.Equal(0.0, repS.DepthProfile[0].Z, 6);
+        Assert.True(repS.DepthProfile[0].WMm > 0);
+        Assert.Equal(0.0, repS.DepthProfile[^1].WMm, 6);
+        Assert.True(repS.DepthProfile[0].SigmaZpKpa > 0);
+    }
+
+    [Fact]
+    public void SchwarzCross_Method4_WinklerC2Zero_ConvergesWithBowlC1AndFedorovskyBezvolev()
+    {
+        var f = new GroundFoundation { Id = 1, Name = "Плита", Kind = GroundFoundationKind.Raft, Fl = 0, B = 4, L = 4, X = 0, Y = 0, H = 0.5 };
+        var bundle = MakeBundle([f], new() { [1] = [new() { N = 2400, InFoot = true }] });
+        bundle.Iges[0].GroundTypeIdx = 7; // Глинистый => авто Δpc = 50 кПа по Федоровскому–Безволеву
+
+        var opts = new Sp22Options(1, EeRatio: 8.33, Grid: 8,
+            Pasternak: new(PlateEMPa: 30000, Thickness: 0.5, AllowLiftOff: true, IterateReactions: true,
+                BedMode: 4, MaxIterations: 25, Tolerance: 2e-3, Relaxation: 0.5),
+            SettlementModel: SettlementModel.FedorovskyBezvolev);
+
+        var (_, report) = GroundCalculationService.Calculate(bundle, 1, GroundCalcKind.Pasternak, opts);
+        var c = report.Coupled!;
+
+        Assert.True(c.Converged, $"Method 4 (Schwarz/CROSS) did not converge: iters={c.OuterIterations}, res={c.OuterResidual}");
+        Assert.Equal(4, c.BedMode);
+        Assert.All(c.Cells, cell => { Assert.True(cell.Plate); Assert.Equal(0.0, cell.C2, 9); });
+        Assert.Equal(0.0, c.OutsideKn, 6);
+        Assert.Equal(2400.0, c.ContactKn, 1);
+
+        // Классический эффект КРОСС: краевые значения C1 выше центрального.
+        double centerC1 = c.Cells.OrderBy(cell =>
+        {
+            double cx = (c.Nodes[cell.A].X + c.Nodes[cell.B].X + c.Nodes[cell.C].X) / 3;
+            double cy = (c.Nodes[cell.A].Y + c.Nodes[cell.B].Y + c.Nodes[cell.C].Y) / 3;
+            return cx * cx + cy * cy;
+        }).First().C1;
+        double maxEdgeC1 = c.Cells.Max(cell => cell.C1);
+        Assert.True(maxEdgeC1 > centerC1 * 1.15, $"Expected edge C1 ({maxEdgeC1}) > 1.15 * center C1 ({centerC1})");
+
+        // Средняя осадка плиты согласуется со средней послойной осадкой Федоровского–Безволева.
+        double avgSp = report.Points.Average(p => p.Smm);
+        Assert.InRange(c.MeanWmm / avgSp, 0.94, 1.06);
+    }
 }

@@ -29,7 +29,7 @@ public static class PasternakAnalysis
         return new(new Laminate([new Ply(new OrthotropicMaterial(young, young, nu, young / (2 * (1 + nu))), 0, h)]));
     }
 
-    internal static Moduli ComputeLayeredModuli(VirtualBorehole bore, double fl, double hc, PasternakMethod method)
+    internal static List<BedLayer> ExtractBedLayers(VirtualBorehole bore, double fl, double hc)
     {
         var layers = new List<BedLayer>();
         double top = fl;
@@ -45,7 +45,57 @@ public static class PasternakAnalysis
             if (top <= fl - hc + 1e-7) break;
         }
         if (top > fl - hc + 1e-6) throw new GroundInputException("GroundCalcDepth");
-        return method.Compute(0, 0, layers);
+        return layers;
+    }
+
+    internal static Moduli ComputeLayeredModuli(VirtualBorehole bore, double fl, double hc, PasternakMethod method) =>
+        method.Compute(0, 0, ExtractBedLayers(bore, fl, hc));
+
+    /// <summary>Строит развёртку НДС массива грунта по глубине по К. Г. Шашкину (1999, ф. 8) в точке (x, y).</summary>
+    public static SoilDepthProfileRow[]? BuildDepthProfileAt(
+        PasternakReport rep, double x, double y, double fl, double hc, VirtualBorehole bore, double stepM = 0.25)
+    {
+        if (rep.BedMode == 4 || rep.Cells.Length == 0 || !(hc > 0)) return null;
+        double w0M = 0, pressureKpa = 0, gradX = 0, gradY = 0;
+        bool found = false;
+        foreach (var cell in rep.Cells)
+        {
+            var a = rep.Nodes[cell.A]; var b = rep.Nodes[cell.B]; var c = rep.Nodes[cell.C];
+            double dx1 = b.X - a.X, dy1 = b.Y - a.Y, dx2 = c.X - a.X, dy2 = c.Y - a.Y;
+            double det = dx1 * dy2 - dy1 * dx2;
+            if (Math.Abs(det) <= 1e-16) continue;
+            double px = x - a.X, py = y - a.Y;
+            double lb = (px * dy2 - py * dx2) / det;
+            double lc = (dx1 * py - dy1 * px) / det;
+            double la = 1 - lb - lc;
+            if (la >= -1e-6 && lb >= -1e-6 && lc >= -1e-6)
+            {
+                double wa = (a.Wmm - a.BackgroundMm) / 1000.0;
+                double wb = (b.Wmm - b.BackgroundMm) / 1000.0;
+                double wc = (c.Wmm - c.BackgroundMm) / 1000.0;
+                w0M = la * wa + lb * wb + lc * wc;
+                double qa = cell.Plate ? Math.Max(0, a.ContactKpa ?? 0) : 0;
+                double qb = cell.Plate ? Math.Max(0, b.ContactKpa ?? 0) : 0;
+                double qc = cell.Plate ? Math.Max(0, c.ContactKpa ?? 0) : 0;
+                pressureKpa = la * qa + lb * qb + lc * qc;
+                gradX = ((wb - wa) * dy2 - (wc - wa) * dy1) / det;
+                gradY = ((wc - wa) * dx1 - (wb - wa) * dx2) / det;
+                found = true;
+                break;
+            }
+        }
+        if (!found)
+        {
+            var nearest = rep.Nodes.OrderBy(n => (n.X - x) * (n.X - x) + (n.Y - y) * (n.Y - y)).First();
+            w0M = (nearest.Wmm - nearest.BackgroundMm) / 1000.0;
+            pressureKpa = nearest.Area > 0 ? Math.Max(0, nearest.ContactKpa ?? 0) : 0;
+        }
+        try
+        {
+            var layers = ExtractBedLayers(bore, fl, hc);
+            return ShashkinUnfolding.Compute(layers, w0M, pressureKpa, gradX, gradY, stepM);
+        }
+        catch (GroundInputException) { return null; }
     }
 
     /// <summary>Оценивает минимальную абсолютную отметку влияния соседей, заложенных ниже fl.</summary>
@@ -288,7 +338,7 @@ public static class PasternakAnalysis
             warnings.Add("GroundCalcExtension");
             var samples = profile?.Points ?? throw new GroundInputException("GroundCalcDepth");
             scale = samples.Max(p => Math.Sqrt(p.C2 / p.C1));
-            var method = new PasternakMethod(false);
+            var method = new PasternakMethod(false, options.BedFormula);
             bed = (x, y) => ComputeLayeredModuli(geology(x, y), fl, depths!.Nearest(x, y).Hc, method);
         }
 
@@ -319,7 +369,14 @@ public static class PasternakAnalysis
         double smaller = Solve((settings.Padding - 2) * scale).MeanWmm;
         var result = Solve(settings.Padding * scale);
         double change = Math.Abs(result.MeanWmm - smaller) / Math.Max(1e-10, Math.Abs(result.MeanWmm));
-        result = result with { DomainChange = change, BedMode = settings.BedMode };
+        SoilDepthProfileRow[]? depthProfile = null;
+        if (depths != null && settings.C1 == null && settings.C2 == null)
+        {
+            var c = plate.Centroid;
+            double cx = c.X, cy = c.Y;
+            depthProfile = BuildDepthProfileAt(result, cx, cy, fl, depths.Nearest(cx, cy).Hc, geology(cx, cy), Math.Max(0.2, options.Step));
+        }
+        result = result with { DomainChange = change, BedMode = settings.BedMode, DepthProfile = depthProfile };
         if (change > .005) warnings.Add("GroundCalcPadWarning");
         if (settings.AllowLiftOff && result.LiftOffRatio > 1e-6) warnings.Add("GroundCalcLiftOffDetected");
         if (!settings.AllowLiftOff && result.Nodes.Any(p => p.ContactKpa < -.001)) warnings.Add("GroundCalcTension");

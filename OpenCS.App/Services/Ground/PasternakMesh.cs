@@ -102,6 +102,81 @@ internal static class PasternakMesh
         return (nodes.ToArray(), cells);
     }
 
+    /// <summary>Триангуляция строго внутри контура плиты без законтурной области (для алгоритма Шварца / КРОСС при C₂ = 0).</summary>
+    internal static (double[][] Nodes, List<(int A, int B, int C, bool Plate)> Cells) BuildPlateOnly(
+        Polygon plate, double step)
+    {
+        var gf = plate.Factory;
+        var env = plate.EnvelopeInternal;
+        int nx = (int)Math.Ceiling(env.Width / step);
+        int ny = (int)Math.Ceiling(env.Height / step);
+        if (nx > 1500 || ny > 1500 || (long)(nx + 1) * (ny + 1) > 120000)
+            throw new GroundInputException("GroundCalcSize");
+
+        var boundary = plate.Boundary;
+        var lines = new List<LineString>();
+        for (int r = 0; r < boundary.NumGeometries; r++)
+        {
+            var coords = boundary.GetGeometryN(r).Coordinates;
+            var dense = new List<Coordinate>();
+            for (int j = 1; j < coords.Length; j++)
+            {
+                var a = coords[j - 1]; var b = coords[j];
+                int n = Math.Max(1, (int)Math.Ceiling(a.Distance(b) / step));
+                for (int k = 0; k < n; k++) dense.Add(new(a.X + (b.X - a.X) * k / n, a.Y + (b.Y - a.Y) * k / n));
+            }
+            dense.Add(dense[0].Copy());
+            lines.Add(gf.CreateLineString(dense.ToArray()));
+        }
+
+        var preparedPlate = NetTopologySuite.Geometries.Prepared.PreparedGeometryFactory.Prepare(plate);
+        var buffer = NetTopologySuite.Geometries.Prepared.PreparedGeometryFactory.Prepare(boundary.Buffer(.22 * step));
+        var sites = new List<Coordinate>();
+        for (int ix = 0; ix <= nx; ix++)
+        {
+            double x = env.MinX + env.Width * ix / Math.Max(1, nx);
+            for (int iy = 0; iy <= ny; iy++)
+            {
+                double y = env.MinY + env.Height * iy / Math.Max(1, ny);
+                var pt = gf.CreatePoint(new Coordinate(x, y));
+                if (preparedPlate.Covers(pt) && !buffer.Covers(pt))
+                    sites.Add(new Coordinate(x, y));
+            }
+        }
+
+        var builder = new ConformingDelaunayTriangulationBuilder
+        {
+            Constraints = gf.CreateMultiLineString(lines.ToArray()),
+            Tolerance = step * 1e-8
+        };
+        if (sites.Count > 0)
+            builder.SetSites(gf.CreateMultiPointFromCoords(sites.ToArray()));
+        var triangles = builder.GetTriangles(gf);
+        var lookup = new Dictionary<(double, double), int>();
+        var nodes = new List<double[]>();
+        int Id(Coordinate c)
+        {
+            if (lookup.TryGetValue((c.X, c.Y), out int id)) return id;
+            lookup[(c.X, c.Y)] = id = nodes.Count;
+            nodes.Add([c.X, c.Y, 0]);
+            return id;
+        }
+
+        var cells = new List<(int, int, int, bool)>();
+        double covered = 0;
+        for (int i = 0; i < triangles.NumGeometries; i++)
+        {
+            var t = triangles.GetGeometryN(i);
+            if (!preparedPlate.Covers(t.Centroid)) continue;
+            var p = t.Coordinates;
+            covered += t.Area;
+            cells.Add((Id(p[0]), Id(p[1]), Id(p[2]), true));
+        }
+        if (cells.Count == 0 || Math.Abs(covered - plate.Area) > 1e-6 * plate.Area)
+            throw new GroundInputException("GroundCalcGeometry");
+        return (nodes.ToArray(), cells);
+    }
+
     /// <summary>Согласованные силы от линейных эпюр на пересечениях с КЭ. Интегрируются и сила, и первые моменты.</summary>
     internal static double[] Forces(double[][] nodes, IEnumerable<(int A, int B, int C, bool Plate)> cells,
         IReadOnlyList<ContactPressurePatch> patches)

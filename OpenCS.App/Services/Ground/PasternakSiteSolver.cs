@@ -48,6 +48,7 @@ public static class PasternakSiteSolver
         public double PrevHc { get; set; }
         public int PrevContactCount { get; set; } = -1;
         public PasternakAnalysis.DepthTree? ShapeTree { get; set; }
+        public PasternakAnalysis.DepthTree? WinklerC1Tree { get; set; }
         public double MeanMu { get; set; } = 1.0;
         public double MaxBottomZ { get; set; } = double.PositiveInfinity;
     }
@@ -105,6 +106,26 @@ public static class PasternakSiteSolver
     static void EnsureMesh(ParticipantState state, double scale, Sp22Options options,
         PasternakSettings settings, bool isManualBed, Func<double, double, VirtualBorehole> geology)
     {
+        bool isWinklerCross = settings.BedMode == 4;
+        if (isWinklerCross)
+        {
+            if (state.Nodes != null) return;
+            double wStep = state.MinPlateSpan / options.Grid;
+            if (!(wStep > 0 && double.IsFinite(wStep))) throw new GroundInputException("GroundCalcSize");
+            var (wNodes, wCells) = PasternakMesh.BuildPlateOnly(state.Plate, wStep);
+            var wOwn = PasternakMesh.Forces(wNodes, wCells, state.InitialOwnPatches);
+            state.Nodes = wNodes;
+            state.Cells = wCells;
+            state.OwnForces = wOwn;
+            state.CellBores = null;
+            state.NodeBores = null;
+            state.CachedScale = 0;
+            state.Step = wStep;
+            state.PrevNodeQ = null;
+            state.PrevPlateW = null;
+            state.PrevContactCount = -1;
+            return;
+        }
         if (state.Nodes != null && Math.Abs(scale - state.CachedScale) / Math.Max(1e-9, state.CachedScale) <= 0.20)
             return;
 
@@ -160,6 +181,19 @@ public static class PasternakSiteSolver
         PasternakMethod method)
     {
         var soil = new SoilTriangle[cells.Count];
+        if (settings.BedMode == 4)
+        {
+            var c1Tree = state.WinklerC1Tree ?? throw new GroundInputException("GroundCalcSettlement");
+            for (int i = 0; i < cells.Count; i++)
+            {
+                var (a, b, c, under) = cells[i];
+                double cx = (nodes[a][0] + nodes[b][0] + nodes[c][0]) / 3;
+                double cy = (nodes[a][1] + nodes[b][1] + nodes[c][1]) / 3;
+                double c1 = Math.Max(10.0, c1Tree.NearestWithValue(cx, cy).Value);
+                soil[i] = new(a, b, c, c1 * 1000, 0.0, under);
+            }
+            return soil;
+        }
         bool isManual = settings.C1 != null && settings.C2 != null;
         if (isManual)
         {
@@ -205,14 +239,14 @@ public static class PasternakSiteSolver
         var settings = options.Pasternak ?? new();
         if (!(settings.Padding >= 3 && settings.Padding <= 20 && options.Grid >= 3 && options.Grid <= 201))
             throw new GroundInputException("GroundCalcSize");
-        if (settings.BedMode is not (2 or 3) || settings.MaxIterations is < 1 or > 50 ||
+        if (settings.BedMode is not (2 or 3 or 4) || settings.MaxIterations is < 1 or > 50 ||
             !(settings.Tolerance > 0 && settings.Tolerance <= 0.1 && settings.Relaxation > 0 && settings.Relaxation <= 1.0 &&
               double.IsFinite(settings.Tolerance + settings.Relaxation)))
             throw new GroundInputException("GroundCalcGeometry");
         bool isManualBed = settings.C1 != null || settings.C2 != null;
         if (isManualBed)
         {
-            if (settings.BedMode == 3 || !(settings.C1 > 0 && settings.C2 > 0 && double.IsFinite(settings.C1.Value + settings.C2.Value)))
+            if (settings.BedMode is 3 or 4 || !(settings.C1 > 0 && settings.C2 > 0 && double.IsFinite(settings.C1.Value + settings.C2.Value)))
                 throw new GroundInputException("GroundCalcConstants");
         }
         if (initialField.Diagnostics.Any(d => d.Severity == ValidationSeverity.Error))
@@ -284,8 +318,9 @@ public static class PasternakSiteSolver
             });
         }
 
-        var sp22Opts = options with { Method = 2, Pasternak = settings };
-        var method2 = new PasternakMethod(false);
+        bool isWinklerCross = settings.BedMode == 4;
+        var sp22Opts = options with { Method = isWinklerCross ? 1 : 2, Pasternak = settings };
+        var method2 = new PasternakMethod(false, options.BedFormula);
         var currentField = initialField;
         double relaxEff = settings.Relaxation;
         double prevMetric = double.PositiveInfinity;
@@ -370,39 +405,85 @@ public static class PasternakSiteSolver
                     }
                 }
 
-                double scale = isManualBed
-                    ? Math.Sqrt(settings.C2!.Value / settings.C1!.Value)
-                    : profile!.Points.Max(p => Math.Sqrt(p.C2 / p.C1));
+                // В режиме Метод 4 (Шварц / КРОСС, Федоровский–Безволев, ф. 1–2): переменный C1 = q / Sp при C2 = 0
+                if (isWinklerCross && profile != null && profile.Points.Length > 0)
+                {
+                    var prevTree = st.WinklerC1Tree;
+                    var pts = new List<FieldPoint>();
+                    var nextVals = new List<double>();
+                    double diffSq = 0, normSq = 0;
+                    foreach (var pt in profile.Points)
+                    {
+                        if (pt.Q <= 1e-3 || pt.Smm <= 1e-4) continue;
+                        double targetC1 = Math.Max(10.0, pt.Q / (pt.Smm / 1000.0));
+                        double nextC1;
+                        if (prevTree == null)
+                        {
+                            nextC1 = targetC1;
+                        }
+                        else
+                        {
+                            double prevC1 = prevTree.NearestWithValue(pt.X, pt.Y).Value;
+                            double bounded = Math.Clamp(targetC1, 0.2 * prevC1, 5.0 * prevC1);
+                            nextC1 = Math.Max(10.0, prevC1 + relaxEff * (bounded - prevC1));
+                            double d = nextC1 - prevC1;
+                            diffSq += d * d;
+                            normSq += nextC1 * nextC1;
+                        }
+                        pts.Add(pt);
+                        nextVals.Add(nextC1);
+                    }
+                    if (pts.Count == 0) throw new GroundInputException("GroundCalcSettlement");
+                    st.WinklerC1Tree = new PasternakAnalysis.DepthTree(pts.ToArray(), 0, nextVals.ToArray());
+                    if (prevTree != null)
+                        stepMuDelta[idx] = Math.Sqrt(diffSq) / Math.Max(1e-6, Math.Sqrt(normSq));
+                }
+
+                double scale = isWinklerCross
+                    ? 0.0
+                    : isManualBed
+                        ? Math.Sqrt(settings.C2!.Value / settings.C1!.Value)
+                        : profile!.Points.Max(p => Math.Sqrt(p.C2 / p.C1));
 
                 EnsureMesh(st, scale, options, settings, isManualBed, Geology);
 
-                var samePatches = currentField.AllPatches
-                    .Where(p => p.FoundationId != f.Id && Math.Abs(p.BaseElevationZ - st.Fl) < 1e-5)
-                    .ToArray();
-                var otherPatches = currentField.AllPatches
-                    .Where(p => p.FoundationId != f.Id && Math.Abs(p.BaseElevationZ - st.Fl) >= 1e-5)
-                    .ToArray();
-
-                var adjacent = samePatches.Length == 0
-                    ? new double[st.Nodes!.Length]
-                    : PasternakMesh.Forces(st.Nodes!, st.Cells!, samePatches);
-
+                double[] adjacent;
                 double[] free;
-                if (otherPatches.Length == 0)
+                if (isWinklerCross)
                 {
+                    // В алгоритме Шварца (C2 = 0) всё взаимовлияние всех отметок учтено в Sp = L(q) => C1 = q/Sp.
+                    adjacent = new double[st.Nodes!.Length];
                     free = new double[st.Nodes!.Length];
                 }
                 else
                 {
-                    var shifted = new BoussinesqStressField(otherPatches);
-                    double deepFloor = PasternakAnalysis.EstimateDeepNeighborFloor(
-                        currentField, f.Id, st.Fl, Geology, sp22Opts, knownBottoms);
-                    free = PasternakAnalysis.ComputeBackgroundSettlements(
-                        st.Nodes!, st.NodeBores, Geology, st.Fl, depths!, shifted, deepFloor, st.MinPlateSpan, options.Step);
+                    var samePatches = currentField.AllPatches
+                        .Where(p => p.FoundationId != f.Id && Math.Abs(p.BaseElevationZ - st.Fl) < 1e-5)
+                        .ToArray();
+                    var otherPatches = currentField.AllPatches
+                        .Where(p => p.FoundationId != f.Id && Math.Abs(p.BaseElevationZ - st.Fl) >= 1e-5)
+                        .ToArray();
+
+                    adjacent = samePatches.Length == 0
+                        ? new double[st.Nodes!.Length]
+                        : PasternakMesh.Forces(st.Nodes!, st.Cells!, samePatches);
+
+                    if (otherPatches.Length == 0)
+                    {
+                        free = new double[st.Nodes!.Length];
+                    }
+                    else
+                    {
+                        var shifted = new BoussinesqStressField(otherPatches);
+                        double deepFloor = PasternakAnalysis.EstimateDeepNeighborFloor(
+                            currentField, f.Id, st.Fl, Geology, sp22Opts, knownBottoms);
+                        free = PasternakAnalysis.ComputeBackgroundSettlements(
+                            st.Nodes!, st.NodeBores, Geology, st.Fl, depths!, shifted, deepFloor, st.MinPlateSpan, options.Step);
+                    }
                 }
 
                 var soil = AssembleSoil(st, st.Nodes!, st.Cells!, st.CellBores, Geology, settings, depths, method2);
-                double padMeters = settings.Padding * st.CachedScale;
+                double padMeters = isWinklerCross ? 0.0 : settings.Padding * st.CachedScale;
                 stepReports[idx] = PasternakAnalysis.SolveOnMesh(
                     st.Nodes!, st.Cells!, st.OwnForces!, adjacent, free, soil,
                     st.Section, st.Plate, st.TotalOwnForceKn, padMeters, settings.AllowLiftOff);
@@ -475,7 +556,7 @@ public static class PasternakSiteSolver
 
             // Адаптивное управление релаксацией (в режиме 3 даём 4 стартовых шага на выход с метода 2).
             double metric = Math.Max(maxDw, maxDq);
-            int adaptStart = settings.BedMode == 3 ? 5 : 3;
+            int adaptStart = settings.BedMode is 3 or 4 ? 5 : 3;
             if (iter >= adaptStart && metric > prevMetric * 1.05 && shrinkCooldown == 0)
             {
                 relaxEff = Math.Max(0.2, relaxEff * 0.6);
@@ -511,8 +592,8 @@ public static class PasternakSiteSolver
                 }
                 else
                 {
-                    // На одиночном фундаменте в Методе 3 петля уже демпфирована через μ, избегаем двойного замедления.
-                    double qRelax = participants.Count == 1 && settings.BedMode == 3 ? Math.Max(0.75, relaxEff) : relaxEff;
+                    // На одиночном фундаменте в Методах 3 и 4 петля уже демпфирована через μ / C1, избегаем двойного замедления.
+                    double qRelax = participants.Count == 1 && settings.BedMode is 3 or 4 ? Math.Max(0.75, relaxEff) : relaxEff;
                     qApplied = new double[qNew.Length];
                     for (int i = 0; i < qNew.Length; i++)
                         qApplied[i] = (1.0 - qRelax) * st.PrevNodeQ[i] + qRelax * qNew[i];
@@ -577,35 +658,47 @@ public static class PasternakSiteSolver
             var rep = st.LastReport!;
             var depths = prof != null ? new PasternakAnalysis.DepthTree(prof.Points, 0) : null;
 
-            // Контрольный проход с (Padding - 2) * scale один раз в конце
-            double smallerPad = (settings.Padding - 2) * st.CachedScale;
-            var (smallNodes, smallCells) = PasternakMesh.Build(st.Plate, st.Bounds, st.Step, smallerPad, st.CachedScale);
-            var smallOwn = PasternakMesh.Forces(smallNodes, smallCells, st.InitialOwnPatches);
-            var samePatches = currentField.AllPatches
-                .Where(p => p.FoundationId != f.Id && Math.Abs(p.BaseElevationZ - st.Fl) < 1e-5).ToArray();
-            var otherPatches = currentField.AllPatches
-                .Where(p => p.FoundationId != f.Id && Math.Abs(p.BaseElevationZ - st.Fl) >= 1e-5).ToArray();
-            var smallAdj = samePatches.Length == 0
-                ? new double[smallNodes.Length]
-                : PasternakMesh.Forces(smallNodes, smallCells, samePatches);
-            double[] smallFree;
-            if (otherPatches.Length == 0)
+            // Контрольный проход с (Padding - 2) * scale один раз в конце (не нужен для C2 = 0 без законтурной области)
+            double domainChange = 0;
+            if (!isWinklerCross)
             {
-                smallFree = new double[smallNodes.Length];
+                double smallerPad = (settings.Padding - 2) * st.CachedScale;
+                var (smallNodes, smallCells) = PasternakMesh.Build(st.Plate, st.Bounds, st.Step, smallerPad, st.CachedScale);
+                var smallOwn = PasternakMesh.Forces(smallNodes, smallCells, st.InitialOwnPatches);
+                var samePatches = currentField.AllPatches
+                    .Where(p => p.FoundationId != f.Id && Math.Abs(p.BaseElevationZ - st.Fl) < 1e-5).ToArray();
+                var otherPatches = currentField.AllPatches
+                    .Where(p => p.FoundationId != f.Id && Math.Abs(p.BaseElevationZ - st.Fl) >= 1e-5).ToArray();
+                var smallAdj = samePatches.Length == 0
+                    ? new double[smallNodes.Length]
+                    : PasternakMesh.Forces(smallNodes, smallCells, samePatches);
+                double[] smallFree;
+                if (otherPatches.Length == 0)
+                {
+                    smallFree = new double[smallNodes.Length];
+                }
+                else
+                {
+                    var shifted = new BoussinesqStressField(otherPatches);
+                    double deepFloor = PasternakAnalysis.EstimateDeepNeighborFloor(
+                        currentField, f.Id, st.Fl, Geology, sp22Opts, finalKnownBottoms);
+                    smallFree = PasternakAnalysis.ComputeBackgroundSettlements(
+                        smallNodes, null, Geology, st.Fl, depths!, shifted, deepFloor, st.MinPlateSpan, options.Step);
+                }
+                var smallSoil = AssembleSoil(st, smallNodes, smallCells, null, Geology, settings, depths, method2);
+                double smallerMean = PasternakAnalysis.SolveOnMesh(
+                    smallNodes, smallCells, smallOwn, smallAdj, smallFree, smallSoil,
+                    st.Section, st.Plate, st.TotalOwnForceKn, smallerPad, settings.AllowLiftOff).MeanWmm;
+                domainChange = Math.Abs(rep.MeanWmm - smallerMean) / Math.Max(1e-10, Math.Abs(rep.MeanWmm));
             }
-            else
+
+            SoilDepthProfileRow[]? depthProfile = null;
+            if (!isWinklerCross && !isManualBed && depths != null)
             {
-                var shifted = new BoussinesqStressField(otherPatches);
-                double deepFloor = PasternakAnalysis.EstimateDeepNeighborFloor(
-                    currentField, f.Id, st.Fl, Geology, sp22Opts, finalKnownBottoms);
-                smallFree = PasternakAnalysis.ComputeBackgroundSettlements(
-                    smallNodes, null, Geology, st.Fl, depths!, shifted, deepFloor, st.MinPlateSpan, options.Step);
+                var c = st.Plate.Centroid;
+                depthProfile = PasternakAnalysis.BuildDepthProfileAt(
+                    rep, c.X, c.Y, st.Fl, depths.Nearest(c.X, c.Y).Hc, Geology(c.X, c.Y), Math.Max(0.2, options.Step));
             }
-            var smallSoil = AssembleSoil(st, smallNodes, smallCells, null, Geology, settings, depths, method2);
-            double smallerMean = PasternakAnalysis.SolveOnMesh(
-                smallNodes, smallCells, smallOwn, smallAdj, smallFree, smallSoil,
-                st.Section, st.Plate, st.TotalOwnForceKn, smallerPad, settings.AllowLiftOff).MeanWmm;
-            double domainChange = Math.Abs(rep.MeanWmm - smallerMean) / Math.Max(1e-10, Math.Abs(rep.MeanWmm));
 
             var finalRep = rep with
             {
@@ -615,21 +708,22 @@ public static class PasternakSiteSolver
                 Converged = converged,
                 LiftOffEnabled = settings.AllowLiftOff,
                 BedMode = settings.BedMode,
-                CoupledSite = coupledSite && participants.Count > 1
+                CoupledSite = coupledSite && participants.Count > 1,
+                DepthProfile = depthProfile
             };
 
             var warnings = new List<string>();
             if (!settings.AllowLiftOff) warnings.Add("GroundCalcBilateral");
-            if (st.HasOtherLevelNeighbors) warnings.Add("GroundCalcLevel");
-            if (st.HasSameLevelNeighbors) warnings.Add("GroundCalcAdjacent");
+            if (!isWinklerCross && st.HasOtherLevelNeighbors) warnings.Add("GroundCalcLevel");
+            if (!isWinklerCross && st.HasSameLevelNeighbors) warnings.Add("GroundCalcAdjacent");
             if (st.IsSldEquivalent) warnings.Add("GroundCalcEquivalent");
-            if (!isManualBed) warnings.Add("GroundCalcExtension");
+            if (!isWinklerCross && !isManualBed) warnings.Add("GroundCalcExtension");
             if (domainChange > .005) warnings.Add("GroundCalcPadWarning");
             if (settings.AllowLiftOff && finalRep.LiftOffRatio > 1e-6) warnings.Add("GroundCalcLiftOffDetected");
             if (!settings.AllowLiftOff && finalRep.Nodes.Any(p => p.ContactKpa < -.001)) warnings.Add("GroundCalcTension");
             if (!converged) warnings.Add("GroundCalcNotConverged");
 
-            var savedOptions = options with { Method = 2, Pasternak = settings };
+            var savedOptions = options with { Method = isWinklerCross ? 1 : 2, Pasternak = settings };
             results[f.Id] = new GroundReport(savedOptions, null, prof?.Layers ?? [], prof?.Smm ?? 0, prof?.Hc ?? 0,
                 finalRep.TiltX, finalRep.TiltY, prof?.Points ?? [], warnings.ToArray(), finalRep);
         }
