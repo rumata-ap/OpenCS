@@ -199,4 +199,124 @@ public class GroundPasternakTests
         var ex = Assert.Throws<GroundInputException>(() => PasternakAnalysis.Run(f, overturningSite, settings, null, Column));
         Assert.Equal("GroundCalcOverturning", ex.Issue.MessageKey);
     }
+
+    static GroundSiteBundle MakeBundle(List<GroundFoundation> foundations,
+        Dictionary<int, List<GroundFoundationLoad>> loads, double eMpa = 20, double depth = 50)
+    {
+        var site = new GroundSite { Id = 1, Name = "Площадка" };
+        var ige = new GroundIge { Id = 1, SiteId = 1, Num = 1, E = eMpa, Nu = 0.3, RoII = 18, FiII = 20, CII = 15, GroundTypeIdx = 2 };
+        var bore = new GroundBore
+        {
+            Id = 1, SiteId = 1, Num = 1, Name = "Скв.1", X = 0, Y = 0, ZTop = 3,
+            Layers = [new GroundBoreLayer { Id = 1, BoreId = 1, SortOrder = 0, IgeId = 1, DepthFrom = 0, DepthTo = depth }]
+        };
+        var st = new GroundStructure { Id = 1, SiteId = 1, Num = 1, Name = "Здание" };
+        foreach (var f in foundations) f.StructureId = 1;
+        return new GroundSiteBundle
+        {
+            Site = site,
+            Iges = [ige],
+            Bores = [bore],
+            Structures = [st],
+            PlanningByStructure = new Dictionary<int, List<GroundPlanningVertex>> { [1] = [] },
+            FoundationsByStructure = new Dictionary<int, List<GroundFoundation>> { [1] = foundations },
+            LoadsByFoundation = loads,
+            PilesByFoundation = foundations.ToDictionary(f => f.Id, _ => new List<GroundPile>()),
+            Sections = [],
+            CalcResults = []
+        };
+    }
+
+    [Fact]
+    public void Iterative_Method2_Converges_WithUpdatedHcAndReactions()
+    {
+        var f = new GroundFoundation { Id = 1, Name = "Ф1", Fl = 0, B = 2, L = 2, X = 0, Y = 0, H = 0.4 };
+        var bundle = MakeBundle([f], new() { [1] = [new() { N = 1000, My = 600, InFoot = true }] });
+        var opts = new Sp22Options(2, Grid: 10, Pasternak: new(
+            AllowLiftOff: true, IterateReactions: true, BedMode: 2, MaxIterations: 15, Tolerance: 1e-3, Relaxation: 0.6));
+
+        var (_, report) = GroundCalculationService.Calculate(bundle, 1, GroundCalcKind.Pasternak, opts);
+        var c = report.Coupled!;
+
+        Assert.True(c.Converged);
+        Assert.True(c.OuterIterations >= 2);
+        Assert.True(c.OuterResidual < 1e-3);
+        Assert.True(c.Balance < 1e-4);
+        Assert.True(c.MomentBalance < 1e-4);
+        Assert.Equal(2, c.BedMode);
+        Assert.All(c.Nodes.Where(n => n.Area > 0), n => Assert.True(n.ContactKpa >= -1e-5));
+    }
+
+    [Fact]
+    public void Iterative_Method3_Cross_MatchesSp22Settlement()
+    {
+        var f = new GroundFoundation { Id = 1, Name = "Ф1", Fl = 0, B = 4, L = 4, X = 0, Y = 0, H = 0.5 };
+        var bundle = MakeBundle([f], new() { [1] = [new() { N = 2400, InFoot = true }] });
+        var opts = new Sp22Options(2, Grid: 8, Pasternak: new(
+            PlateEMPa: 30000, Thickness: 0.5, AllowLiftOff: true, IterateReactions: true,
+            BedMode: 3, MaxIterations: 25, Tolerance: 2e-3, Relaxation: 0.5));
+
+        var (_, report) = GroundCalculationService.Calculate(bundle, 1, GroundCalcKind.Pasternak, opts);
+        var c = report.Coupled!;
+
+        Assert.True(c.Converged, $"Method 3 did not converge: iters={c.OuterIterations}, res={c.OuterResidual}");
+        Assert.Equal(3, c.BedMode);
+        double avgSp22 = report.Points.Average(p => p.Smm);
+        Assert.InRange(c.MeanWmm / avgSp22, 0.94, 1.06);
+    }
+
+    [Fact]
+    public void CoupledSite_SymmetricPair_SameAndDifferentLevels_IsDeterministicAndConverges()
+    {
+        // (a) Симметричная пара на одной отметке: строгая симметрия Якоби.
+        var f1 = new GroundFoundation { Id = 1, Name = "Ф1", Fl = 0, B = 2, L = 2, X = -1.5, Y = 0, H = 0.4 };
+        var f2 = new GroundFoundation { Id = 2, Name = "Ф2", Fl = 0, B = 2, L = 2, X = 1.5, Y = 0, H = 0.4 };
+        var sameLevel = MakeBundle([f1, f2], new()
+        {
+            [1] = [new() { N = 800, InFoot = true }],
+            [2] = [new() { N = 800, InFoot = true }]
+        });
+        var opts = new Sp22Options(2, Grid: 8, Pasternak: new(
+            AllowLiftOff: true, IterateReactions: true, CoupledNeighbors: true,
+            BedMode: 2, MaxIterations: 20, Tolerance: 1e-3, Relaxation: 0.6));
+
+        var resSame = GroundCalculationService.CalculateSitePasternak(sameLevel, opts);
+        Assert.Equal(2, resSame.Count);
+        var r1 = resSame.Single(t => t.Result.TargetId == 1).Report.Coupled!;
+        var r2 = resSame.Single(t => t.Result.TargetId == 2).Report.Coupled!;
+        Assert.True(r1.Converged && r2.Converged);
+        Assert.True(r1.CoupledSite && r2.CoupledSite);
+        // С точностью до ориентации диагоналей триангуляции Делоне: симметрия осадок < 0.1%, крена < 5%.
+        Assert.InRange(Math.Abs(r1.MeanWmm - r2.MeanWmm) / Math.Max(1e-6, r1.MeanWmm), 0, 1e-3);
+        Assert.InRange(Math.Abs(r1.TiltX + r2.TiltX) / Math.Max(1e-6, Math.Abs(r1.TiltX)), 0, 0.05);
+        Assert.True(r1.TiltX > 0); // Ф1 слева наклоняется к Ф2 справа
+
+        // Строгая детерминированность (независимость от порядка фундаментов в списке).
+        var reversed = MakeBundle([f2, f1], new()
+        {
+            [1] = [new() { N = 800, InFoot = true }],
+            [2] = [new() { N = 800, InFoot = true }]
+        });
+        var resRev = GroundCalculationService.CalculateSitePasternak(reversed, opts);
+        Assert.Equal(r1.MeanWmm, resRev.Single(t => t.Result.TargetId == 1).Report.Coupled!.MeanWmm, 9);
+        Assert.Equal(r2.MeanWmm, resRev.Single(t => t.Result.TargetId == 2).Report.Coupled!.MeanWmm, 9);
+
+        // (b) Разные отметки: Ф1 на 0 м, Ф2 на -4 м.
+        var topF = new GroundFoundation { Id = 1, Name = "Верх", Fl = 0, B = 2, L = 2, X = -1.8, Y = 0, H = 0.4 };
+        var lowF = new GroundFoundation { Id = 2, Name = "Низ", Fl = -4, B = 3, L = 3, X = 1.8, Y = 0, H = 0.5 };
+        var diffLevel = MakeBundle([topF, lowF], new()
+        {
+            [1] = [new() { N = 600, InFoot = true }],
+            [2] = [new() { N = 2500, InFoot = true }]
+        });
+        var resDiff = GroundCalculationService.CalculateSitePasternak(diffLevel, opts);
+        Assert.Equal(2, resDiff.Count);
+        var rt = resDiff.Single(t => t.Result.TargetId == 1).Report.Coupled!;
+        var rl = resDiff.Single(t => t.Result.TargetId == 2).Report.Coupled!;
+        Assert.True(rt.Converged && rl.Converged);
+        Assert.True(rt.Nodes.Max(n => n.BackgroundMm) > 0.2);
+        Assert.True(rl.Nodes.Max(n => n.BackgroundMm) > 0.05);
+        Assert.True(rt.TiltX > 0);  // Верхний наклоняется к глубокому правому соседу
+        Assert.True(rl.TiltX < 0);  // Нижний наклоняется к верхнему левому соседу
+    }
 }

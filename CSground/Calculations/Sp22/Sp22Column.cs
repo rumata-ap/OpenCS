@@ -144,7 +144,7 @@ public sealed class Sp22Column(VirtualBorehole bore, double fl, double dl, doubl
                 stop = weakBottom == null || end >= weakBottom || sp <= .2 * g;
             }
             double sy = removed * pit(end), h = end - z, mean = (prevP + sp) / 2, unload = (prevY + sy) / 2;
-            double strain = p <= removed ? mean / options.EeRatio : mean - unload + unload / options.EeRatio;
+            double strain = p <= removed || mean <= unload ? mean / options.EeRatio : mean - unload + unload / options.EeRatio;
             rows.Add(new(end, h, g, sp, sy, e, nu, 800 * h * strain / e, mean));
             if (stop) return rows;
             z = end; prevP = sp; prevY = sy;

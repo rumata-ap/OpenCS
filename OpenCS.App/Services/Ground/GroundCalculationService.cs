@@ -59,13 +59,32 @@ public static class GroundCalculationService
                 throw new GroundInputException("GroundCalcStale");
             field = ReplaceReactions(field, f, data.Coupled);
         }
+        if (coupled)
+        {
+            var pSettings = options.Pasternak ?? new();
+            if (pSettings.BedMode == 3 || pSettings.CoupledNeighbors)
+                pSettings = pSettings with { IterateReactions = true };
+            options = options with { Method = 2, Pasternak = pSettings };
+            if (pSettings.IterateReactions)
+            {
+                var iterReport = PasternakSiteSolver.Solve(b, field, options, target)[target];
+                return (new GroundCalcResult
+                {
+                    SiteId = site.Id,
+                    TargetId = f.Id,
+                    CalcKind = kind,
+                    Name = $"{f.Name} · {Loc.S(Key(kind))}",
+                    InputSnapshotJson = Snapshot(b, iterReport.Options),
+                    ResultJson = JsonSerializer.Serialize(iterReport)
+                }, iterReport);
+            }
+        }
         bool fromLayers = !coupled || options.Pasternak is not { C1: not null } and not { C2: not null } ||
             field.AllPatches.Any(p => p.FoundationId != target && Math.Abs(p.BaseElevationZ - (f.Fl ?? 0)) >= 1e-5);
         if (fromLayers && (mapped.Count == 0 || mapped.Any(m => m.Layers.Count == 0))) throw new GroundInputException("GroundCalcDepth");
         VirtualBorehole Column(double x, double y) => site.InterpStrategy == GroundInterpStrategy.S3
             ? InterpolateS3.Evaluate(mapped, x, y, site.IdwPower, site.S3Dz)
             : InterpolateS2.Evaluate(mapped, x, y, site.IdwPower);
-        if (coupled) options = options with { Method = 2, Pasternak = options.Pasternak ?? new() };
         var profile = fromLayers ? ShallowCalculation.Run(coupled ? GroundCalcKind.SubgradeField : kind,
             f, st, field, b.Iges, Column, b.PlanningByStructure[st.Id], options) : null;
         var report = coupled ? PasternakAnalysis.Run(f, field, options, profile, Column) : profile!;
@@ -79,6 +98,33 @@ public static class GroundCalculationService
             InputSnapshotJson = Snapshot(b, options),
             ResultJson = JsonSerializer.Serialize(report)
         }, report);
+    }
+
+    /// <summary>Выполняет совместный итерационный расчёт Пастернака для всех активных мелкозаглублённых фундаментов площадки.</summary>
+    public static List<(GroundCalcResult Result, GroundReport Report)> CalculateSitePasternak(
+        GroundSiteBundle b, Sp22Options options)
+    {
+        var pSettings = (options.Pasternak ?? new()) with { IterateReactions = true, CoupledNeighbors = true };
+        var opts = options with { Method = 2, Pasternak = pSettings };
+        var field = GroundLoadFieldService.BuildSiteField(b);
+        var reports = PasternakSiteSolver.Solve(b, field, opts, targetFoundationId: null);
+        var byId = b.AllFoundations.ToDictionary(f => f.Id);
+        var output = new List<(GroundCalcResult, GroundReport)>(reports.Count);
+        foreach (var (fid, report) in reports.OrderBy(kv => kv.Key))
+        {
+            var f = byId[fid];
+            var calcResult = new GroundCalcResult
+            {
+                SiteId = b.Site.Id,
+                TargetId = fid,
+                CalcKind = GroundCalcKind.Pasternak,
+                Name = $"{f.Name} · {Loc.S(Key(GroundCalcKind.Pasternak))}",
+                InputSnapshotJson = Snapshot(b, report.Options),
+                ResultJson = JsonSerializer.Serialize(report)
+            };
+            output.Add((calcResult, report));
+        }
+        return output;
     }
 
     readonly record struct ReactionTri(Point2d A, Point2d B, Point2d C, double Qa, double Qb, double Qc);
