@@ -25,3 +25,12 @@ dotnet build OpenCS.sln
 
 - `CSTriangulation` ссылается на вендорный `Triangle.dll`; exe-проекты, которым нужна та же DLL в рантайме (`OpenCS`, `CSfea.Tests`, `StrainTest`, `TriTest`), должны ссылаться на неё напрямую через тот же `HintPath`, иначе не попадёт в `.deps.json`.
 - Порядок сборки важен: `CSmath → CSTriangulation → CScore → OpenCS`; `dotnet build` по решению решает сам.
+- **Блокировка `testhost.exe` на Windows (`Win32Exception (5): Отказано в доступе`):** скопировать `bin\Debug\<tfm>` в свежую папку `%TEMP%`, удалить `testhost.exe` и запускать `dotnet vstest`:
+  ```powershell
+  $tmp = Join-Path $env:TEMP ("vstest_" + [guid]::NewGuid().ToString("N"))
+  Copy-Item "CSground.Tests\bin\Debug\net10.0" $tmp -Recurse
+  Remove-Item (Join-Path $tmp "testhost.exe") -ErrorAction SilentlyContinue
+  dotnet vstest (Join-Path $tmp "CSground.Tests.dll") --TestCaseFilter:"FullyQualifiedName~Sp22"
+  Remove-Item $tmp -Recurse -Force
+  ```
+- **Автопроверка WPF GUI через Windows UI Automation:** запускать через `dotnet OpenCS\bin\Debug\net10.0-windows\OpenCS.dll` (не `OpenCS.exe`, чтобы избежать `UnauthorizedAccessException` в `ProjectFile.IsInUse`); полная инструкция — в навыке `opencs-wpf-ui-automation`.
