@@ -251,6 +251,16 @@
                   <TextBox x:Name="PitBox" Width="50" Text="0"/>
                   <TextBlock Text="{DynamicResource GroundCalcEe}" Margin="12,0,4,0" VerticalAlignment="Center"/>
                   <TextBox x:Name="EeBox" Width="50" Text="5"/>
+                  <TextBlock Text="{DynamicResource GroundCalcSettlementModel}" Margin="12,0,4,0" VerticalAlignment="Center"/>
+                  <ComboBox x:Name="SettlementModelBox" SelectedIndex="0" MinWidth="130">
+                     <ComboBoxItem Content="{DynamicResource GroundCalcModelSp22}"/>
+                     <ComboBoxItem Content="{DynamicResource GroundCalcModelFb}"/>
+                  </ComboBox>
+                  <TextBlock Text="{DynamicResource GroundCalcBedFormula}" Margin="10,0,4,0" VerticalAlignment="Center"/>
+                  <ComboBox x:Name="BedFormulaBox" SelectedIndex="0" MinWidth="125">
+                     <ComboBoxItem Content="{DynamicResource GroundCalcFormulaPasternak}"/>
+                     <ComboBoxItem Content="{DynamicResource GroundCalcFormulaShashkin}"/>
+                  </ComboBox>
                </WrapPanel>
                <StackPanel x:Name="PasternakPanel" Visibility="Collapsed">
                   <TextBlock Text="{DynamicResource GroundCalcBedHint}" TextWrapping="Wrap" Margin="4"/>
@@ -274,6 +284,7 @@
                      <ComboBox x:Name="BedModeBox" SelectedIndex="0" MinWidth="170" Margin="0,0,10,0">
                         <ComboBoxItem Content="{DynamicResource GroundCalcBedMode2}"/>
                         <ComboBoxItem Content="{DynamicResource GroundCalcBedMode3}"/>
+                        <ComboBoxItem Content="{DynamicResource GroundCalcBedMode4}"/>
                      </ComboBox>
                      <TextBlock Text="{DynamicResource GroundCalcMaxIter}" VerticalAlignment="Center"/><TextBox x:Name="MaxIterBox" Width="38" Text="15" Margin="4,0,10,0"/>
                      <TextBlock Text="{DynamicResource GroundCalcTol}" VerticalAlignment="Center"/><TextBox x:Name="TolBox" Width="54" Text="0.001" Margin="4,0,10,0"/>

@@ -6,6 +6,7 @@ using System.Windows.Data;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using CSground.Calculations.Sp22;
+using CSground.Calculations.Subgrade;
 using CSground.Domain;
 using OpenCS.Services.Ground;
 using OpenCS.Utilites;
@@ -48,8 +49,11 @@ public partial class GroundFoundationPage
                 3 => GroundCalcKind.Pasternak,
                 _ => GroundCalcKind.SubgradeField
             };
+            var sModel = SettlementModelBox.SelectedIndex == 1 ? SettlementModel.FedorovskyBezvolev : SettlementModel.Sp22;
+            var bFormula = BedFormulaBox.SelectedIndex == 1 ? SubgradeFormula.Shashkin : SubgradeFormula.Pasternak;
             var settings = new Sp22Options(MethodBox.SelectedIndex + 1, TabStrength.IsChecked == true,
-                ParseOpt(EeBox.Text) ?? -1, ParseOpt(PitBox.Text) ?? -1);
+                ParseOpt(EeBox.Text) ?? -1, ParseOpt(PitBox.Text) ?? -1,
+                SettlementModel: sModel, BedFormula: bFormula);
             if (sender == FromReactions && CalcsGrid.SelectedItem is GroundCalcResult saved)
             {
                 kind = GroundCalcKind.SubgradeField;
@@ -62,7 +66,7 @@ public partial class GroundFoundationPage
                 bool allowLiftOff = AllowLiftOffCheck.IsChecked == true;
                 bool iterate = IterateReactionsCheck.IsChecked == true;
                 bool coupled = iterate && CoupledNeighborsCheck.IsChecked == true;
-                int bedMode = iterate && BedModeBox.SelectedIndex == 1 ? 3 : 2;
+                int bedMode = !iterate ? 2 : BedModeBox.SelectedIndex switch { 1 => 3, 2 => 4, _ => 2 };
                 int maxIter = ParseI(MaxIterBox.Text, -1);
                 double tol = Read(TolBox) ?? -1;
                 double relax = Read(RelaxBox) ?? -1;
@@ -123,6 +127,8 @@ public partial class GroundFoundationPage
             TabStrength.IsChecked = data.Options.TabulatedStrength;
             PitBox.Text = data.Options.PitMargin.ToString(CultureInfo.CurrentCulture);
             EeBox.Text = data.Options.EeRatio.ToString(CultureInfo.CurrentCulture);
+            SettlementModelBox.SelectedIndex = data.Options.SettlementModel == SettlementModel.FedorovskyBezvolev ? 1 : 0;
+            BedFormulaBox.SelectedIndex = data.Options.BedFormula == SubgradeFormula.Shashkin ? 1 : 0;
             CalcKindBox.SelectedIndex = data.Coupled != null ? 3 : r.CalcKind == GroundCalcKind.Sp22RP ? 0 : r.CalcKind == GroundCalcKind.Sp22Settlement ? 1 : 2;
             if (data.Coupled != null && data.Options.Pasternak is { } p)
             {
@@ -133,13 +139,14 @@ public partial class GroundFoundationPage
                 AllowLiftOffCheck.IsChecked = p.AllowLiftOff;
                 IterateReactionsCheck.IsChecked = p.IterateReactions;
                 CoupledNeighborsCheck.IsChecked = p.CoupledNeighbors;
-                BedModeBox.SelectedIndex = p.BedMode == 3 ? 1 : 0;
+                BedModeBox.SelectedIndex = p.BedMode switch { 3 => 1, 4 => 2, _ => 0 };
                 MaxIterBox.Text = p.MaxIterations.ToString(CultureInfo.InvariantCulture);
                 TolBox.Text = p.Tolerance.ToString(CultureInfo.InvariantCulture);
                 RelaxBox.Text = p.Relaxation.ToString(CultureInfo.InvariantCulture);
                 IterateOptionsChanged(this, new RoutedEventArgs());
-                PlotKind.ItemsSource = new[] { "Wmm", "ContactKpa", "BackgroundMm", "GapMm", "C1", "C2", "MeshView" }
-                    .Select(k => Loc.S("GroundCalc" + k)).ToArray();
+                var plotKeys = new List<string> { "Wmm", "ContactKpa", "BackgroundMm", "GapMm", "C1", "C2", "MeshView" };
+                if (data.Coupled.DepthProfile is { Length: > 0 }) plotKeys.Add("DepthProfile");
+                PlotKind.ItemsSource = plotKeys.Select(k => Loc.S("GroundCalc" + k)).ToArray();
                 PlotKind.Visibility = Visibility.Visible;
                 PlotKind.SelectedIndex = 0;
                 return;
@@ -164,14 +171,16 @@ public partial class GroundFoundationPage
         if (report == null) return;
         var dialog = new Microsoft.Win32.SaveFileDialog { Filter = Loc.S(report.Resistance == null ? "GroundCalcFormat" : "GroundCalcCsv") };
         if (dialog.ShowDialog() != true) return;
-        try { GroundCalculationService.Export(report, dialog.FileName, PlotKind.SelectedIndex == 0); }
+        try { GroundCalculationService.Export(report, dialog.FileName, PlotKind.SelectedIndex == 0, report.Coupled != null && PlotKind.SelectedIndex == 7); }
         catch (Exception ex) { CalcMessage.Text = ex.Message; }
     }
 
     void PlotChanged(object sender, SelectionChangedEventArgs e)
     {
         if (report == null || PlotKind.SelectedIndex < 0) return;
-        CalcRows.ItemsSource = report.Coupled is { } c ? c.Nodes : PlotKind.SelectedIndex == 0 ? report.Layers : report.Points;
+        CalcRows.ItemsSource = report.Coupled is { } c
+            ? (PlotKind.SelectedIndex == 7 && c.DepthProfile is { Length: > 0 } dp ? dp : c.Nodes)
+            : PlotKind.SelectedIndex == 0 ? report.Layers : report.Points;
         DrawCalculation();
     }
 
@@ -180,6 +189,24 @@ public partial class GroundFoundationPage
     void DrawBed(PasternakReport mesh, double width, double height)
     {
         int mode = PlotKind.SelectedIndex;
+        if (mode == 7 && mesh.DepthProfile is { Length: > 0 } dp)
+        {
+            double maxZ = Math.Max(1e-6, dp[^1].Z);
+            double maxSig = Math.Max(1e-6, dp.Max(r => Math.Max(Math.Abs(r.SigmaZpKpa), Math.Abs(r.SigmaXKpa))));
+            double maxW = Math.Max(1e-6, dp.Max(r => Math.Abs(r.WMm)));
+            void AddCurve(Brush brush, Func<SoilDepthProfileRow, double> val, double scaleMax)
+            {
+                var poly = new Polyline { Stroke = brush, StrokeThickness = 2 };
+                foreach (var row in dp)
+                    poly.Points.Add(new(Math.Max(0, val(row)) * width / scaleMax, row.Z * height / maxZ));
+                Plot.Children.Add(poly);
+            }
+            AddCurve(Brushes.SteelBlue, r => r.SigmaZpKpa, maxSig);
+            AddCurve(Brushes.SeaGreen, r => r.SigmaXKpa, maxSig);
+            AddCurve(Brushes.DarkOrange, r => r.WMm, maxW);
+            Legend.Text = string.Format(Loc.S("GroundCalcDepthLegend"), maxSig, maxW, maxZ);
+            return;
+        }
         bool plateOnly = mode is 1 or 3;
         var nodes = mesh.Nodes;
         var cells = mesh.Cells.Where(t => !plateOnly || t.Plate).ToArray();

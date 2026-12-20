@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using CSground.Calculations.Sp22;
+using CSground.Calculations.Subgrade;
 using CSground.Domain;
 using OpenCS.Services.Ground;
 using OpenCS.Utilites;
@@ -201,14 +202,19 @@ public partial class GroundSitePage : UserControl
             var b = GroundSiteBundle.Load(_vm.GroundDb, _siteId)
                 ?? throw new GroundInputException("GroundCalcLoad");
             int grid = int.TryParse((SitePasternakGridBox.Text ?? "").Trim(), out var g) ? g : -1;
-            int bedMode = SitePasternakBedModeBox.SelectedIndex == 1 ? 3 : 2;
+            int bedMode = SitePasternakBedModeBox.SelectedIndex switch { 1 => 3, 2 => 4, _ => 2 };
+            var sModel = SiteSettlementModelBox.SelectedIndex == 1 ? SettlementModel.FedorovskyBezvolev : SettlementModel.Sp22;
+            var bFormula = SiteBedFormulaBox.SelectedIndex == 1 ? SubgradeFormula.Shashkin : SubgradeFormula.Pasternak;
             bool allowLiftOff = SitePasternakLiftOffCheck.IsChecked == true;
-            var options = new Sp22Options(2, Grid: grid, Pasternak: new(
+            double eeRatio = sModel == SettlementModel.FedorovskyBezvolev ? 8.33 : 5.0;
+            var options = new Sp22Options(bedMode == 4 ? 1 : 2, EeRatio: eeRatio, Grid: grid, Pasternak: new(
                 AllowLiftOff: allowLiftOff,
                 IterateReactions: true,
                 CoupledNeighbors: true,
                 BedMode: bedMode,
-                MaxIterations: bedMode == 3 ? 25 : 15));
+                MaxIterations: bedMode is 3 or 4 ? 25 : 15),
+                SettlementModel: sModel,
+                BedFormula: bFormula);
 
             var calculated = await Task.Run(() => GroundCalculationService.CalculateSitePasternak(b, options));
             if (!IsLoaded) return;

@@ -27,6 +27,8 @@
             <StackPanel Margin="0,0,10,4"><TextBlock Text="{DynamicResource GroundLblVoidRatioE0}" FontSize="11"/><TextBox x:Name="Sp24E0Box" Width="90"/></StackPanel>
             <StackPanel Margin="0,0,10,4"><TextBlock Text="{DynamicResource GroundLblOverrideR}" FontSize="11"/><TextBox x:Name="Sp24RBox" Width="90"/></StackPanel>
             <StackPanel Margin="0,0,10,4"><TextBlock Text="{DynamicResource GroundLblOverrideFi}" FontSize="11"/><TextBox x:Name="Sp24FiBox" Width="90"/></StackPanel>
+            <StackPanel Margin="0,0,10,4"><TextBlock Text="{DynamicResource GroundLblDeltaPc}" FontSize="11"/><TextBox x:Name="Sp24DeltaPcBox" Width="110"/></StackPanel>
+            <StackPanel Margin="0,0,10,4"><TextBlock Text="{DynamicResource GroundLblStructuralR}" FontSize="11"/><TextBox x:Name="Sp24StructRBox" Width="80"/></StackPanel>
             <CheckBox x:Name="Sp24CollapsibleBox" Content="{DynamicResource GroundLblCollapsible}" VerticalAlignment="Bottom" Margin="0,0,12,6"/>
             <CheckBox x:Name="Sp24OrganicBox" Content="{DynamicResource GroundLblOrganic}" VerticalAlignment="Bottom" Margin="0,0,12,6"/>
          </WrapPanel>

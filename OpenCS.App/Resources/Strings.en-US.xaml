@@ -10372,4 +10372,22 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="GroundCalcPStatus">Contact: {0} · lift-off {1:P2} · moment balance {2:E2} · contact iter. {3} · outer iter. {4} (res. {5:E2}, conv. {6}) · method {7}</system:String>
     <system:String x:Key="GroundCalcUnilateral">unilateral</system:String>
     <system:String x:Key="GroundCalcBilateralShort">bilateral</system:String>
+    <system:String x:Key="GroundLblDeltaPc">Δpc, kPa (blank — auto)</system:String>
+    <system:String x:Key="GroundLblStructuralR">Structural R (1.0)</system:String>
+    <system:String x:Key="GroundCalcSettlementModel">Settlement</system:String>
+    <system:String x:Key="GroundCalcModelSp22">SP 22.13330</system:String>
+    <system:String x:Key="GroundCalcModelFb">Fedorovsky–Bezvolev (2000)</system:String>
+    <system:String x:Key="GroundCalcBedFormula">Bed formula</system:String>
+    <system:String x:Key="GroundCalcFormulaPasternak">Pasternak (86–89)</system:String>
+    <system:String x:Key="GroundCalcFormulaShashkin">Shashkin (6–7, E_oed)</system:String>
+    <system:String x:Key="GroundCalcBedMode4">Method 4 · Schwarz / CROSS (C₂ = 0)</system:String>
+    <system:String x:Key="GroundCalcDepthProfile">Depth stress/w (Shashkin)</system:String>
+    <system:String x:Key="GroundCalcDepthLegend">σzp (blue), σx (green), 0…{0:F1} kPa · w (orange), 0…{1:F2} mm · z ↓ 0…{2:F2} m</system:String>
+    <system:String x:Key="GroundCalcSigmaZpKpa">σzp, kPa</system:String>
+    <system:String x:Key="GroundCalcSigmaXKpa">σx=σy, kPa</system:String>
+    <system:String x:Key="GroundCalcWMm">w(z), mm</system:String>
+    <system:String x:Key="GroundCalcTauXzKpa">τxz, kPa</system:String>
+    <system:String x:Key="GroundCalcTauYzKpa">τyz, kPa</system:String>
+    <system:String x:Key="GroundCalcEoedKpa">Eoed, kPa</system:String>
+    <system:String x:Key="GroundCalcGKpa">G, kPa</system:String>
 </ResourceDictionary>

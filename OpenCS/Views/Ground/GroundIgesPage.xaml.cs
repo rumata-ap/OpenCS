@@ -59,6 +59,8 @@ public partial class GroundIgesPage : UserControl
             VoidRatioE0 = ParseOpt(Sp24E0Box.Text),
             OverrideR = ParseOpt(Sp24RBox.Text),
             OverrideFi = ParseOpt(Sp24FiBox.Text),
+            DeltaPcKpa = ParseOpt(Sp24DeltaPcBox.Text),
+            StructuralR = ParseOpt(Sp24StructRBox.Text),
             IsCollapsible = Sp24CollapsibleBox.IsChecked == true,
             IsOrganic = Sp24OrganicBox.IsChecked == true
         };
@@ -79,6 +81,8 @@ public partial class GroundIgesPage : UserControl
         Sp24E0Box.Text = props.VoidRatioE0?.ToString(CultureInfo.InvariantCulture) ?? "";
         Sp24RBox.Text = props.OverrideR?.ToString(CultureInfo.InvariantCulture) ?? "";
         Sp24FiBox.Text = props.OverrideFi?.ToString(CultureInfo.InvariantCulture) ?? "";
+        Sp24DeltaPcBox.Text = props.DeltaPcKpa?.ToString(CultureInfo.InvariantCulture) ?? "";
+        Sp24StructRBox.Text = props.StructuralR?.ToString(CultureInfo.InvariantCulture) ?? "";
         Sp24CollapsibleBox.IsChecked = props.IsCollapsible;
         Sp24OrganicBox.IsChecked = props.IsOrganic;
     }

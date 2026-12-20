@@ -10372,4 +10372,22 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="GroundCalcPStatus">Контакт: {0} · отрыв {1:P2} · баланс моментов {2:E2} · конт. итер. {3} · внешн. итер. {4} (невязка {5:E2}, сход. {6}) · метод {7}</system:String>
     <system:String x:Key="GroundCalcUnilateral">односторонний</system:String>
     <system:String x:Key="GroundCalcBilateralShort">двусторонний</system:String>
+    <system:String x:Key="GroundLblDeltaPc">Δpc, кПа (пусто — авто)</system:String>
+    <system:String x:Key="GroundLblStructuralR">R структ. (1,0)</system:String>
+    <system:String x:Key="GroundCalcSettlementModel">Осадка</system:String>
+    <system:String x:Key="GroundCalcModelSp22">СП 22.13330</system:String>
+    <system:String x:Key="GroundCalcModelFb">Федоровский–Безволев (2000)</system:String>
+    <system:String x:Key="GroundCalcBedFormula">Постель</system:String>
+    <system:String x:Key="GroundCalcFormulaPasternak">Пастернак (86–89)</system:String>
+    <system:String x:Key="GroundCalcFormulaShashkin">Шашкин (6–7, E_oed)</system:String>
+    <system:String x:Key="GroundCalcBedMode4">Метод 4 · Шварц / КРОСС (C₂ = 0)</system:String>
+    <system:String x:Key="GroundCalcDepthProfile">Развёртка НДС (Шашкин)</system:String>
+    <system:String x:Key="GroundCalcDepthLegend">σzp (синий), σx (зелёный), 0…{0:F1} кПа · w (оранжевый), 0…{1:F2} мм · z ↓ 0…{2:F2} м</system:String>
+    <system:String x:Key="GroundCalcSigmaZpKpa">σzp, кПа</system:String>
+    <system:String x:Key="GroundCalcSigmaXKpa">σx=σy, кПа</system:String>
+    <system:String x:Key="GroundCalcWMm">w(z), мм</system:String>
+    <system:String x:Key="GroundCalcTauXzKpa">τxz, кПа</system:String>
+    <system:String x:Key="GroundCalcTauYzKpa">τyz, кПа</system:String>
+    <system:String x:Key="GroundCalcEoedKpa">Eoed, кПа</system:String>
+    <system:String x:Key="GroundCalcGKpa">G, кПа</system:String>
 </ResourceDictionary>

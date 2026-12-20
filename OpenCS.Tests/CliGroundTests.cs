@@ -189,5 +189,25 @@ public sealed class CliGroundTests : IDisposable
             Assert.Equal(3, coupled.GetProperty("bedMode").GetInt32());
             Assert.True(coupled.GetProperty("converged").GetBoolean());
         }
+
+        // 4) Метод 4 (Шварц / КРОСС, C2 = 0) + Федоровский–Безволев + формула Шашкина
+        var m4 = await Run("ground", "calc", project, "--kind", "pasternak", "--target", "2", "--grid", "8",
+            "--bed-mode", "4", "--settlement-model", "fb", "--max-iter", "25", "--tol", "0.002", "--json");
+        Assert.True(m4.Code == CliExitCode.Ok, m4.Err);
+        using (var j = JsonDocument.Parse(m4.Out))
+        {
+            var coupled = j.RootElement.GetProperty("report").GetProperty("coupled");
+            Assert.Equal(4, coupled.GetProperty("bedMode").GetInt32());
+            Assert.True(coupled.GetProperty("converged").GetBoolean());
+        }
+
+        var sh = await Run("ground", "calc", project, "--kind", "pasternak", "--target", "2", "--grid", "8",
+            "--bed-formula", "shashkin", "--json");
+        Assert.True(sh.Code == CliExitCode.Ok, sh.Err);
+        using (var j = JsonDocument.Parse(sh.Out))
+        {
+            var dp = j.RootElement.GetProperty("report").GetProperty("coupled").GetProperty("depthProfile");
+            Assert.True(dp.GetArrayLength() > 5);
+        }
     }
 }

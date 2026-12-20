@@ -46,6 +46,8 @@ sealed partial class CliApp
     readonly Option<int?> _maxIter = new("--max-iter");
     readonly Option<string?> _tol = new("--tol");
     readonly Option<string?> _relax = new("--relax");
+    readonly Option<string?> _settlementModel = new("--settlement-model");
+    readonly Option<string?> _bedFormula = new("--bed-formula");
 
     void DescribeGroundOptions()
     {
@@ -98,7 +100,7 @@ sealed partial class CliApp
         var calc = EditCommand("calc","GroundCalcRun",GroundCalcAsync,_groundSite,_groundKind,_groundTarget,
             _groundAllFoundations,_groundMethod,_pitMargin,_eeRatio,_tabStrength,_fieldGrid,
             _bedC1,_bedC2,_plateModulus,_plateHeight,_platePoisson,_soilPadding,_soilReactions,
-            _noLiftOff,_iterate,_coupledSite,_bedMode,_maxIter,_tol,_relax);
+            _noLiftOff,_iterate,_coupledSite,_bedMode,_maxIter,_tol,_relax,_settlementModel,_bedFormula);
         return new Command("ground", Loc.S("CliCmdGround"))
         {
             list, importSld, exportSld, importCsv, importDxf, exportCsv, interp, loadField, calc
@@ -118,9 +120,25 @@ sealed partial class CliApp
             throw new CliException(CliExitCode.Usage,Loc.S("GroundCalcUsage"));
         try
         {
+            var smCode = (p.GetValue(_settlementModel) ?? "sp22").Trim().ToLowerInvariant();
+            var settlementModel = smCode switch
+            {
+                "" or "sp22" => SettlementModel.Sp22,
+                "fb" or "fedorovsky" or "fedorovsky_bezvolev" => SettlementModel.FedorovskyBezvolev,
+                _ => throw new GroundInputException("GroundCalcGeometry")
+            };
+            var bfCode = (p.GetValue(_bedFormula) ?? "pasternak").Trim().ToLowerInvariant();
+            var bedFormula = bfCode switch
+            {
+                "" or "pasternak" => CSground.Calculations.Subgrade.SubgradeFormula.Pasternak,
+                "shashkin" => CSground.Calculations.Subgrade.SubgradeFormula.Shashkin,
+                _ => throw new GroundInputException("GroundCalcGeometry")
+            };
+            double defaultEe = settlementModel == SettlementModel.FedorovskyBezvolev ? 8.33 : 5.0;
             var options=new Sp22Options(p.GetValue(_groundMethod)??1,p.GetValue(_tabStrength),
-                p.GetValue(_eeRatio)??5,p.GetValue(_pitMargin)??0,p.GetValue(_fieldGrid)??11,
-                ReactionsFrom:p.GetValue(_soilReactions));
+                p.GetValue(_eeRatio)??defaultEe,p.GetValue(_pitMargin)??0,p.GetValue(_fieldGrid)??11,
+                ReactionsFrom:p.GetValue(_soilReactions),
+                SettlementModel:settlementModel, BedFormula:bedFormula);
             double? Number(Option<string?> flag)
             {
                 if(p.GetValue(flag) is not string value) return null;
@@ -132,7 +150,7 @@ sealed partial class CliApp
             {
                 int bedMode = p.GetValue(_bedMode) ?? 2;
                 bool coupled = allFoundations || p.GetValue(_coupledSite);
-                bool iterate = coupled || bedMode == 3 || p.GetValue(_iterate);
+                bool iterate = coupled || bedMode is 3 or 4 || p.GetValue(_iterate);
                 options=options with
                 {
                     Pasternak=new(

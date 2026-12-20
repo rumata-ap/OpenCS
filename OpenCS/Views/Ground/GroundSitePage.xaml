@@ -104,6 +104,15 @@
                               <ComboBox x:Name="SitePasternakBedModeBox" SelectedIndex="0" MinWidth="160" Margin="0,0,10,4">
                                  <ComboBoxItem Content="{DynamicResource GroundCalcBedMode2}"/>
                                  <ComboBoxItem Content="{DynamicResource GroundCalcBedMode3}"/>
+                                 <ComboBoxItem Content="{DynamicResource GroundCalcBedMode4}"/>
+                              </ComboBox>
+                              <ComboBox x:Name="SiteSettlementModelBox" SelectedIndex="0" MinWidth="120" Margin="0,0,8,4">
+                                 <ComboBoxItem Content="{DynamicResource GroundCalcModelSp22}"/>
+                                 <ComboBoxItem Content="{DynamicResource GroundCalcModelFb}"/>
+                              </ComboBox>
+                              <ComboBox x:Name="SiteBedFormulaBox" SelectedIndex="0" MinWidth="115" Margin="0,0,8,4">
+                                 <ComboBoxItem Content="{DynamicResource GroundCalcFormulaPasternak}"/>
+                                 <ComboBoxItem Content="{DynamicResource GroundCalcFormulaShashkin}"/>
                               </ComboBox>
                               <TextBlock Text="{DynamicResource GroundCalcGrid}" VerticalAlignment="Center" Margin="0,0,4,4"/>
                               <TextBox x:Name="SitePasternakGridBox" Width="38" Text="11" Margin="0,0,10,4"/>
