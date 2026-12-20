@@ -171,4 +171,59 @@ public class Sp22Tests
         Assert.True(b.Smm > a.Smm && b.TiltX > 0);
         Assert.Equal(0, b.TiltY!.Value, 9);
     }
+
+    [Fact]
+    public void BoussinesqStressField_LinearPatches_FarFieldGroupingMatchesDirect()
+    {
+        var patches = new List<ContactPressurePatch>();
+        int id = 1;
+        for (int ix = 0; ix < 8; ix++)
+            for (int iy = 0; iy < 8; iy++)
+            {
+                double x0 = -2.0 + 0.5 * ix, y0 = -2.0 + 0.5 * iy;
+                double x1 = x0 + 0.5, y1 = y0 + 0.5;
+                Point2d[] ring = [new(x0, y0), new(x1, y0), new(x1, y1), new(x0, y1)];
+                double cx = 0.5 * (x0 + x1), cy = 0.5 * (y0 + y1);
+                double qAvg = 120 + 20 * cx + 10 * cy;
+                double gx = 20, gy = 10;
+                double area = 0.25;
+                patches.Add(new(1, 1, "F1", GroundFoundationKind.Raft, id++, ring, [], 0.0,
+                    cx, cy, area, qAvg, qAvg - 7.5, qAvg + 7.5, gx, gy, area * qAvg, false));
+            }
+
+        var field = new BoussinesqStressField(patches);
+        foreach (var (x, y, tol) in new[] { (25.0, 8.0, 1e-2), (60.0, 20.0, 5e-3) })
+            foreach (double z in new[] { 2.0, 6.0, 15.0 })
+            {
+                double grouped = field.At(x, y, -z);
+                double direct = 0;
+                foreach (var p in patches)
+                {
+                    double q = p.PressureAvg + p.GradientX * (x - p.CentroidX) + p.GradientY * (y - p.CentroidY);
+                    direct += BoussinesqStressField.Integral(p.OuterRing, x, y, z, q, p.GradientX, p.GradientY);
+                }
+                Assert.True(direct > 0);
+                Assert.True(Math.Abs(grouped - direct) / direct < tol, $"x={x}, z={z}: grouped={grouped}, direct={direct}");
+            }
+    }
+
+    [Fact]
+    public void FoundationPlateParams_RoundTrip_PreservesOtherParamsJsonKeys()
+    {
+        var f = new GroundFoundation { Id = 1, Name = "П1" };
+        f.SetPileGridParams(new GroundPileGridParams { Nx = 3, Ny = 4 });
+        f.SetLoadFieldParams(new GroundFoundationFieldParams { ExcludeFromInteraction = true });
+        f.SetPlateParams(new GroundFoundationPlateParams { PlateEMPa = 30000, PlateNu = 0.22 });
+
+        Assert.Equal(3, f.GetPileGridParams()!.Nx);
+        Assert.True(f.GetLoadFieldParams().ExcludeFromInteraction);
+        var plate = f.GetPlateParams();
+        Assert.NotNull(plate);
+        Assert.Equal(30000, plate!.PlateEMPa);
+        Assert.Equal(0.22, plate.PlateNu);
+
+        f.SetPlateParams(null);
+        Assert.Null(f.GetPlateParams());
+        Assert.Equal(3, f.GetPileGridParams()!.Nx);
+    }
 }

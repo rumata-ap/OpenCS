@@ -34,9 +34,27 @@ public sealed class BoussinesqStressField
         {
             Level = items[0].BaseElevationZ;
             force = items.Sum(p => p.ForceN);
-            bool group = force > 0 && items.All(p => p.GradientX == 0 && p.GradientY == 0 && p.ForceN >= 0);
-            x0 = group ? items.Sum(p => p.ForceN * p.CentroidX) / force : 0;
-            y0 = group ? items.Sum(p => p.ForceN * p.CentroidY) / force : 0;
+            bool group = force > 0 && items.All(p => p.ForceN >= 0 && p.PressureMin >= -1e-9);
+            if (group)
+            {
+                double sx = 0, sy = 0;
+                foreach (var p in items)
+                {
+                    if (p.ForceN <= 0) continue;
+                    double px = p.CentroidX, py = p.CentroidY;
+                    if (p.GradientX != 0 || p.GradientY != 0)
+                    {
+                        var m = PolygonMoments.Compute(p.OuterRing, p.Holes);
+                        px = m.CentroidX + (m.Iyy * p.GradientX + m.Ixy * p.GradientY) / p.ForceN;
+                        py = m.CentroidY + (m.Ixy * p.GradientX + m.Ixx * p.GradientY) / p.ForceN;
+                    }
+                    sx += p.ForceN * px;
+                    sy += p.ForceN * py;
+                }
+                x0 = sx / force;
+                y0 = sy / force;
+            }
+            else { x0 = 0; y0 = 0; }
             radius = group && items.Length > 1
                 ? items.SelectMany(p => p.OuterRing).Max(a => Math.Sqrt(Math.Pow(a.X - x0, 2) + Math.Pow(a.Y - y0, 2)))
                 : double.PositiveInfinity;
@@ -51,7 +69,7 @@ public sealed class BoussinesqStressField
         public double Stress(double x, double y, double z)
         {
             double r2 = (x - x0) * (x - x0) + (y - y0) * (y - y0) + z * z;
-            if (r2 > 100 * radius * radius)
+            if (r2 > 225 * radius * radius)
                 return force * 3 * z * z * z / (2 * Math.PI * r2 * r2 * Math.Sqrt(r2));
             if (left != null) return left.Stress(x, y, z) + right!.Stress(x, y, z);
             double result = 0;

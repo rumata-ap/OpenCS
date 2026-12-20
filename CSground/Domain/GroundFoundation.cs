@@ -19,6 +19,16 @@ public sealed class GroundPileGridParams
     public double SizeB { get; set; } = 0.3;
 }
 
+/// <summary>Сохраняемые упругие параметры плиты фундамента для решателя Пастернака (params_json.plate).</summary>
+public sealed class GroundFoundationPlateParams
+{
+    /// <summary>Модуль упругости плиты E (МПа). Null — жёсткий штамп.</summary>
+    public double? PlateEMPa { get; set; }
+
+    /// <summary>Коэффициент Пуассона плиты ν.</summary>
+    public double PlateNu { get; set; } = 0.2;
+}
+
 /// <summary>Фундамент (столбчатый, ленточный, плитный или свайный). Единицы — СИ (м, град, кН/м³).</summary>
 public sealed class GroundFoundation
 {
@@ -140,6 +150,42 @@ public sealed class GroundFoundation
             root = new JsonObject();
         }
         root["loadField"] = JsonSerializer.SerializeToNode(fieldParams);
+        ParamsJson = root.ToJsonString();
+    }
+
+    /// <summary>Читает сохранённые упругие параметры плиты из узла <c>plate</c> в <see cref="ParamsJson"/>.</summary>
+    public GroundFoundationPlateParams? GetPlateParams()
+    {
+        if (string.IsNullOrWhiteSpace(ParamsJson)) return null;
+        try
+        {
+            var root = JsonNode.Parse(ParamsJson) as JsonObject;
+            var node = root?["plate"];
+            var parsed = node?.Deserialize<GroundFoundationPlateParams>();
+            return parsed?.PlateEMPa is > 0 ? parsed : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Записывает или удаляет упругие параметры плиты в узле <c>plate</c> без затирания остальных ключей <see cref="ParamsJson"/>.</summary>
+    public void SetPlateParams(GroundFoundationPlateParams? plate)
+    {
+        JsonObject root;
+        try
+        {
+            root = JsonNode.Parse(string.IsNullOrWhiteSpace(ParamsJson) ? "{}" : ParamsJson) as JsonObject ?? new JsonObject();
+        }
+        catch (JsonException)
+        {
+            root = new JsonObject();
+        }
+        if (plate?.PlateEMPa is > 0)
+            root["plate"] = JsonSerializer.SerializeToNode(plate);
+        else
+            root.Remove("plate");
         ParamsJson = root.ToJsonString();
     }
 }

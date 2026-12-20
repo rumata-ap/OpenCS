@@ -15,14 +15,20 @@ public sealed record Sp22Options(int Method = 1, bool TabulatedStrength = false,
 
 /// <summary>Пустые C1, C2 — расчёт по слоям. Пустой E плиты — жёсткий штамп.</summary>
 public sealed record PasternakSettings(double? C1 = null, double? C2 = null, double? PlateEMPa = null,
-    double PlateNu = .2, double? Thickness = null, double Padding = 6);
+    double PlateNu = .2, double? Thickness = null, double Padding = 6,
+    bool AllowLiftOff = true, bool IterateReactions = false, bool CoupledNeighbors = false,
+    int BedMode = 2, int MaxIterations = 15, double Tolerance = 1e-3, double Relaxation = .6);
 
 public sealed record PasternakNode(double X, double Y, double Wmm, double? ContactKpa, double ReactionKn,
-    double AppliedKn, double Area, double BackgroundMm);
+    double AppliedKn, double Area, double BackgroundMm,
+    double? PlateWmm = null, double GapMm = 0, bool InContact = true);
 public sealed record PasternakCell(int A, int B, int C, bool Plate, double C1, double C2);
 public sealed record PasternakReport(PasternakNode[] Nodes, PasternakCell[] Cells, double AppliedKn,
     double InsideKn, double OutsideKn, double ContactKn, double Balance, double Residual,
-    double PaddingM, double DomainChange, double MeanWmm, double TiltX, double TiltY);
+    double PaddingM, double DomainChange, double MeanWmm, double TiltX, double TiltY,
+    double MomentBalance = 0, double LiftOffRatio = 0, int ContactIterations = 1,
+    int OuterIterations = 1, double OuterResidual = 0, bool Converged = true,
+    bool LiftOffEnabled = false, int BedMode = 2, bool CoupledSite = false);
 
 public sealed record StressRow(double Z, double H, double SigmaG, double SigmaP, double SigmaY,
     double E, double Nu, double SiMm, double MeanP);
