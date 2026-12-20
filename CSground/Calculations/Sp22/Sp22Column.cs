@@ -9,9 +9,19 @@ public sealed class GroundInputException(string key) : Exception(key)
     public ValidationIssue Issue { get; } = new(ValidationSeverity.Error, key, key);
 }
 
+/// <summary>Модель послойного суммирования осадок.</summary>
+public enum SettlementModel
+{
+    /// <summary>СП 22.13330 (п. 5.6.31, β = 0.8, критерий Hc 50% / 20%).</summary>
+    Sp22 = 0,
+    /// <summary>В. Г. Федоровский, С. Г. Безволев (2000): структурная прочность pc = R·σzg + Δpc, переменный β(z), Hc 10% или кровля скалы.</summary>
+    FedorovskyBezvolev = 1
+}
+
 public sealed record Sp22Options(int Method = 1, bool TabulatedStrength = false, double EeRatio = 5,
     double PitMargin = 0, int Grid = 11, double Step = .2, PasternakSettings? Pasternak = null,
-    int? ReactionsFrom = null);
+    int? ReactionsFrom = null, SettlementModel SettlementModel = SettlementModel.Sp22,
+    SubgradeFormula BedFormula = SubgradeFormula.Pasternak);
 
 /// <summary>Пустые C1, C2 — расчёт по слоям. Пустой E плиты — жёсткий штамп.</summary>
 public sealed record PasternakSettings(double? C1 = null, double? C2 = null, double? PlateEMPa = null,
@@ -28,7 +38,8 @@ public sealed record PasternakReport(PasternakNode[] Nodes, PasternakCell[] Cell
     double PaddingM, double DomainChange, double MeanWmm, double TiltX, double TiltY,
     double MomentBalance = 0, double LiftOffRatio = 0, int ContactIterations = 1,
     int OuterIterations = 1, double OuterResidual = 0, bool Converged = true,
-    bool LiftOffEnabled = false, int BedMode = 2, bool CoupledSite = false);
+    bool LiftOffEnabled = false, int BedMode = 2, bool CoupledSite = false,
+    SoilDepthProfileRow[]? DepthProfile = null);
 
 public sealed record StressRow(double Z, double H, double SigmaG, double SigmaP, double SigmaY,
     double E, double Nu, double SiMm, double MeanP);
@@ -106,16 +117,22 @@ public sealed class Sp22Column(VirtualBorehole bore, double fl, double dl, doubl
     {
         if (!(width > 0 && options.Step > 0 && options.EeRatio > 0 && nl >= fl && dl >= fl))
             throw new GroundInputException("GroundCalcGeometry");
+        bool fbModel = options.SettlementModel == SettlementModel.FedorovskyBezvolev;
         double minimum = Math.Min(10, width <= 10 ? width / 2 : 4 + .1 * width);
         double removed = Weight(Math.Min(dl, nl), fl);
-        double z = 0, prevP = stress(0), prevY = pit(0) * removed;
+        double z = 0, prevP = stress(0), prevY = pit(0) * removed, prevG = Weight(nl, fl);
+        double pRef = Math.Max(1e-6, Math.Max(p, prevP));
         var rows = new List<StressRow>();
         double? weakBottom = null;
         while (true)
         {
             var l = Layer(fl - z);
-            double e = Read(l, "E") * 1000, nu = Read(l, "Nu");
+            double eMpa = Read(l, "E");
+            double e = eMpa * 1000, nu = Read(l, "Nu");
             if (e <= 0 || nu < 0 || nu >= .5) throw new GroundInputException("GroundCalcSoil");
+            // В модели Федоровского–Безволева (с. 279) сжимаемая толща ограничивается кровлей скалы (E > 100 МПа).
+            if (fbModel && eMpa > 100 && rows.Count > 0) return rows;
+
             double bottom = fl - l.AbsBot;
             double end = Math.Min(bottom, z + Math.Min(options.Step, .4 * width));
             if (z < minimum) end = Math.Min(end, minimum);
@@ -123,10 +140,27 @@ public sealed class Sp22Column(VirtualBorehole bore, double fl, double dl, doubl
             if (end <= z || rows.Count >= 100000) throw new GroundInputException("GroundCalcDepth");
             double g = Weight(nl, fl - end), sp = stress(end);
             bool stop = false;
-            if (end >= minimum && (weakBottom != null || sp <= .5 * g))
+            if (fbModel)
+            {
+                if (end >= minimum && sp <= .1 * g)
+                {
+                    if (z >= minimum && prevP > .1 * prevG && sp <= .1 * g)
+                    {
+                        double low = z, high = end;
+                        for (int i = 0; i < 18; i++)
+                        {
+                            double mid = (low + high) / 2;
+                            if (stress(mid) > .1 * Weight(nl, fl - mid)) low = mid; else high = mid;
+                        }
+                        end = high; g = Weight(nl, fl - end); sp = stress(end);
+                    }
+                    stop = true;
+                }
+            }
+            else if (end >= minimum && (weakBottom != null || sp <= .5 * g))
             {
                 double criterion = weakBottom == null ? .5 : .2;
-                if (z >= minimum && prevP > criterion * Weight(nl, fl - z) && sp <= criterion * g)
+                if (z >= minimum && prevP > criterion * prevG && sp <= criterion * g)
                 {
                     double low = z, high = end;
                     for (int i = 0; i < 18; i++)
@@ -143,11 +177,38 @@ public sealed class Sp22Column(VirtualBorehole bore, double fl, double dl, doubl
                 }
                 stop = weakBottom == null || end >= weakBottom || sp <= .2 * g;
             }
+
             double sy = removed * pit(end), h = end - z, mean = (prevP + sp) / 2, unload = (prevY + sy) / 2;
-            double strain = p <= removed || mean <= unload ? mean / options.EeRatio : mean - unload + unload / options.EeRatio;
-            rows.Add(new(end, h, g, sp, sy, e, nu, 800 * h * strain / e, mean));
+            double siMm;
+            if (fbModel)
+            {
+                // Федоровский–Безволев (2000), ф. (4)–(8): переменный β(z) и билинейная структурная прочность pc = R·σzg + Δpc.
+                double gMid = 0.5 * (prevG + g);
+                double deltaPc = l.Props.TryGetValue("DeltaPc", out var dpc) && double.IsFinite(dpc) && dpc >= 0 ? dpc : 0.0;
+                double structR = l.Props.TryGetValue("StructuralR", out var sr) && double.IsFinite(sr) && sr > 0 ? sr : 1.0;
+                double pc = structR * gMid + deltaPc;
+                double sigma0 = Math.Max(0.0, gMid - unload);
+                double sigmaZ = sigma0 + mean;
+                double mu = 1.0 / options.EeRatio;
+                double strain = sigmaZ <= pc
+                    ? mu * mean
+                    : sigma0 >= pc
+                        ? mean
+                        : (sigmaZ - pc) + mu * (pc - sigma0);
+                double betaC = (1 - 2 * nu) * (1 + nu) / (1 - nu);
+                double betaU = 1 + nu * (1 - 2 * nu) / 3.0;
+                double alpha = Math.Clamp(mean / pRef, 0.0, 1.0);
+                double beta = betaC + Math.Sqrt(Math.Max(0.0, 1.0 - alpha * alpha)) * (betaU - betaC);
+                siMm = 1000.0 * beta * h * strain / e;
+            }
+            else
+            {
+                double strain = p <= removed || mean <= unload ? mean / options.EeRatio : mean - unload + unload / options.EeRatio;
+                siMm = 800 * h * strain / e;
+            }
+            rows.Add(new(end, h, g, sp, sy, e, nu, siMm, mean));
             if (stop) return rows;
-            z = end; prevP = sp; prevY = sy;
+            z = end; prevP = sp; prevY = sy; prevG = g;
         }
     }
 

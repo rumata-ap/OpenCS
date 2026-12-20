@@ -66,6 +66,8 @@ public static class BoreholeMapper
             if (ige.Ke is double ke) props["Ke"] = ke;
             if (ige.IL is double il) props["IL"] = il;
             if (ige.R0 is double r0) props["R0"] = r0;
+            props["DeltaPc"] = ige.EffectiveDeltaPcKpa();
+            props["StructuralR"] = ige.EffectiveStructuralR();
         }
 
         if (!string.IsNullOrWhiteSpace(propsJson) && propsJson != "{}")

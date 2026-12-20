@@ -5,7 +5,7 @@ namespace CSground.Interpolation;
 /// <summary>Константы числовых свойств, переносимых при пространственной интерполяции.</summary>
 public static class InterpolationConstants
 {
-    public static readonly string[] NumericProps = ["RoII", "FiII", "CII", "E", "Nu", "Ys", "Ke", "IL", "R0"];
+    public static readonly string[] NumericProps = ["RoII", "FiII", "CII", "E", "Nu", "Ys", "Ke", "IL", "R0", "DeltaPc", "StructuralR"];
 }
 
 /// <summary>Параметры интерполяции геологии.</summary>

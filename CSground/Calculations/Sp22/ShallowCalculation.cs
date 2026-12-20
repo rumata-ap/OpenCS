@@ -173,7 +173,7 @@ public static class ShallowCalculation
             }
             if (samples.Count == 0) throw new GroundInputException("GroundCalcGeometry");
             points = new FieldPoint[samples.Count];
-            ISubgradeModulusMethod method = new PasternakMethod(options.Method == 1);
+            ISubgradeModulusMethod method = new PasternakMethod(options.Method == 1, options.BedFormula);
             try
             {
                 Parallel.For(0, samples.Count, i =>

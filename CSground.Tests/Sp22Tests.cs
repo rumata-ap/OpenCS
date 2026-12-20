@@ -226,4 +226,113 @@ public class Sp22Tests
         Assert.Null(f.GetPlateParams());
         Assert.Equal(3, f.GetPileGridParams()!.Nx);
     }
+
+    [Fact]
+    public void Shashkin_MultilayerModuli_HomogeneousLimit_Exact()
+    {
+        double e = 20000, nu = 0.35, hLayer = 2.0;
+        var layers = Enumerable.Repeat(new BedLayer(hLayer, e, nu), 5).ToArray();
+        double totalH = 10.0;
+        double eOed = e * (1 - nu) / ((1 + nu) * (1 - 2 * nu));
+        double g = e / (2 * (1 + nu));
+
+        var sh = new PasternakMethod(false, SubgradeFormula.Shashkin).Compute(0, 0, layers);
+        var pa = new PasternakMethod(false, SubgradeFormula.Pasternak).Compute(0, 0, layers);
+
+        Assert.Equal(eOed / totalH, sh.C1, 8);
+        Assert.Equal(g * totalH / 3.0, sh.C2, 8);
+        Assert.True(sh.C1 > pa.C1);
+        Assert.Equal(pa.C2, sh.C2, 8); // Для однородного слоя ψ линейна одинаково, G·H/3 совпадает
+    }
+
+    [Fact]
+    public void ShashkinUnfolding_SatisfiesBoundaryConditionsAndHookeLaw()
+    {
+        BedLayer[] layers = [new(3.0, 15000, 0.35), new(5.0, 30000, 0.30)];
+        double w0 = 0.015; // 15 мм
+        double p = 200.0;  // кПа
+        var rows = ShashkinUnfolding.Compute(layers, w0, p, gradX: 0.002, gradY: -0.001, stepM: 0.02);
+
+        Assert.Equal(0.0, rows[0].Z, 9);
+        Assert.Equal(8.0, rows[^1].Z, 9);
+        Assert.Equal(w0 * 1000.0, rows[0].WMm, 9);
+        Assert.Equal(0.0, rows[^1].WMm, 9);
+        Assert.Equal(p, rows[0].SigmaZpKpa, 9);
+        Assert.Equal(p * 0.35 / 0.65, rows[0].SigmaXKpa, 6);
+        Assert.True(rows[0].TauXzKpa > 0 && rows[0].TauYzKpa < 0);
+        Assert.Equal(0.0, rows[^1].TauXzKpa, 9);
+
+        // Проверка тождества закона Гука: ∫ (σzp(z) / E_oed(z)) dz == w0.
+        double integratedMm = 0;
+        for (int i = 1; i < rows.Length; i++)
+        {
+            double avgSig = 0.5 * (rows[i - 1].SigmaZpKpa + rows[i].SigmaZpKpa);
+            // Для границы между слоями берём E_oed подслоя (z ∈ [z_{i-1}, z_i]): rows[i-1].EoedKpa.
+            integratedMm += 1000.0 * rows[i].H * avgSig / rows[i - 1].EoedKpa;
+        }
+        Assert.InRange(Math.Abs(integratedMm - w0 * 1000.0), 0, 1e-4);
+    }
+
+    [Fact]
+    public void FedorovskyBezvolev_StructuralStrengthAndRockCutoff()
+    {
+        // (1) В упругой зоне (σz <= pc при Δpc = 50 кПа) осадка строго равна μ = 1/EeRatio от первичной.
+        var boreHighPc = new VirtualBorehole
+        {
+            ZTop = 0,
+            Layers = [new VirtualLayer
+            {
+                IgeId = 1, Name = "Глина", Color = "", DepthFrom = 0, DepthTo = 40, AbsTop = 0, AbsBot = -40,
+                Props = new() { ["E"] = 20, ["Nu"] = 0.35, ["RoII"] = 18, ["DeltaPc"] = 500, ["StructuralR"] = 1 }
+            }]
+        };
+        var boreZeroPc = new VirtualBorehole
+        {
+            ZTop = 0,
+            Layers = [new VirtualLayer
+            {
+                IgeId = 1, Name = "Глина", Color = "", DepthFrom = 0, DepthTo = 40, AbsTop = 0, AbsBot = -40,
+                Props = new() { ["E"] = 20, ["Nu"] = 0.35, ["RoII"] = 18, ["DeltaPc"] = 0, ["StructuralR"] = 1 }
+            }]
+        };
+        var optsFb = new Sp22Options(EeRatio: 8.0, SettlementModel: SettlementModel.FedorovskyBezvolev);
+        double Stress(double z) => 100.0 * Sp22Tables.Alpha(2 * z / 2.0, 1.0);
+        double sElastic = new Sp22Column(boreHighPc, 0, 0, 0, optsFb).Settle(2.0, 100.0, Stress, _ => 0).Sum(r => r.SiMm);
+        double sPlastic = new Sp22Column(boreZeroPc, 0, 0, 0, optsFb).Settle(2.0, 100.0, Stress, _ => 0).Sum(r => r.SiMm);
+        Assert.InRange(sPlastic / sElastic, 7.95, 8.05);
+
+        // (2) Кровля скального слоя (E > 100 МПа) на глубине 4 м останавливает Hc.
+        var boreRock = new VirtualBorehole
+        {
+            ZTop = 0,
+            Layers =
+            [
+                new VirtualLayer { IgeId = 1, Name = "Глина", Color = "", DepthFrom = 0, DepthTo = 4, AbsTop = 0, AbsBot = -4, Props = new() { ["E"] = 20, ["Nu"] = 0.35, ["RoII"] = 18, ["DeltaPc"] = 0, ["StructuralR"] = 1 } },
+                new VirtualLayer { IgeId = 2, Name = "Скала", Color = "", DepthFrom = 4, DepthTo = 30, AbsTop = -4, AbsBot = -30, Props = new() { ["E"] = 250, ["Nu"] = 0.25, ["RoII"] = 25, ["DeltaPc"] = 0, ["StructuralR"] = 1 } }
+            ]
+        };
+        var rockRows = new Sp22Column(boreRock, 0, 0, 0, optsFb).Settle(2.0, 300.0, z => 300.0 * Sp22Tables.Alpha(2 * z / 2.0, 1.0), _ => 0);
+        Assert.Equal(4.0, rockRows[^1].Z, 6);
+
+        // (3) Без скалы критерий 10% глубже 50%-го критерия СП 22.
+        var sp22Rows = new Sp22Column(boreZeroPc, 0, 0, 0, new Sp22Options(EeRatio: 8.0, SettlementModel: SettlementModel.Sp22))
+            .Settle(2.0, 200.0, z => 200.0 * Sp22Tables.Alpha(2 * z / 2.0, 1.0), _ => 0);
+        var fbRows = new Sp22Column(boreZeroPc, 0, 0, 0, optsFb)
+            .Settle(2.0, 200.0, z => 200.0 * Sp22Tables.Alpha(2 * z / 2.0, 1.0), _ => 0);
+        Assert.True(fbRows[^1].Z > sp22Rows[^1].Z);
+    }
+
+    [Fact]
+    public void GroundIge_StructuralProps_RoundTripAndDefaults()
+    {
+        var clay = new GroundIge { GroundTypeIdx = 7 };
+        var sand = new GroundIge { GroundTypeIdx = 2 };
+        Assert.Equal(50.0, clay.EffectiveDeltaPcKpa());
+        Assert.Equal(0.0, sand.EffectiveDeltaPcKpa());
+        Assert.Equal(1.0, clay.EffectiveStructuralR());
+
+        clay.SetStructuralProps(75.0, 1.15);
+        Assert.Equal(75.0, clay.EffectiveDeltaPcKpa());
+        Assert.Equal(1.15, clay.EffectiveStructuralR());
+    }
 }
