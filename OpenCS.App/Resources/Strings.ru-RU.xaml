@@ -10350,5 +10350,26 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="GroundCalcFromReactions">СП 22 по реакциям</system:String>
     <system:String x:Key="GroundCalcReactionTension">В контакте есть растяжение. Передача реакций в СП 22 заблокирована до расчёта с отрывом.</system:String>
     <system:String x:Key="GroundCalcReactionSource">Выберите результат Пастернака этого фундамента для расчёта осадки или поля постели.</system:String>
-    <system:String x:Key="GroundCalcReactionInfo">Давления на КЭ получены линейной интерполяцией контактных реакций CSfea. Суммарная сила сохранена.</system:String>
+    <system:String x:Key="GroundCalcReactionInfo">Давления на КЭ получены линейной интерполяцией контактных реакций CSfea. Суммарная сила и моменты сохранены.</system:String>
+    <system:String x:Key="GroundCalcOverturning">Потеря устойчивости контакта (опрокидывание): равнодействующая выходит за пределы опорного контура плиты.</system:String>
+    <system:String x:Key="GroundCalcNotConverged">Внешние итерации не достигли заданного допуска за предельное число шагов. Увеличьте лимит итераций или уменьшите релаксацию.</system:String>
+    <system:String x:Key="GroundCalcLiftOffDetected">Выявлен частичный отрыв подошвы от основания (односторонний контакт без растяжения).</system:String>
+    <system:String x:Key="GroundCalcAllowLiftOff">Односторонний контакт (отрыв)</system:String>
+    <system:String x:Key="GroundCalcIterate">Уточнять реакции итерационно</system:String>
+    <system:String x:Key="GroundCalcCoupledNeighbors">Совместно с соседями площадки</system:String>
+    <system:String x:Key="GroundCalcBedMode">Режим C₁/C₂</system:String>
+    <system:String x:Key="GroundCalcBedMode2">Метод 2 · по слоям Пастернака</system:String>
+    <system:String x:Key="GroundCalcBedMode3">Метод 3 · КРОСС (по осадке СП 22)</system:String>
+    <system:String x:Key="GroundCalcMaxIter">Макс. итер.</system:String>
+    <system:String x:Key="GroundCalcTol">Допуск</system:String>
+    <system:String x:Key="GroundCalcRelax">Релаксация</system:String>
+    <system:String x:Key="GroundCalcGapMm">Зазор отрыва, мм</system:String>
+    <system:String x:Key="GroundCalcPlateWmm">w плиты, мм</system:String>
+    <system:String x:Key="GroundCalcInContact">Контакт</system:String>
+    <system:String x:Key="GroundCalcPlateSectionHeader">Упругая плита (для Пастернака; пусто — жёсткий штамп)</system:String>
+    <system:String x:Key="GroundCalcSiteRun">Совместный расчёт Пастернака (площадка)</system:String>
+    <system:String x:Key="GroundCalcSiteDone">Рассчитано фундаментов: {0} · внешн. итер. {1} · невязка {2:E2} · сходимость: {3}</system:String>
+    <system:String x:Key="GroundCalcPStatus">Контакт: {0} · отрыв {1:P2} · баланс моментов {2:E2} · конт. итер. {3} · внешн. итер. {4} (невязка {5:E2}, сход. {6}) · метод {7}</system:String>
+    <system:String x:Key="GroundCalcUnilateral">односторонний</system:String>
+    <system:String x:Key="GroundCalcBilateralShort">двусторонний</system:String>
 </ResourceDictionary>

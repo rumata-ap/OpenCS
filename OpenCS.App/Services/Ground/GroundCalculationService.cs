@@ -397,7 +397,11 @@ public static class GroundCalculationService
             string title = Loc.S(r.Options.Pasternak?.PlateEMPa == null ? "GroundCalcRigid" : "GroundCalcFlexible");
             string line = string.Format(Loc.S("GroundCalcPResult"), title, c.MeanWmm, c.TiltX, c.TiltY,
                 c.AppliedKn, c.InsideKn, c.OutsideKn, c.ContactKn, c.Balance, c.PaddingM, c.DomainChange, c.Nodes.Length, c.Cells.Length);
-            return string.Join(Environment.NewLine, new[] { line }.Concat(r.Warnings.Select(k => Loc.S(k))));
+            string contactKind = Loc.S(c.LiftOffEnabled ? "GroundCalcUnilateral" : "GroundCalcBilateralShort");
+            string conv = Loc.S(c.Converged ? "GroundCalcPass" : "GroundCalcFail");
+            string statusLine = string.Format(Loc.S("GroundCalcPStatus"), contactKind, c.LiftOffRatio,
+                c.MomentBalance, c.ContactIterations, c.OuterIterations, c.OuterResidual, conv, c.BedMode);
+            return string.Join(Environment.NewLine, new[] { line, statusLine }.Concat(r.Warnings.Select(k => Loc.S(k))));
         }
         string Status(bool ok) => Loc.S(ok ? "GroundCalcPass" : "GroundCalcFail");
         string result = r.Resistance is { } a

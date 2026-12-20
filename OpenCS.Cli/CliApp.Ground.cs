@@ -39,6 +39,13 @@ sealed partial class CliApp
     readonly Option<string?> _platePoisson = new("--plate-nu");
     readonly Option<string?> _soilPadding = new("--padding");
     readonly Option<int?> _soilReactions = new("--reactions-from");
+    readonly Option<bool> _noLiftOff = new("--no-lift-off");
+    readonly Option<bool> _iterate = new("--iterate");
+    readonly Option<bool> _coupledSite = new("--coupled-site");
+    readonly Option<int?> _bedMode = new("--bed-mode");
+    readonly Option<int?> _maxIter = new("--max-iter");
+    readonly Option<string?> _tol = new("--tol");
+    readonly Option<string?> _relax = new("--relax");
 
     void DescribeGroundOptions()
     {
@@ -89,8 +96,9 @@ sealed partial class CliApp
         loadField.SetAction((p, ct) => Handle(p, ct, GroundLoadFieldAsync));
 
         var calc = EditCommand("calc","GroundCalcRun",GroundCalcAsync,_groundSite,_groundKind,_groundTarget,
-            _groundMethod,_pitMargin,_eeRatio,_tabStrength,_fieldGrid,
-            _bedC1,_bedC2,_plateModulus,_plateHeight,_platePoisson,_soilPadding,_soilReactions);
+            _groundAllFoundations,_groundMethod,_pitMargin,_eeRatio,_tabStrength,_fieldGrid,
+            _bedC1,_bedC2,_plateModulus,_plateHeight,_platePoisson,_soilPadding,_soilReactions,
+            _noLiftOff,_iterate,_coupledSite,_bedMode,_maxIter,_tol,_relax);
         return new Command("ground", Loc.S("CliCmdGround"))
         {
             list, importSld, exportSld, importCsv, importDxf, exportCsv, interp, loadField, calc
@@ -102,13 +110,12 @@ sealed partial class CliApp
         var p=call.Parse;
         var db=session.Context.Db;
         var target=p.GetValue(_groundTarget);
+        var allFoundations=p.GetValue(_groundAllFoundations);
         var code=p.GetValue(_groundKind);
         var kind=GroundEnumCodes.ParseCalcKind(code);
-        if(target==null || code!=kind.ToDbCode() || kind is not (GroundCalcKind.Sp22RP or GroundCalcKind.Sp22Settlement or GroundCalcKind.SubgradeField or GroundCalcKind.Pasternak))
+        bool validKind = code == kind.ToDbCode() && kind is (GroundCalcKind.Sp22RP or GroundCalcKind.Sp22Settlement or GroundCalcKind.SubgradeField or GroundCalcKind.Pasternak);
+        if(!validKind || (!allFoundations && target==null) || (allFoundations && kind != GroundCalcKind.Pasternak))
             throw new CliException(CliExitCode.Usage,Loc.S("GroundCalcUsage"));
-        var site=p.GetValue(_groundSite) is string id ? RequireGroundSite(db,id) :
-            db.GetGroundSites().FirstOrDefault(s=>db.GetGroundFoundationsBySite(s.Id).Any(f=>f.Id==target))
-            ?? throw new CliException(CliExitCode.Usage,Loc.S("GroundErrFoundationNotFound"));
         try
         {
             var options=new Sp22Options(p.GetValue(_groundMethod)??1,p.GetValue(_tabStrength),
@@ -122,9 +129,50 @@ sealed partial class CliApp
                     ? number : throw new GroundInputException("GroundCalcGeometry");
             }
             if(kind==GroundCalcKind.Pasternak)
-                options=options with { Pasternak=new(Number(_bedC1),Number(_bedC2),Number(_plateModulus),
-                    Number(_platePoisson)??.2,Number(_plateHeight),Number(_soilPadding)??6) };
-            var (result,report)=GroundCalculationService.Calculate(GroundSiteBundle.Load(db,site.Id)!,target.Value,kind,options);
+            {
+                int bedMode = p.GetValue(_bedMode) ?? 2;
+                bool coupled = allFoundations || p.GetValue(_coupledSite);
+                bool iterate = coupled || bedMode == 3 || p.GetValue(_iterate);
+                options=options with
+                {
+                    Pasternak=new(
+                        Number(_bedC1), Number(_bedC2), Number(_plateModulus),
+                        Number(_platePoisson)??.2, Number(_plateHeight), Number(_soilPadding)??6,
+                        AllowLiftOff: !p.GetValue(_noLiftOff),
+                        IterateReactions: iterate,
+                        CoupledNeighbors: coupled,
+                        BedMode: bedMode,
+                        MaxIterations: p.GetValue(_maxIter) ?? 15,
+                        Tolerance: Number(_tol) ?? 1e-3,
+                        Relaxation: Number(_relax) ?? 0.6)
+                };
+            }
+            if(allFoundations)
+            {
+                var site = RequireGroundSite(db, p.GetValue(_groundSite));
+                var items = GroundCalculationService.CalculateSitePasternak(GroundSiteBundle.Load(db, site.Id)!, options);
+                foreach (var (res, _) in items) db.InsertGroundCalcResult(res);
+                if (call.Json)
+                    CliOutput.WriteJson(call.Out, items.Select(t => new { t.Result.Id, t.Result.TargetId, Kind = code, Report = t.Report }).ToArray());
+                else
+                    CliOutput.WriteTable(call.Out,
+                        ["Id", "TargetId", "Name", "MeanW_mm", "LiftOff", "OuterIter", "Converged"],
+                        items.Select(t => new[]
+                        {
+                            t.Result.Id.ToString(),
+                            t.Result.TargetId.ToString(),
+                            t.Result.Name,
+                            $"{t.Report.Coupled!.MeanWmm:F3}",
+                            $"{t.Report.Coupled.LiftOffRatio:P1}",
+                            t.Report.Coupled.OuterIterations.ToString(),
+                            t.Report.Coupled.Converged.ToString()
+                        }));
+                return;
+            }
+            var targetSite=p.GetValue(_groundSite) is string id ? RequireGroundSite(db,id) :
+                db.GetGroundSites().FirstOrDefault(s=>db.GetGroundFoundationsBySite(s.Id).Any(f=>f.Id==target))
+                ?? throw new CliException(CliExitCode.Usage,Loc.S("GroundErrFoundationNotFound"));
+            var (result,report)=GroundCalculationService.Calculate(GroundSiteBundle.Load(db,targetSite.Id)!,target!.Value,kind,options);
             db.InsertGroundCalcResult(result);
             if(call.Json) CliOutput.WriteJson(call.Out,new {result.Id,result.TargetId,Kind=code,Report=report});
             else call.Out.WriteLine(GroundCalculationService.Summary(report));

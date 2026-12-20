@@ -135,4 +135,59 @@ public sealed class CliGroundTests : IDisposable
         var impDxf = await Run("ground", "import-dxf", project, "--site", "1", dxfIn, "--json");
         Assert.True(impDxf.Code == CliExitCode.Ok, impDxf.Err);
     }
+
+    [Fact]
+    public async Task GroundCli_Pasternak_LiftOff_Iterative_AllFoundations()
+    {
+        var project = PathOf("site_pasternak.ocs");
+        Assert.Equal(CliExitCode.Ok, (await Run("new", project)).Code);
+
+        using (var db = new DatabaseService(project))
+        {
+            var site = new GroundSite { Num = 1, Name = "Площадка" };
+            db.InsertGroundSite(site);
+            var ige = new GroundIge { SiteId = site.Id, Num = 1, E = 20, Nu = 0.3, RoII = 18, FiII = 20, CII = 15, GroundTypeIdx = 2 };
+            db.InsertGroundIge(ige);
+            var bore = new GroundBore { SiteId = site.Id, Num = 1, Name = "Скв.1", X = 0, Y = 0, ZTop = 3 };
+            db.InsertGroundBore(bore);
+            db.ReplaceGroundBoreLayers(bore.Id, [new GroundBoreLayer { BoreId = bore.Id, SortOrder = 0, IgeId = ige.Id, DepthFrom = 0, DepthTo = 45 }]);
+            var st = new GroundStructure { SiteId = site.Id, Num = 1, Name = "Здание" };
+            db.InsertGroundStructure(st);
+            var f1 = new GroundFoundation { StructureId = st.Id, Num = 1, Name = "Ф1", Fl = 0, B = 2, L = 2, X = -2, Y = 0, H = 0.4 };
+            var f2 = new GroundFoundation { StructureId = st.Id, Num = 2, Name = "Ф2", Fl = -3, B = 2, L = 2, X = 2, Y = 0, H = 0.4 };
+            db.InsertGroundFoundation(f1);
+            db.InsertGroundFoundation(f2);
+            db.InsertGroundFoundationLoad(new GroundFoundationLoad { FoundationId = f1.Id, Num = 1, Name = "L1", N = 900, My = 450, InFoot = true, IsGoverning = true });
+            db.InsertGroundFoundationLoad(new GroundFoundationLoad { FoundationId = f2.Id, Num = 1, Name = "L1", N = 1200, InFoot = true, IsGoverning = true });
+        }
+        SqliteConnection.ClearAllPools();
+
+        // 1) Совместный расчёт всей площадки (--all-foundations) в режиме Метод 2 с отрывом
+        var siteRun = await Run("ground", "calc", project, "--kind", "pasternak", "--all-foundations", "--grid", "8", "--bed-mode", "2", "--json");
+        Assert.True(siteRun.Code == CliExitCode.Ok, siteRun.Err);
+        int firstCalcId;
+        using (var j = JsonDocument.Parse(siteRun.Out))
+        {
+            Assert.Equal(2, j.RootElement.GetArrayLength());
+            firstCalcId = j.RootElement[0].GetProperty("id").GetInt32();
+            var coupled0 = j.RootElement[0].GetProperty("report").GetProperty("coupled");
+            Assert.True(coupled0.GetProperty("converged").GetBoolean());
+            Assert.True(coupled0.GetProperty("coupledSite").GetBoolean());
+            Assert.True(coupled0.GetProperty("liftOffEnabled").GetBoolean());
+        }
+
+        // 2) Перенос реакций результата с отрывом в СП 22 (subgrade_field --reactions-from)
+        var fromReactions = await Run("ground", "calc", project, "--kind", "subgrade_field", "--target", "1", "--reactions-from", firstCalcId.ToString(), "--json");
+        Assert.True(fromReactions.Code == CliExitCode.Ok, fromReactions.Err);
+
+        // 3) Одиночный расчёт Методом 3 (КРОСС)
+        var m3 = await Run("ground", "calc", project, "--kind", "pasternak", "--target", "2", "--grid", "8", "--bed-mode", "3", "--max-iter", "25", "--tol", "0.002", "--json");
+        Assert.True(m3.Code == CliExitCode.Ok, m3.Err);
+        using (var j = JsonDocument.Parse(m3.Out))
+        {
+            var coupled = j.RootElement.GetProperty("report").GetProperty("coupled");
+            Assert.Equal(3, coupled.GetProperty("bedMode").GetInt32());
+            Assert.True(coupled.GetProperty("converged").GetBoolean());
+        }
+    }
 }

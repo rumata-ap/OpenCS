@@ -10350,5 +10350,26 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="GroundCalcFromReactions">SP 22 from reactions</system:String>
     <system:String x:Key="GroundCalcReactionTension">Contact tension detected. Recalculate with lift-off before sending pressures to SP 22.</system:String>
     <system:String x:Key="GroundCalcReactionSource">Select a Pasternak result for this footing to calculate settlement or the subgrade field.</system:String>
-    <system:String x:Key="GroundCalcReactionInfo">Element pressures use interpolated CSfea contact reactions. Total force is preserved.</system:String>
+    <system:String x:Key="GroundCalcReactionInfo">Element pressures use interpolated CSfea contact reactions. Total force and moments are preserved.</system:String>
+    <system:String x:Key="GroundCalcOverturning">Loss of contact stability (overturning): resultant lies outside the slab support contour.</system:String>
+    <system:String x:Key="GroundCalcNotConverged">Outer iterations did not reach the target tolerance within the iteration limit. Increase max iterations or reduce relaxation.</system:String>
+    <system:String x:Key="GroundCalcLiftOffDetected">Partial footing lift-off detected (unilateral no-tension contact).</system:String>
+    <system:String x:Key="GroundCalcAllowLiftOff">Unilateral contact (lift-off)</system:String>
+    <system:String x:Key="GroundCalcIterate">Refine reactions iteratively</system:String>
+    <system:String x:Key="GroundCalcCoupledNeighbors">Couple with site neighbours</system:String>
+    <system:String x:Key="GroundCalcBedMode">C₁/C₂ mode</system:String>
+    <system:String x:Key="GroundCalcBedMode2">Method 2 · Pasternak layers</system:String>
+    <system:String x:Key="GroundCalcBedMode3">Method 3 · CROSS (SP 22 settlement)</system:String>
+    <system:String x:Key="GroundCalcMaxIter">Max iter.</system:String>
+    <system:String x:Key="GroundCalcTol">Tolerance</system:String>
+    <system:String x:Key="GroundCalcRelax">Relaxation</system:String>
+    <system:String x:Key="GroundCalcGapMm">Lift-off gap, mm</system:String>
+    <system:String x:Key="GroundCalcPlateWmm">Slab w, mm</system:String>
+    <system:String x:Key="GroundCalcInContact">Contact</system:String>
+    <system:String x:Key="GroundCalcPlateSectionHeader">Elastic slab (for Pasternak; blank — rigid footing)</system:String>
+    <system:String x:Key="GroundCalcSiteRun">Coupled Pasternak site analysis</system:String>
+    <system:String x:Key="GroundCalcSiteDone">Foundations solved: {0} · outer iter. {1} · residual {2:E2} · converged: {3}</system:String>
+    <system:String x:Key="GroundCalcPStatus">Contact: {0} · lift-off {1:P2} · moment balance {2:E2} · contact iter. {3} · outer iter. {4} (res. {5:E2}, conv. {6}) · method {7}</system:String>
+    <system:String x:Key="GroundCalcUnilateral">unilateral</system:String>
+    <system:String x:Key="GroundCalcBilateralShort">bilateral</system:String>
 </ResourceDictionary>
