@@ -18,6 +18,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\CSgeometry\CSgeometry.csproj" />
     <ProjectReference Include="..\OpenCS\OpenCS.csproj" />
     <ProjectReference Include="..\OpenCS.App\OpenCS.App.csproj" />
     <ProjectReference Include="..\OpenCS.Cli\OpenCS.Cli.csproj" />
