@@ -22,10 +22,19 @@ namespace CSTriangulation.Ruppert
       public List<bool> Alive { get; } = [];
       public HashSet<(int, int)> Constrained { get; } = [];
 
+      // Индекс инцидентности вершина → один из живых (или недавних) треугольников, ускоряющий Locate/HasEdge/Crossing.
+      internal List<List<int>> VertTris { get; } = [];
+      int _lastTri = Nil;
+
       /// <summary>
       /// Добавляет вершину и возвращает её индекс.
       /// </summary>
-      public int AddVert(Vec2 p) { Verts.Add(p); return Verts.Count - 1; }
+      public int AddVert(Vec2 p)
+      {
+         Verts.Add(p);
+         VertTris.Add([]);
+         return Verts.Count - 1;
+      }
 
       /// <summary>
       /// Добавляет треугольник (v0,v1,v2) с необязательными соседями. Возвращает индекс.
@@ -38,20 +47,33 @@ namespace CSTriangulation.Ruppert
          Adj.Add([a0, a1, a2]);
          AdjS.Add([s0, s1, s2]);
          Alive.Add(true);
+         VertTris[v0].Add(i);
+         VertTris[v1].Add(i);
+         VertTris[v2].Add(i);
+         _lastTri = i;
          return i;
       }
 
       /// <summary>
       /// Помечает треугольник как удалённый.
       /// </summary>
-      public void Kill(int i) => Alive[i] = false;
+      public void Kill(int i)
+      {
+         if (!Alive[i]) return;
+         Alive[i] = false;
+         var t = Tris[i];
+         VertTris[t[0]].Remove(i);
+         VertTris[t[1]].Remove(i);
+         VertTris[t[2]].Remove(i);
+         if (_lastTri == i) _lastTri = Nil;
+      }
 
       /// <summary>
       /// Список живых треугольников.
       /// </summary>
       public List<int> Live()
       {
-         var r = new List<int>();
+         var r = new List<int>(Alive.Count);
          for (int i = 0; i < Alive.Count; i++)
             if (Alive[i]) r.Add(i);
          return r;
@@ -82,19 +104,86 @@ namespace CSTriangulation.Ruppert
       public int Opp(int ti, int k) => Tris[ti][(k + 2) % 3];
 
       /// <summary>
-      /// Находит треугольник, содержащий точку p (линейный поиск).
+      /// Проверяет наличие ребра (u, v) за O(deg(u)) через список инцидентных треугольников.
+      /// </summary>
+      public bool HasEdge(int u, int v)
+      {
+         var list = VertTris[u].Count <= VertTris[v].Count ? VertTris[u] : VertTris[v];
+         for (int idx = 0; idx < list.Count; idx++)
+         {
+            int ti = list[idx];
+            if (!Alive[ti]) continue;
+            var t = Tris[ti];
+            for (int k = 0; k < 3; k++)
+            {
+               int a = t[k], b = t[(k + 1) % 3];
+               if ((a == u && b == v) || (a == v && b == u))
+                  return true;
+            }
+         }
+         return false;
+      }
+
+      /// <summary>
+      /// Находит треугольник, содержащий точку p: быстрый обход по смежным треугольникам
+      /// (walking locate) с резервным линейным поиском.
       /// </summary>
       public int Locate(Vec2 p)
       {
-         foreach (int i in Live())
+         int start = _lastTri;
+         if (start == Nil || !Alive[start])
          {
+            for (int i = Tris.Count - 1; i >= 0; i--)
+               if (Alive[i]) { start = i; break; }
+         }
+         if (start == Nil) return Nil;
+
+         int cur = start;
+         int maxSteps = Math.Max(64, Tris.Count * 2);
+         for (int step = 0; step < maxSteps && cur != Nil && Alive[cur]; step++)
+         {
+            var t = Tris[cur];
+            var a = Verts[t[0]];
+            var b = Verts[t[1]];
+            var c = Verts[t[2]];
+
+            // Для CCW треугольника точка внутри, если Orient2D >= 0 по всем трём рёбрам.
+            double d0 = Geo.Orient2D(a, b, p);
+            double d1 = Geo.Orient2D(b, c, p);
+            double d2 = Geo.Orient2D(c, a, p);
+
+            if (d0 >= 0 && d1 >= 0 && d2 >= 0)
+            {
+               _lastTri = cur;
+               return cur;
+            }
+
+            // Выбираем наиболее отрицательное ребро для шага к соседу.
+            int exit = -1;
+            double minD = 0;
+            if (d0 < minD) { minD = d0; exit = 0; }
+            if (d1 < minD) { minD = d1; exit = 1; }
+            if (d2 < minD) { exit = 2; }
+
+            int next = Adj[cur][exit];
+            if (next == Nil) break;
+            cur = next;
+         }
+
+         // Резервный линейный поиск (на случай невыпуклой границы или вырожденных рёбер).
+         for (int i = Tris.Count - 1; i >= 0; i--)
+         {
+            if (!Alive[i]) continue;
             var t = Tris[i];
             var a = Verts[t[0]]; var b = Verts[t[1]]; var c = Verts[t[2]];
             double d0 = Geo.Orient2D(a, b, p);
             double d1 = Geo.Orient2D(b, c, p);
             double d2 = Geo.Orient2D(c, a, p);
             if (!((d0 < 0 || d1 < 0 || d2 < 0) && (d0 > 0 || d1 > 0 || d2 > 0)))
+            {
+               _lastTri = i;
                return i;
+            }
          }
          return Nil;
       }
@@ -123,6 +212,12 @@ namespace CSTriangulation.Ruppert
          int nj1 = Adj[j][kj1], sj1 = AdjS[j][kj1];
          int nj2 = Adj[j][kj2], sj2 = AdjS[j][kj2];
 
+         // Обновляем инцидентность вершин: ti теряет b и получает d; j теряет a и получает c.
+         VertTris[b].Remove(ti);
+         if (!VertTris[d].Contains(ti)) VertTris[d].Add(ti);
+         VertTris[a].Remove(j);
+         if (!VertTris[c].Contains(j)) VertTris[c].Add(j);
+
          Tris[ti] = [a, d, c];
          Tris[j] = [b, c, d];
 
@@ -141,6 +236,7 @@ namespace CSTriangulation.Ruppert
          Adj[j][2] = nj2; AdjS[j][2] = sj2;
          if (nj2 != Nil) { Adj[nj2][sj2] = j; AdjS[nj2][sj2] = 2; }
 
+         _lastTri = ti;
          return true;
       }
 
@@ -150,13 +246,14 @@ namespace CSTriangulation.Ruppert
       public (Vec2[] verts, (int, int, int)[] tris) Export()
       {
          var used = new HashSet<int>();
-         foreach (int i in Live())
+         var live = Live();
+         foreach (int i in live)
             foreach (int v in Tris[i]) used.Add(v);
          var sorted = used.OrderBy(v => v).ToList();
-         var o2n = new Dictionary<int, int>();
+         var o2n = new Dictionary<int, int>(sorted.Count);
          for (int n = 0; n < sorted.Count; n++) o2n[sorted[n]] = n;
          var vout = sorted.Select(v => Verts[v]).ToArray();
-         var tout = Live().Select(i =>
+         var tout = live.Select(i =>
             (o2n[Tris[i][0]], o2n[Tris[i][1]], o2n[Tris[i][2]])).ToArray();
          return (vout, tout);
       }

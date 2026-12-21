@@ -7,9 +7,9 @@ namespace CSTriangulation.Ruppert
    /// <summary>
    /// Constrained Delaunay Triangulation (CDT).
    ///
-   /// 1. Bowyer-Watson с Lawson-флипами.
+   /// 1. Bowyer-Watson с Lawson-флипами, сдвигом координат к центру, пространственным хешем вершин и walking locate.
    /// 2. Восстановление ограничений через флипы и вставку точек пересечения.
-   /// 3. Удаление внешних треугольников.
+   /// 3. Удаление внешних треугольников и треугольников внутри отверстий.
    /// </summary>
    public sealed class CDT
    {
@@ -30,6 +30,13 @@ namespace CSTriangulation.Ruppert
       private List<Vec2[]> _holes = [];
       private List<(Vec2, Vec2)> _segs = [];
       private List<Vec2> _pts = [];
+
+      // Пространственный хеш для O(1) поиска совпадающих вершин.
+      private readonly Dictionary<(long, long), List<int>> _vertGrid = [];
+      private double _vertTol = Vec2.Eps * 100;
+      private double _cellSize = Vec2.Eps * 1000;
+      private double _ox, _oy;
+      private double _span = 1.0;
 
       /// <summary>
       /// Задаёт внешний контур (CCW).
@@ -52,16 +59,74 @@ namespace CSTriangulation.Ruppert
       public void AddPoint(Vec2 p) => _pts.Add(p);
 
       /// <summary>
-      /// Строит CDT и возвращает сетку.
+      /// Строит CDT и возвращает сетку. Внутри вычисления выполняются в локальной системе
+      /// относительно центра области (исключает потерю точности на больших геодезических координатах),
+      /// после чего координаты вершин возвращаются в исходную систему.
       /// </summary>
       public Mesh Build()
       {
+         _vertGrid.Clear();
+         var origOuter = _outer;
+         var origHoles = _holes;
+         var origSegs = _segs;
+         var origPts = _pts;
+
+         double minX = double.PositiveInfinity, maxX = double.NegativeInfinity;
+         double minY = double.PositiveInfinity, maxY = double.NegativeInfinity;
+         void Expand(Vec2 v)
+         {
+            if (v.X < minX) minX = v.X;
+            if (v.X > maxX) maxX = v.X;
+            if (v.Y < minY) minY = v.Y;
+            if (v.Y > maxY) maxY = v.Y;
+         }
+         foreach (var v in _outer) Expand(v);
+         foreach (var h in _holes) foreach (var v in h) Expand(v);
+         foreach (var (a, b) in _segs) { Expand(a); Expand(b); }
+         foreach (var v in _pts) Expand(v);
+
+         if (!double.IsFinite(minX))
+         {
+            _ox = _oy = 0.0;
+            _span = 1.0;
+         }
+         else
+         {
+            _ox = 0.5 * (minX + maxX);
+            _oy = 0.5 * (minY + maxY);
+            _span = Math.Max(maxX - minX, maxY - minY);
+            if (_span <= 0.0) _span = 1.0;
+         }
+
+         _vertTol = Math.Max(1e-12, Math.Min(Vec2.Eps * 100, _span * 1e-9));
+         _cellSize = Math.Max(_vertTol * 10.0, _span * 1e-4);
+
+         Vec2 Shift(Vec2 v) => new(v.X - _ox, v.Y - _oy);
+         _outer = origOuter.Select(Shift).ToArray();
+         _holes = origHoles.Select(h => h.Select(Shift).ToArray()).ToList();
+         _segs = origSegs.Select(s => (Shift(s.Item1), Shift(s.Item2))).ToList();
+         _pts = origPts.Select(Shift).ToList();
+
          MakeSuper();
-         var allPts = new List<Vec2>(_outer);
+
+         var allPts = new List<Vec2>(_outer.Length + _holes.Sum(h => h.Length) + _segs.Count * 2 + _pts.Count);
+         allPts.AddRange(_outer);
          foreach (var h in _holes) allPts.AddRange(h);
          foreach (var (a, b) in _segs) { allPts.Add(a); allPts.Add(b); }
          allPts.AddRange(_pts);
-         foreach (var p in Dedup(allPts))
+
+         // Детерминированная пространственная сортировка (змейка по X/Y) ускоряет walking locate в разы.
+         var deduped = Dedup(allPts, _vertTol);
+         double bin = Math.Max(_vertTol * 10.0, _span / Math.Max(4.0, Math.Sqrt(deduped.Count)));
+         deduped.Sort((a, b) =>
+         {
+            long bxA = (long)Math.Floor(a.X / bin), bxB = (long)Math.Floor(b.X / bin);
+            if (bxA != bxB) return bxA.CompareTo(bxB);
+            int cmpY = (bxA & 1) == 0 ? a.Y.CompareTo(b.Y) : b.Y.CompareTo(a.Y);
+            return cmpY != 0 ? cmpY : a.X.CompareTo(b.X);
+         });
+
+         foreach (var p in deduped)
             Insert(p);
 
          var poly = _outer;
@@ -74,6 +139,19 @@ namespace CSTriangulation.Ruppert
             Enforce(a, b);
 
          RemoveOuter();
+
+         // Возвращаем исходные координаты.
+         if (_ox != 0.0 || _oy != 0.0)
+         {
+            for (int i = 0; i < Mesh.Verts.Count; i++)
+               Mesh.Verts[i] = new Vec2(Mesh.Verts[i].X + _ox, Mesh.Verts[i].Y + _oy);
+         }
+         _outer = origOuter;
+         _holes = origHoles;
+         _segs = origSegs;
+         _pts = origPts;
+         _ox = _oy = 0.0;
+         _vertGrid.Clear();
          return Mesh;
       }
 
@@ -82,41 +160,67 @@ namespace CSTriangulation.Ruppert
       /// </summary>
       public int FindVert(Vec2 p)
       {
+         double tol = _vertTol;
+         long cx = (long)Math.Floor(p.X / _cellSize);
+         long cy = (long)Math.Floor(p.Y / _cellSize);
+         if (_vertGrid.Count > 0)
+         {
+            for (long dx = -1; dx <= 1; dx++)
+               for (long dy = -1; dy <= 1; dy++)
+               {
+                  if (!_vertGrid.TryGetValue((cx + dx, cy + dy), out var bucket)) continue;
+                  for (int bi = 0; bi < bucket.Count; bi++)
+                  {
+                     int vi = bucket[bi];
+                     var v = Mesh.Verts[vi];
+                     if (Math.Abs(v.X - p.X) <= tol && Math.Abs(v.Y - p.Y) <= tol)
+                        return vi;
+                  }
+               }
+            return Mesh.Nil;
+         }
+
          for (int i = 0; i < Mesh.Verts.Count; i++)
          {
-            if (Math.Abs(Mesh.Verts[i].X - p.X) < Vec2.Eps * 100 &&
-                Math.Abs(Mesh.Verts[i].Y - p.Y) < Vec2.Eps * 100)
+            if (Math.Abs(Mesh.Verts[i].X - p.X) <= tol &&
+                Math.Abs(Mesh.Verts[i].Y - p.Y) <= tol)
                return i;
          }
          return Mesh.Nil;
       }
 
+      private int RegisterVert(Vec2 p)
+      {
+         int vi = Mesh.AddVert(p);
+         long cx = (long)Math.Floor(p.X / _cellSize);
+         long cy = (long)Math.Floor(p.Y / _cellSize);
+         var key = (cx, cy);
+         if (!_vertGrid.TryGetValue(key, out var bucket))
+            _vertGrid[key] = bucket = [];
+         bucket.Add(vi);
+         return vi;
+      }
+
       // ── суперструктура ──────────────────────────────────────────────
       private void MakeSuper()
       {
-         var allXs = _outer.Concat(_holes.SelectMany(h => h))
-            .Concat(_segs.SelectMany(s => new[] { s.Item1, s.Item2 }))
-            .Concat(_pts).ToList();
-         if (allXs.Count == 0) allXs.Add(new Vec2(0, 0));
-         double minX = allXs.Min(v => v.X), maxX = allXs.Max(v => v.X);
-         double minY = allXs.Min(v => v.Y), maxY = allXs.Max(v => v.Y);
-         double cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
-         double r = Math.Max(maxX - minX, maxY - minY) * 20 + 1000;
-         int s0 = Mesh.AddVert(new Vec2(cx, cy + 3 * r));
-         int s1 = Mesh.AddVert(new Vec2(cx - 3 * r, cy - 3 * r));
-         int s2 = Mesh.AddVert(new Vec2(cx + 3 * r, cy - 3 * r));
+         double r = Math.Max(_span * 20.0, 1.0);
+         int s0 = Mesh.AddVert(new Vec2(0, 3 * r));
+         int s1 = Mesh.AddVert(new Vec2(-3 * r, -3 * r));
+         int s2 = Mesh.AddVert(new Vec2(3 * r, -3 * r));
          _super = [s0, s1, s2];
          Mesh.AddTri(s0, s1, s2);
       }
 
       // ── вспомогательные ─────────────────────────────────────────────
-      private static List<Vec2> Dedup(List<Vec2> pts)
+      private static List<Vec2> Dedup(List<Vec2> pts, double tol)
       {
-         var seen = new HashSet<(double, double)>();
-         var r = new List<Vec2>();
+         double q = Math.Max(tol * 0.5, 1e-13);
+         var seen = new HashSet<(long, long)>(pts.Count);
+         var r = new List<Vec2>(pts.Count);
          foreach (var p in pts)
          {
-            var k = (Math.Round(p.X, 8), Math.Round(p.Y, 8));
+            var k = ((long)Math.Round(p.X / q), (long)Math.Round(p.Y / q));
             if (seen.Add(k)) r.Add(p);
          }
          return r;
@@ -132,10 +236,11 @@ namespace CSTriangulation.Ruppert
          if (vi != Mesh.Nil) return vi;
          int ti = Mesh.Locate(p);
          if (ti == Mesh.Nil) return Mesh.Nil;
+         double tol2 = _vertTol * _vertTol;
          for (int k = 0; k < 3; k++)
          {
             int vk = Mesh.Tris[ti][k];
-            if (Mesh.Verts[vk].Dist2(p) < 1e-14) return vk;
+            if (Mesh.Verts[vk].Dist2(p) <= tol2) return vk;
          }
          int ek = OnEdge(p, ti);
          if (ek != Mesh.Nil) return SplitEdge(p, ti, ek);
@@ -148,7 +253,7 @@ namespace CSTriangulation.Ruppert
          for (int k = 0; k < 3; k++)
          {
             var a = Mesh.Verts[t[k]]; var b = Mesh.Verts[t[(k + 1) % 3]];
-            if (Geo.OnSegStrict(p, a, b)) return k;
+            if (Geo.OnSegStrict(p, a, b, _vertTol)) return k;
          }
          return Mesh.Nil;
       }
@@ -158,6 +263,7 @@ namespace CSTriangulation.Ruppert
          var mesh = Mesh;
          var cav = new HashSet<int>();
          var stk = new Stack<int>();
+         var inCircleTol = -1e-12 * _span * _span * _span * _span;
          stk.Push(start);
          while (stk.Count > 0)
          {
@@ -166,7 +272,7 @@ namespace CSTriangulation.Ruppert
             var t = mesh.Tris[ti];
             var a = mesh.Verts[t[0]]; var b = mesh.Verts[t[1]]; var c = mesh.Verts[t[2]];
             if (Geo.Orient2D(a, b, c) < 0) { (a, c) = (c, a); }
-            if (Geo.InCircle(a, b, c, p) > -Vec2.Eps)
+            if (Geo.InCircle(a, b, c, p) > inCircleTol)
             {
                cav.Add(ti);
                for (int k = 0; k < 3; k++)
@@ -178,7 +284,7 @@ namespace CSTriangulation.Ruppert
          }
          if (cav.Count == 0) return Mesh.Nil;
 
-         var bnd = new List<(int va, int vb, int extNb, int extS)>();
+         var bnd = new List<(int va, int vb, int extNb, int extS)>(cav.Count + 2);
          foreach (int ti in cav)
          {
             var t = mesh.Tris[ti];
@@ -192,34 +298,35 @@ namespace CSTriangulation.Ruppert
          if (bnd.Count == 0) return Mesh.Nil;
 
          foreach (int ti in cav) mesh.Kill(ti);
-         int vp = mesh.AddVert(p);
+         int vp = RegisterVert(p);
 
-         var ntmap = new Dictionary<(int, int), int>();
-         foreach (var (va, vb, _, _) in bnd)
-            ntmap[(va, vb)] = mesh.AddTri(vp, va, vb);
+         var ntmap = new Dictionary<int, int>(bnd.Count);
+         var created = new List<int>(bnd.Count);
+         for (int bi = 0; bi < bnd.Count; bi++)
+         {
+            var (va, vb, _, _) = bnd[bi];
+            int nti = mesh.AddTri(vp, va, vb);
+            ntmap[va] = nti;
+            created.Add(nti);
+         }
 
          for (int bi = 0; bi < bnd.Count; bi++)
          {
             var (va, vb, extNb, extS) = bnd[bi];
-            int nti = ntmap[(va, vb)];
+            int nti = created[bi];
             if (extNb != Mesh.Nil)
             {
                mesh.Adj[nti][1] = extNb; mesh.AdjS[nti][1] = extS;
                mesh.Adj[extNb][extS] = nti; mesh.AdjS[extNb][extS] = 1;
             }
-            for (int bj = 0; bj < bnd.Count; bj++)
+            if (ntmap.TryGetValue(vb, out int nbTi))
             {
-               if (bnd[bj].va == vb)
-               {
-                  int nbTi = ntmap[(bnd[bj].va, bnd[bj].vb)];
-                  mesh.Adj[nti][2] = nbTi; mesh.AdjS[nti][2] = 0;
-                  mesh.Adj[nbTi][0] = nti; mesh.AdjS[nbTi][0] = 2;
-                  break;
-               }
+               mesh.Adj[nti][2] = nbTi; mesh.AdjS[nti][2] = 0;
+               mesh.Adj[nbTi][0] = nti; mesh.AdjS[nbTi][0] = 2;
             }
          }
 
-         Legalize(vp, ntmap.Values.ToList());
+         Legalize(vp, created);
          return vp;
       }
 
@@ -231,6 +338,8 @@ namespace CSTriangulation.Ruppert
          var ins = new HashSet<int>(newTris);
          int lim = Math.Max(mesh.Tris.Count * 4, 500);
          int itr = 0;
+         double areaTol = 1e-14 * _span * _span;
+         double inCircleTol = 1e-12 * _span * _span * _span * _span;
          while (stk.Count > 0 && itr < lim)
          {
             itr++;
@@ -250,15 +359,14 @@ namespace CSTriangulation.Ruppert
             var pa = mesh.Verts[va]; var pb = mesh.Verts[vb];
             var pc = mesh.Verts[vcI]; var pd = mesh.Verts[vdJ];
             double oa = Geo.Orient2D(pa, pb, pc);
-            if (Math.Abs(oa) < Vec2.Eps) continue;
+            if (Math.Abs(oa) <= areaTol) continue;
             if (oa < 0) { (pa, pb) = (pb, pa); }
-            if (Geo.InCircle(pa, pb, pc, pd) > Vec2.Eps)
+            if (Geo.InCircle(pa, pb, pc, pd) > inCircleTol)
             {
                if (mesh.Flip(ti, kOp))
                {
-                  foreach (int c in new[] { ti, j })
-                     if (mesh.Alive[c] && !ins.Contains(c))
-                     { ins.Add(c); stk.Push(c); }
+                  if (mesh.Alive[ti] && ins.Add(ti)) stk.Push(ti);
+                  if (mesh.Alive[j] && ins.Add(j)) stk.Push(j);
                }
             }
          }
@@ -291,7 +399,7 @@ namespace CSTriangulation.Ruppert
          if (j != Mesh.Nil && mesh.Alive[j]) mesh.Kill(j);
          if (wasCon) mesh.Constrained.Remove((Math.Min(va, vb), Math.Max(va, vb)));
 
-         int vp = mesh.AddVert(p);
+         int vp = RegisterVert(p);
          int ta = mesh.AddTri(va, vp, vc);
          int tb = mesh.AddTri(vp, vb, vc);
          mesh.Link(ta, 1, tb, 2);
@@ -324,55 +432,72 @@ namespace CSTriangulation.Ruppert
          int vbI = FindVert(pb);
          if (vbI == Mesh.Nil) vbI = Insert(pb);
          if (vaI == Mesh.Nil || vbI == Mesh.Nil || vaI == vbI) return;
-         EnforceVV(vaI, vbI);
+         EnforceVV(vaI, vbI, 0);
       }
 
-      private void EnforceVV(int vaI, int vbI)
+      private void EnforceVV(int vaI, int vbI, int depth)
       {
+         if (depth > 256 || vaI == vbI) return;
          var mesh = Mesh;
-         if (HasEdge(vaI, vbI)) { mesh.MarkCon(vaI, vbI); return; }
+         if (mesh.HasEdge(vaI, vbI)) { mesh.MarkCon(vaI, vbI); return; }
          int mid = MidVert(vaI, vbI);
          if (mid != Mesh.Nil)
          {
-            EnforceVV(vaI, mid);
-            EnforceVV(mid, vbI);
+            EnforceVV(vaI, mid, depth + 1);
+            EnforceVV(mid, vbI, depth + 1);
             return;
          }
-         Recover(vaI, vbI);
-         if (HasEdge(vaI, vbI)) mesh.MarkCon(vaI, vbI);
-      }
-
-      private bool HasEdge(int u, int v)
-      {
-         foreach (int ti in Mesh.Live())
-         {
-            var t = Mesh.Tris[ti];
-            for (int k = 0; k < 3; k++)
-               if ((t[k] == u && t[(k + 1) % 3] == v) || (t[k] == v && t[(k + 1) % 3] == u))
-                  return true;
-         }
-         return false;
+         Recover(vaI, vbI, depth);
+         if (mesh.HasEdge(vaI, vbI)) mesh.MarkCon(vaI, vbI);
       }
 
       private int MidVert(int vaI, int vbI)
       {
-         var pa = Mesh.Verts[vaI]; var pb = Mesh.Verts[vbI];
-         for (int i = 0; i < Mesh.Verts.Count; i++)
+         var mesh = Mesh;
+         var pa = mesh.Verts[vaI]; var pb = mesh.Verts[vbI];
+         // Обходим треугольники, инцидентные vaI: если другая вершина лежит строго на отрезке — возвращаем её.
+         var visited = new HashSet<int>();
+         var queue = new Queue<int>();
+         foreach (int ti in mesh.VertTris[vaI])
+            if (mesh.Alive[ti] && visited.Add(ti)) queue.Enqueue(ti);
+
+         int steps = 0;
+         while (queue.Count > 0 && steps++ < 4096)
          {
-            if (i == vaI || i == vbI || _super.Contains(i)) continue;
-            if (Geo.OnSegStrict(Mesh.Verts[i], pa, pb)) return i;
+            int ti = queue.Dequeue();
+            if (!mesh.Alive[ti]) continue;
+            var t = mesh.Tris[ti];
+            for (int k = 0; k < 3; k++)
+            {
+               int v = t[k];
+               if (v == vaI || v == vbI || _super.Contains(v)) continue;
+               if (Geo.OnSegStrict(mesh.Verts[v], pa, pb, _vertTol))
+                  return v;
+            }
+            for (int k = 0; k < 3; k++)
+            {
+               int u = t[k], v = t[(k + 1) % 3];
+               if (u == vaI || v == vaI || u == vbI || v == vbI) continue;
+               if (Geo.SegCross(pa, pb, mesh.Verts[u], mesh.Verts[v]))
+               {
+                  int nb = mesh.Adj[ti][k];
+                  if (nb != Mesh.Nil && mesh.Alive[nb] && visited.Add(nb))
+                     queue.Enqueue(nb);
+               }
+            }
          }
          return Mesh.Nil;
       }
 
-      private void Recover(int vaI, int vbI)
+      private void Recover(int vaI, int vbI, int depth)
       {
          var mesh = Mesh;
          var pa = mesh.Verts[vaI]; var pb = mesh.Verts[vbI];
-         for (int iter = 0; iter < mesh.Tris.Count * 4 + 100; iter++)
+         int maxIter = Math.Max(64, mesh.Tris.Count);
+         for (int iter = 0; iter < maxIter; iter++)
          {
-            if (HasEdge(vaI, vbI)) return;
-            var crossing = Crossing(vaI, vbI);
+            if (mesh.HasEdge(vaI, vbI)) return;
+            var crossing = CrossingWalk(vaI, vbI);
             if (crossing.Count == 0) return;
             bool done = false;
             foreach (var (ti, k) in crossing)
@@ -387,7 +512,7 @@ namespace CSTriangulation.Ruppert
                   {
                      int nv = Insert(ip);
                      if (nv != Mesh.Nil && nv != vaI && nv != vbI)
-                     { EnforceVV(vaI, nv); EnforceVV(nv, vbI); return; }
+                     { EnforceVV(vaI, nv, depth + 1); EnforceVV(nv, vbI, depth + 1); return; }
                   }
                   continue;
                }
@@ -412,7 +537,7 @@ namespace CSTriangulation.Ruppert
                   {
                      int nv = Insert(ip);
                      if (nv != Mesh.Nil && nv != vaI && nv != vbI)
-                     { EnforceVV(vaI, nv); EnforceVV(nv, vbI); return; }
+                     { EnforceVV(vaI, nv, depth + 1); EnforceVV(nv, vbI, depth + 1); return; }
                   }
                }
                return;
@@ -420,24 +545,34 @@ namespace CSTriangulation.Ruppert
          }
       }
 
-      private List<(int, int)> Crossing(int vaI, int vbI)
+      /// <summary>Находит рёбра, строго пересекающие отрезок (vaI, vbI), обходом от vaI к vbI.</summary>
+      private List<(int, int)> CrossingWalk(int vaI, int vbI)
       {
          var mesh = Mesh;
          var pa = mesh.Verts[vaI]; var pb = mesh.Verts[vbI];
          var r = new List<(int, int)>();
-         var seen = new HashSet<(int, int)>();
-         foreach (int ti in mesh.Live())
+         var seenEdge = new HashSet<(int, int)>();
+         var visited = new HashSet<int>();
+         var queue = new Queue<int>();
+
+         foreach (int ti in mesh.VertTris[vaI])
+            if (mesh.Alive[ti] && visited.Add(ti)) queue.Enqueue(ti);
+
+         while (queue.Count > 0)
          {
+            int ti = queue.Dequeue();
+            if (!mesh.Alive[ti]) continue;
             var t = mesh.Tris[ti];
             for (int k = 0; k < 3; k++)
             {
                int u = t[k], v = t[(k + 1) % 3];
-               var key = (Math.Min(u, v), Math.Max(u, v));
-               if (seen.Contains(key)) continue;
-               seen.Add(key);
                if (u == vaI || v == vaI || u == vbI || v == vbI) continue;
-               if (Geo.SegCross(pa, pb, mesh.Verts[u], mesh.Verts[v]))
-                  r.Add((ti, k));
+               if (!Geo.SegCross(pa, pb, mesh.Verts[u], mesh.Verts[v])) continue;
+               var key = (Math.Min(u, v), Math.Max(u, v));
+               if (seenEdge.Add(key)) r.Add((ti, k));
+               int nb = mesh.Adj[ti][k];
+               if (nb != Mesh.Nil && mesh.Alive[nb] && visited.Add(nb))
+                  queue.Enqueue(nb);
             }
          }
          return r;
@@ -448,16 +583,53 @@ namespace CSTriangulation.Ruppert
       {
          var mesh = Mesh;
          var sup = new HashSet<int>(_super);
+         var outerBox = _outer.Length > 0 ? ComputeBox(_outer) : default;
+         var holeBoxes = _holes.Select(ComputeBox).ToArray();
          foreach (int ti in mesh.Live())
          {
             var t = mesh.Tris[ti];
-            if (t.Any(v => sup.Contains(v))) { mesh.Kill(ti); continue; }
-            double cx = t.Sum(v => mesh.Verts[v].X) / 3;
-            double cy = t.Sum(v => mesh.Verts[v].Y) / 3;
+            if (sup.Contains(t[0]) || sup.Contains(t[1]) || sup.Contains(t[2]))
+            {
+               mesh.Kill(ti);
+               continue;
+            }
+            var v0 = mesh.Verts[t[0]]; var v1 = mesh.Verts[t[1]]; var v2 = mesh.Verts[t[2]];
+            double cx = (v0.X + v1.X + v2.X) / 3.0;
+            double cy = (v0.Y + v1.Y + v2.Y) / 3.0;
             var c = new Vec2(cx, cy);
-            if (_outer.Length > 0 && !Geo.PointInPoly(c, _outer)) { mesh.Kill(ti); continue; }
-            if (_holes.Any(h => Geo.PointInPoly(c, h))) { mesh.Kill(ti); }
+            if (_outer.Length > 0)
+            {
+               if (cx < outerBox.MinX || cx > outerBox.MaxX || cy < outerBox.MinY || cy > outerBox.MaxY ||
+                   !Geo.PointInPoly(c, _outer))
+               {
+                  mesh.Kill(ti);
+                  continue;
+               }
+            }
+            for (int h = 0; h < _holes.Count; h++)
+            {
+               var hb = holeBoxes[h];
+               if (cx >= hb.MinX && cx <= hb.MaxX && cy >= hb.MinY && cy <= hb.MaxY &&
+                   Geo.PointInPoly(c, _holes[h]))
+               {
+                  mesh.Kill(ti);
+                  break;
+               }
+            }
          }
+      }
+
+      private static (double MinX, double MinY, double MaxX, double MaxY) ComputeBox(Vec2[] ring)
+      {
+         double minX = ring[0].X, maxX = ring[0].X, minY = ring[0].Y, maxY = ring[0].Y;
+         for (int i = 1; i < ring.Length; i++)
+         {
+            if (ring[i].X < minX) minX = ring[i].X;
+            if (ring[i].X > maxX) maxX = ring[i].X;
+            if (ring[i].Y < minY) minY = ring[i].Y;
+            if (ring[i].Y > maxY) maxY = ring[i].Y;
+         }
+         return (minX, minY, maxX, maxY);
       }
    }
 }
