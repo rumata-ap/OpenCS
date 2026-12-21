@@ -47,14 +47,14 @@ public class GroundDepthView : FrameworkElement
     protected override void OnRender(DrawingContext dc)
     {
         dc.DrawRectangle(Brushes.White, null, new Rect(RenderSize));
-        if (series.Count == 0 || ActualHeight < 72 || ActualWidth < 450) return;
+        if (series.Count == 0 || ActualHeight < 94 || ActualWidth < 450) return;
         var rows = series.SelectMany(s => s.Rows);
         double depth = series.Max(s => Math.Max(s.Hc, s.Rows[^1].Z));
         if (depth <= 0) return;
         double bottom = ActualHeight - 8 - 19 * series.Count;
         double y(double z) => 24 + z * (bottom - 24) / depth;
         bool geology = series[0].Profile != null;
-        double left = 72 + (geology ? 88 * series.Count : 0);
+        double left = geology ? 72 + 88 * series.Count : 112;
         double w = (ActualWidth - left) / 3;
         void Label(string s, double x, double top, Brush? ink = null) =>
             GroundResultMapView.Text(this, dc, s, new(x, top), Brushes.White, ink);
@@ -96,19 +96,27 @@ public class GroundDepthView : FrameworkElement
             {
                 double x = 68 + 88 * j;
                 Label($"{Loc.S("GrProbeSoil")} {s.Key}", x, 1);
+                double waterDepth = p.Fl - (p.Bore.Wl ?? double.NaN);
+                double? water = waterDepth >= 0 && waterDepth <= depth ? y(waterDepth) : null;
+                double waterTop = Math.Clamp((water ?? 0) - 10, 24, bottom - 16);
                 foreach (var l in p.Bore.Layers)
                 {
                     double top = Math.Max(0, p.Fl - l.AbsTop), end = Math.Min(s.Hc, p.Fl - l.AbsBot);
                     if (end <= top) continue;
-                    dc.DrawRectangle(Brushes.AliceBlue, grid, new Rect(x, y(top), 81, y(end) - y(top)));
-                    if (y(end) - y(top) >= 16)
-                        Label(l.Name.Length <= 9 ? l.Name : l.Name[..8] + "…", x + 2, (y(top) + y(end)) / 2 - 8);
+                    double first = y(top), last = y(end);
+                    dc.DrawRectangle(Brushes.AliceBlue, grid, new Rect(x, first, 81, last - first));
+                    if (water.HasValue && waterTop < last && waterTop + 20 > first)
+                    {
+                        if (waterTop - first > last - waterTop - 20) last = waterTop;
+                        else first = waterTop + 20;
+                    }
+                    if (last - first >= 18)
+                        Label(l.Name.Length <= 9 ? l.Name : l.Name[..8] + "…", x + 2, (first + last) / 2 - 9);
                 }
-                if (p.Bore.Wl is double wl && p.Fl - wl >= 0 && p.Fl - wl <= depth)
+                if (water.HasValue)
                 {
-                    double water = y(p.Fl - wl);
-                    dc.DrawLine(gravity, new(x, water), new(x + 81, water));
-                    Label($"{Loc.S("GrWater")} {p.Fl - wl:G3}", x, water - 12, Brushes.RoyalBlue);
+                    dc.DrawLine(gravity, new(x, water.Value), new(x + 81, water.Value));
+                    Label($"{Loc.S("GrWater")} {waterDepth:G3}", x, waterTop, Brushes.RoyalBlue);
                 }
             }
 
@@ -118,7 +126,7 @@ public class GroundDepthView : FrameworkElement
                 var path = new StreamGeometry();
                 using (var ctx = path.Open())
                 {
-                    ctx.BeginFigure(new(Axis(col, initial), y(0)), false, false);
+                    ctx.BeginFigure(new(Axis(col, initial), y(col == 0 ? s.Rows[0].Z : 0)), false, false);
                     for (int i = 0; i < s.Rows.Length; i++)
                         ctx.LineTo(new(Axis(col, value(i)), y(s.Rows[i].Z)), true, false);
                 }

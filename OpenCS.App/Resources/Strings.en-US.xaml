@@ -10442,6 +10442,9 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="GrProbeSoil">Soil</system:String>
     <system:String x:Key="GrPick">Pick a probe on the map</system:String>
     <system:String x:Key="GrProfileError">Could not restore the profile inputs.</system:String>
+    <system:String x:Key="GroundSldUnclosedBoundary">Could not close a boundary during SLD import. Check the edges of loaded areas for gaps and intersections.</system:String>
+    <system:String x:Key="GrDepthNote">Values between calculated depths are interpolated linearly. Blank cells indicate missing data.</system:String>
+    <system:String x:Key="GrDepthPrompt">Calculate A and B on the Depth plots tab to compare profiles by depth.</system:String>
     <system:String x:Key="GrDepth">Depth plots</system:String>
     <system:String x:Key="GrCentral">Saved center profile · independent of probes A and B</system:String>
     <system:String x:Key="GrNoLayers">No saved profile in this report</system:String>

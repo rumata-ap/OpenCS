@@ -50,6 +50,58 @@ public partial class GroundResultsWindow : Window
     void ProjectChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(AppViewModel.ProjectTitle)) Close();
+        if (e.PropertyName != nameof(AppViewModel.LangID)) return;
+        foreach (ComboBoxItem item in Reports.Items)
+            item.Content = ReportLabel(bundle.CalcResults.First(r => Equals(r.Id, item.Tag)));
+        if (report == null)
+        {
+            Summary.Text = S("Invalid");
+            CenterTitle.Text = S("NoLayers");
+            return;
+        }
+        CancelProbe();
+        compared = default;
+        Hover.Text = "";
+        RefreshSummary(report);
+        foreach (ListBoxItem item in Fields.Items)
+            item.Content = item.Tag is GroundField field ? TitleOf(field) : S((string)item.Tag);
+        foreach (var column in Table.Columns)
+            column.Header = TableTitle(column.SortMemberPath);
+        foreach (var column in ProfileTable.Columns)
+            column.Header = ProfileTitle(column.SortMemberPath);
+        if (Map.Data is { } map)
+        {
+            RefreshCaption(map);
+            RefreshScale();
+            UpdateInspector();
+        }
+        CheckState();
+    }
+
+    static string ReportLabel(GroundCalcResult r) =>
+        $"#{r.Id}   {Loc.S(GroundCalculationService.Key(r.CalcKind))}   {r.CreatedAt}";
+
+    void RefreshSummary(GroundReport report)
+    {
+        Summary.Text = GroundCalculationService.Summary(report);
+        var notes = report.Warnings.Select(k => Loc.S(k)).ToList();
+        if (report.Coupled is { } m)
+        {
+            BalanceTab.IsEnabled = true;
+            Balance.Text = string.Format(S("BalanceText"), m.AppliedKn, m.InsideKn, m.OutsideKn,
+                m.InsideKn + m.OutsideKn, m.ContactKn, m.Balance) + Environment.NewLine + Summary.Text;
+            if (m.LiftOffEnabled) notes.Add(S("Caution"));
+        }
+        Notes.Text = notes.Count > 0 ? string.Join(Environment.NewLine, notes) : S("NoIssues");
+        NotesTab.Header = $"{S("Notes")} ({notes.Count})";
+    }
+
+    void RefreshCaption(GroundResultMap map)
+    {
+        var f = map.Field;
+        Caption.Text = Unit.Text = TitleOf(f);
+        Explanation.Text = map.Cells.Length > 0 ? S("CellInfo") : f >= GroundField.Q ? S("Points") :
+            f == GroundField.ReactionKn ? S("Reactions") : "";
     }
 
     void FoundationChanged(object sender, SelectionChangedEventArgs e)
@@ -57,7 +109,7 @@ public partial class GroundResultsWindow : Window
         Reports.Items.Clear();
         foreach (var r in bundle.CalcResults.Where(r => r.TargetType == GroundCalcTargetType.Foundation &&
             Equals(r.TargetId, Foundation.SelectedValue)))
-            Reports.Items.Add(new ComboBoxItem { Tag = r.Id, Content = $"#{r.Id}   {Loc.S(GroundCalculationService.Key(r.CalcKind))}   {r.CreatedAt}" });
+            Reports.Items.Add(new ComboBoxItem { Tag = r.Id, Content = ReportLabel(r) });
         if (first.HasValue) Reports.SelectedValue = first.Value;
         else Reports.SelectedIndex = 0;
         first = null;
@@ -67,6 +119,7 @@ public partial class GroundResultsWindow : Window
     readonly GroundProfileRequests profiles = new();
     Point2d? aPoint, bPoint;
     GroundVertical? aProfile, bProfile;
+    (GroundVertical? A, GroundVertical? B) compared;
     string? restriction, message;
 
     GroundSiteBundle? CheckState()
@@ -141,6 +194,59 @@ public partial class GroundResultsWindow : Window
         else if (message != null) title.Add(message);
         else if (enabled && a == null && b == null && Map.Data != null) title.Add(S("Pick"));
         CenterTitle.Text = string.Join("   ·   ", title);
+        RefreshComparison();
+    }
+
+    void RefreshComparison()
+    {
+        bool both = aProfile != null && bProfile != null;
+        ComparePrompt.Visibility = !both && restriction == null && Map.Data != null ? Visibility.Visible : Visibility.Collapsed;
+        ProfilePanel.Visibility = both ? Visibility.Visible : Visibility.Collapsed;
+        if (ReferenceEquals(compared.A, aProfile) && ReferenceEquals(compared.B, bProfile)) return;
+        compared = (aProfile, bProfile);
+        if (aProfile is not { } a || bProfile is not { } b)
+        {
+            ProfileTable.ItemsSource = null;
+            ProfileSummary.Text = "";
+            return;
+        }
+        double distance = double.Hypot(b.Point.X - a.Point.X, b.Point.Y - a.Point.Y);
+        double delta = b.SpMm - a.SpMm;
+        string source = report!.Options.ReactionsFrom is int id ? string.Format(S("Reaction"), id) : S("Original");
+        ProfileSummary.Text = $"{source}   ·   {Loc.S("GroundCalcSmm")}   A {a.SpMm:G6}   B {b.SpMm:G6}   B − A {delta:G6}" +
+            (distance > 0 ? $"   |ΔSp| / L {Math.Abs(delta) / 1000 / distance:G5}" : "") +
+            $"   ·   {Loc.S("GroundCalcHc")}   A {a.Hc:G5}   B {b.Hc:G5}";
+        ProfileTable.ItemsSource = GroundResultsVM.CompareDepths(a.Rows, b.Rows);
+    }
+
+    static string ProfileTitle(string name)
+    {
+        string unit = name.Contains("Gravity") ? Loc.S("GroundCalcSigmaG")
+            : name.Contains("Pressure") ? Loc.S("GroundCalcSigmaP") : S("Total");
+        string label = name.StartsWith("Delta", StringComparison.Ordinal) ? "B − A" : name[^1].ToString();
+        return name == "Z" ? Loc.S("GroundCalcZ") : $"{label}\n{unit}";
+    }
+
+    void ProfileColumnCreated(object sender, DataGridAutoGeneratingColumnEventArgs e)
+    {
+        string name = e.PropertyName;
+        e.Column.SortMemberPath = name;
+        e.Column.Header = ProfileTitle(name);
+        if (e.Column is DataGridTextColumn col)
+            col.Binding = new System.Windows.Data.Binding(name)
+            {
+                StringFormat = "G6",
+                ConverterCulture = System.Globalization.CultureInfo.CurrentCulture
+            };
+    }
+
+    void ProfileColumnsReady(object sender, EventArgs e)
+    {
+        var columns = ((DataGrid)sender).Columns;
+        if (columns.Count != 10) return;
+        // Для каждой величины рядом стоят A, B и их разность.
+        columns.Single(c => c.SortMemberPath == nameof(GroundResultsVM.DepthPair.DeltaGravity)).DisplayIndex = 3;
+        columns.Single(c => c.SortMemberPath == nameof(GroundResultsVM.DepthPair.DeltaPressure)).DisplayIndex = 6;
     }
 
     async void ProbeClick(object sender, RoutedEventArgs e)
@@ -177,6 +283,7 @@ public partial class GroundResultsWindow : Window
         Fields.Items.Clear();
         limits.Clear();
         Map.Reset();
+        RefreshComparison();
         Depth.Set([], 0);
         Table.ItemsSource = null;
         report = null;
@@ -199,23 +306,14 @@ public partial class GroundResultsWindow : Window
         try { report = GroundResultMap.RestoreGeometry(report, bundle.CalcResults.First(r => r.Id == id), bundle); }
         catch (GroundInputException) { /* Неполные исходные данные — оставляем сохранённые центры. */ }
         CheckState();
-        Summary.Text = GroundCalculationService.Summary(report);
-        var notes = report.Warnings.Select(k => Loc.S(k)).ToList();
-        if (report.Coupled is { } m)
-        {
-            BalanceTab.IsEnabled = true;
-            Balance.Text = string.Format(S("BalanceText"), m.AppliedKn, m.InsideKn, m.OutsideKn,
-                m.InsideKn + m.OutsideKn, m.ContactKn, m.Balance) + Environment.NewLine + Summary.Text;
-            if (m.LiftOffEnabled) notes.Add(S("Caution"));
-        }
-        Notes.Text = notes.Count > 0 ? string.Join(Environment.NewLine, notes) : S("NoIssues");
-        NotesTab.Header = $"{S("Notes")} ({notes.Count})";
+        RefreshSummary(report);
         Table.ItemsSource = report.Layers;
         foreach (var f in GroundResultsVM.Fields(report))
         {
             if (f is GroundField.Wmm or GroundField.Q)
                 Fields.Items.Add(new ListBoxItem
                 {
+                    Tag = f == GroundField.Q ? "Layered" : "SlabSoil",
                     Content = S(f == GroundField.Q ? "Layered" : "SlabSoil"),
                     IsEnabled = false,
                     FontWeight = FontWeights.SemiBold
@@ -233,9 +331,7 @@ public partial class GroundResultsWindow : Window
         var map = new GroundResultMap(report, f);
         SummaryPanel.Visibility = Visibility.Collapsed;
         ScalePanel.Visibility = Visibility.Visible;
-        Caption.Text = Unit.Text = TitleOf(f);
-        Explanation.Text = map.Cells.Length > 0 ? S("CellInfo") : f >= GroundField.Q ? S("Points") :
-            f == GroundField.ReactionKn ? S("Reactions") : "";
+        RefreshCaption(map);
         Table.ItemsSource = f >= GroundField.Q ? report.Points.Select((p, i) => new { Number = i + 1, p.X, p.Y, p.Q, p.Smm, p.Hc, p.C1, p.C2 }).ToArray()
             : map.Element ? report.Coupled!.Cells.Select((t, i) => new { Number = i + 1, A = t.A + 1, B = t.B + 1, C = t.C + 1, t.Plate, t.C1, t.C2 }).ToArray()
             : report.Coupled!.Nodes.Select((p, i) => GroundResultsVM.NodeRow(p, i)).ToArray();
@@ -334,16 +430,19 @@ public partial class GroundResultsWindow : Window
         if (!loading) RefreshDepth();
     }
 
-    void ColumnCreated(object sender, DataGridAutoGeneratingColumnEventArgs e)
-    {
-        e.Column.Header = e.PropertyName switch
+    static string TableTitle(string name) => name switch
         {
             "Number" => "№",
             "Plate" => S("Plate"),
             "Wmm" => S("Wmm"),
-            _ => Loc.S("GroundCalc" + e.PropertyName, e.PropertyName)
+            _ => Loc.S("GroundCalc" + name, name)
         };
-        if (e.Column is DataGridTextColumn col) col.Binding = new System.Windows.Data.Binding(e.PropertyName) { StringFormat = "G6" };
+
+    void ColumnCreated(object sender, DataGridAutoGeneratingColumnEventArgs e)
+    {
+        e.Column.SortMemberPath = e.PropertyName;
+        e.Column.Header = TableTitle(e.PropertyName);
+        if (e.Column is DataGridTextColumn col) col.Binding = new System.Windows.Data.Binding(e.PropertyName) { StringFormat = "G6", ConverterCulture = System.Globalization.CultureInfo.CurrentCulture };
     }
     void DrawOptions()
     {

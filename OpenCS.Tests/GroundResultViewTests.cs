@@ -76,6 +76,27 @@ public class GroundResultViewTests
     }
 
     [Fact]
+    public void DepthComparison_AlignsLayerEndsWithoutExtrapolating()
+    {
+        StressRow Row(double z, double h, double g, double s) => new(z, h, g, 100 - g, 0, 0, .3, s, 0);
+        var rows = GroundResultsVM.CompareDepths(
+            [Row(1, 1, 10, 4), Row(2, 1, 20, 2)],
+            [Row(.5, .5, 6, 1), Row(1.5, 1, 18, 8), Row(2, .5, 22, 1), Row(3, 1, 30, 2)]);
+        Assert.Equal(new[] { .5, 1, 1.5, 2, 3 }, rows.Select(r => r.Z));
+        Assert.Null(rows[0].GravityA);
+        Assert.Null(rows[0].DeltaPressure);
+        Assert.Equal(-1, rows[0].DeltaSum);
+        Assert.Equal(2, rows[1].DeltaGravity);
+        Assert.Equal(-2, rows[1].DeltaPressure);
+        Assert.Equal(5, rows[2].SumA);
+        Assert.Equal(4, rows[3].DeltaSum);
+        Assert.Null(rows[4].SumA);
+        Assert.Null(rows[4].DeltaSum);
+        Assert.Equal(12, rows[4].SumB);
+        Assert.Empty(GroundResultsVM.CompareDepths([], []));
+    }
+
+    [Fact]
     public void Depth_UsesSavedContributions()
     {
         StressRow Row(double z, double s) => new(z, 1, 1, 2, 3, 4, .3, s, 2);

@@ -1,5 +1,8 @@
 namespace CSgeometry;
 
+/// <summary>Из рёбер результата булевой операции не удалось собрать замкнутые контуры.</summary>
+public sealed class UnclosedBoundaryException : InvalidOperationException { }
+
 /// <summary>
 /// Собственные 2D булевы операции (пересечение, объединение, пакетное объединение и исправление самокасаний)
 /// на основе планарного разбиения ориентированных полурёбер с сохранением отверстий и несвязных компонент.
@@ -329,7 +332,7 @@ public static class PolygonBoolean2d
 
         var localResult = AssembleBoundaryFromCoords(kept, graphTol, minArea, out bool hasUnclosed);
         if (hasUnclosed)
-            throw new InvalidOperationException("Незамкнутая цепочка рёбер при восстановлении контура в PolygonBoolean2d.BooleanOp.");
+            throw new UnclosedBoundaryException();
         return ShiftBackMulti(localResult, ox, oy);
     }
 
@@ -380,7 +383,7 @@ public static class PolygonBoolean2d
 
         var result = AssembleBoundaryFromCoords(kept, graphTol, minArea, out bool hasUnclosed);
         if (hasUnclosed)
-            throw new InvalidOperationException("Незамкнутая цепочка рёбер при восстановлении контура в PolygonBoolean2d.UnionPlanar.");
+            throw new UnclosedBoundaryException();
         return result;
     }
 

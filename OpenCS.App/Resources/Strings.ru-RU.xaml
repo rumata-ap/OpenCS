@@ -10442,6 +10442,9 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="GrProbeSoil">ИГЭ</system:String>
     <system:String x:Key="GrPick">Выберите пробу на карте</system:String>
     <system:String x:Key="GrProfileError">Не удалось восстановить исходные данные вертикали.</system:String>
+    <system:String x:Key="GroundSldUnclosedBoundary">Не удалось замкнуть контур при импорте SLD. Проверьте стыки и пересечения границ нагруженных участков.</system:String>
+    <system:String x:Key="GrDepthNote">Между расчётными отметками — линейная интерполяция. Пустая ячейка означает отсутствие данных.</system:String>
+    <system:String x:Key="GrDepthPrompt">Для сравнения по глубине рассчитайте A и B на вкладке «Эпюры по глубине».</system:String>
     <system:String x:Key="GrDepth">Эпюры по глубине</system:String>
     <system:String x:Key="GrCentral">Сохранённая вертикаль в центре · не зависит от проб A и B</system:String>
     <system:String x:Key="GrNoLayers">В отчёте нет сохранённой вертикали</system:String>

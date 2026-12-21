@@ -107,4 +107,47 @@ public static class GroundResultsVM
         double sum = 0;
         return rows.Select(r => sum += r.SiMm).ToArray();
     }
+
+    /// <summary>Значения на общей глубине двух эпюр. Вне диапазона исходных данных поле пустое.</summary>
+    public sealed record DepthPair(double Z, double? GravityA, double? GravityB, double? PressureA,
+        double? PressureB, double? SumA, double? SumB)
+    {
+        public double? DeltaGravity => GravityB - GravityA;
+        public double? DeltaPressure => PressureB - PressureA;
+        public double? DeltaSum => SumB - SumA;
+    }
+
+    /// <summary>Объединяет границы слоёв за один проход. Между ординатами использует отрезки эпюр.</summary>
+    public static List<DepthPair> CompareDepths(StressRow[] a, StressRow[] b)
+    {
+        var result = new List<DepthPair>(a.Length + b.Length);
+        var totalA = Cumulative(a);
+        var totalB = Cumulative(b);
+        int i = 0, j = 0;
+        while (i < a.Length || j < b.Length)
+        {
+            double z = Math.Min(i < a.Length ? a[i].Z : double.PositiveInfinity,
+                                j < b.Length ? b[j].Z : double.PositiveInfinity);
+            var x = At(a, totalA, i, z);
+            var y = At(b, totalB, j, z);
+            result.Add(new(z, x.G, y.G, x.P, y.P, x.Sum, y.Sum));
+            if (i < a.Length && a[i].Z == z) i++;
+            if (j < b.Length && b[j].Z == z) j++;
+        }
+        return result;
+
+        static (double? G, double? P, double? Sum) At(StressRow[] rows, double[] sums, int k, double z)
+        {
+            if (k >= rows.Length) return default;
+            var r = rows[k];
+            if (z == r.Z) return (r.SigmaG, r.SigmaP, sums[k]);
+            // На подошве известна только начальная сумма. Напряжения заданы с низа первого слоя.
+            if (k == 0) return (null, null, sums[0] * z / r.Z);
+            var prev = rows[k - 1];
+            double t = (z - prev.Z) / (r.Z - prev.Z);
+            return (prev.SigmaG + t * (r.SigmaG - prev.SigmaG),
+                    prev.SigmaP + t * (r.SigmaP - prev.SigmaP),
+                    sums[k - 1] + t * r.SiMm);
+        }
+    }
 }

@@ -16,7 +16,11 @@ public sealed class GroundSldService(DatabaseService db)
         var name = string.IsNullOrWhiteSpace(siteName)
             ? Path.GetFileNameWithoutExtension(sldPath)
             : siteName.Trim();
-        return SldSiteMapper.FromSoilDocument(doc, name);
+        try { return SldSiteMapper.FromSoilDocument(doc, name); }
+        catch (CSgeometry.UnclosedBoundaryException ex)
+        {
+            throw new InvalidDataException(Loc.S("GroundSldUnclosedBoundary"), ex);
+        }
     }
 
     /// <summary>Сохраняет предварительно разобранную площадку ЛИРА .sld в БД одной транзакцией.</summary>
