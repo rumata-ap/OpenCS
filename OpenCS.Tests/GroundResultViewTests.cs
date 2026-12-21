@@ -9,6 +9,27 @@ namespace OpenCS.Tests;
 public class GroundResultViewTests
 {
     [Fact]
+    public async Task Profiles_DiscardLateAAndInvalidateCacheOnReportChange()
+    {
+        var requests = new GroundProfileRequests();
+        GroundVertical Profile(double x, double z) => new(new(x, 0), [new(z, z, 1, 2, 0, 3, .3, 1, 1)], 0, new());
+        var a = Profile(0, 2);
+        var b = Profile(1, 4);
+        var late = new TaskCompletionSource<GroundVertical>();
+        CancellationToken token = default;
+        var pending = requests.GetAsync(a.Point, t => { token = t; return late.Task; }, () => true);
+        Assert.Same(b, await requests.GetAsync(b.Point, _ => Task.FromResult(b), () => true));
+        Assert.True(token.IsCancellationRequested);
+        late.SetResult(a);
+        Assert.Null(await pending);
+        Assert.Same(b, await requests.GetAsync(b.Point, _ => throw new InvalidOperationException(), () => true));
+        requests.Reset();
+        Assert.Null(await requests.GetAsync(b.Point, _ => Task.FromResult(b), () => false));
+        var next = Profile(1, 3);
+        Assert.Same(next, await requests.GetAsync(b.Point, _ => Task.FromResult(next), () => true));
+    }
+
+    [Fact]
     public void ReadById_WithoutLayers_AndLegacyJson()
     {
         GroundCalcResult Make(int id) => new()

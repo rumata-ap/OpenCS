@@ -1,9 +1,51 @@
 using System.Text.Json;
 using CSground.Calculations.Sp22;
 using CSground.Domain;
+using CSground.Geometry;
 using OpenCS.Services.Ground;
 
 namespace OpenCS.ViewModels.Ground;
+
+/// <summary>Запросы окна для одного результата. Смена отчёта сбрасывает кеш вместе с параметрами.</summary>
+public sealed class GroundProfileRequests
+{
+    readonly Dictionary<Point2d, GroundVertical> cache = [];
+    CancellationTokenSource? active;
+
+    public void Cancel()
+    {
+        active?.Cancel();
+        active = null;
+    }
+
+    public void Reset()
+    {
+        Cancel();
+        cache.Clear();
+    }
+
+    public async Task<GroundVertical?> GetAsync(Point2d point, Func<CancellationToken, Task<GroundVertical>> calculate,
+        Func<bool> stillCurrent)
+    {
+        Cancel();
+        if (cache.TryGetValue(point, out var saved)) return saved;
+        using var request = new CancellationTokenSource();
+        active = request;
+        try
+        {
+            var result = await calculate(request.Token);
+            if (request.IsCancellationRequested || !stillCurrent() || request.IsCancellationRequested) return null;
+            if (cache.Count >= 128) cache.Clear();
+            cache[point] = result;
+            return result;
+        }
+        catch (Exception) when (request.IsCancellationRequested) { return null; }
+        finally
+        {
+            if (active == request) active = null;
+        }
+    }
+}
 
 /// <summary>Доступные данные одного отчёта без обращения к текущей геологии.</summary>
 public static class GroundResultsVM

@@ -278,6 +278,37 @@ public class GroundPasternakTests
     }
 
     [Fact]
+    public void Probe_UsesSavedReactionsAndRejectsChangedInputs()
+    {
+        var f = new GroundFoundation { Id = 1, Fl = 0, B = 2, L = 2, X = 0, Y = 0, H = .4 };
+        var bundle = MakeBundle([f], new() { [1] = [new() { N = 900, InFoot = true }] });
+        var (source, coupled) = GroundCalculationService.Calculate(bundle, 1, GroundCalcKind.Pasternak,
+            new(2, Grid: 4, Pasternak: new(PlateEMPa: 30000, Thickness: .3)));
+        source.Id = 1;
+        bundle.CalcResults.Add(source);
+        var original = GroundCalculationService.Probe(bundle, bundle, 1, new(0, 0));
+        Assert.Equal(coupled.Layers, original.Rows);
+        var (saved, report) = GroundCalculationService.Calculate(bundle, 1, GroundCalcKind.Sp22Settlement,
+            new(2, ReactionsFrom: 1));
+        saved.Id = 2;
+        bundle.CalcResults.Add(saved);
+        GroundVertical Probe() => GroundCalculationService.Probe(bundle, bundle, 2, new(0, 0));
+        var probe = Probe();
+        Assert.Equal(report.Layers, probe.Rows);
+        Assert.NotEqual(original.SpMm, probe.SpMm);
+        Assert.Throws<OperationCanceledException>(() =>
+            GroundCalculationService.Probe(bundle, bundle, 2, new(0, 0), new CancellationToken(true)));
+        bundle.Bores[0].ZTop += .1;
+        Assert.Equal("GroundCalcStale", Assert.Throws<GroundInputException>(() => Probe()).Message);
+        bundle.Bores[0].ZTop -= .1;
+        Assert.True(GroundCalculationService.IsCurrent(bundle, bundle, 2, report.Options));
+        source.InputSnapshotJson = "{}";
+        Assert.Equal("GroundCalcStale", Assert.Throws<GroundInputException>(() => Probe()).Message);
+        bundle.CalcResults.Remove(source);
+        Assert.Equal("GroundCalcStale", Assert.Throws<GroundInputException>(() => Probe()).Message);
+    }
+
+    [Fact]
     public void Iterative_Method2_Converges_WithUpdatedHcAndReactions()
     {
         var f = new GroundFoundation { Id = 1, Name = "Ф1", Fl = 0, B = 2, L = 2, X = 0, Y = 0, H = 0.4 };

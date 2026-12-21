@@ -9,18 +9,31 @@ namespace OpenCS.Views.Ground;
 
 public class GroundDepthView : FrameworkElement
 {
-    StressRow[] rows = [];
-    double[] total = [];
-    double hc;
+    sealed record Series(string Key, StressRow[] Rows, double Hc, GroundVertical? Profile)
+    {
+        public double[] Total { get; } = GroundResultsVM.Cumulative(Rows);
+    }
+
+    readonly List<Series> series = [];
     double? cursor;
+
     public void Set(StressRow[] data, double depth)
     {
-        rows = data;
-        total = GroundResultsVM.Cumulative(rows);
-        hc = depth;
+        series.Clear();
+        if (data.Length > 0) series.Add(new("", data, depth, null));
         cursor = null;
         InvalidateVisual();
     }
+
+    public void Compare(GroundVertical? a, GroundVertical? b)
+    {
+        series.Clear();
+        if (a != null) series.Add(new("A", a.Rows, a.Hc, a));
+        if (b != null) series.Add(new("B", b.Rows, b.Hc, b));
+        cursor = null;
+        InvalidateVisual();
+    }
+
     protected override void OnMouseMove(MouseEventArgs e)
     {
         cursor = e.GetPosition(this).Y;
@@ -34,49 +47,107 @@ public class GroundDepthView : FrameworkElement
     protected override void OnRender(DrawingContext dc)
     {
         dc.DrawRectangle(Brushes.White, null, new Rect(RenderSize));
-        if (rows.Length == 0 || ActualHeight < 72) return;
-        double depth = Math.Max(hc, rows.Max(r => r.Z));
+        if (series.Count == 0 || ActualHeight < 72 || ActualWidth < 450) return;
+        var rows = series.SelectMany(s => s.Rows);
+        double depth = series.Max(s => Math.Max(s.Hc, s.Rows[^1].Z));
         if (depth <= 0) return;
-        double y(double z) => 28 + z * (ActualHeight - 57) / depth;
-        double w = (ActualWidth - 90) / 3;
-        double stress = Math.Max(1, rows.Max(r => Math.Max(Math.Abs(r.SigmaG), Math.Abs(r.SigmaP))));
-        double delta = Math.Max(.000001, rows.Max(r => Math.Abs(r.SiMm)));
-        double sum = Math.Max(.000001, total.Max(Math.Abs));
-        void Label(string s, double x, double top, Brush? ink = null) => GroundResultMapView.Text(this, dc, s, new(x, top), Brushes.White, ink);
-        Label(Loc.S("GroundCalcZ"), 4, 2);
-        Label(Loc.S("GrStress"), 75, 2);
-        Label(Loc.S("GroundCalcSiMm"), 75 + w, 2);
-        Label(Loc.S("GrTotal"), 75 + 2 * w, 2);
+        double bottom = ActualHeight - 8 - 19 * series.Count;
+        double y(double z) => 24 + z * (bottom - 24) / depth;
+        bool geology = series[0].Profile != null;
+        double left = 72 + (geology ? 88 * series.Count : 0);
+        double w = (ActualWidth - left) / 3;
+        void Label(string s, double x, double top, Brush? ink = null) =>
+            GroundResultMapView.Text(this, dc, s, new(x, top), Brushes.White, ink);
+        Label(Loc.S("GroundCalcZ"), 4, 1);
+        Label(Loc.S("GrStress"), left, 1);
+        Label(Loc.S("GroundCalcSiMm"), left + w, 1);
+        Label(Loc.S("GrTotal"), left + 2 * w, 1);
         var grid = new Pen(Brushes.LightSteelBlue, 1);
         for (int i = 0; i <= 4; i++)
         {
             var z = depth * i / 4;
-            dc.DrawLine(grid, new(64, y(z)), new(ActualWidth, y(z)));
+            dc.DrawLine(grid, new(62, y(z)), new(ActualWidth, y(z)));
             Label(z.ToString("G4"), 4, y(z) - 7);
         }
-        double Axis(int col, double v, double max) => 75 + w * col + w * (.16 + .75 * v / max);
-        for (int i = 0; i < 3; i++) dc.DrawLine(grid, new(Axis(i, 0, 1), y(0)), new(Axis(i, 0, 1), y(depth)));
-        for (int i = 0; i < rows.Length; i++)
+        var values = new[]
         {
-            var r = rows[i];
-            double y1 = y(r.Z - r.H), y2 = y(r.Z);
-            dc.DrawRectangle(Brushes.LightSeaGreen, null, new Rect(new Point(Axis(1, 0, delta), y1),
-                new Point(Axis(1, r.SiMm, delta), y2)));
-            dc.DrawLine(new Pen(Brushes.SteelBlue, 2), new(Axis(2, i == 0 ? 0 : total[i - 1], sum), y1), new(Axis(2, total[i], sum), y2));
-            var prev = i == 0 ? r : rows[i - 1];
-            dc.DrawLine(new Pen(Brushes.RoyalBlue, 2), new(Axis(0, prev.SigmaG, stress), y1), new(Axis(0, r.SigmaG, stress), y2));
-            dc.DrawLine(new Pen(Brushes.DarkOrange, 2), new(Axis(0, prev.SigmaP, stress), y1), new(Axis(0, r.SigmaP, stress), y2));
+            rows.SelectMany(r => new[] { r.SigmaG, r.SigmaP }),
+            rows.Select(r => r.SiMm),
+            series.SelectMany(s => s.Total)
+        };
+        var lo = values.Select(v => Math.Min(0, v.Min())).ToArray();
+        var hi = values.Select(v => Math.Max(0, v.Max())).ToArray();
+        double Axis(int col, double v) => left + w * (col + .04 + .90 * (v - lo[col]) / Math.Max(1e-8, hi[col] - lo[col]));
+        for (int i = 0; i < 3; i++)
+            dc.DrawLine(grid, new(Axis(i, 0), y(0)), new(Axis(i, 0), bottom));
+
+        double mark = Math.Clamp(cursor ?? bottom, 24, bottom);
+        double selected = depth * (mark - 24) / (bottom - 24);
+        for (int j = 0; j < series.Count; j++)
+        {
+            var s = series[j];
+            bool dashed = s.Key == "B";
+            Pen Stroke(Brush brush) => new(brush, 1.8) { DashStyle = dashed ? DashStyles.Dash : DashStyles.Solid };
+            var gravity = Stroke(Brushes.RoyalBlue);
+            var pressure = Stroke(Brushes.DarkOrange);
+            var total = Stroke(Brushes.SteelBlue);
+            var layer = Stroke(Brushes.Teal);
+            if (s.Profile is { } p)
+            {
+                double x = 68 + 88 * j;
+                Label($"{Loc.S("GrProbeSoil")} {s.Key}", x, 1);
+                foreach (var l in p.Bore.Layers)
+                {
+                    double top = Math.Max(0, p.Fl - l.AbsTop), end = Math.Min(s.Hc, p.Fl - l.AbsBot);
+                    if (end <= top) continue;
+                    dc.DrawRectangle(Brushes.AliceBlue, grid, new Rect(x, y(top), 81, y(end) - y(top)));
+                    if (y(end) - y(top) >= 16)
+                        Label(l.Name.Length <= 9 ? l.Name : l.Name[..8] + "…", x + 2, (y(top) + y(end)) / 2 - 8);
+                }
+                if (p.Bore.Wl is double wl && p.Fl - wl >= 0 && p.Fl - wl <= depth)
+                {
+                    double water = y(p.Fl - wl);
+                    dc.DrawLine(gravity, new(x, water), new(x + 81, water));
+                    Label($"{Loc.S("GrWater")} {p.Fl - wl:G3}", x, water - 12, Brushes.RoyalBlue);
+                }
+            }
+
+            // Одна полилиния на величину сохраняет фазу пунктира B даже у тонких слоёв.
+            void Curve(Pen pen, int col, Func<int, double> value, double initial)
+            {
+                var path = new StreamGeometry();
+                using (var ctx = path.Open())
+                {
+                    ctx.BeginFigure(new(Axis(col, initial), y(0)), false, false);
+                    for (int i = 0; i < s.Rows.Length; i++)
+                        ctx.LineTo(new(Axis(col, value(i)), y(s.Rows[i].Z)), true, false);
+                }
+                dc.DrawGeometry(null, pen, path);
+            }
+            Curve(gravity, 0, i => s.Rows[i].SigmaG, s.Rows[0].SigmaG);
+            Curve(pressure, 0, i => s.Rows[i].SigmaP, s.Rows[0].SigmaP);
+            Curve(total, 2, i => s.Total[i], 0);
+            foreach (var r in s.Rows)
+            {
+                var bar = new Rect(new Point(Axis(1, 0), y(r.Z - r.H)), new Point(Axis(1, r.SiMm), y(r.Z)));
+                dc.DrawRectangle(dashed ? null : Brushes.LightSeaGreen, dashed ? layer : null, bar);
+            }
+            if (s.Hc > 0) dc.DrawLine(Stroke(Brushes.SlateGray), new(left, y(s.Hc)), new(ActualWidth, y(s.Hc)));
+            double line = bottom + 6 + 19 * j;
+            Label($"{s.Key}  {Loc.S("GroundCalcHc")} {s.Hc:G4}", 4, line);
+            int k = cursor.HasValue ? Array.FindIndex(s.Rows, r => r.Z >= selected - 1e-9) : s.Rows.Length - 1;
+            if (k < 0) continue;
+            var row = s.Rows[k];
+            if (cursor.HasValue && geology) Label($"z = {row.Z:G4}", 110, line);
+            Label(row.SigmaG.ToString("G5"), left, line, Brushes.RoyalBlue);
+            Label(row.SigmaP.ToString("G5"), left + .46 * w, line, Brushes.DarkOrange);
+            Label(row.SiMm.ToString("G5"), left + w, line, Brushes.Teal);
+            Label(s.Total[k].ToString("G5"), left + 2 * w, line);
         }
-        if (hc > 0) { dc.DrawLine(grid, new(0, y(hc)), new(ActualWidth, y(hc))); Label($"{Loc.S("GroundCalcHc")}  {hc:G4}", 4, ActualHeight - 21); }
-        var k = cursor.HasValue ? Array.FindIndex(rows, r => y(r.Z) >= cursor.Value) : -1;
-        if (k < 0) k = rows.Length - 1;
-        var row = rows[k];
-        double mark = y(row.Z);
-        dc.DrawLine(new Pen(Brushes.Maroon, 1) { DashStyle = DashStyles.Dash }, new(0, mark), new(ActualWidth, mark));
-        Label(row.Z.ToString("G4"), 4, mark - 10);
-        Label(row.SigmaG.ToString("G5"), 80, mark - 10, Brushes.RoyalBlue);
-        Label(row.SigmaP.ToString("G5"), 80 + .42 * w, mark - 10, Brushes.DarkOrange);
-        Label(row.SiMm.ToString("G5"), 80 + w, mark - 10);
-        Label(total[k].ToString("G5"), 80 + 2 * w, mark - 10);
+        if (cursor.HasValue)
+        {
+            dc.DrawLine(new Pen(Brushes.Maroon, 1) { DashStyle = DashStyles.Dash }, new(0, mark), new(ActualWidth, mark));
+            Label(selected.ToString("G4"), 4, mark - 9, Brushes.Maroon);
+        }
     }
 }

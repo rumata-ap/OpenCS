@@ -335,6 +335,9 @@ public static class PolygonMoments
         }
     }
 
+    internal static bool Covers(Point2d[] outer, Point2d[][] holes, Point2d point) =>
+        BuildNtsPolygon(outer, holes, point.X, point.Y)?.Covers(new NetTopologySuite.Geometries.Point(0, 0)) == true;
+
     static Polygon? BuildNtsPolygon(Point2d[] outer, Point2d[][] holes, double ox, double oy)
     {
         if (outer.Length < 3) return null;

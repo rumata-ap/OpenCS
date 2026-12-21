@@ -152,6 +152,33 @@ public class Sp22Tests
     }
 
     [Fact]
+    public void Probe_ReusesCenterAndCellStressAtDifferentBaseElevations()
+    {
+        var f = new GroundFoundation { Id = 1, Fl = 0, B = 2, L = 2, X = 0, Y = 0 };
+        var other = new GroundFoundation { Id = 2, Fl = -1, B = 2, L = 2, X = 3, Y = 0 };
+        var site = SiteLoadFieldBuilder.BuildSite(new(), [new() { Id = 1 }],
+            new Dictionary<int, List<GroundFoundation>> { [1] = [f, other] },
+            new Dictionary<int, List<GroundFoundationLoad>> { [1] = [new() { N = 600, InFoot = true }], [2] = [new() { N = 600, InFoot = true }] },
+            new Dictionary<int, List<GroundPile>>());
+        VirtualBorehole Bore(double x, double y) => new() { ZTop = 2, Layers = [Soil(2, -30)] };
+        var options = new Sp22Options(Grid: 3);
+        var report = ShallowCalculation.Run(GroundCalcKind.SubgradeField, f, new(), site, [], Bore, [], options);
+        var center = ShallowCalculation.Probe(f, site, Bore, [], options, new(0, 0));
+        Assert.Equal(report.Layers, center.Rows);
+        var p = report.Points[^1];
+        var edge = ShallowCalculation.Probe(f, site, Bore, [], options, new(p.X, p.Y));
+        Assert.Equal(p.Smm, edge.SpMm, 10);
+        Assert.Equal(p.Hc, edge.Hc);
+        Assert.NotEqual(center.SpMm, edge.SpMm);
+        Assert.True(ShallowCalculation.Probe(f, site, Bore, [], options, new(1, 1)).SpMm > 0);
+        Assert.Equal("GroundCalcDepth", Assert.Throws<GroundInputException>(() =>
+            ShallowCalculation.Probe(f, site, (_, _) => new() { ZTop = 2, Layers = [Soil(2, -.1)] },
+                [], options, new(0, 0))).Message);
+        Assert.Equal("GrOutsideFoot", Assert.Throws<GroundInputException>(() =>
+            ShallowCalculation.Probe(f, site, Bore, [], options, new(2, 0))).Message);
+    }
+
+    [Fact]
     public void SiteInteraction_NeighborChangesSettlementAndTilt()
     {
         var f = new GroundFoundation { Id = 1, Fl = 0, B = 2, L = 2, X = 0, Y = 0 };

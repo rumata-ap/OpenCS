@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using CSground.Geometry;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
@@ -42,7 +43,7 @@ public partial class GroundResultsWindow : Window
             r.TargetType == GroundCalcTargetType.Foundation && r.TargetId == f.Id)).ToList();
         Foundation.SelectedValue = saved.TargetId;
         vm.PropertyChanged += ProjectChanged;
-        Closed += (_, _) => vm.PropertyChanged -= ProjectChanged;
+        Closed += (_, _) => { CancelProbe(); vm.PropertyChanged -= ProjectChanged; };
         Activated += (_, _) => CheckState();
     }
 
@@ -62,18 +63,116 @@ public partial class GroundResultsWindow : Window
         first = null;
     }
 
-    void CheckState()
+    // Кеш принадлежит одному открытому отчёту с неизменными параметрами.
+    readonly GroundProfileRequests profiles = new();
+    Point2d? aPoint, bPoint;
+    GroundVertical? aProfile, bProfile;
+    string? restriction, message;
+
+    GroundSiteBundle? CheckState()
     {
-        if (report == null || Reports.SelectedValue is not int id) return;
+        if (report == null || Reports.SelectedValue is not int id) return null;
         var current = GroundSiteBundle.Load(vm.GroundDb, bundle.Site.Id);
-        bool valid = current != null && current.CalcResults.Any(r => r.Id == id) &&
-            GroundCalculationService.Snapshot(current, report.Options) == bundle.CalcResults.First(r => r.Id == id).InputSnapshotJson;
+        bool valid = GroundCalculationService.IsCurrent(current, bundle, id, report.Options);
         State.Text = valid ? S("Current") : Loc.S("GroundCalcStale");
         State.Foreground = valid ? Brushes.SeaGreen : Brushes.DarkRed;
+        restriction = valid ? GroundCalculationService.ProbeRestriction(
+            bundle.CalcResults.Single(r => r.Id == id).CalcKind, report) : "GroundCalcStale";
+        if (!valid) ResetProfiles();
+        RefreshDepth();
+        return valid ? current : null;
+    }
+
+    void CancelProbe()
+    {
+        profiles.Cancel();
+        message = null;
+    }
+
+    void ResetProfiles()
+    {
+        CancelProbe();
+        profiles.Reset();
+        aProfile = bProfile = null;
+        aPoint = bPoint = null;
+    }
+
+    void CenterClick(object sender, RoutedEventArgs e)
+    {
+        CancelProbe();
+        aProfile = bProfile = null;
+        RefreshDepth();
+    }
+
+    void RefreshDepth()
+    {
+        static Point2d? PointOf(GroundProbe? p) => p == null ? null : new(p.X, p.Y);
+        var a = PointOf(Map.A);
+        var b = PointOf(Map.B);
+        if (aPoint != a || bPoint != b)
+        {
+            CancelProbe();
+            if (aPoint != a) aProfile = null;
+            if (bPoint != b) bProfile = null;
+            aPoint = a;
+            bPoint = b;
+        }
+        bool enabled = report != null && restriction == null;
+        CalculateA.IsEnabled = enabled && a != null;
+        CalculateB.IsEnabled = enabled && b != null;
+        ShowCenter.IsEnabled = report?.Layers.Length > 0;
+        var title = new List<string>();
+        if (aProfile == null && bProfile == null)
+        {
+            Depth.Set(report?.Layers ?? [], report?.Hc ?? 0);
+            title.Add(report?.Layers.Length > 0
+                ? $"{S("Central")}  ·  {Loc.S("GroundCalcSmm")}  {report.Smm:G6}" : S("NoLayers"));
+        }
+        else
+        {
+            Depth.Compare(aProfile, bProfile);
+            title.Add(report!.Options.ReactionsFrom is int source ? string.Format(S("Reaction"), source) : S("Original"));
+            string DescribeProfile(string label, GroundVertical p) =>
+                $"{label}  X {p.Point.X:F3}  Y {p.Point.Y:F3}  {Loc.S("GroundCalcSmm")} {p.SpMm:G5}  {Loc.S("GroundCalcHc")} {p.Hc:G4}";
+            if (aProfile != null) title.Add(DescribeProfile("A ━", aProfile));
+            if (bProfile != null) title.Add(DescribeProfile("B ┄", bProfile));
+        }
+        if (restriction != null && restriction != "GrNoLayers") title.Add(Loc.S(restriction));
+        else if (message != null) title.Add(message);
+        else if (enabled && a == null && b == null && Map.Data != null) title.Add(S("Pick"));
+        CenterTitle.Text = string.Join("   ·   ", title);
+    }
+
+    async void ProbeClick(object sender, RoutedEventArgs e)
+    {
+        CancelProbe();
+        var current = CheckState();
+        bool isB = sender == CalculateB;
+        if (current == null || restriction != null || Reports.SelectedValue is not int id ||
+            (isB ? bPoint : aPoint) is not { } point) return;
+        message = (isB ? "B · " : "A · ") + S("Calculating");
+        RefreshDepth();
+        try
+        {
+            var value = await profiles.GetAsync(point,
+                token => Task.Run(() => GroundCalculationService.Probe(current, bundle, id, point, token), token),
+                () => CheckState() != null);
+            if (value == null) return;
+            if (isB) bProfile = value;
+            else aProfile = value;
+            message = null;
+        }
+        catch (Exception ex)
+        {
+            message = (isB ? "B · " : "A · ") + (ex is GroundInputException ? Loc.S(ex.Message) : S("ProfileError"));
+        }
+        RefreshDepth();
     }
 
     void ReportChanged(object sender, SelectionChangedEventArgs e)
     {
+        ResetProfiles();
+        CalculateA.IsEnabled = CalculateB.IsEnabled = ShowCenter.IsEnabled = false;
         loading = true;
         Fields.Items.Clear();
         limits.Clear();
@@ -111,9 +210,6 @@ public partial class GroundResultsWindow : Window
         }
         Notes.Text = notes.Count > 0 ? string.Join(Environment.NewLine, notes) : S("NoIssues");
         NotesTab.Header = $"{S("Notes")} ({notes.Count})";
-        Depth.Set(report.Layers, report.Hc);
-        if (report.Layers.Length > 0)
-            CenterTitle.Text = $"{S("Central")}   ·   {Loc.S("GroundCalcSmm")}  {report.Smm:G6}";
         Table.ItemsSource = report.Layers;
         foreach (var f in GroundResultsVM.Fields(report))
         {
@@ -235,6 +331,7 @@ public partial class GroundResultsWindow : Window
             if (diff.Ratio is { } r) text += $"\n|Δ| / L    {r:G5}";
         }
         Inspector.Text = Comparison.Text = text;
+        if (!loading) RefreshDepth();
     }
 
     void ColumnCreated(object sender, DataGridAutoGeneratingColumnEventArgs e)

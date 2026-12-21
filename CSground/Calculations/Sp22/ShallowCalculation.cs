@@ -7,6 +7,13 @@ using CSground.Loads;
 
 namespace CSground.Calculations.Sp22;
 
+/// <summary>Послойная осадка отдельной вертикали с геологией в точке запроса.</summary>
+public sealed record GroundVertical(Point2d Point, StressRow[] Rows, double Fl, VirtualBorehole Bore)
+{
+    public double Hc => Rows[^1].Z;
+    public double SpMm => Rows.Sum(r => r.SiMm);
+}
+
 public sealed record FieldPoint(double X, double Y, double Q, double Smm, double Hc, double C1, double C2);
 /// <summary>Границы области, к центру которой относится значение поля.</summary>
 public sealed record FieldCell(Point2d[] Outer, Point2d[][] Holes);
@@ -46,8 +53,21 @@ public static class ShallowCalculation
 
     public static GroundReport Run(GroundCalcKind kind, GroundFoundation f, GroundStructure structure,
         SiteLoadField site, IReadOnlyList<GroundIge> soils, Func<double, double, VirtualBorehole> geology,
-        IReadOnlyList<GroundPlanningVertex> vertices, Sp22Options options)
+        IReadOnlyList<GroundPlanningVertex> vertices, Sp22Options options) =>
+        Evaluate(kind, f, structure, site, soils, geology, vertices, options, null, default).Report!;
+
+    /// <summary>Рассчитывает только заданную вертикаль без построения сетки и определения крена.</summary>
+    public static GroundVertical Probe(GroundFoundation f, SiteLoadField site,
+        Func<double, double, VirtualBorehole> geology, IReadOnlyList<GroundPlanningVertex> vertices,
+        Sp22Options options, Point2d point, CancellationToken token = default) =>
+        Evaluate(GroundCalcKind.Sp22Settlement, f, new(), site, [], geology, vertices, options, point, token).Probe!;
+
+    static (GroundReport? Report, GroundVertical? Probe) Evaluate(GroundCalcKind kind, GroundFoundation f,
+        GroundStructure structure, SiteLoadField site, IReadOnlyList<GroundIge> soils,
+        Func<double, double, VirtualBorehole> geology, IReadOnlyList<GroundPlanningVertex> vertices,
+        Sp22Options options, Point2d? point, CancellationToken token)
     {
+        token.ThrowIfCancellationRequested();
         var field = site.Foundations.Single(t => t.FoundationId == f.Id);
         var s = field.Summary;
         if (f.Kind == GroundFoundationKind.Pile || s.BaseElevationZ is not double fl ||
@@ -82,9 +102,9 @@ public static class ShallowCalculation
         if (kind == GroundCalcKind.Sp22RP && field.SourceKind == LoadFieldSourceKind.SldMeshElements) warnings.Add("GroundCalcMesh");
         double Design(Point2d t, double natural) => red.TrySampleElevation(t.X, t.Y) ??
             (f.D1 is double depth ? fl + depth : f.Dl ?? natural);
-        Sp22Column Column(Point2d t, bool resistance = false)
+        Sp22Column Column(Point2d t, bool resistance = false, VirtualBorehole? sample = null)
         {
-            var bore = geology(t.X, t.Y);
+            var bore = sample ?? geology(t.X, t.Y);
             double nl = black.TrySampleElevation(t.X, t.Y) ?? f.Nl ?? bore.ZTop;
             double dl = Design(t, nl);
             if (resistance && f.Kind == GroundFoundationKind.Raft)
@@ -106,7 +126,7 @@ public static class ShallowCalculation
             }
             var r = Column(center, true).Check(f, structure, width, soil, s.AvgPressureQ, s.MinPressureQ,
                 edge, s.MaxPressureQ, s.HasPartialLiftOff);
-            return new(options, r, [], 0, 0, null, null, [], warnings.ToArray());
+            return (new(options, r, [], 0, 0, null, null, [], warnings.ToArray()), null);
         }
 
         var own = new BoussinesqStressField(field.Patches);
@@ -114,7 +134,7 @@ public static class ShallowCalculation
         double pa = a / 2 + options.PitMargin, pb = b / 2 + options.PitMargin;
         Point2d[] pit = [Global(-pa, -pb), Global(pa, -pb), Global(pa, pb), Global(-pa, pb)];
         bool regular = rect && field.Patches.Count == 1 && !s.HasPartialLiftOff;
-        List<StressRow> Vertical(Point2d t, bool uniform = false)
+        List<StressRow> Vertical(Point2d t, bool uniform = false, VirtualBorehole? sample = null)
         {
             bool central = t == center;
             double Pit(double z) => central && z <= 6 * Math.Min(2 * pa, 2 * pb)
@@ -122,13 +142,22 @@ public static class ShallowCalculation
                 : BoussinesqStressField.Integral(pit, t.X, t.Y, z);
             double Stress(double z)
             {
+                token.ThrowIfCancellationRequested();
                 double local = central && regular && z <= 6 * width
                     ? s.AvgPressureQ * Sp22Tables.Alpha(2 * z / width, length / width)
                     : uniform ? s.AvgPressureQ * BoussinesqStressField.Integral(ring, t.X, t.Y, z)
                     : own.At(t.X, t.Y, fl - z);
                 return local + nearby.At(t.X, t.Y, fl - z);
             }
-            return Column(t).Settle(width, s.AvgPressureQ, Stress, Pit);
+            return Column(t, sample: sample).Settle(width, s.AvgPressureQ, Stress, Pit);
+        }
+        if (point is { } p0)
+        {
+            if (!double.IsFinite(p0.X) || !double.IsFinite(p0.Y) ||
+                !PolygonMoments.Covers(ring, holes, p0))
+                throw new GroundInputException("GrOutsideFoot");
+            var bore = geology(p0.X, p0.Y);
+            return (null, new(p0, Vertical(p0, sample: bore).ToArray(), fl, bore));
         }
         var rows = Vertical(center);
         double? tx = null, ty = null;
@@ -212,7 +241,7 @@ public static class ShallowCalculation
                 (tx, ty) = FitTilt(points.Select((p, i) => (new Point2d(p.X, p.Y), p.Smm / 1000, mesh ? field.Patches[i].Area : 1)));
         }
         if (!rect || length / width > 10) warnings.Add(tx == null ? "GroundCalcNoTilt" : "GroundCalcFit");
-        return new(options, null, rows.ToArray(), rows.Sum(r => r.SiMm), rows[^1].Z, tx, ty, points, warnings.ToArray())
-            { FieldCells=cells?.ToArray(), FieldBoundary=boundary, Footprint=new(ring,holes) };
+        return (new(options, null, rows.ToArray(), rows.Sum(r => r.SiMm), rows[^1].Z, tx, ty, points, warnings.ToArray())
+            { FieldCells=cells?.ToArray(), FieldBoundary=boundary, Footprint=new(ring,holes) }, null);
     }
 }

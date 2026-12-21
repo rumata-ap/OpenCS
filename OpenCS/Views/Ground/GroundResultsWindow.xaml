@@ -199,7 +199,15 @@
     </Button>
     <TabControl x:Name="Tabs" PreviewMouseLeftButtonDown="TabClick" SelectionChanged="TabChanged">
      <TabItem x:Name="DepthTab" Header="{DynamicResource GrDepth}">
-      <DockPanel><TextBlock DockPanel.Dock="Top" x:Name="CenterTitle" Margin="6"/><g:GroundDepthView x:Name="Depth" ClipToBounds="True"/></DockPanel>
+      <DockPanel>
+       <DockPanel DockPanel.Dock="Top" Margin="4,2">
+        <Button x:Name="ShowCenter" Content="{DynamicResource GrCenterButton}" Click="CenterClick"/>
+        <Button x:Name="CalculateA" Content="{DynamicResource GrRequestA}" Click="ProbeClick"/>
+        <Button x:Name="CalculateB" Content="{DynamicResource GrRequestB}" Click="ProbeClick"/>
+        <TextBlock x:Name="CenterTitle" Margin="8,0" VerticalAlignment="Center" TextWrapping="Wrap"/>
+       </DockPanel>
+       <g:GroundDepthView x:Name="Depth" ClipToBounds="True"/>
+      </DockPanel>
      </TabItem>
      <TabItem Header="{DynamicResource GrCompare}"><ScrollViewer><TextBlock x:Name="Comparison" Margin="10" TextWrapping="Wrap" LineHeight="24"/></ScrollViewer></TabItem>
      <TabItem Header="{DynamicResource GrTable}"><DataGrid x:Name="Table" IsReadOnly="True" CanUserAddRows="False" AutoGeneratingColumn="ColumnCreated" EnableRowVirtualization="True"/></TabItem>
