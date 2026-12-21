@@ -255,6 +255,8 @@ public partial class GroundResultsWindow : Window
         {
             data.Smooth = Basis.SelectedIndex == 0 && data.CanSmooth;
             Explanation.Text = S(data.Smooth ? "IdwInfo" : "CellInfo");
+            if (data.SeparateBoundary && Outline.IsChecked == true)
+                Explanation.Text += Environment.NewLine + S("PressureEdge");
             Snap.IsEnabled = data.Smooth;
             Snap.SetResourceReference(ContentControl.ContentProperty, "GrSnapCenter");
             Map.Set(data);

@@ -10475,4 +10475,5 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="GrGoMin">Go to minimum and set probe A</system:String>
     <system:String x:Key="GrAutoHint">Fit the scale to the entire field</system:String>
     <system:String x:Key="GrLockHint">Keep the range for this quantity across reports</system:String>
+    <system:String x:Key="GrPressureEdge">Solid line — foundation outline, dashed line — pressure boundary.</system:String>
 </ResourceDictionary>

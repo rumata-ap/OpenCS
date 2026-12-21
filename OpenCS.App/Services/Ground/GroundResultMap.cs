@@ -19,11 +19,15 @@ public sealed class GroundResultMap
     /// Значения и сам сохранённый результат не изменяются.</summary>
     public static GroundReport RestoreGeometry(GroundReport report, GroundCalcResult saved, GroundSiteBundle bundle)
     {
-        if (report.FieldCells != null || report.Points.Length == 0 || report.Options.ReactionsFrom != null ||
+        if (report.Footprint != null && report.FieldCells != null || report.Points.Length == 0 ||
             report.Options.Pasternak?.IterateReactions == true ||
             saved.InputSnapshotJson != GroundCalculationService.Snapshot(bundle, report.Options)) return report;
         var foundation = bundle.AllFoundations.FirstOrDefault(f => f.Id == saved.TargetId);
         if (foundation == null) return report;
+        var ring = SiteLoadFieldBuilder.ResolveShallowFootprint(foundation, SldMesh.Read(foundation), out var holes);
+        if (ring.Length < 3) return report;
+        report = report with { Footprint = new(ring, holes) };
+        if (report.FieldCells != null || report.Options.ReactionsFrom != null) return report;
         var site = GroundLoadFieldService.BuildSiteField(bundle);
         var field = site.Foundations.FirstOrDefault(f => f.FoundationId == saved.TargetId);
         if (field == null || field.Patches.Count == 0) return report;
@@ -48,8 +52,6 @@ public sealed class GroundResultMap
         double cos = Math.Cos(angle), sin = Math.Sin(angle);
         double U(Point2d p) => p.X * cos + p.Y * sin;
         double V(Point2d p) => p.Y * cos - p.X * sin;
-        var ring = SiteLoadFieldBuilder.ResolveShallowFootprint(foundation, SldMesh.Read(foundation), out _);
-        if (ring.Length < 3) return report;
         double left = ring.Min(U), bottom = ring.Min(V);
         double dx = (ring.Max(U) - left) / n, dy = (ring.Max(V) - bottom) / n;
         Point2d Global(double i, double j) => new((left + dx * i) * cos - (bottom + dy * j) * sin,
@@ -77,6 +79,8 @@ public sealed class GroundResultMap
     public bool Element => Field is GroundField.C1 or GroundField.C2;
     public FieldCell[] Cells { get; } = [];
     public FieldCell? Boundary { get; }
+    public FieldCell? Footprint { get; }
+    public bool SeparateBoundary { get; }
     GroundFace[]? recovered;
     public bool CanSmooth { get; }
     public bool Smooth { get; set; }
@@ -102,9 +106,13 @@ public sealed class GroundResultMap
             if (report.FieldCells is { } cells && cells.Length == Vertices.Length &&
                 cells.All(c => c?.Outer is { Length: >= 3 } && c.Holes != null))
             {
-                Cells = cells;
                 Boundary = report.FieldBoundary;
-                CanSmooth = cells.Length > 0 && cells.Select((c, i) => GroundCellInterpolation.Supports(c, Samples[i])).All(ok => ok);
+                Footprint = report.Footprint;
+                SeparateBoundary = Boundary != null && Footprint != null &&
+                    (Boundary.Outer.Length != Footprint.Outer.Length || Boundary.Holes.Length != Footprint.Holes.Length ||
+                     Boundary.Outer.Any(p => !Footprint.Outer.Contains(p)));
+                Cells = Boundary == null ? cells : CoverMargins(cells, Boundary);
+                CanSmooth = Cells.Length > 0 && Cells.Select((c, i) => GroundCellInterpolation.Supports(c, Samples[i])).All(ok => ok);
             }
         }
         else
@@ -155,6 +163,36 @@ public sealed class GroundResultMap
         }
         Min = Samples.MinBy(p => p.Value)!;
         Max = Samples.MaxBy(p => p.Value)!;
+    }
+
+    // У регулярной сетки крайняя полоса уже половины шага может не иметь расчётного центра.
+    // Сдвигаем только наружные стороны отображаемых ячеек в локальных осях сетки.
+    // Исходные центры, полигоны и результаты не меняются. Точное отсечение задаёт Boundary.
+    static FieldCell[] CoverMargins(FieldCell[] cells, FieldCell boundary)
+    {
+        if (cells.Length == 0 || cells.Any(c => c.Outer.Length != 4) || boundary.Outer.Length < 3) return cells;
+        var q = cells[0].Outer;
+        var o = q[0];
+        double ux = q[1].X - o.X, uy = q[1].Y - o.Y;
+        double vx = q[3].X - o.X, vy = q[3].Y - o.Y;
+        double det = ux * vy - uy * vx;
+        if (det == 0) return cells;
+        double U(Point2d p) => ((p.X - o.X) * vy - (p.Y - o.Y) * vx) / det;
+        double V(Point2d p) => ((p.Y - o.Y) * ux - (p.X - o.X) * uy) / det;
+        var vertices = cells.SelectMany(c => c.Outer);
+        double left = vertices.Min(U), right = vertices.Max(U), bottom = vertices.Min(V), top = vertices.Max(V);
+        double Shift(double d) => d > 1e-8 && d <= .50000001 ? d : 0;
+        double dl = Shift(left - boundary.Outer.Min(U)), dr = Shift(boundary.Outer.Max(U) - right);
+        double db = Shift(bottom - boundary.Outer.Min(V)), dt = Shift(boundary.Outer.Max(V) - top);
+        if (dl + dr + db + dt == 0) return cells;
+        Point2d Extend(Point2d p)
+        {
+            double u = U(p), v = V(p);
+            double du = u < left + 1e-8 ? -dl : u > right - 1e-8 ? dr : 0;
+            double dv = v < bottom + 1e-8 ? -db : v > top - 1e-8 ? dt : 0;
+            return new(p.X + du * ux + dv * vx, p.Y + du * uy + dv * vy);
+        }
+        return cells.Select(c => c with { Outer = c.Outer.Select(Extend).ToArray() }).ToArray();
     }
 
     /// <summary>Отрезок изолинии по линейным значениям в треугольнике.</summary>

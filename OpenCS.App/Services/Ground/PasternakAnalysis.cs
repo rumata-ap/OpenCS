@@ -383,7 +383,7 @@ public static class PasternakAnalysis
 
         return new(options, null, profile?.Layers ?? [], profile?.Smm ?? 0, profile?.Hc ?? 0, result.TiltX, result.TiltY,
             profile?.Points ?? [], warnings.ToArray(), result)
-            { FieldCells=profile?.FieldCells, FieldBoundary=profile?.FieldBoundary };
+            { FieldCells=profile?.FieldCells, FieldBoundary=profile?.FieldBoundary, Footprint=profile?.Footprint };
     }
 
     // Ближайшая исследованная вертикаль задаёт Hc (и коэффициент калибровки в методе 3).

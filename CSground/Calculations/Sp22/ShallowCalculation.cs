@@ -18,6 +18,8 @@ public sealed record GroundReport(Sp22Options Options, Resistance? Resistance, S
     public FieldCell[]? FieldCells { get; init; }
     /// <summary>Контур отсечения регулярных ячеек у кромки и отверстий.</summary>
     public FieldCell? FieldBoundary { get; init; }
+    /// <summary>Полная подошва до ограничения области давления при частичном контакте.</summary>
+    public FieldCell? Footprint { get; init; }
 }
 
 /// <summary>Расчёты площадки по единому снимку нагрузок, геологии и планировки.</summary>
@@ -211,6 +213,6 @@ public static class ShallowCalculation
         }
         if (!rect || length / width > 10) warnings.Add(tx == null ? "GroundCalcNoTilt" : "GroundCalcFit");
         return new(options, null, rows.ToArray(), rows.Sum(r => r.SiMm), rows[^1].Z, tx, ty, points, warnings.ToArray())
-            { FieldCells=cells?.ToArray(), FieldBoundary=boundary };
+            { FieldCells=cells?.ToArray(), FieldBoundary=boundary, Footprint=new(ring,holes) };
     }
 }

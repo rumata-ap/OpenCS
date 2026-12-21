@@ -726,7 +726,7 @@ public static class PasternakSiteSolver
             var savedOptions = options with { Method = isWinklerCross ? 1 : 2, Pasternak = settings };
             results[f.Id] = new GroundReport(savedOptions, null, prof?.Layers ?? [], prof?.Smm ?? 0, prof?.Hc ?? 0,
                 finalRep.TiltX, finalRep.TiltY, prof?.Points ?? [], warnings.ToArray(), finalRep)
-                { FieldCells=prof?.FieldCells, FieldBoundary=prof?.FieldBoundary };
+                { FieldCells=prof?.FieldCells, FieldBoundary=prof?.FieldBoundary, Footprint=prof?.Footprint };
         }
 
         return results;

@@ -40,6 +40,29 @@ public class GroundPasternakTests
     static GroundFoundation Square() => new() { Id = 1, Fl = 0, B = 2, L = 2, X = 0, Y = 0 };
 
     [Fact]
+    public void PartialContact_Grid11_CoversPressureEdgeWithoutChangingSamples()
+    {
+        var bundle = MakeBundle([Square()], new() { [1] = [new() { N = 900, My = 450, InFoot = true }] });
+        var (saved, r) = GroundCalculationService.Calculate(bundle, 1, GroundCalcKind.SubgradeField, new(2, Grid: 11));
+        double edge = r.FieldBoundary!.Outer.Min(p => p.X);
+        Assert.Equal(-.5, edge, 8);
+        Assert.True(r.FieldCells![0].Outer.Min(p => p.X) > edge);
+        var map = new GroundResultMap(r, GroundField.LocalC1);
+        Assert.True(map.SeparateBoundary);
+        Assert.Equal(-1, map.Footprint!.Outer.Min(p => p.X), 8);
+        var legacy = GroundResultMap.RestoreGeometry(r with { Footprint = null }, saved, bundle);
+        Assert.Equal(r.Footprint!.Outer, legacy.Footprint!.Outer);
+        Assert.NotNull(map.Probe(edge + .01, 0, 0));
+        map.Smooth = true;
+        var hit = map.Probe(edge + .01, 0, 0);
+        Assert.NotNull(hit);
+        Assert.InRange(hit.Value, r.Points.Min(p => p.C1), r.Points.Max(p => p.C1));
+        Assert.Null(map.Probe(edge - .01, 0, 0));
+        Assert.Equal(r.Points.Length, map.Samples.Length);
+        Assert.True(r.FieldCells[0].Outer.Min(p => p.X) > edge);
+    }
+
+    [Fact]
     public void LegacyField_ClippedGridHasOnlySavedCells()
     {
         var bundle=MakeBundle([Square()],new() { [1]=[new(){N=900,My=450,InFoot=true}] });

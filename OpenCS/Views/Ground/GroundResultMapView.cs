@@ -110,6 +110,8 @@ public class GroundResultMapView : FrameworkElement
             foreach (var p in Data.Vertices) bounds.Union(Pos(p));
         foreach (var cell in Data.Cells)
             foreach (var p in cell.Outer) bounds.Union(new Point(p.X, p.Y));
+        if (Data.Footprint != null)
+            foreach (var p in Data.Footprint.Outer) bounds.Union(new Point(p.X, p.Y));
         if (mode == 1 && Data.Edges.Count > 0) bounds.Inflate(bounds.Width * .16, bounds.Height * .22);
         center = new(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2);
         zoom = 1;
@@ -262,9 +264,10 @@ public class GroundResultMapView : FrameworkElement
             drawing.Freeze();
             gridLines.Freeze();
             fill = drawing;
-            border = outline ? clip : null;
+            border = outline ? data.Footprint == null ? clip : Polygon(data.Footprint) : null;
             mesh = grid ? gridLines : null;
-            lines = outer = null;
+            lines = null;
+            outer = outline && data.SeparateBoundary ? clip : null;
             InvalidateVisual();
             return;
         }
@@ -299,7 +302,8 @@ public class GroundResultMapView : FrameworkElement
         border = outline ? Edges(e => e.Plate) : null;
         if (data.Smooth)
         {
-            border = outline && data.Boundary != null ? Polygon(data.Boundary) : null;
+            border = outline && (data.Footprint ?? data.Boundary) is { } ring ? Polygon(ring) : null;
+            outer = outline && data.SeparateBoundary ? Polygon(data.Boundary!) : null;
             if (grid)
             {
                 var group = new GeometryGroup();
@@ -347,7 +351,8 @@ public class GroundResultMapView : FrameworkElement
         dc.DrawGeometry(null, new Pen(Brushes.DarkSlateGray, .75 / scale), lines);
         if (mesh != null) dc.DrawGeometry(null, new Pen(new SolidColorBrush(Color.FromArgb(110, 25, 48, 70)), .8 / scale), mesh);
         if (Data.Boundary != null) dc.Pop();
-        dc.DrawGeometry(null, new Pen(Brushes.SlateGray, 1.5 / scale) { DashStyle = DashStyles.Dash }, outer);
+        dc.DrawGeometry(null, new Pen(Data.SeparateBoundary ? Brushes.Black : Brushes.SlateGray,
+            (Data.SeparateBoundary ? 2 : 1.5) / scale) { DashStyle = DashStyles.Dash }, outer);
         if (border != null) dc.DrawGeometry(null, new Pen(Brushes.Black, 2.4 / scale), border);
         dc.Pop();
         var taken = new List<Point>();

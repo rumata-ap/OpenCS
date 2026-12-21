@@ -10475,4 +10475,5 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="GrGoMin">Перейти к минимуму и закрепить пробу A</system:String>
     <system:String x:Key="GrAutoHint">Подобрать шкалу по всему полю</system:String>
     <system:String x:Key="GrLockHint">Сохранять границы шкалы этой величины при смене отчёта</system:String>
+    <system:String x:Key="GrPressureEdge">Сплошная линия — контур фундамента, пунктир — граница области давления.</system:String>
 </ResourceDictionary>
