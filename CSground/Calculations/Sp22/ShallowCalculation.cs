@@ -8,9 +8,17 @@ using CSground.Loads;
 namespace CSground.Calculations.Sp22;
 
 public sealed record FieldPoint(double X, double Y, double Q, double Smm, double Hc, double C1, double C2);
+/// <summary>Границы области, к центру которой относится значение поля.</summary>
+public sealed record FieldCell(Point2d[] Outer, Point2d[][] Holes);
 public sealed record GroundReport(Sp22Options Options, Resistance? Resistance, StressRow[] Layers,
     double Smm, double Hc, double? TiltX, double? TiltY, FieldPoint[] Points, string[] Warnings,
-    PasternakReport? Coupled = null);
+    PasternakReport? Coupled = null)
+{
+    /// <summary>Порядок совпадает с Points. У старых отчётов границы неизвестны.</summary>
+    public FieldCell[]? FieldCells { get; init; }
+    /// <summary>Контур отсечения регулярных ячеек у кромки и отверстий.</summary>
+    public FieldCell? FieldBoundary { get; init; }
+}
 
 /// <summary>Расчёты площадки по единому снимку нагрузок, геологии и планировки.</summary>
 public static class ShallowCalculation
@@ -148,8 +156,11 @@ public static class ShallowCalculation
         }
 
         FieldPoint[] points = [];
+        List<FieldCell>? cells = null;
+        FieldCell? boundary = null;
         if (kind == GroundCalcKind.SubgradeField)
         {
+            cells = [];
             warnings.Add("GroundCalcLocalOnly");
             if (options.Method == 1) warnings.Add("GroundCalcSecant");
             var samples = new List<(Point2d Point, double Q)>();
@@ -157,18 +168,26 @@ public static class ShallowCalculation
             if (mesh)
             {
                 foreach (var p in field.Patches)
+                {
                     samples.Add((new(p.CentroidX, p.CentroidY), p.PressureAvg));
+                    cells.Add(new(p.OuterRing,p.Holes));
+                }
             }
             else
             {
                 var patch = field.Patches[0];
+                boundary = new(patch.OuterRing,patch.Holes);
+                Point2d Corner(int i,int j) => Global(u0+a*i/options.Grid,v0+b*j/options.Grid);
                 for (int i = 0; i < options.Grid; i++)
                     for (int j = 0; j < options.Grid; j++)
                     {
                         var t = Global(u0 + a * (i + .5) / options.Grid, v0 + b * (j + .5) / options.Grid);
                         if (BoussinesqStressField.Integral(patch.OuterRing, t.X, t.Y, 0) > .5 &&
                            !patch.Holes.Any(h => BoussinesqStressField.Integral(h, t.X, t.Y, 0) > .5))
+                        {
                             samples.Add((t, patch.EvaluatePressureAt(t.X, t.Y)));
+                            cells.Add(new([Corner(i,j),Corner(i+1,j),Corner(i+1,j+1),Corner(i,j+1)],[]));
+                        }
                     }
             }
             if (samples.Count == 0) throw new GroundInputException("GroundCalcGeometry");
@@ -191,6 +210,7 @@ public static class ShallowCalculation
                 (tx, ty) = FitTilt(points.Select((p, i) => (new Point2d(p.X, p.Y), p.Smm / 1000, mesh ? field.Patches[i].Area : 1)));
         }
         if (!rect || length / width > 10) warnings.Add(tx == null ? "GroundCalcNoTilt" : "GroundCalcFit");
-        return new(options, null, rows.ToArray(), rows.Sum(r => r.SiMm), rows[^1].Z, tx, ty, points, warnings.ToArray());
+        return new(options, null, rows.ToArray(), rows.Sum(r => r.SiMm), rows[^1].Z, tx, ty, points, warnings.ToArray())
+            { FieldCells=cells?.ToArray(), FieldBoundary=boundary };
     }
 }

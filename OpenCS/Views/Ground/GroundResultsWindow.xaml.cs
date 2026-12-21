@@ -1,0 +1,307 @@
+using System.ComponentModel;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using CSground.Calculations.Sp22;
+using CSground.Domain;
+using OpenCS.Services.Ground;
+using OpenCS.Utilites;
+using OpenCS.ViewModels.Ground;
+
+namespace OpenCS.Views.Ground;
+
+public partial class GroundResultsWindow : Window
+{
+    readonly AppViewModel vm;
+    readonly GroundSiteBundle bundle;
+    GroundReport? report;
+    int? first;
+    bool loading;
+    readonly Dictionary<GroundField, (double Low, double High)> limits = [];
+    readonly Dictionary<GroundField, (double Low, double High)> locked = [];
+    static string S(string key) => Loc.S("Gr" + key);
+    static string TitleOf(GroundField f) => Loc.S((f is GroundField.Wmm or GroundField.LocalC1
+        or GroundField.LocalC2 or GroundField.BackgroundMm ? "Gr" : "GroundCalc") + f);
+
+    public GroundResultsWindow(AppViewModel vm, int siteId, GroundCalcResult saved)
+    {
+        InitializeComponent();
+        this.vm = vm;
+        bundle = GroundSiteBundle.Load(vm.GroundDb, siteId)!;
+        first = saved.Id;
+        Swatch.Fill = GroundResultMapView.Hatch;
+        Map.Selected = UpdateInspector;
+        Map.Hovered = (p, x, y) => Hover.Text = $"X {x:F3}   Y {y:F3}    {Describe(p)}";
+        Map.Zoomed = z => Zoom.Text = z.ToString("P0");
+        Map.IsPan = () => Pan.IsChecked == true;
+        Map.UseSnap = () => Snap.IsChecked == true;
+        Map.UseB = () => PickB.IsChecked == true;
+        Foundation.ItemsSource = bundle.AllFoundations.Where(f => bundle.CalcResults.Any(r =>
+            r.TargetType == GroundCalcTargetType.Foundation && r.TargetId == f.Id)).ToList();
+        Foundation.SelectedValue = saved.TargetId;
+        vm.PropertyChanged += ProjectChanged;
+        Closed += (_, _) => vm.PropertyChanged -= ProjectChanged;
+        Activated += (_, _) => CheckState();
+    }
+
+    void ProjectChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(AppViewModel.ProjectTitle)) Close();
+    }
+
+    void FoundationChanged(object sender, SelectionChangedEventArgs e)
+    {
+        Reports.Items.Clear();
+        foreach (var r in bundle.CalcResults.Where(r => r.TargetType == GroundCalcTargetType.Foundation &&
+            Equals(r.TargetId, Foundation.SelectedValue)))
+            Reports.Items.Add(new ComboBoxItem { Tag = r.Id, Content = $"#{r.Id}   {Loc.S(GroundCalculationService.Key(r.CalcKind))}   {r.CreatedAt}" });
+        if (first.HasValue) Reports.SelectedValue = first.Value;
+        else Reports.SelectedIndex = 0;
+        first = null;
+    }
+
+    void CheckState()
+    {
+        if (report == null || Reports.SelectedValue is not int id) return;
+        var current = GroundSiteBundle.Load(vm.GroundDb, bundle.Site.Id);
+        bool valid = current != null && current.CalcResults.Any(r => r.Id == id) &&
+            GroundCalculationService.Snapshot(current, report.Options) == bundle.CalcResults.First(r => r.Id == id).InputSnapshotJson;
+        State.Text = valid ? S("Current") : Loc.S("GroundCalcStale");
+        State.Foreground = valid ? Brushes.SeaGreen : Brushes.DarkRed;
+    }
+
+    void ReportChanged(object sender, SelectionChangedEventArgs e)
+    {
+        loading = true;
+        Fields.Items.Clear();
+        limits.Clear();
+        Map.Reset();
+        Depth.Set([], 0);
+        Table.ItemsSource = null;
+        report = null;
+        PickB.IsChecked = false;
+        Inspector.Text = Comparison.Text = Balance.Text = Notes.Text = Hover.Text = State.Text = Caption.Text = "";
+        Ticks.Children.Clear();
+        RangeNote.Text = Unit.Text = Low.Text = High.Text = Explanation.Text = "";
+        Bands.Children.Clear();
+        Minimum.Content = Maximum.Content = null;
+        SummaryPanel.Visibility = Visibility.Visible;
+        ScalePanel.Visibility = Visibility.Collapsed;
+        Summary.Text = S("Invalid");
+        CenterTitle.Text = S("NoLayers");
+        BalanceTab.IsEnabled = false;
+        NotesTab.Header = S("Notes");
+        loading = false;
+        if (Reports.SelectedValue is not int id) return;
+        try { report = GroundResultsVM.Read(bundle.CalcResults, id); }
+        catch (JsonException) { return; }
+        try { report = GroundResultMap.RestoreGeometry(report, bundle.CalcResults.First(r => r.Id == id), bundle); }
+        catch (GroundInputException) { /* Неполные исходные данные — оставляем сохранённые центры. */ }
+        CheckState();
+        Summary.Text = GroundCalculationService.Summary(report);
+        var notes = report.Warnings.Select(k => Loc.S(k)).ToList();
+        if (report.Coupled is { } m)
+        {
+            BalanceTab.IsEnabled = true;
+            Balance.Text = string.Format(S("BalanceText"), m.AppliedKn, m.InsideKn, m.OutsideKn,
+                m.InsideKn + m.OutsideKn, m.ContactKn, m.Balance) + Environment.NewLine + Summary.Text;
+            if (m.LiftOffEnabled) notes.Add(S("Caution"));
+        }
+        Notes.Text = notes.Count > 0 ? string.Join(Environment.NewLine, notes) : S("NoIssues");
+        NotesTab.Header = $"{S("Notes")} ({notes.Count})";
+        Depth.Set(report.Layers, report.Hc);
+        if (report.Layers.Length > 0)
+            CenterTitle.Text = $"{S("Central")}   ·   {Loc.S("GroundCalcSmm")}  {report.Smm:G6}";
+        Table.ItemsSource = report.Layers;
+        foreach (var f in GroundResultsVM.Fields(report))
+        {
+            if (f is GroundField.Wmm or GroundField.Q)
+                Fields.Items.Add(new ListBoxItem
+                {
+                    Content = S(f == GroundField.Q ? "Layered" : "SlabSoil"),
+                    IsEnabled = false,
+                    FontWeight = FontWeights.SemiBold
+                });
+            Fields.Items.Add(new ListBoxItem { Content = TitleOf(f), Tag = f });
+        }
+        if (Fields.Items.Count > 1) Fields.SelectedIndex = 1;
+        else if (report.Layers.Length > 0) { Tabs.SelectedIndex = 0; Expand(true); }
+    }
+
+    void FieldChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (loading || report == null || Fields.SelectedItem is not ListBoxItem { Tag: GroundField f }) return;
+        loading = true;
+        var map = new GroundResultMap(report, f);
+        SummaryPanel.Visibility = Visibility.Collapsed;
+        ScalePanel.Visibility = Visibility.Visible;
+        Caption.Text = Unit.Text = TitleOf(f);
+        Explanation.Text = map.Cells.Length > 0 ? S("CellInfo") : f >= GroundField.Q ? S("Points") :
+            f == GroundField.ReactionKn ? S("Reactions") : "";
+        Table.ItemsSource = f >= GroundField.Q ? report.Points.Select((p, i) => new { Number = i + 1, p.X, p.Y, p.Q, p.Smm, p.Hc, p.C1, p.C2 }).ToArray()
+            : map.Element ? report.Coupled!.Cells.Select((t, i) => new { Number = i + 1, A = t.A + 1, B = t.B + 1, C = t.C + 1, t.Plate, t.C1, t.C2 }).ToArray()
+            : report.Coupled!.Nodes.Select((p, i) => GroundResultsVM.NodeRow(p, i)).ToArray();
+        Basis.SelectedIndex = map.Element || map.Cells.Length > 0 && !map.CanSmooth ? 1 : map.Discrete ? 2 : 0;
+        Basis.IsEnabled = !map.Element && !map.Discrete;
+        ((ComboBoxItem)Basis.Items[0]).IsEnabled = map.Cells.Length == 0 || map.CanSmooth;
+        var mosaic = (ComboBoxItem)Basis.Items[1];
+        mosaic.IsEnabled = map.Element || map.Cells.Length > 0;
+        mosaic.SetResourceReference(ContentControl.ContentProperty, map.Cells.Length > 0 ? "GrCellMap" : "GrCells");
+        Extent.IsEnabled = Mute.IsEnabled = f < GroundField.Q;
+        Mesh.IsEnabled = Outline.IsEnabled = f < GroundField.Q || map.Cells.Length > 0;
+        Snap.IsEnabled = !map.Element && !map.Discrete && (map.Cells.Length == 0 || map.CanSmooth);
+        Lines.IsEnabled = Basis.SelectedIndex == 0;
+        LockScale.IsChecked = locked.ContainsKey(f);
+        Map.Set(map);
+        loading = false;
+        RefreshScale();
+        UpdateInspector();
+    }
+
+    void RefreshScale()
+    {
+        if (Map.Data is not { } m) return;
+        if (!locked.TryGetValue(m.Field, out var range) && !limits.TryGetValue(m.Field, out range))
+            range = (m.Min.Value, m.Max.Value);
+        Low.Text = range.Low.ToString("G5");
+        High.Text = range.High.ToString("G5");
+        RangeNote.Text = m.Min.Value < range.Low || m.Max.Value > range.High ? S("Outside") : "";
+        Minimum.Content = $"{S("Min")} {m.Min.Value:G5} ↗";
+        Maximum.Content = $"{S("Max")} {m.Max.Value:G5} ↗";
+        Map.SetScale(range.Low, range.High);
+        Bands.Children.Clear();
+        foreach (var brush in Map.Colors.Reverse())
+            Bands.Children.Add(new Border { Background = brush });
+        Ticks.Children.Clear();
+        bool constant = Map.Levels.Length == 1;
+        Bands.Height = constant ? 20 : 20 * Map.Colors.Length;
+        Bands.VerticalAlignment = Ticks.VerticalAlignment = VerticalAlignment.Top;
+        Ticks.Margin = new Thickness(5, constant ? 10 : 0, 0, 0);
+        foreach (var v in Map.Levels.Reverse())
+        {
+            var label = new TextBlock
+            {
+                Text = v.ToString("G5"),
+                ToolTip = v.ToString("G12"),
+                FontSize = 13,
+                Height = 20,
+                LineHeight = 20,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            };
+            Ticks.Children.Add(label);
+        }
+        DrawOptions();
+    }
+
+    void LockChanged(object sender, RoutedEventArgs e)
+    {
+        if (Map.Data is not { } m) return;
+        if (LockScale.IsChecked == true) locked[m.Field] = (Map.Levels.First(), Map.Levels.Last());
+        else locked.Remove(m.Field);
+        RefreshScale();
+    }
+    void ApplyClick(object sender, RoutedEventArgs e)
+    {
+        if (Map.Data is not { } m) return;
+        if (!double.TryParse(Low.Text, out var lo) || !double.TryParse(High.Text, out var hi) ||
+            !double.IsFinite(hi - lo) || hi <= lo) { RangeNote.Text = S("Range"); return; }
+        limits[m.Field] = (lo, hi);
+        if (LockScale.IsChecked == true) locked[m.Field] = (lo, hi);
+        RefreshScale();
+    }
+    void AutoClick(object sender, RoutedEventArgs e)
+    {
+        if (Map.Data is not { } m) return;
+        locked.Remove(m.Field);
+        limits.Remove(m.Field);
+        LockScale.IsChecked = false;
+        RefreshScale();
+    }
+
+    string Describe(GroundProbe? p) => p == null ? "—" :
+        $"{string.Format(S(p.Kind.ToString()), p.Index + 1)}   ·   {Unit.Text}   {p.Value:G6}";
+    void UpdateInspector()
+    {
+        var a = Map.A; var b = Map.B;
+        string Block(string key, GroundProbe? p) => p == null ? key + "   —" :
+            $"{key}    X {p.X:F3}    Y {p.Y:F3}\n{Describe(p)}";
+        var text = Block("A", a) + "\n" + Block("B", b);
+        if (a != null && b != null && Map.Data is { } m)
+        {
+            var diff = GroundResultsVM.Compare(a, b, m.Field);
+            text += $"\nB − A   {diff.Delta:G6}    {string.Format(S("Distance"), diff.Distance)}";
+            if (diff.Ratio is { } r) text += $"\n|Δ| / L    {r:G5}";
+        }
+        Inspector.Text = Comparison.Text = text;
+    }
+
+    void ColumnCreated(object sender, DataGridAutoGeneratingColumnEventArgs e)
+    {
+        e.Column.Header = e.PropertyName switch
+        {
+            "Number" => "№",
+            "Plate" => S("Plate"),
+            "Wmm" => S("Wmm"),
+            _ => Loc.S("GroundCalc" + e.PropertyName, e.PropertyName)
+        };
+        if (e.Column is DataGridTextColumn col) col.Binding = new System.Windows.Data.Binding(e.PropertyName) { StringFormat = "G6" };
+    }
+    void DrawOptions()
+    {
+        if (loading || Map?.Data is not { } data) return;
+        if (data.Cells.Length > 0)
+        {
+            data.Smooth = Basis.SelectedIndex == 0 && data.CanSmooth;
+            Explanation.Text = S(data.Smooth ? "IdwInfo" : "CellInfo");
+            Snap.IsEnabled = data.Smooth;
+            Snap.SetResourceReference(ContentControl.ContentProperty, "GrSnapCenter");
+            Map.Set(data);
+            UpdateInspector();
+        }
+        else Snap.SetResourceReference(ContentControl.ContentProperty, "GrSnap");
+        Map.Rebuild(Mesh.IsChecked == true, Lines.IsChecked == true,
+            Labels.IsChecked == true, Outline.IsChecked == true, Mute.IsChecked == true, Basis.SelectedIndex == 2);
+    }
+    void OptionsChanged(object sender, RoutedEventArgs e) => DrawOptions();
+    void BasisChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (loading || Lines == null) return;
+        Lines.IsEnabled = Basis.SelectedIndex == 0;
+        DrawOptions();
+    }
+    void ExtentChanged(object sender, SelectionChangedEventArgs e) => Map?.Fit(Extent.SelectedIndex);
+    void FitClick(object sender, RoutedEventArgs e) => Map.Fit(Extent.SelectedIndex);
+    void ZoomIn(object sender, RoutedEventArgs e) => Map.Zoom(1.25);
+    void ZoomOut(object sender, RoutedEventArgs e) => Map.Zoom(.8);
+    void MinClick(object sender, RoutedEventArgs e) => Map.Locate(Map.Data?.Min);
+    void MaxClick(object sender, RoutedEventArgs e) => Map.Locate(Map.Data?.Max);
+    void KeyPressed(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape) { Map.ClearSelection(); PickB.IsChecked = false; }
+    }
+    void PanelsClick(object sender, RoutedEventArgs e)
+    {
+        bool open = LeftPanel.Width.Value == 0;
+        LeftPanel.MinWidth = open ? 155 : 0;
+        RightPanel.MinWidth = open ? 220 : 0;
+        LeftPanel.Width = new(open ? 220 : 0);
+        RightPanel.Width = new(open ? 316 : 0);
+    }
+    void Expand(bool open)
+    {
+        Bottom.Height = new(open ? Math.Clamp(ActualHeight * .32, 180, 360) : 38);
+        BottomSplitter.IsEnabled = open;
+    }
+    void ExpandClick(object sender, RoutedEventArgs e) => Expand(Bottom.ActualHeight < 60);
+    void TabClick(object sender, MouseButtonEventArgs e)
+    {
+        if (e.OriginalSource is DependencyObject o && ItemsControl.ContainerFromElement(Tabs, o) is TabItem)
+            Expand(true);
+    }
+    void TabChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (IsLoaded && e.Source == Tabs) Expand(true);
+    }
+}

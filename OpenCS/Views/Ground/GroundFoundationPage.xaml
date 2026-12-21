@@ -243,6 +243,7 @@
                   </ComboBox>
                   <Button x:Name="RunGroundCalc" Content="{DynamicResource GroundCalcRun}" Click="Calculate_Click" Padding="10,3"/>
                   <Button x:Name="ExportCalc" Content="{DynamicResource GroundCalcExport}" Click="ExportCalc_Click" Margin="6,0" Padding="10,3" IsEnabled="False"/>
+                  <Button x:Name="AnalyzeCalc" Content="{DynamicResource GrAnalyze}" Click="AnalyzeCalc_Click" Padding="10,3" IsEnabled="{Binding IsEnabled, ElementName=ExportCalc}"/>
                   <Button x:Name="FromReactions" Content="{DynamicResource GroundCalcFromReactions}" Click="Calculate_Click" Visibility="Collapsed" Padding="10,3"/>
                </WrapPanel>
                <WrapPanel Margin="4">

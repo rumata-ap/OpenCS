@@ -102,6 +102,12 @@ public partial class GroundFoundationPage
         finally { RunGroundCalc.IsEnabled = true; FromReactions.IsEnabled = true; }
     }
 
+    void AnalyzeCalc_Click(object sender, RoutedEventArgs e)
+    {
+        if (CalcsGrid.SelectedItem is GroundCalcResult saved)
+            new GroundResultsWindow(_vm, _siteId, saved) { Owner = Window.GetWindow(this) }.Show();
+    }
+
     void CalcSelected(object sender, SelectionChangedEventArgs e)
     {
         report = null;
@@ -114,9 +120,7 @@ public partial class GroundFoundationPage
         if (CalcsGrid.SelectedItem is not GroundCalcResult r) return;
         try
         {
-            var data = JsonSerializer.Deserialize<GroundReport>(r.ResultJson);
-            if (data?.Options == null || data.Layers == null || data.Points == null || data.Warnings == null)
-                throw new JsonException();
+            var data = ViewModels.Ground.GroundResultsVM.Read([r], r.Id);
             var b = GroundSiteBundle.Load(_vm.GroundDb, _siteId)!;
             if (GroundCalculationService.Snapshot(b, data.Options) != r.InputSnapshotJson)
                 CalcMessage.Text = Loc.S("GroundCalcStale");

@@ -167,6 +167,10 @@ public class Sp22Tests
         }
         var a = Solve(false); var b = Solve(true);
         Assert.Equal(9, a.Points.Length);
+        Assert.Equal(9, a.FieldCells!.Length);
+        Assert.All(a.FieldCells,cell=>Assert.Equal(4,cell.Outer.Length));
+        Assert.Equal(-1,a.FieldCells[0].Outer[0].X,9);
+        Assert.Equal(1,a.FieldCells[^1].Outer[2].Y,9);
         Assert.Equal(0, a.TiltX!.Value, 9);
         Assert.True(b.Smm > a.Smm && b.TiltX > 0);
         Assert.Equal(0, b.TiltY!.Value, 9);

@@ -382,7 +382,8 @@ public static class PasternakAnalysis
         if (!settings.AllowLiftOff && result.Nodes.Any(p => p.ContactKpa < -.001)) warnings.Add("GroundCalcTension");
 
         return new(options, null, profile?.Layers ?? [], profile?.Smm ?? 0, profile?.Hc ?? 0, result.TiltX, result.TiltY,
-            profile?.Points ?? [], warnings.ToArray(), result);
+            profile?.Points ?? [], warnings.ToArray(), result)
+            { FieldCells=profile?.FieldCells, FieldBoundary=profile?.FieldBoundary };
     }
 
     // Ближайшая исследованная вертикаль задаёт Hc (и коэффициент калибровки в методе 3).

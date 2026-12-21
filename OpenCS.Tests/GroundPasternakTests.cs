@@ -40,6 +40,33 @@ public class GroundPasternakTests
     static GroundFoundation Square() => new() { Id = 1, Fl = 0, B = 2, L = 2, X = 0, Y = 0 };
 
     [Fact]
+    public void LegacyField_ClippedGridHasOnlySavedCells()
+    {
+        var bundle=MakeBundle([Square()],new() { [1]=[new(){N=900,My=450,InFoot=true}] });
+        var (saved,r)=GroundCalculationService.Calculate(bundle,1,GroundCalcKind.SubgradeField,new(2,Grid:10));
+        Assert.True(r.Points.Length<100);
+        var restored=GroundResultMap.RestoreGeometry(r with {FieldCells=null,FieldBoundary=null},saved,bundle);
+        Assert.Equal(r.Points.Length,restored.FieldCells!.Length);
+        Assert.Equal(r.FieldBoundary!.Outer,restored.FieldBoundary!.Outer);
+    }
+
+    [Fact]
+    public void LegacyField_RecoversOnlyMatchingGeometry()
+    {
+        var f=Square();
+        f.AlfaDeg=30;
+        var bundle=MakeBundle([f],new() { [1]=[new(){N=600,InFoot=true}] });
+        var (saved,r)=GroundCalculationService.Calculate(bundle,1,GroundCalcKind.SubgradeField,new(2,Grid:3));
+        var legacy=r with { FieldCells=null,FieldBoundary=null };
+        var restored=GroundResultMap.RestoreGeometry(legacy,saved,bundle);
+        Assert.Equal(9,restored.FieldCells!.Length);
+        Assert.Same(r.Points,restored.Points);
+        Assert.Null(GroundResultMap.RestoreGeometry(legacy with {Points=legacy.Points.Reverse().ToArray()},saved,bundle).FieldCells);
+        saved.InputSnapshotJson="{}";
+        Assert.Null(GroundResultMap.RestoreGeometry(legacy,saved,bundle).FieldCells);
+    }
+
+    [Fact]
     public void RigidDisk_BookChapterII_17()
     {
         var f = Square();
