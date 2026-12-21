@@ -236,4 +236,119 @@ public sealed class GeometryCoreRegressionTests
         for (int i = 0; i < 100; i++)
             Assert.Equal(i, results[i]);
     }
+
+    static Polygon2d RotatedBox(double cx, double cy, double w, double h, double deg)
+    {
+        double rad = deg * Math.PI / 180.0;
+        double cos = Math.Cos(rad), sin = Math.Sin(rad);
+        Vec2d P(double x, double y) => new(cx + x * cos - y * sin, cy + x * sin + y * cos);
+        return new Polygon2d([P(-w / 2, -h / 2), P(w / 2, -h / 2), P(w / 2, h / 2), P(-w / 2, h / 2)], null, normalizeOrientation: true);
+    }
+
+    [Theory]
+    [InlineData(1e-6, 1e-4)]   // зазор 0.01 * snap -> склеивается в один контур
+    [InlineData(4e-5, 1e-4)]   // зазор 0.4 * snap -> склеивается
+    [InlineData(6e-5, 1e-4)]   // зазор 0.6 * snap -> раздельные контуры
+    [InlineData(2e-4, 1e-4)]   // зазор 2 * snap -> раздельные контуры
+    [InlineData(1e-3, 1e-4)]   // зазор 10 * snap -> раздельные контуры
+    [InlineData(1e-6, 1e-7)]   // зазор 10 * snap на мелкой сетке
+    public void UnaryUnion_NarrowGapsAcrossSnapThresholds_PreservesTotalArea(double gap, double snap)
+    {
+        var a = new Polygon2d([new(0, 0), new(100, 0), new(100, 100), new(0, 100)]);
+        var b = new Polygon2d([new(100 + gap, 10), new(200, 10), new(200, 110), new(100 + gap, 110)]);
+        var expected = a.Area + b.Area;
+        var tol = Math.Max(1e-6, 200.0 * snap);
+
+        var union = PolygonBoolean2d.UnaryUnion([a, b], snap: snap);
+        Assert.InRange(union.Area, expected - tol, expected + tol);
+    }
+
+    [Theory]
+    [InlineData(1e-6, 1e-8)]
+    [InlineData(1e-5, 1e-7)]
+    [InlineData(1e-4, 1e-7)]
+    [InlineData(1e-3, 1e-7)]
+    public void IntersectionAndUnion_ThinOverlapsAcrossScales_SatisfyInclusionExclusion(double overlap, double snap)
+    {
+        var a = new Polygon2d([new(0, 0), new(100, 0), new(100, 1), new(0, 1)]);
+        var b = new Polygon2d([new(100 - overlap, 0), new(200, 0), new(200, 1), new(100 - overlap, 1)]);
+
+        var inter = PolygonBoolean2d.Intersection(a, b, snap: snap);
+        var union = PolygonBoolean2d.Union(a, b, snap: snap);
+
+        Assert.Equal(overlap, inter.Area, 9);
+        Assert.Equal(a.Area + b.Area - overlap, union.Area, 7);
+        Assert.Equal(a.Area + b.Area, union.Area + inter.Area, 7);
+    }
+
+    [Theory]
+    [InlineData(0.0, 0.0, 1.0, 0.0)]
+    [InlineData(0.0, 0.0, 0.01, 23.0)]
+    [InlineData(0.0, 0.0, 100.0, 37.0)]
+    [InlineData(500_000.0, 4_200_000.0, 10.0, 17.0)]
+    [InlineData(500_000.0, 4_200_000.0, 50.0, 63.0)]
+    public void BooleanOps_RotatedAndLargeCoordinates_SatisfyInclusionExclusion(
+        double ox, double oy, double size, double angleDeg)
+    {
+        var a = RotatedBox(ox, oy, size, size * 0.8, angleDeg);
+        var b = RotatedBox(ox + size * 0.35, oy + size * 0.2, size * 0.9, size * 0.7, angleDeg + 29.0);
+        double snap = Math.Min(1e-7, size * 1e-6);
+
+        var inter = PolygonBoolean2d.Intersection(a, b, snap: snap);
+        var union = PolygonBoolean2d.Union(a, b, snap: snap);
+        var relTol = Math.Max(1e-9, 1e-7 * (a.Area + b.Area));
+
+        Assert.True(inter.Area > 0);
+        Assert.True(Math.Abs((union.Area + inter.Area) - (a.Area + b.Area)) <= relTol,
+            $"Inclusion-exclusion failed: U={union.Area}, I={inter.Area}, A+B={a.Area + b.Area}");
+    }
+
+    [Fact]
+    public void BooleanOps_WithHolesAndNarrowBridge_SatisfyInclusionExclusion()
+    {
+        // Два перекрывающихся квадрата с отверстиями, включая узкую полосу контакта
+        var aOuter = new Vec2d[] { new(0, 0), new(10, 0), new(10, 10), new(0, 10) };
+        var aHole = new Vec2d[] { new(2, 2), new(6, 2), new(6, 6), new(2, 6) };
+        var bOuter = new Vec2d[] { new(4, 1), new(14, 1), new(14, 11), new(4, 11) };
+        var bHole = new Vec2d[] { new(8, 4), new(12, 4), new(12, 8), new(8, 8) };
+
+        var a = new Polygon2d(aOuter, [aHole], normalizeOrientation: true);
+        var b = new Polygon2d(bOuter, [bHole], normalizeOrientation: true);
+
+        var inter = PolygonBoolean2d.Intersection(a, b, snap: 1e-7);
+        var union = PolygonBoolean2d.Union(a, b, snap: 1e-7);
+
+        Assert.Equal(a.Area + b.Area, union.Area + inter.Area, 7);
+        Assert.True(inter.Area > 0);
+        Assert.True(union.Area < a.Area + b.Area);
+    }
+
+    [Fact]
+    public void Intersection_LargeCoordinatesWithThinStrip_PreservesExactArea()
+    {
+        const double ox = 500_000.0;
+        const double oy = 4_200_000.0;
+        var a = new Polygon2d([new(ox, oy), new(ox + 100, oy), new(ox + 100, oy + 1), new(ox, oy + 1)]);
+        var b = new Polygon2d([new(ox + 99.999, oy), new(ox + 200, oy), new(ox + 200, oy + 1), new(ox + 99.999, oy + 1)]);
+
+        var inter = PolygonBoolean2d.Intersection(a, b, snap: 1e-7);
+        var union = PolygonBoolean2d.Union(a, b, snap: 1e-7);
+
+        Assert.Equal(0.001, inter.Area, 7);
+        Assert.Equal(a.Area + b.Area, union.Area + inter.Area, 6);
+    }
+
+    [Fact]
+    public void UnaryUnion_MultipleMixedOverlapsAndOffsets_MatchesPairwiseUnion()
+    {
+        var a = new Polygon2d([new(0, 0), new(100, 0), new(100, 100), new(0, 100)]);
+        var b = new Polygon2d([new(100.00001, 10), new(200, 10), new(200, 110), new(100.00001, 110)]);
+        var c = new Polygon2d([new(50, 50), new(150, 50), new(150, 150), new(50, 150)]);
+
+        var uAll = PolygonBoolean2d.UnaryUnion([a, b, c], snap: 1e-4);
+        var uAb = PolygonBoolean2d.Union(a, b, snap: 1e-4).Polygons.Single();
+        var uPair = PolygonBoolean2d.Union(uAb, c, snap: 1e-4);
+
+        Assert.Equal(uPair.Area, uAll.Area, 2);
+    }
 }
