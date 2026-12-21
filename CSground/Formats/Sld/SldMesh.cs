@@ -1,15 +1,8 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using CSgeometry;
 using CSground.Domain;
 using CSground.Geometry;
-using NetTopologySuite.Geometries;
-using NetTopologySuite.Geometries.Prepared;
-using NetTopologySuite.Geometries.Utilities;
-using NetTopologySuite.Index.Strtree;
-using NetTopologySuite.Operation.Overlay;
-using NetTopologySuite.Operation.OverlayNG;
-
-using NtsGeometry = NetTopologySuite.Geometries.Geometry;
 
 namespace CSground.Formats.Sld;
 
@@ -66,7 +59,7 @@ public sealed record SldMesh(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SldElement[]? AuxiliaryRecords = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string[]? Warnings = null)
 {
-    static readonly PrecisionModel GridPrecision = new(10000);
+    const double UnionSnap = 1e-4;
     const double FullCoverageRatio = 0.99;
     const double NoCoverageRatio = 0.01;
     const double ForceMismatchRatio = 0.02;
@@ -92,8 +85,8 @@ public sealed record SldMesh(
             var aggregates = parsed.Where(x => x.Element.U3 == 1).ToList();
             var cutouts = parsed.Where(x => x.Element.U3 > 1).ToList();
 
-            var calcCells = new List<(Polygon Shape, SldElement Element)>(primary);
-            var auxiliary = new List<(Polygon Shape, SldElement Element)>();
+            var calcCells = new List<(Polygon2d Shape, SldElement Element)>(primary);
+            var auxiliary = new List<(Polygon2d Shape, SldElement Element)>();
             var levelWarnings = new List<ValidationIssue>();
 
             if (primary.Count == 0)
@@ -118,11 +111,10 @@ public sealed record SldMesh(
                 if (aggregates.Count > 0 || cutouts.Count > 0)
                 {
                     var primaryUnion = SafeUnion(primary.Select(x => x.Shape));
-                    var preparedPrimary = PreparedGeometryFactory.Prepare(primaryUnion);
 
                     foreach (var agg in aggregates)
                     {
-                        var ratio = CoverageRatio(agg.Shape, primaryUnion, preparedPrimary);
+                        var ratio = CoverageRatio(agg.Shape, primaryUnion);
                         if (ratio >= FullCoverageRatio)
                         {
                             auxiliary.Add((agg.Shape, agg.Element with { Role = SldRecordRole.Aggregate }));
@@ -203,13 +195,12 @@ public sealed record SldMesh(
                 if (feCells.Count > 0 && coarseCells.Count > 0)
                 {
                     var feUnion = SafeUnion(feCells.Select(x => x.Shape));
-                    var preparedFe = PreparedGeometryFactory.Prepare(feUnion);
                     var dedupCount = 0;
-                    var remaining = new List<(Polygon Shape, SldElement Element)>(calcCells.Count);
+                    var remaining = new List<(Polygon2d Shape, SldElement Element)>(calcCells.Count);
                     foreach (var cell in calcCells)
                     {
                         if (cell.Element.U3 == 0 && cell.Element.Flt3Bits == 0
-                            && CoverageRatio(cell.Shape, feUnion, preparedFe) >= FullCoverageRatio)
+                            && CoverageRatio(cell.Shape, feUnion) >= FullCoverageRatio)
                         {
                             auxiliary.Add((cell.Shape, cell.Element with { Role = SldRecordRole.Aggregate }));
                             dedupCount++;
@@ -252,29 +243,30 @@ public sealed record SldMesh(
 
             site.ImportWarnings.AddRange(levelWarnings);
 
-            var index = new STRtree<(Polygon Raw, IPreparedGeometry Shape, List<SldElement> Cells, List<SldElement> Aux)>();
-            var groups = new List<(Polygon Shape, List<SldElement> Cells, List<SldElement> Aux)>();
-            for (int i = 0; i < calcUnion.NumGeometries; i++)
+            var index = new SpatialIndex2d<(Polygon2d Shape, List<SldElement> Cells, List<SldElement> Aux)>();
+            var groups = new List<(Polygon2d Shape, List<SldElement> Cells, List<SldElement> Aux)>();
+            foreach (var polygon in calcUnion.Polygons)
             {
-                if (calcUnion.GetGeometryN(i) is not Polygon polygon || polygon.IsEmpty) continue;
+                if (polygon.IsEmpty) continue;
                 var members = new List<SldElement>();
                 var auxMembers = new List<SldElement>();
                 groups.Add((polygon, members, auxMembers));
-                index.Insert(polygon.EnvelopeInternal, (polygon, PreparedGeometryFactory.Prepare(polygon), members, auxMembers));
+                index.Insert(polygon.Bounds, (polygon, members, auxMembers));
             }
+            index.Build();
 
             foreach (var cell in calcCells)
             {
                 // У вогнутого КЭ центр тяжести может лежать за пределами контура.
-                var point = cell.Shape.InteriorPoint;
-                var hits = index.Query(point.EnvelopeInternal).Where(g => g.Shape.Covers(point)).ToList();
+                var point = cell.Shape.InteriorPoint();
+                var hits = index.Query(Bounds2d.FromPoint(point)).Where(g => g.Shape.Covers(point)).ToList();
                 if (hits.Count == 1)
                 {
                     hits[0].Cells.Add(cell.Element);
                     continue;
                 }
 
-                var best = FindBestGroupByArea(index.Query(cell.Shape.EnvelopeInternal), cell.Shape);
+                var best = FindBestGroupByArea(index.Query(cell.Shape.Bounds), cell.Shape);
                 if (best.Cells is not null)
                     best.Cells.Add(cell.Element);
                 else if (groups.Count > 0)
@@ -283,7 +275,7 @@ public sealed record SldMesh(
 
             foreach (var aux in auxiliary)
             {
-                var candidates = index.Query(aux.Shape.EnvelopeInternal);
+                var candidates = index.Query(aux.Shape.Bounds);
                 var best = FindBestGroupByArea(candidates, aux.Shape);
                 if (best.Aux is not null)
                 {
@@ -293,7 +285,7 @@ public sealed record SldMesh(
 
                 // Вырез может лежать строго внутри отверстия плиты — выбираем ближайшую плиту.
                 var nearest = groups
-                    .OrderBy(g => g.Shape.Distance(aux.Shape))
+                    .OrderBy(g => g.Shape.DistanceTo(aux.Shape))
                     .FirstOrDefault();
                 nearest.Aux?.Add(aux.Element);
             }
@@ -305,72 +297,67 @@ public sealed record SldMesh(
         }
     }
 
-    static NtsGeometry SafeUnion(IEnumerable<NtsGeometry> geometries)
+    static MultiPolygon2d SafeUnion(IEnumerable<Polygon2d> geometries)
     {
         var list = geometries.ToList();
-        if (list.Count == 0) return GeometryFactory.Default.CreateEmpty(Dimension.Surface);
-        if (list.Count == 1) return list[0];
-        return UnaryUnionNG.Union(list, GridPrecision);
+        if (list.Count == 0) return MultiPolygon2d.Empty;
+        if (list.Count == 1) return new MultiPolygon2d([list[0]]);
+        return PolygonBoolean2d.UnaryUnion(list, UnionSnap);
     }
 
-    static double IntersectionArea(NtsGeometry a, NtsGeometry b)
-    {
-        try
-        {
-            return OverlayNGRobust.Overlay(a, b, SpatialFunction.Intersection).Area;
-        }
-        catch (TopologyException)
-        {
-            return OverlayNG.Overlay(a, b, SpatialFunction.Intersection, GridPrecision).Area;
-        }
-    }
+    static double IntersectionArea(Polygon2d a, Polygon2d b) =>
+        PolygonBoolean2d.Intersection(a, b, snap: 1e-7).Area;
 
-    static double CoverageRatio(Polygon target, NtsGeometry container, IPreparedGeometry preparedContainer)
+    static double IntersectionArea(Polygon2d a, MultiPolygon2d b) =>
+        PolygonBoolean2d.Intersection(b, a, snap: 1e-7).Area;
+
+    static double CoverageRatio(Polygon2d target, MultiPolygon2d container)
     {
         if (target.Area <= 1e-12) return 1.0;
-        if (preparedContainer.Covers(target)) return 1.0;
-        if (!preparedContainer.Intersects(target)) return 0.0;
+        if (!container.Bounds.Intersects(target.Bounds)) return 0.0;
+        if (container.Covers(target)) return 1.0;
+        if (!container.Intersects(target)) return 0.0;
         return Math.Clamp(IntersectionArea(target, container) / target.Area, 0.0, 1.0);
     }
 
-    static (Polygon? Shape, List<SldElement>? Cells, List<SldElement>? Aux) FindBestGroupByArea(
-        IList<(Polygon Raw, IPreparedGeometry Shape, List<SldElement> Cells, List<SldElement> Aux)> candidates,
-        Polygon shape)
+    static (Polygon2d? Shape, List<SldElement>? Cells, List<SldElement>? Aux) FindBestGroupByArea(
+        IList<(Polygon2d Shape, List<SldElement> Cells, List<SldElement> Aux)> candidates,
+        Polygon2d shape)
     {
         double bestArea = 0.0;
-        (Polygon? Shape, List<SldElement>? Cells, List<SldElement>? Aux) best = default;
+        (Polygon2d? Shape, List<SldElement>? Cells, List<SldElement>? Aux) best = default;
         foreach (var g in candidates)
         {
             if (!g.Shape.Intersects(shape)) continue;
-            var area = IntersectionArea(g.Raw, shape);
+            var area = IntersectionArea(g.Shape, shape);
             if (area > bestArea)
             {
                 bestArea = area;
-                best = (g.Raw, g.Cells, g.Aux);
+                best = (g.Shape, g.Cells, g.Aux);
             }
         }
         return best;
     }
 
-    static (Polygon Shape, SldElement Element) Parse(SoilLoad load, int number)
+    static (Polygon2d Shape, SldElement Element) Parse(SoilLoad load, int number)
     {
         var points = load.Points.Select(p => new Point2d((double)load.BaseX + p.X, (double)load.BaseY + p.Y)).ToList();
         if (points.Count < 3 && load.Width > 0 && load.Length > 0)
             points = SldSiteMapper.BuildRectangleContour(load.BaseX, load.BaseY, load.Width, load.Length, 0).Select(p => new Point2d(p.X, p.Y)).ToList();
 
         // ЛИРА может предварять вершины центром тяжести. Старые файлы OpenCS содержат только вершины.
-        Polygon Shape(int start)
+        Polygon2d Shape(int start)
         {
-            var ring = points.Skip(start).Select(p => new Coordinate(p.X, p.Y)).ToList();
+            var ring = points.Skip(start).Select(p => new Vec2d(p.X, p.Y)).ToList();
             if (ring.Count < 3) throw new InvalidDataException($"SLD #{number}");
-            if (!ring[0].Equals2D(ring[^1])) ring.Add(ring[0]);
-            return new Polygon(new LinearRing(ring.ToArray()));
+            return new Polygon2d(ring.ToArray(), null, normalizeOrientation: true);
         }
 
-        Polygon? FixIfNeeded(Polygon raw)
+        Polygon2d? FixIfNeeded(Polygon2d raw)
         {
-            if (raw.IsValid) return raw;
-            if (GeometryFixer.Fix(raw) is Polygon fixedShape && !fixedShape.IsEmpty && Math.Abs(fixedShape.Area - raw.Area) <= 1e-6)
+            if (raw.Outer.Length >= 3 && raw.IsValid()) return raw;
+            if (PolygonBoolean2d.FixPolygon(raw) is { IsEmpty: false } fixedShape &&
+                Math.Abs(fixedShape.Area - raw.Area) <= 1e-6)
                 return fixedShape;
             return null;
         }
@@ -387,24 +374,28 @@ public sealed record SldMesh(
             var candidate = FixIfNeeded(Shape(1));
             if (candidate is { Area: > 0 })
             {
-                var p0 = new Point(points[0].X, points[0].Y);
-                var dist = candidate.Centroid.Coordinate.Distance(p0.Coordinate);
-                var diam = Math.Sqrt(
-                    candidate.EnvelopeInternal.Width * candidate.EnvelopeInternal.Width
-                    + candidate.EnvelopeInternal.Height * candidate.EnvelopeInternal.Height);
+                var p0 = new Vec2d(points[0].X, points[0].Y);
+                var dist = candidate.Centroid.DistanceTo(p0);
+                var diam = candidate.Bounds.Diameter;
                 center = dist < 1e-4
                     || ((load.U1 != 0 || flt3Bits != 0) && candidate.Covers(p0))
                     || (diam > 0 && dist < 0.02 * diam && candidate.Covers(p0));
             }
         }
 
-        var shape = Shape(center ? 1 : 0);
-        var nodes = Ring(shape.ExteriorRing);
-        if (!shape.IsValid)
+        int startIdx = center ? 1 : 0;
+        var rawPts = points.Skip(startIdx).Select(p => new Vec2d(p.X, p.Y)).ToArray();
+        var rawOpen = PolygonOps2d.StripClosingDuplicate(rawPts);
+        if (rawOpen.Length < 3) throw new InvalidDataException($"SLD #{number}");
+
+        // Сохраняем исходный обход узлов (без смены CW/CCW) для точного обратного экспорта.
+        var nodes = rawOpen.Select(p => new Point2d(p.X, p.Y)).ToArray();
+        var shape = new Polygon2d(rawOpen, null, normalizeOrientation: true);
+        if (!shape.IsValid())
         {
             // Самокасание кольца может кодировать отверстие. Не теряем исходный обход для экспорта.
-            if (GeometryFixer.Fix(shape) is not Polygon fixedShape
-                || fixedShape.IsEmpty || Math.Abs(fixedShape.Area - shape.Area) > 1e-6)
+            if (PolygonBoolean2d.FixPolygon(shape) is not { IsEmpty: false } fixedShape ||
+                Math.Abs(fixedShape.Area - shape.Area) > 1e-6)
                 throw new InvalidDataException($"SLD #{number}");
             shape = fixedShape;
         }
@@ -446,13 +437,13 @@ public sealed record SldMesh(
             SubItems: subItems));
     }
 
-    static Point2d[] Ring(LineString ring) =>
-        ring.Coordinates.SkipLast(1).Select(c => new Point2d(c.X, c.Y)).ToArray();
+    static Point2d[] ToPoints(Vec2d[] ring) =>
+        ring.Select(c => new Point2d(c.X, c.Y)).ToArray();
 
     static void AddRaft(
         SldMappedSite site,
         float z,
-        Polygon polygon,
+        Polygon2d polygon,
         List<SldElement> cells,
         List<SldElement> aux,
         string[]? warningCodes)
@@ -460,7 +451,7 @@ public sealed record SldMesh(
         int id = site.Foundations.Count + 1;
         var mesh = new SldMesh(
             cells.ToArray(),
-            polygon.Holes.Select(Ring).ToArray(),
+            polygon.Holes.Select(ToPoints).ToArray(),
             aux.Count > 0 ? aux.ToArray() : null,
             warningCodes);
         var c = polygon.Centroid;
@@ -468,8 +459,8 @@ public sealed record SldMesh(
         {
             Id = id, Num = id, Name = $"ПФ-{id}", Kind = GroundFoundationKind.Raft,
             X = c.X, Y = c.Y, Fl = Math.Round(z, 4),
-            B = polygon.EnvelopeInternal.Width, L = polygon.EnvelopeInternal.Height,
-            ContourJson = JsonSerializer.Serialize(Ring(polygon.ExteriorRing).Select(p => new[] { p.X, p.Y })),
+            B = polygon.Bounds.Width, L = polygon.Bounds.Height,
+            ContourJson = JsonSerializer.Serialize(ToPoints(polygon.Outer).Select(p => new[] { p.X, p.Y })),
             ParamsJson = JsonSerializer.Serialize(new { sldMesh = mesh })
         });
         if (cells.Any(e => e.Pressure != 0))

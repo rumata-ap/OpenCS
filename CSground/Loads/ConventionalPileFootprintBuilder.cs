@@ -1,8 +1,7 @@
+using CSgeometry;
 using CSground.Domain;
 using CSground.Formats.Sld;
 using CSground.Geometry;
-using NetTopologySuite.Geometries;
-using NetTopologySuite.Operation.Buffer;
 
 namespace CSground.Loads;
 
@@ -174,14 +173,12 @@ public static class ConventionalPileFootprintBuilder
 
     static Point2d[] BuildHullBufferOutline(IReadOnlyList<GroundPile> piles, double margin)
     {
-        var coords = piles.Select(p => new Coordinate(p.X, p.Y)).ToArray();
-        var geom = GeometryFactory.Default.CreateMultiPointFromCoords(coords);
-        var hull = geom.ConvexHull();
+        var pts = new Vec2d[piles.Count];
+        for (int i = 0; i < piles.Count; i++) pts[i] = new Vec2d(piles[i].X, piles[i].Y);
 
-        var bp = new BufferParameters(quadrantSegments: 2, EndCapStyle.Square, JoinStyle.Mitre, mitreLimit: 5.0);
-        var buffered = BufferOp.Buffer(hull, margin, bp);
-        if (buffered is Polygon poly && !poly.IsEmpty)
-            return poly.ExteriorRing.Coordinates.SkipLast(1).Select(c => new Point2d(c.X, c.Y)).ToArray();
+        var buffered = PolygonBuffer2d.BufferConvexHullMitre(pts, margin, mitreLimit: 5.0);
+        if (!buffered.IsEmpty)
+            return buffered.Outer.Select(v => new Point2d(v.X, v.Y)).ToArray();
 
         // Резерв по габаритному прямоугольнику с отступом.
         double minX = piles.Min(p => p.X) - margin;

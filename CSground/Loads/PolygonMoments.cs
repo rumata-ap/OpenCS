@@ -1,8 +1,5 @@
+using CSgeometry;
 using CSground.Geometry;
-using NetTopologySuite.Geometries;
-using NetTopologySuite.Geometries.Utilities;
-using NetTopologySuite.Operation.Overlay;
-using NetTopologySuite.Operation.OverlayNG;
 
 namespace CSground.Loads;
 
@@ -35,8 +32,6 @@ public sealed record ContactPlaneSolution(
 /// <summary>Точные геометрические характеристики полигонов с отверстиями и расчёт линейной эпюры давления с отрывом (п. 5.6.27–5.6.29 СП 22).</summary>
 public static class PolygonMoments
 {
-    static readonly PrecisionModel Precision = new(100000);
-
     /// <summary>Вычисляет площадь, центроид и центральные моменты инерции полигона с отверстиями по формуле Грина.</summary>
     public static PolygonSectionProps Compute(IReadOnlyList<Point2d> outerRing, IReadOnlyList<Point2d[]>? holes = null)
     {
@@ -120,6 +115,63 @@ public static class PolygonMoments
         ixy0 = dir * ixy24 / 24.0;
     }
 
+    static void AccumulateRingVec(
+        IReadOnlyList<Vec2d> ring,
+        double sign,
+        out double area,
+        out double sx,
+        out double sy,
+        out double ixx0,
+        out double iyy0,
+        out double ixy0)
+    {
+        double a2 = 0.0, sX6 = 0.0, sY6 = 0.0, ix12 = 0.0, iy12 = 0.0, ixy24 = 0.0;
+        int n = ring.Count;
+        for (int i = 0; i < n; i++)
+        {
+            var p0 = ring[i];
+            var p1 = ring[(i + 1) % n];
+            double x0 = p0.X, y0 = p0.Y;
+            double x1 = p1.X, y1 = p1.Y;
+            double cross = x0 * y1 - x1 * y0;
+            a2 += cross;
+            sY6 += (x0 + x1) * cross;
+            sX6 += (y0 + y1) * cross;
+            iy12 += (x0 * x0 + x0 * x1 + x1 * x1) * cross;
+            ix12 += (y0 * y0 + y0 * y1 + y1 * y1) * cross;
+            ixy24 += (x0 * y1 + 2.0 * x0 * y0 + 2.0 * x1 * y1 + x1 * y0) * cross;
+        }
+        double dir = a2 >= 0.0 ? sign : -sign;
+        area = dir * a2 / 2.0;
+        sx = dir * sX6 / 6.0;
+        sy = dir * sY6 / 6.0;
+        ixx0 = dir * ix12 / 12.0;
+        iyy0 = dir * iy12 / 12.0;
+        ixy0 = dir * ixy24 / 24.0;
+    }
+
+    /// <summary>
+    /// Проверяет принадлежность точки полигону с отверстиями с учётом границы внешнего контура и отверстий.
+    /// </summary>
+    internal static bool Covers(Point2d[] outer, Point2d[][] holes, Point2d point)
+    {
+        if (outer.Length < 3) return false;
+        double px = point.X, py = point.Y;
+        var localOuter = new Vec2d[outer.Length];
+        for (int i = 0; i < outer.Length; i++) localOuter[i] = new Vec2d(outer[i].X - px, outer[i].Y - py);
+        var localHoles = holes.Length == 0
+            ? []
+            : holes.Select(h =>
+            {
+                var arr = new Vec2d[h.Length];
+                for (int i = 0; i < h.Length; i++) arr[i] = new Vec2d(h[i].X - px, h[i].Y - py);
+                return arr;
+            }).ToArray();
+
+        var poly = BuildLocalPolygon(localOuter, localHoles);
+        return poly is not null && poly.Covers(new Vec2d(0, 0));
+    }
+
     /// <summary>
     /// Решает распределение контактного давления p(x, y) по подошве под действием (N, Mx, My)
     /// в системе координат центра тяжести полного контура (Mx — момент относительно оси X, создающий градиент по Y;
@@ -177,7 +229,7 @@ public static class PolygonMoments
         }
 
         // Есть краевой отрыв: строим полигон в локальных координатах относительно (xc, yc).
-        var localPoly = BuildNtsPolygon(outerRing, holes, xc, yc);
+        var localPoly = BuildShiftedPolygon(outerRing, holes, xc, yc);
         if (localPoly is null || localPoly.IsEmpty)
         {
             return new ContactPlaneSolution(
@@ -188,10 +240,11 @@ public static class PolygonMoments
 
         double ex = momentMy / forceN;
         double ey = momentMx / forceN;
-        var hull = localPoly.ConvexHull();
-        var resPt = new Point(ex, ey);
+        var hullRing = PolygonOps2d.ConvexHull(localPoly.Outer);
+        var hull = hullRing.Length >= 3 ? new Polygon2d(hullRing, null, normalizeOrientation: true) : null;
+        var resPt = new Vec2d(ex, ey);
         // Точка приложения равнодействующей должна лежать внутри выпуклой оболочки подошвы (с малым допуском).
-        if (!hull.Covers(resPt) && hull.Distance(resPt) > 1e-7)
+        if (hull is null || (!hull.Covers(resPt) && hull.DistanceTo(resPt) > 1e-7))
         {
             return new ContactPlaneSolution(
                 outerRing, holes, props.Area, xc, yc,
@@ -203,15 +256,14 @@ public static class PolygonMoments
         double cVal = p0;
         double aVal = gx;
         double bVal = gy;
-        var env = localPoly.EnvelopeInternal;
-        double span = Math.Max(1.0, Math.Sqrt(env.Width * env.Width + env.Height * env.Height));
+        double span = Math.Max(1.0, localPoly.Bounds.Diameter);
 
         bool converged = false;
-        Polygon? activeLocal = null;
+        Polygon2d? activeLocal = null;
 
         for (int iter = 0; iter < 40; iter++)
         {
-            var clipped = ClipHalfPlane(localPoly, cVal, aVal, bVal, span);
+            var clipped = ClipHalfPlane(localPoly, cVal, aVal, bVal);
             if (clipped is null || clipped.Area <= 1e-12)
                 break;
 
@@ -247,7 +299,7 @@ public static class PolygonMoments
                 double nc = cVal + step * dc;
                 double na = aVal + step * da;
                 double nb = bVal + step * db;
-                var testClip = ClipHalfPlane(localPoly, nc, na, nb, span);
+                var testClip = ClipHalfPlane(localPoly, nc, na, nb);
                 if (testClip is not null && testClip.Area > 1e-12)
                 {
                     ComputeLocalOriginMoments(testClip, out double ta, out double tsx, out double tsy, out double tixx, out double tiyy, out double tixy);
@@ -281,7 +333,7 @@ public static class PolygonMoments
                 HasPartialLiftOff: true, IsOverturning: true);
         }
 
-        var actOuter = ToGlobalRing(activeLocal.ExteriorRing, xc, yc);
+        var actOuter = ToGlobalRing(activeLocal.Outer, xc, yc);
         var actHoles = activeLocal.Holes.Select(h => ToGlobalRing(h, xc, yc)).ToArray();
         var actProps = Compute(actOuter, actHoles);
         // Переходим от локального центра (xc, yc) к центру тяжести активной зоны (actXc, actYc).
@@ -335,81 +387,56 @@ public static class PolygonMoments
         }
     }
 
-    static Polygon? BuildNtsPolygon(Point2d[] outer, Point2d[][] holes, double ox, double oy)
+    static Polygon2d? BuildShiftedPolygon(Point2d[] outer, Point2d[][] holes, double ox, double oy)
     {
         if (outer.Length < 3) return null;
-        var ext = ToLinearRing(outer, ox, oy);
-        var inner = holes.Where(h => h.Length >= 3).Select(h => ToLinearRing(h, ox, oy)).ToArray();
-        var poly = new Polygon(ext, inner);
-        if (poly.IsValid) return poly;
-        return GeometryFixer.Fix(poly) as Polygon;
+        var ext = new Vec2d[outer.Length];
+        for (int i = 0; i < outer.Length; i++) ext[i] = new Vec2d(outer[i].X - ox, outer[i].Y - oy);
+        var inner = holes
+            .Where(h => h.Length >= 3)
+            .Select(h =>
+            {
+                var arr = new Vec2d[h.Length];
+                for (int i = 0; i < h.Length; i++) arr[i] = new Vec2d(h[i].X - ox, h[i].Y - oy);
+                return arr;
+            })
+            .ToArray();
+        return BuildLocalPolygon(ext, inner);
     }
 
-    static LinearRing ToLinearRing(IReadOnlyList<Point2d> pts, double ox, double oy)
+    static Polygon2d? BuildLocalPolygon(Vec2d[] ext, Vec2d[][] inner)
     {
-        var coords = new List<Coordinate>(pts.Count + 1);
-        foreach (var p in pts)
-            coords.Add(new Coordinate(p.X - ox, p.Y - oy));
-        if (!coords[0].Equals2D(coords[^1]))
-            coords.Add(coords[0]);
-        return new LinearRing(coords.ToArray());
+        var poly = new Polygon2d(ext, inner, normalizeOrientation: true);
+        if (poly.IsValid()) return poly;
+        return PolygonBoolean2d.FixPolygon(poly);
     }
 
-    static Point2d[] ToGlobalRing(LineString ring, double ox, double oy) =>
-        ring.Coordinates.SkipLast(1).Select(c => new Point2d(ox + c.X, oy + c.Y)).ToArray();
+    static Point2d[] ToGlobalRing(Vec2d[] ring, double ox, double oy)
+    {
+        var res = new Point2d[ring.Length];
+        for (int i = 0; i < ring.Length; i++) res[i] = new Point2d(ox + ring[i].X, oy + ring[i].Y);
+        return res;
+    }
 
-    static Polygon? ClipHalfPlane(Polygon poly, double c, double a, double b, double span)
+    static Polygon2d? ClipHalfPlane(Polygon2d poly, double c, double a, double b)
     {
         double norm = Math.Sqrt(a * a + b * b);
         if (norm < 1e-14)
             return c >= 0.0 ? poly : null;
 
-        double nx = a / norm;
-        double ny = b / norm;
-        double tx = -ny;
-        double ty = nx;
-        // Точка на нейтральной прямой a*x + b*y + c = 0.
-        double x0 = -c * nx / norm;
-        double y0 = -c * ny / norm;
-        double big = Math.Max(100.0, span * 50.0);
-
-        var coords = new[]
-        {
-            new Coordinate(x0 - tx * big, y0 - ty * big),
-            new Coordinate(x0 + tx * big, y0 + ty * big),
-            new Coordinate(x0 + tx * big + nx * big, y0 + ty * big + ny * big),
-            new Coordinate(x0 - tx * big + nx * big, y0 - ty * big + ny * big),
-            new Coordinate(x0 - tx * big, y0 - ty * big)
-        };
-        var halfPlane = new Polygon(new LinearRing(coords));
-
-        NetTopologySuite.Geometries.Geometry inter;
-        try
-        {
-            inter = OverlayNGRobust.Overlay(poly, halfPlane, SpatialFunction.Intersection);
-        }
-        catch (TopologyException)
-        {
-            inter = OverlayNG.Overlay(poly, halfPlane, SpatialFunction.Intersection, Precision);
-        }
-
-        if (inter is Polygon p && !p.IsEmpty)
-            return p;
-        if (inter is MultiPolygon mp && !mp.IsEmpty)
-        {
-            Polygon? largest = null;
-            for (int i = 0; i < mp.NumGeometries; i++)
-            {
-                if (mp.GetGeometryN(i) is Polygon candidate && (largest is null || candidate.Area > largest.Area))
-                    largest = candidate;
-            }
-            return largest;
-        }
-        return null;
+        // Условие a*x + b*y + c >= 0  ⇔  (a/norm)*x + (b/norm)*y >= -c/norm
+        var hp = new HalfPlane2d(a / norm, b / norm, -c / norm);
+        var pieces = PolygonClip2d.ClipByHalfPlane(poly, hp, tol: 1e-10, minArea: 1e-12);
+        if (pieces.Count == 0) return null;
+        if (pieces.Count == 1) return pieces[0];
+        Polygon2d? largest = null;
+        foreach (var p in pieces)
+            if (largest is null || p.Area > largest.Area) largest = p;
+        return largest;
     }
 
     static void ComputeLocalOriginMoments(
-        Polygon localPoly,
+        Polygon2d localPoly,
         out double area,
         out double sx,
         out double sy,
@@ -417,12 +444,10 @@ public static class PolygonMoments
         out double iyy,
         out double ixy)
     {
-        var ext = localPoly.ExteriorRing.Coordinates.SkipLast(1).Select(c => new Point2d(c.X, c.Y)).ToArray();
-        AccumulateRing(ext, 0, 0, +1.0, out area, out sx, out sy, out ixx, out iyy, out ixy);
+        AccumulateRingVec(localPoly.Outer, +1.0, out area, out sx, out sy, out ixx, out iyy, out ixy);
         foreach (var hole in localPoly.Holes)
         {
-            var h = hole.Coordinates.SkipLast(1).Select(c => new Point2d(c.X, c.Y)).ToArray();
-            AccumulateRing(h, 0, 0, -1.0, out double ha, out double hsx, out double hsy, out double hixx, out double hiyy, out double hixy);
+            AccumulateRingVec(hole, -1.0, out double ha, out double hsx, out double hsy, out double hixx, out double hiyy, out double hixy);
             area += ha;
             sx += hsx;
             sy += hsy;
