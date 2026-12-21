@@ -59,6 +59,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CSground", "CSground\CSgrou
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CSground.Tests", "CSground.Tests\CSground.Tests.csproj", "{0D57BA42-4A61-4EFD-9621-6C5EE27A47C9}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CSgeometry", "CSgeometry\CSgeometry.csproj", "{7455FA44-A99D-4C6C-BAB0-8ACC1FEF2138}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -393,6 +395,18 @@ Global
 		{0D57BA42-4A61-4EFD-9621-6C5EE27A47C9}.Release|x64.Build.0 = Release|Any CPU
 		{0D57BA42-4A61-4EFD-9621-6C5EE27A47C9}.Release|x86.ActiveCfg = Release|Any CPU
 		{0D57BA42-4A61-4EFD-9621-6C5EE27A47C9}.Release|x86.Build.0 = Release|Any CPU
+		{7455FA44-A99D-4C6C-BAB0-8ACC1FEF2138}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{7455FA44-A99D-4C6C-BAB0-8ACC1FEF2138}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{7455FA44-A99D-4C6C-BAB0-8ACC1FEF2138}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{7455FA44-A99D-4C6C-BAB0-8ACC1FEF2138}.Debug|x64.Build.0 = Debug|Any CPU
+		{7455FA44-A99D-4C6C-BAB0-8ACC1FEF2138}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{7455FA44-A99D-4C6C-BAB0-8ACC1FEF2138}.Debug|x86.Build.0 = Debug|Any CPU
+		{7455FA44-A99D-4C6C-BAB0-8ACC1FEF2138}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{7455FA44-A99D-4C6C-BAB0-8ACC1FEF2138}.Release|Any CPU.Build.0 = Release|Any CPU
+		{7455FA44-A99D-4C6C-BAB0-8ACC1FEF2138}.Release|x64.ActiveCfg = Release|Any CPU
+		{7455FA44-A99D-4C6C-BAB0-8ACC1FEF2138}.Release|x64.Build.0 = Release|Any CPU
+		{7455FA44-A99D-4C6C-BAB0-8ACC1FEF2138}.Release|x86.ActiveCfg = Release|Any CPU
+		{7455FA44-A99D-4C6C-BAB0-8ACC1FEF2138}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
