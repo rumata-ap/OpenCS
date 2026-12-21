@@ -1,25 +1,29 @@
+using CSgeometry;
 using CSground.Calculations.Sp22;
 using CSground.Geometry;
 using CSground.Loads;
-using NetTopologySuite.Geometries;
-using NetTopologySuite.Index.Strtree;
-using NetTopologySuite.Triangulate;
+using CSTriangulation.Ruppert;
 
 namespace OpenCS.Services.Ground;
 
 /// <summary>Согласованная сетка плиты и окружающего грунта. Отверстия в плите заполнены грунтом.</summary>
 internal static class PasternakMesh
 {
-    internal static Polygon PolygonOf(Point2d[] outer, Point2d[][] holes)
+    internal static Polygon2d PolygonOf(Point2d[] outer, Point2d[][] holes)
     {
-        static LinearRing Ring(Point2d[] p)
+        if (outer.Length < 3) throw new GroundInputException("GroundCalcGeometry");
+        var outVec = new Vec2d[outer.Length];
+        for (int i = 0; i < outer.Length; i++) outVec[i] = new Vec2d(outer[i].X, outer[i].Y);
+        var holeVecs = new Vec2d[holes.Length][];
+        for (int h = 0; h < holes.Length; h++)
         {
-            var coords = p.Select(t => new Coordinate(t.X, t.Y)).ToList();
-            if (!coords[0].Equals2D(coords[^1])) coords.Add(coords[0].Copy());
-            return new LinearRing(coords.ToArray());
+            var src = holes[h];
+            var dst = new Vec2d[src.Length];
+            for (int i = 0; i < src.Length; i++) dst[i] = new Vec2d(src[i].X, src[i].Y);
+            holeVecs[h] = dst;
         }
-        var shape = new Polygon(Ring(outer), holes.Select(Ring).ToArray());
-        if (!shape.IsValid || shape.Area <= 0) throw new GroundInputException("GroundCalcGeometry");
+        var shape = new Polygon2d(outVec, holeVecs, normalizeOrientation: true);
+        if (!shape.IsValid() || shape.Area <= 0) throw new GroundInputException("GroundCalcGeometry");
         return shape;
     }
 
@@ -38,169 +42,201 @@ internal static class PasternakMesh
             step = Math.Min(step * 1.22, Math.Max(step, scale * .55));
             if (values.Count > 2000) throw new GroundInputException("GroundCalcSize");
         }
+        values.Sort();
         return values.ToArray();
     }
 
-    internal static (double[][] Nodes, List<(int A, int B, int C, bool Plate)> Cells) Build(
-        Polygon plate, Envelope bounds, double step, double pad, double scale)
+    static Vec2 ToVec2(Vec2d v) => new(v.X, v.Y);
+
+    static void AddDenseRingSegments(CDT cdt, Vec2d[] ring, double step)
     {
-        var gf = plate.Factory;
+        int n = ring.Length;
+        for (int i = 0; i < n; i++)
+        {
+            var a = ring[i];
+            var b = ring[(i + 1) % n];
+            double len = a.DistanceTo(b);
+            int segs = Math.Max(1, (int)Math.Ceiling(len / step));
+            var prev = ToVec2(a);
+            for (int k = 1; k <= segs; k++)
+            {
+                var next = k == segs
+                    ? ToVec2(b)
+                    : new Vec2(a.X + (b.X - a.X) * k / segs, a.Y + (b.Y - a.Y) * k / segs);
+                cdt.AddSegment(prev, next);
+                prev = next;
+            }
+        }
+    }
+
+    static Vec2[] DensifyRing(Vec2d[] ring, double step)
+    {
+        var dense = new List<Vec2>(ring.Length * 2);
+        int n = ring.Length;
+        for (int i = 0; i < n; i++)
+        {
+            var a = ring[i];
+            var b = ring[(i + 1) % n];
+            int segs = Math.Max(1, (int)Math.Ceiling(a.DistanceTo(b) / step));
+            for (int k = 0; k < segs; k++)
+                dense.Add(new Vec2(a.X + (b.X - a.X) * k / segs, a.Y + (b.Y - a.Y) * k / segs));
+        }
+        return dense.ToArray();
+    }
+
+    internal static (double[][] Nodes, List<(int A, int B, int C, bool Plate)> Cells) Build(
+        Polygon2d plate, Bounds2d bounds, double step, double pad, double scale)
+    {
         var xs = Axis(bounds.MinX, bounds.MaxX, step, pad, scale);
         var ys = Axis(bounds.MinY, bounds.MaxY, step, pad, scale);
         if ((long)xs.Length * ys.Length > 120000) throw new GroundInputException("GroundCalcSize");
-        var sites = new List<Coordinate>();
-        var boundary = plate.Boundary;
-        var lines = new List<LineString>();
-        for (int r = 0; r < boundary.NumGeometries; r++)
-        {
-            var coords = boundary.GetGeometryN(r).Coordinates;
-            var dense = new List<Coordinate>();
-            for (int j = 1; j < coords.Length; j++)
-            {
-                var a = coords[j - 1]; var b = coords[j];
-                int n = (int)Math.Ceiling(a.Distance(b) / step);
-                for (int k = 0; k < n; k++) dense.Add(new(a.X + (b.X - a.X) * k / n, a.Y + (b.Y - a.Y) * k / n));
-            }
-            dense.Add(dense[0].Copy());
-            lines.Add(gf.CreateLineString(dense.ToArray()));
-        }
-        var buffer = NetTopologySuite.Geometries.Prepared.PreparedGeometryFactory.Prepare(boundary.Buffer(.22 * step));
+
+        var cdt = new CDT();
+        // Внешний прямоугольник области грунта (гарантирует выпуклое замыкание и точное покрытие отступа).
+        double xMin = xs[0], xMax = xs[^1], yMin = ys[0], yMax = ys[^1];
+        cdt.SetOuter([new(xMin, yMin), new(xMax, yMin), new(xMax, yMax), new(xMin, yMax)]);
+
+        // Внутренние ограничения — границы плиты и отверстий (отверстия остаются заполненными грунтом).
+        AddDenseRingSegments(cdt, plate.Outer, step);
+        foreach (var hole in plate.Holes)
+            AddDenseRingSegments(cdt, hole, step);
+
+        double minDist = 0.22 * step;
         foreach (double x in xs)
+        {
             foreach (double y in ys)
             {
-                var c = new Coordinate(x, y);
-                if (!buffer.Covers(gf.CreatePoint(c))) sites.Add(c);
+                var p = new Vec2d(x, y);
+                if (plate.DistanceToBoundary(p) > minDist)
+                    cdt.AddPoint(new Vec2(x, y));
             }
-        var builder = new ConformingDelaunayTriangulationBuilder
-        {
-            Constraints = gf.CreateMultiLineString(lines.ToArray()),
-            Tolerance = step * 1e-8
-        };
-        builder.SetSites(gf.CreateMultiPointFromCoords(sites.ToArray()));
-        var triangles = builder.GetTriangles(gf);
-        var prepared = NetTopologySuite.Geometries.Prepared.PreparedGeometryFactory.Prepare(plate);
-        var lookup = new Dictionary<(double, double), int>();
-        var nodes = new List<double[]>();
-        int Id(Coordinate c)
-        {
-            if (lookup.TryGetValue((c.X, c.Y), out int id)) return id;
-            lookup[(c.X, c.Y)] = id = nodes.Count;
-            nodes.Add([c.X, c.Y, 0]);
-            return id;
         }
-        var cells = new List<(int, int, int, bool)>();
+
+        var mesh = cdt.Build();
+        var (verts, tris) = mesh.Export();
+
+        var nodes = new double[verts.Length][];
+        for (int i = 0; i < verts.Length; i++)
+            nodes[i] = [verts[i].X, verts[i].Y, 0];
+
+        var cells = new List<(int A, int B, int C, bool Plate)>(tris.Length);
         double covered = 0;
-        for (int i = 0; i < triangles.NumGeometries; i++)
+        foreach (var (a, b, c) in tris)
         {
-            var t = triangles.GetGeometryN(i);
-            var p = t.Coordinates;
-            bool inside = prepared.Covers(t.Centroid);
-            if (inside) covered += t.Area;
-            cells.Add((Id(p[0]), Id(p[1]), Id(p[2]), inside));
+            var va = verts[a]; var vb = verts[b]; var vc = verts[c];
+            double area2 = (vb.X - va.X) * (vc.Y - va.Y) - (vb.Y - va.Y) * (vc.X - va.X);
+            if (Math.Abs(area2) <= 1e-18) continue;
+            var centroid = new Vec2d((va.X + vb.X + vc.X) / 3.0, (va.Y + vb.Y + vc.Y) / 3.0);
+            bool inside = plate.Bounds.Contains(centroid) && plate.Covers(centroid);
+            if (inside) covered += 0.5 * Math.Abs(area2);
+            cells.Add(area2 > 0 ? (a, b, c, inside) : (a, c, b, inside));
         }
-        if (Math.Abs(covered - plate.Area) > 1e-6 * plate.Area) throw new GroundInputException("GroundCalcGeometry");
-        return (nodes.ToArray(), cells);
+
+        if (Math.Abs(covered - plate.Area) > 1e-6 * plate.Area)
+            throw new GroundInputException("GroundCalcGeometry");
+        return (nodes, cells);
     }
 
     /// <summary>Триангуляция строго внутри контура плиты без законтурной области (для алгоритма Шварца / КРОСС при C₂ = 0).</summary>
     internal static (double[][] Nodes, List<(int A, int B, int C, bool Plate)> Cells) BuildPlateOnly(
-        Polygon plate, double step)
+        Polygon2d plate, double step)
     {
-        var gf = plate.Factory;
-        var env = plate.EnvelopeInternal;
+        var env = plate.Bounds;
         int nx = (int)Math.Ceiling(env.Width / step);
         int ny = (int)Math.Ceiling(env.Height / step);
         if (nx > 1500 || ny > 1500 || (long)(nx + 1) * (ny + 1) > 120000)
             throw new GroundInputException("GroundCalcSize");
 
-        var boundary = plate.Boundary;
-        var lines = new List<LineString>();
-        for (int r = 0; r < boundary.NumGeometries; r++)
-        {
-            var coords = boundary.GetGeometryN(r).Coordinates;
-            var dense = new List<Coordinate>();
-            for (int j = 1; j < coords.Length; j++)
-            {
-                var a = coords[j - 1]; var b = coords[j];
-                int n = Math.Max(1, (int)Math.Ceiling(a.Distance(b) / step));
-                for (int k = 0; k < n; k++) dense.Add(new(a.X + (b.X - a.X) * k / n, a.Y + (b.Y - a.Y) * k / n));
-            }
-            dense.Add(dense[0].Copy());
-            lines.Add(gf.CreateLineString(dense.ToArray()));
-        }
+        var cdt = new CDT();
+        cdt.SetOuter(DensifyRing(plate.Outer, step));
+        foreach (var hole in plate.Holes)
+            cdt.AddHole(DensifyRing(hole, step));
 
-        var preparedPlate = NetTopologySuite.Geometries.Prepared.PreparedGeometryFactory.Prepare(plate);
-        var buffer = NetTopologySuite.Geometries.Prepared.PreparedGeometryFactory.Prepare(boundary.Buffer(.22 * step));
-        var sites = new List<Coordinate>();
+        double minDist = 0.22 * step;
         for (int ix = 0; ix <= nx; ix++)
         {
             double x = env.MinX + env.Width * ix / Math.Max(1, nx);
             for (int iy = 0; iy <= ny; iy++)
             {
                 double y = env.MinY + env.Height * iy / Math.Max(1, ny);
-                var pt = gf.CreatePoint(new Coordinate(x, y));
-                if (preparedPlate.Covers(pt) && !buffer.Covers(pt))
-                    sites.Add(new Coordinate(x, y));
+                var pt = new Vec2d(x, y);
+                if (plate.Covers(pt) && plate.DistanceToBoundary(pt) > minDist)
+                    cdt.AddPoint(new Vec2(x, y));
             }
         }
 
-        var builder = new ConformingDelaunayTriangulationBuilder
+        var mesh = cdt.Build();
+        var (verts, tris) = mesh.Export();
+
+        var nodes = new double[verts.Length][];
+        for (int i = 0; i < verts.Length; i++)
+            nodes[i] = [verts[i].X, verts[i].Y, 0];
+
+        var cells = new List<(int A, int B, int C, bool Plate)>(tris.Length);
+        double covered = 0;
+        foreach (var (a, b, c) in tris)
         {
-            Constraints = gf.CreateMultiLineString(lines.ToArray()),
-            Tolerance = step * 1e-8
-        };
-        if (sites.Count > 0)
-            builder.SetSites(gf.CreateMultiPointFromCoords(sites.ToArray()));
-        var triangles = builder.GetTriangles(gf);
-        var lookup = new Dictionary<(double, double), int>();
-        var nodes = new List<double[]>();
-        int Id(Coordinate c)
-        {
-            if (lookup.TryGetValue((c.X, c.Y), out int id)) return id;
-            lookup[(c.X, c.Y)] = id = nodes.Count;
-            nodes.Add([c.X, c.Y, 0]);
-            return id;
+            var va = verts[a]; var vb = verts[b]; var vc = verts[c];
+            double area2 = (vb.X - va.X) * (vc.Y - va.Y) - (vb.Y - va.Y) * (vc.X - va.X);
+            if (Math.Abs(area2) <= 1e-18) continue;
+            var centroid = new Vec2d((va.X + vb.X + vc.X) / 3.0, (va.Y + vb.Y + vc.Y) / 3.0);
+            if (!plate.Covers(centroid)) continue;
+            covered += 0.5 * Math.Abs(area2);
+            cells.Add(area2 > 0 ? (a, b, c, true) : (a, c, b, true));
         }
 
-        var cells = new List<(int, int, int, bool)>();
-        double covered = 0;
-        for (int i = 0; i < triangles.NumGeometries; i++)
-        {
-            var t = triangles.GetGeometryN(i);
-            if (!preparedPlate.Covers(t.Centroid)) continue;
-            var p = t.Coordinates;
-            covered += t.Area;
-            cells.Add((Id(p[0]), Id(p[1]), Id(p[2]), true));
-        }
         if (cells.Count == 0 || Math.Abs(covered - plate.Area) > 1e-6 * plate.Area)
             throw new GroundInputException("GroundCalcGeometry");
-        return (nodes.ToArray(), cells);
+        return (nodes, cells);
     }
 
     /// <summary>Согласованные силы от линейных эпюр на пересечениях с КЭ. Интегрируются и сила, и первые моменты.</summary>
     internal static double[] Forces(double[][] nodes, IEnumerable<(int A, int B, int C, bool Plate)> cells,
         IReadOnlyList<ContactPressurePatch> patches)
     {
-        var tree = new STRtree<(Polygon, ContactPressurePatch)>();
+        var tree = new SpatialIndex2d<(Polygon2d Polygon, ContactPressurePatch Patch)>();
         foreach (var p in patches)
         {
             var polygon = PolygonOf(p.OuterRing, p.Holes);
-            tree.Insert(polygon.EnvelopeInternal, (polygon, p));
+            tree.Insert(polygon.Bounds, (polygon, p));
         }
+        tree.Build();
+
         var f = new double[nodes.Length];
-        Coordinate Coord(int i) => new(nodes[i][0], nodes[i][1]);
-        static Point2d[] Ring(LineString ring) => ring.Coordinates.Select(t => new Point2d(t.X, t.Y)).ToArray();
+        static Point2d[] ToPoints(Vec2d[] ring)
+        {
+            var pts = new Point2d[ring.Length];
+            for (int i = 0; i < ring.Length; i++) pts[i] = new Point2d(ring[i].X, ring[i].Y);
+            return pts;
+        }
+
         foreach (var (a, b, c, _) in cells)
         {
-            var tri = new Polygon(new LinearRing([Coord(a), Coord(b), Coord(c), Coord(a)]));
-            foreach (var (polygon, patch) in tree.Query(tri.EnvelopeInternal))
+            var va = new Vec2d(nodes[a][0], nodes[a][1]);
+            var vb = new Vec2d(nodes[b][0], nodes[b][1]);
+            var vc = new Vec2d(nodes[c][0], nodes[c][1]);
+            var triBounds = Bounds2d.FromPoint(va).ExpandToInclude(vb).ExpandToInclude(vc);
+            var candidates = tree.Query(triBounds);
+            if (candidates.Count == 0) continue;
+
+            Vec2d[] triRing = [va, vb, vc];
+            Polygon2d? triPoly = null;
+
+            foreach (var (polygon, patch) in candidates)
             {
-                var cut = polygon.Covers(tri) ? tri : polygon.Intersection(tri);
-                for (int j = 0; j < cut.NumGeometries; j++)
+                if (!triBounds.Intersects(polygon.Bounds)) continue;
+                MultiPolygon2d cut;
+                triPoly ??= new Polygon2d(triRing, null, normalizeOrientation: true);
+                if (polygon.Covers(triPoly))
+                    cut = new MultiPolygon2d([triPoly]);
+                else
+                    cut = PolygonClip2d.ClipByConvex(polygon, triRing, tol: 1e-10, minArea: 1e-14);
+
+                foreach (var part in cut.Polygons)
                 {
-                    if (cut.GetGeometryN(j) is not Polygon part || part.Area <= 1e-14) continue;
-                    var m = PolygonMoments.Compute(Ring(part.ExteriorRing),
-                        Enumerable.Range(0, part.NumInteriorRings).Select(k => Ring(part.GetInteriorRingN(k))).ToArray());
+                    if (part.Area <= 1e-14) continue;
+                    var holes = part.Holes.Length == 0 ? [] : part.Holes.Select(ToPoints).ToArray();
+                    var m = PolygonMoments.Compute(ToPoints(part.Outer), holes);
                     double force = m.Area * patch.EvaluatePressureAt(m.CentroidX, m.CentroidY);
                     double sx = m.Iyy * patch.GradientX + m.Ixy * patch.GradientY;
                     double sy = m.Ixy * patch.GradientX + m.Ixx * patch.GradientY;
@@ -215,6 +251,7 @@ internal static class PasternakMesh
                 }
             }
         }
+
         double expected = patches.Sum(p => p.ForceN);
         if (Math.Abs(f.Sum() / 1000 - expected) > 1e-4 * Math.Max(1, Math.Abs(expected)))
             throw new GroundInputException("GroundCalcTransfer");

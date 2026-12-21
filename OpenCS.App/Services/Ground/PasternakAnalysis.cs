@@ -1,4 +1,5 @@
 using CSfea.Core;
+using CSgeometry;
 using CSground.Calculations.Sp22;
 using CSground.Calculations.Subgrade;
 using CSground.Domain;
@@ -6,7 +7,6 @@ using CSground.Formats.Sld;
 using CSground.Geometry;
 using CSground.Interpolation;
 using CSground.Loads;
-using NetTopologySuite.Geometries;
 
 namespace OpenCS.Services.Ground;
 
@@ -235,7 +235,7 @@ public static class PasternakAnalysis
         double[] freeSettlement,
         SoilTriangle[] soil,
         LinearLaminateResponse? section,
-        Polygon plate,
+        Polygon2d plate,
         double totalOwnForceKn,
         double padMeters,
         bool allowLiftOff)
@@ -306,7 +306,7 @@ public static class PasternakAnalysis
         var contour = SiteLoadFieldBuilder.ResolveShallowFootprint(f, SldMesh.Read(f), out var holes);
         if (contour.Length < 3) throw new GroundInputException("GroundCalcGeometry");
         var plate = PasternakMesh.PolygonOf(contour, holes);
-        var bounds = new Envelope(plate.EnvelopeInternal);
+        var bounds = plate.Bounds;
         var neighbors = site.AllPatches.Where(p => p.FoundationId != f.Id && Math.Abs(p.BaseElevationZ - fl) < 1e-5).ToArray();
         var otherLevels = site.AllPatches.Where(p => p.FoundationId != f.Id && Math.Abs(p.BaseElevationZ - fl) >= 1e-5).ToArray();
         var shifted = new BoussinesqStressField(otherLevels);
@@ -319,7 +319,7 @@ public static class PasternakAnalysis
 
         if (neighbors.Length > 0) warnings.Add("GroundCalcAdjacent");
         foreach (var p in neighbors)
-            foreach (var t in p.OuterRing) bounds.ExpandToInclude(t.X, t.Y);
+            foreach (var t in p.OuterRing) bounds = bounds.ExpandToInclude(t.X, t.Y);
         if (field.SourceKind == LoadFieldSourceKind.SldMeshElements) warnings.Add("GroundCalcEquivalent");
 
         var section = BuildPlateSection(f, settings, isTarget: true);
@@ -342,7 +342,7 @@ public static class PasternakAnalysis
             bed = (x, y) => ComputeLayeredModuli(geology(x, y), fl, depths!.Nearest(x, y).Hc, method);
         }
 
-        var env = plate.EnvelopeInternal;
+        var env = plate.Bounds;
         double minPlateSpan = Math.Min(env.Width, env.Height);
         double step = Math.Min(minPlateSpan / options.Grid, scale / 3);
         if (!(step > 0 && double.IsFinite(scale))) throw new GroundInputException("GroundCalcConstants");

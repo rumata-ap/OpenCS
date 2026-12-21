@@ -1,4 +1,5 @@
 using CSfea.Core;
+using CSgeometry;
 using CSground.Calculations.Sp22;
 using CSground.Calculations.Subgrade;
 using CSground.Domain;
@@ -6,8 +7,6 @@ using CSground.Formats.Sld;
 using CSground.Geometry;
 using CSground.Interpolation;
 using CSground.Loads;
-using NetTopologySuite.Geometries;
-using NetTopologySuite.Index.Strtree;
 
 namespace OpenCS.Services.Ground;
 
@@ -21,8 +20,8 @@ public static class PasternakSiteSolver
         public required GroundStructure Structure { get; init; }
         public required IReadOnlyList<GroundPlanningVertex> Planning { get; init; }
         public required double Fl { get; init; }
-        public required Polygon Plate { get; init; }
-        public required Envelope Bounds { get; init; }
+        public required Polygon2d Plate { get; init; }
+        public required Bounds2d Bounds { get; init; }
         public required double MinPlateSpan { get; init; }
         public required LinearLaminateResponse? Section { get; init; }
         public required IReadOnlyList<ContactPressurePatch> InitialOwnPatches { get; init; }
@@ -54,9 +53,9 @@ public static class PasternakSiteSolver
     }
 
     static (double WpMm, double W0Mm, bool InContact) SamplePlateAt(PasternakReport rep,
-        STRtree<PasternakCell> triTree, double x, double y)
+        SpatialIndex2d<PasternakCell> triTree, double x, double y)
     {
-        var env = new Envelope(x - 1e-6, x + 1e-6, y - 1e-6, y + 1e-6);
+        var env = new Bounds2d(x - 1e-6, y - 1e-6, x + 1e-6, y + 1e-6);
         foreach (var cell in triTree.Query(env))
         {
             var a = rep.Nodes[cell.A]; var b = rep.Nodes[cell.B]; var c = rep.Nodes[cell.C];
@@ -89,17 +88,19 @@ public static class PasternakSiteSolver
         return (best.PlateWmm ?? best.Wmm, best.BackgroundMm, best.InContact);
     }
 
-    static STRtree<PasternakCell> BuildPlateTriTree(PasternakReport rep)
+    static SpatialIndex2d<PasternakCell> BuildPlateTriTree(PasternakReport rep)
     {
-        var tree = new STRtree<PasternakCell>();
+        var tree = new SpatialIndex2d<PasternakCell>();
         foreach (var cell in rep.Cells)
         {
             if (!cell.Plate) continue;
             var a = rep.Nodes[cell.A]; var b = rep.Nodes[cell.B]; var c = rep.Nodes[cell.C];
-            var env = new Envelope(a.X, b.X, a.Y, b.Y);
-            env.ExpandToInclude(c.X, c.Y);
+            var env = Bounds2d.FromPoint(new Vec2d(a.X, a.Y))
+                .ExpandToInclude(b.X, b.Y)
+                .ExpandToInclude(c.X, c.Y);
             tree.Insert(env, cell);
         }
+        tree.Build();
         return tree;
     }
 
@@ -294,11 +295,11 @@ public static class PasternakSiteSolver
             var contour = SiteLoadFieldBuilder.ResolveShallowFootprint(f, SldMesh.Read(f), out var holes);
             if (contour.Length < 3) throw new GroundInputException("GroundCalcGeometry");
             var plate = PasternakMesh.PolygonOf(contour, holes);
-            var bounds = new Envelope(plate.EnvelopeInternal);
+            var bounds = plate.Bounds;
             var sameLevel = initialField.AllPatches.Where(p => p.FoundationId != f.Id && Math.Abs(p.BaseElevationZ - fl) < 1e-5).ToArray();
             var otherLevel = initialField.AllPatches.Where(p => p.FoundationId != f.Id && Math.Abs(p.BaseElevationZ - fl) >= 1e-5).ToArray();
             foreach (var p in sameLevel)
-                foreach (var pt in p.OuterRing) bounds.ExpandToInclude(pt.X, pt.Y);
+                foreach (var pt in p.OuterRing) bounds = bounds.ExpandToInclude(pt.X, pt.Y);
 
             participants.Add(new ParticipantState
             {
@@ -308,7 +309,7 @@ public static class PasternakSiteSolver
                 Fl = fl,
                 Plate = plate,
                 Bounds = bounds,
-                MinPlateSpan = Math.Min(plate.EnvelopeInternal.Width, plate.EnvelopeInternal.Height),
+                MinPlateSpan = Math.Min(plate.Bounds.Width, plate.Bounds.Height),
                 Section = PasternakAnalysis.BuildPlateSection(f, settings, isTarget: targetFoundationId == f.Id),
                 InitialOwnPatches = ff.Patches,
                 TotalOwnForceKn = ff.Summary.TotalForceN,
