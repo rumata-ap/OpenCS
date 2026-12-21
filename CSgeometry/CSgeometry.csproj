@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Чистое 2D-геометрическое ядро OpenCS: примитивы, предикаты, STR-индекс, отсечения, булевы операции и буферы. Без внешних зависимостей. -->
+  <PropertyGroup>
+    <TargetFramework>$(OpenCSTargetFramework)</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>CSgeometry</RootNamespace>
+  </PropertyGroup>
+
+</Project>

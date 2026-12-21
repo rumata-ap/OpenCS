@@ -1,4 +1,4 @@
-using NetTopologySuite.Geometries;
+using CSgeometry;
 
 namespace CSground.Domain;
 
@@ -52,20 +52,22 @@ public sealed class StructureVertex
     }
 
     /// <summary>Проверяет замыкание, отсутствие пересечений и положение отверстий внутри внешней границы.</summary>
-    public static Polygon? Boundary(IEnumerable<StructureVertex> vertices)
+    public static Polygon2d? Boundary(IEnumerable<StructureVertex> vertices)
     {
-        var rings = new List<LinearRing>();
+        var rings = new List<Vec2d[]>();
         foreach (var group in vertices.GroupBy(v => v.RingIndex).OrderBy(g => g.Key))
         {
             if (group.Key < 0 || (rings.Count == 0 && group.Key != 0)) return null;
-            var pts = group.Select(v => new Coordinate(v.X, v.Y)).ToList();
-            if (pts.Count < 3 || pts.Any(p => !p.IsValid)) return null;
-            if (!pts[0].Equals2D(pts[^1])) pts.Add(pts[0]);
-            if (pts.Count < 4) return null;
-            rings.Add(new LinearRing(pts.ToArray()));
+            var pts = group.Select(v => new Vec2d(v.X, v.Y)).ToList();
+            if (pts.Count < 3 || pts.Any(p => !p.IsFinite)) return null;
+            var open = PolygonOps2d.StripClosingDuplicate(pts);
+            if (open.Length < 3) return null;
+            rings.Add(open);
         }
         if (rings.Count == 0) return null;
-        var polygon = new Polygon(rings[0], rings.Skip(1).ToArray());
-        return polygon.IsValid && polygon.Area > 0 ? polygon : null;
+        var holes = rings.Count > 1 ? rings.Skip(1).ToArray() : [];
+        if (!Predicates2d.IsValidPolygon(rings[0], holes)) return null;
+        var polygon = new Polygon2d(rings[0], holes, normalizeOrientation: true);
+        return polygon.Area > 0 ? polygon : null;
     }
 }

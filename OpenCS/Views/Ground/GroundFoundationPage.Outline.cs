@@ -173,8 +173,8 @@ public partial class GroundFoundationPage
         _f.ContourJson = JsonSerializer.Serialize(_outline.Select(v => new[] { v.X, v.Y }));
         XBox.Text = polygon.Centroid.X.ToString(CultureInfo.InvariantCulture);
         YBox.Text = polygon.Centroid.Y.ToString(CultureInfo.InvariantCulture);
-        BBox.Text = polygon.EnvelopeInternal.Width.ToString(CultureInfo.InvariantCulture);
-        LBox.Text = polygon.EnvelopeInternal.Height.ToString(CultureInfo.InvariantCulture);
+        BBox.Text = polygon.Bounds.Width.ToString(CultureInfo.InvariantCulture);
+        LBox.Text = polygon.Bounds.Height.ToString(CultureInfo.InvariantCulture);
         AlfaBox.Text = "0";
         return true;
     }

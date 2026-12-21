@@ -11,6 +11,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\CSgeometry\CSgeometry.csproj" />
     <ProjectReference Include="..\CSmath\CSmath.csproj" />
     <ProjectReference Include="..\CSTriangulation\CSTriangulation.csproj" />
   </ItemGroup>

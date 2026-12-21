@@ -107,17 +107,18 @@ namespace CSTriangulation.Ruppert
       /// <summary>
       /// Проверяет, что p строго лежит на открытом отрезке (a,b), не совпадая с концами.
       /// </summary>
-      public static bool OnSegStrict(Vec2 p, Vec2 a, Vec2 b)
+      public static bool OnSegStrict(Vec2 p, Vec2 a, Vec2 b, double eps = Vec2.Eps * 100)
       {
          Vec2 seg = b - a;
          double sl2 = seg.Len2();
-         if (sl2 < Vec2.Eps * Vec2.Eps) return false;
+         if (sl2 <= eps * eps) return false;
          double sl = Math.Sqrt(sl2);
          double cross = Math.Abs((b.X - a.X) * (a.Y - p.Y) - (a.X - p.X) * (b.Y - a.Y));
-         if (cross / sl > Vec2.Eps * 100) return false;
+         if (cross / sl > eps) return false;
          Vec2 ap = p - a;
          double t = ap.Dot(seg) / sl2;
-         return Vec2.Eps * 100 < t && t < 1 - Vec2.Eps * 100;
+         double tEps = Math.Min(0.25, eps / sl);
+         return tEps < t && t < 1 - tEps;
       }
 
       /// <summary>
@@ -161,7 +162,7 @@ namespace CSTriangulation.Ruppert
             if ((yi > p.Y) != (yj > p.Y))
             {
                double xi = poly[i].X, xj = poly[j].X;
-               double xf = (xj - xi) * (p.Y - yi) / (yj - yi + 1e-30) + xi;
+               double xf = (xj - xi) * (p.Y - yi) / (yj - yi) + xi;
                if (p.X < xf) inside = !inside;
             }
             j = i;
