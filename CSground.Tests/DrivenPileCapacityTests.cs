@@ -6,6 +6,43 @@ namespace CSground.Tests;
 
 public sealed class DrivenPileCapacityTests
 {
+    [Fact]
+    public void LocalValuesTakePriorityOverIgeAndSurviveStructuralEdit()
+    {
+        var ige = new GroundIge { IL = 0.3, Ke = 0.9,
+            Sp24PropsJson = """{"SoilKind":4,"VoidRatioE0":0.65,"PlasticityPercent":5}""" };
+        ige.SetStructuralProps(20, 1);
+        var layer = new GroundBoreLayer();
+        Assert.Equal(new PileSoil(PileSoilKind.SandyLoam, null, 0.3, 0.65, 5), PileProfile.Resolve(ige, layer));
+        layer.PropsJson = """{"il":0.1,"Ke":0.7,"Ip":3}""";
+        Assert.Equal(new PileSoil(PileSoilKind.SandyLoam, null, 0.1, 0.7, 3), PileProfile.Resolve(ige, layer));
+    }
+
+    [Fact]
+    public void DoesNotGuessKindOrSilentlyIgnoreSpecialConditions()
+    {
+        var ige = new GroundIge();
+        var layer = new GroundBoreLayer();
+        Assert.Throws<ArgumentException>(() => PileProfile.Resolve(ige, layer));
+        ige.Sp24PropsJson = """{"SoilKind":1,"SandDensity":0,"OverrideR":1}""";
+        Assert.Throws<NotSupportedException>(() => PileProfile.Resolve(ige, layer));
+        ige.Sp24PropsJson = """{"SoilKind":1,"SandDensity":0}""";
+        Assert.Equal(Sand, PileProfile.Resolve(ige, layer));
+    }
+
+    [Fact]
+    public void TraceRetainsBothInterpolationAxes()
+    {
+        var soil = new PileSoil(PileSoilKind.Clay, IL: 0.35, VoidRatio: 0.7);
+        var r = DrivenPileResistance.Lookup(soil, 9, true);
+        var q = r.Interpolation;
+        Assert.Equal(0.5, q.ColumnFraction, 8);
+        Assert.Equal(2.0 / 3, q.DepthFraction, 8);
+        Assert.Equal((3300 + 2200) / 2.0, q.Row1);
+        Assert.Equal((3500 + 2400) / 2.0, q.Row2);
+        Assert.Equal(2750 + 200 * 2.0 / 3, r.TableKpa, 8);
+    }
+
     static readonly PileSoil Sand = new(PileSoilKind.MediumSand, PileSandDensity.Medium);
 
     [Fact]

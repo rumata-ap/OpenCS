@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using CSground.Domain;
+using CSground.Calculations.Sp24;
 using CSground.Normatives;
 using OpenCS.Services.Ground;
 using OpenCS.Utilites;
@@ -36,7 +37,7 @@ public partial class GroundIgesPage : UserControl
     }
 
     static double? ParseOpt(string? s) =>
-        double.TryParse((s ?? "").Trim().Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : null;
+        double.TryParse((s ?? "").Trim().Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && double.IsFinite(v) ? v : null;
 
     void Load(int? selectIgeId = null)
     {
@@ -55,6 +56,9 @@ public partial class GroundIgesPage : UserControl
         if (_sp24Current is null) return;
         var props = new GroundIgeSp24Props
         {
+            SoilKind = Sp24Kind.SelectedIndex > 0 ? (PileSoilKind)(Sp24Kind.SelectedIndex - 1) : null,
+            SandDensity = Sp24Density.SelectedIndex > 0 ? (PileSandDensity)(Sp24Density.SelectedIndex - 1) : null,
+            PlasticityPercent = ParseOpt(Sp24Ip.Text),
             ProportionalityK = ParseOpt(Sp24KBox.Text),
             VoidRatioE0 = ParseOpt(Sp24E0Box.Text),
             OverrideR = ParseOpt(Sp24RBox.Text),
@@ -77,6 +81,9 @@ public partial class GroundIgesPage : UserControl
         try { props = JsonSerializer.Deserialize<GroundIgeSp24Props>(_sp24Current.Sp24PropsJson) ?? new(); }
         catch { props = new(); }
 
+        Sp24Kind.SelectedIndex = (int?)props.SoilKind + 1 ?? 0;
+        Sp24Density.SelectedIndex = (int?)props.SandDensity + 1 ?? 0;
+        Sp24Ip.Text = props.PlasticityPercent?.ToString(CultureInfo.InvariantCulture) ?? "";
         Sp24KBox.Text = props.ProportionalityK?.ToString(CultureInfo.InvariantCulture) ?? "";
         Sp24E0Box.Text = props.VoidRatioE0?.ToString(CultureInfo.InvariantCulture) ?? "";
         Sp24RBox.Text = props.OverrideR?.ToString(CultureInfo.InvariantCulture) ?? "";

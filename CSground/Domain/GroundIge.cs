@@ -1,3 +1,4 @@
+using CSground.Calculations.Sp24;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -6,6 +7,9 @@ namespace CSground.Domain;
 /// <summary>Расширяемые свойства ИГЭ для расчётов свайных фундаментов по СП 24.13330 и структурной прочности (Федоровский–Безволев).</summary>
 public sealed class GroundIgeSp24Props
 {
+    public PileSoilKind? SoilKind { get; set; }
+    public PileSandDensity? SandDensity { get; set; }
+    public double? PlasticityPercent { get; set; }
     /// <summary>Коэффициент пропорциональности K (кН/м⁴) по Приложению В СП 24.</summary>
     public double? ProportionalityK { get; set; }
 

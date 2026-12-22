@@ -23,6 +23,29 @@
 
       <Expander DockPanel.Dock="Bottom" Header="{DynamicResource GroundLblSp24Props}" Margin="0,4,0,0">
          <WrapPanel Margin="6">
+            <StackPanel Margin="0,0,10,4">
+               <TextBlock Text="{DynamicResource Pile24Kind}" FontSize="11"/>
+               <ComboBox x:Name="Sp24Kind" MinWidth="155">
+                  <ComboBoxItem Content="{DynamicResource Pile24None}"/>
+                  <ComboBoxItem Content="{DynamicResource Pile24CoarseSand}"/>
+                  <ComboBoxItem Content="{DynamicResource Pile24MediumSand}"/>
+                  <ComboBoxItem Content="{DynamicResource Pile24FineSand}"/>
+                  <ComboBoxItem Content="{DynamicResource Pile24SiltySand}"/>
+                  <ComboBoxItem Content="{DynamicResource Pile24SandyLoam}"/>
+                  <ComboBoxItem Content="{DynamicResource Pile24Loam}"/>
+                  <ComboBoxItem Content="{DynamicResource Pile24Clay}"/>
+               </ComboBox>
+            </StackPanel>
+            <StackPanel Margin="0,0,10,4">
+               <TextBlock Text="{DynamicResource Pile24Density}" FontSize="11"/>
+               <ComboBox x:Name="Sp24Density" MinWidth="155">
+                  <ComboBoxItem Content="{DynamicResource Pile24None}"/>
+                  <ComboBoxItem Content="{DynamicResource Pile24Medium}"/>
+                  <ComboBoxItem Content="{DynamicResource Pile24DenseBySounding}"/>
+                  <ComboBoxItem Content="{DynamicResource Pile24DenseByOtherTests}"/>
+               </ComboBox>
+            </StackPanel>
+            <StackPanel Margin="0,0,10,4"><TextBlock Text="{DynamicResource Pile24Ip}" FontSize="11"/><TextBox x:Name="Sp24Ip" Width="90"/></StackPanel>
             <StackPanel Margin="0,0,10,4"><TextBlock Text="{DynamicResource GroundLblPropK}" FontSize="11"/><TextBox x:Name="Sp24KBox" Width="90"/></StackPanel>
             <StackPanel Margin="0,0,10,4"><TextBlock Text="{DynamicResource GroundLblVoidRatioE0}" FontSize="11"/><TextBox x:Name="Sp24E0Box" Width="90"/></StackPanel>
             <StackPanel Margin="0,0,10,4"><TextBlock Text="{DynamicResource GroundLblOverrideR}" FontSize="11"/><TextBox x:Name="Sp24RBox" Width="90"/></StackPanel>

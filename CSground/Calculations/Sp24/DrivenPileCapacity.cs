@@ -17,6 +17,7 @@ public sealed record DrivenPileResult(double AreaM2, double PerimeterM, double T
     int TipIgeId, double PenetrationM, PileResistance R, double TipKn,
     IReadOnlyList<PileShaftSlice> Slices, double LoadKn, double GammaN, double GammaCg)
 {
+    public double RequiredPenetrationM { get; init; }
     public double ShaftKn => Slices.Sum(x => x.ForceKn);
     public double FdKn => TipKn + ShaftKn;
     public double DemandKn => GammaN * LoadKn;
@@ -96,15 +97,15 @@ public static class DrivenPileCapacity
         {
             if (layer.Soil == null || !double.IsFinite(layer.BottomM) ||
                 layer.TopM != previous || layer.BottomM <= previous)
-                throw new ArgumentException(nameof(profile));
+                throw new ArgumentException(null, nameof(profile));
             if (layer.TopM <= tip && tip < layer.BottomM) bearing = layer;
             previous = layer.BottomM;
         }
-        if (bearing == null) throw new ArgumentException(nameof(profile));
+        if (bearing == null) throw new ArgumentException(null, nameof(profile));
         var soil = bearing.Soil.Effective();
         double minimum = soil.Kind == PileSoilKind.CoarseSand || soil.IsClayey && soil.IL <= 0.1 ? 0.5 : 1;
         double penetration = tip - Math.Max(contact, bearing.TopM);
-        if (penetration < minimum) throw new ArgumentException(nameof(penetration));
+        if (penetration < minimum) throw new ArgumentException(null, nameof(penetration));
         var r = DrivenPileResistance.Lookup(soil, tip, tip: true);
 
         var slices = new List<PileShaftSlice>();
@@ -124,7 +125,8 @@ public static class DrivenPileCapacity
         bool square = pile.SectionShape == GroundPileSectionShape.Square && a == b;
         double gammaCg = underColumn && square && loadKn > 600 ? 1.6 : 1.4;
         var result = new DrivenPileResult(area, perimeter, tip, bearing.IgeId, penetration,
-            r, area * r.Kpa, slices.AsReadOnly(), loadKn, gammaN, gammaCg);
+            r, area * r.Kpa, slices.AsReadOnly(), loadKn, gammaN, gammaCg)
+            { RequiredPenetrationM = minimum };
         if (!double.IsFinite(result.FdKn) || area <= 0 || !double.IsFinite(result.Utilization))
             throw new ArgumentOutOfRangeException(nameof(pile));
         return result;

@@ -37,9 +37,19 @@ public sealed record PileSoil(PileSoilKind Kind, PileSandDensity? Density = null
     }
 }
 
+/// <summary>Узлы таблицы и доли интерполяции по показателю текучести и глубине.</summary>
+public readonly record struct TableInterpolation(double Z1, double Z2, double Left1, double Right1,
+    double Left2, double Right2, double ColumnFraction, double DepthFraction)
+{
+    public double Row1 => Left1 + ColumnFraction * (Right1 - Left1);
+    public double Row2 => Left2 + ColumnFraction * (Right2 - Left2);
+    public double Value => Row1 + DepthFraction * (Row2 - Row1);
+}
+
 /// <summary>Табличное сопротивление до и после поправок, кПа.</summary>
 public readonly record struct PileResistance(double TableKpa, double Factor)
 {
+    public TableInterpolation Interpolation { get; init; }
     public double Kpa => TableKpa * Factor;
 }
 
@@ -116,10 +126,11 @@ internal static class DrivenPileResistance
                 _ => fine ? 1.75 : 1.6
             };
         }
-        return new(Interpolate(tip ? Tip : Shaft, depth, column), factor);
+        var interpolation = Interpolate(tip ? Tip : Shaft, depth, column);
+        return new(interpolation.Value, factor) { Interpolation = interpolation };
     }
 
-    static double Interpolate(double[,] table, double depth, double column)
+    static TableInterpolation Interpolate(double[,] table, double depth, double column)
     {
         if (!double.IsFinite(depth) || depth < table[0, 0] || depth > table[table.GetLength(0) - 1, 0])
             throw new ArgumentOutOfRangeException(nameof(depth));
@@ -127,8 +138,8 @@ internal static class DrivenPileResistance
         while (table[i, 0] < depth) i++;
         int j = (int)column;
         int next = (int)Math.Ceiling(column);
-        double Row(int row) => table[row, j] + (column - j) * (table[row, next] - table[row, j]);
         double t = (depth - table[i - 1, 0]) / (table[i, 0] - table[i - 1, 0]);
-        return Row(i - 1) + t * (Row(i) - Row(i - 1));
+        return new(table[i - 1, 0], table[i, 0], table[i - 1, j], table[i - 1, next],
+            table[i, j], table[i, next], column - j, t);
     }
 }
