@@ -1,0 +1,27 @@
+[package]
+name = "mini_fem_dwg_reader"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Experimental bounded DWG primitive reader for Mini FEM"
+
+[workspace]
+
+[features]
+fixture-check = []
+
+[[example]]
+name = "wasm_fixture"
+crate-type = ["cdylib"]
+required-features = ["fixture-check"]
+
+[profile.dev]
+debug = 0
+
+[profile.test]
+debug = 0
+
+[[example]]
+name = "scene_wasm"
+crate-type = ["cdylib"]
+required-features = ["fixture-check"]

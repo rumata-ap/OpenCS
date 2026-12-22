@@ -28,6 +28,20 @@ public partial class GroundSitePage : UserControl
     GroundSite? _site;
     GroundSiteBundle? _bundle;
 
+    void Survey_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var db = _vm.GroundDb;
+            var window = new SurveyWindow(db.GetSurvey(_siteId)) { Owner = Window.GetWindow(this) };
+            if (window.ShowDialog() != true || window.Result == null) return;
+            db.SetSurvey(_siteId, window.Result);
+            _vm.MarkDirty();
+            _vm.LogService.Info(Loc.S("GroundLblSaved"));
+        }
+        catch (Exception ex) { _vm.LogService.Error(ex.Message); }
+    }
+
     public GroundSitePage(AppViewModel vm, int siteId)
     {
         InitializeComponent();

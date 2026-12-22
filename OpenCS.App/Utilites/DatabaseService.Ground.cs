@@ -37,6 +37,24 @@ namespace OpenCS.Utilites
 
         #region ground_sites
 
+        public Services.Cad.SurveyDrawing? GetSurvey(int siteId)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "SELECT survey_json FROM ground_sites WHERE id=$id";
+            cmd.Parameters.AddWithValue("$id", siteId);
+            return cmd.ExecuteScalar() is string json
+                ? JsonSerializer.Deserialize<Services.Cad.SurveyDrawing>(json) : null;
+        }
+
+        public void SetSurvey(int siteId, Services.Cad.SurveyDrawing? drawing)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "UPDATE ground_sites SET survey_json=$data WHERE id=$id";
+            cmd.Parameters.AddWithValue("$id", siteId);
+            cmd.Parameters.AddWithValue("$data", drawing == null ? DBNull.Value : JsonSerializer.Serialize(drawing));
+            if (cmd.ExecuteNonQuery() != 1) throw new InvalidOperationException(Loc.S("GroundErrSiteNotFound"));
+        }
+
         public List<GroundSite> GetGroundSites()
         {
             var list = new List<GroundSite>();

@@ -2,6 +2,13 @@ namespace OpenCS.Utilites
 {
     public partial class DatabaseService
     {
+        /// <summary>Тексты топоплана площадки загружаются отдельно от перечня площадок.</summary>
+        void MigrateV113()
+        {
+            if (!ColumnExists("ground_sites", "survey_json"))
+                MigExec("ALTER TABLE ground_sites ADD COLUMN survey_json TEXT");
+        }
+
         /// <summary>Миграция v112: признак определяющего сочетания нагрузок для поля контактных давлений и взаимовлияния.</summary>
         void MigrateV112()
         {

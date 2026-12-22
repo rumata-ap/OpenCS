@@ -13,6 +13,7 @@
             <Separator/>
             <Button Style="{StaticResource GroundButton}" Content="{StaticResource GroundIconPlusBore}" ToolTip="{DynamicResource GroundAddBore}" Click="AddBore_Click"/>
             <Button Style="{StaticResource GroundButton}" Content="{StaticResource GroundIconPlusSection}" ToolTip="{DynamicResource GroundAddSection}" Click="AddSection_Click"/>
+            <Button Content="{DynamicResource SurveyTitle}" Click="Survey_Click" Padding="6,2"/>
          </ToolBar>
       </ToolBarTray>
 

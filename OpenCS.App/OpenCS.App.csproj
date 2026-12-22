@@ -51,4 +51,8 @@
     </Reference>
   </ItemGroup>
 
+  <ItemGroup>
+    <None Include="..\native\OpenCS.Dwg\win-x64\opencs_dwg.dll" Link="opencs_dwg.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="..\native\OpenCS.Dwg\dwg_reader\third_party\UNICODE-LICENSE.txt" Link="licenses\dwg-UNICODE-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

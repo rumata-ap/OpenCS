@@ -1,0 +1,314 @@
+[
+  {
+    "name": "Line-2000.dwg",
+    "url": "https://raw.githubusercontent.com/LibreDWG/libredwg/d21b25ed90f6abd066422ee5219159ab3ea4b167/test/test-data/2000/Line.dwg",
+    "sha256": "358fc09c7c27737ba3b500eac122caee4c83c270f5ccb8a9f7f8f3d4b763d937",
+    "bytes": 174005
+  },
+  {
+    "name": "Line.txt",
+    "url": "https://raw.githubusercontent.com/LibreDWG/libredwg/d21b25ed90f6abd066422ee5219159ab3ea4b167/test/test-data/2007/Line.txt",
+    "sha256": "ac575834c9a2e721579058be5de2185b73185a19ba220dce56c7db6bce88c239",
+    "bytes": 1082
+  },
+  {
+    "name": "Line.dxf",
+    "url": "https://raw.githubusercontent.com/LibreDWG/libredwg/d21b25ed90f6abd066422ee5219159ab3ea4b167/test/test-data/2007/Line.dxf",
+    "sha256": "5e5e75b41b4de51cd31a9f11e3174eb59d9363b4963b4b0431d3432d4ec38e73",
+    "bytes": 272462
+  },
+  {
+    "name": "example_2000.dwg",
+    "url": "https://raw.githubusercontent.com/LibreDWG/libredwg/d21b25ed90f6abd066422ee5219159ab3ea4b167/test/test-data/example_2000.dwg",
+    "sha256": "34574244d7556d1ef7b437443d9b3d1ad8662e1c669c42d80cff6a8a19799be9",
+    "bytes": 582572
+  },
+  {
+    "name": "example_2000.dxf",
+    "url": "https://raw.githubusercontent.com/LibreDWG/libredwg/d21b25ed90f6abd066422ee5219159ab3ea4b167/test/test-data/example_2000.dxf",
+    "sha256": "43284cbdddbeb8720a4895be73f493fc94e670909e76f5871fdcd87b25170597",
+    "bytes": 1387952
+  },
+  {
+    "name": "PolyLine2D.dwg",
+    "url": "https://raw.githubusercontent.com/LibreDWG/libredwg/d21b25ed90f6abd066422ee5219159ab3ea4b167/test/test-data/2000/PolyLine2D.dwg",
+    "sha256": "205fdde72c1d18259b072531a4f5aed45a664b9efb9b4638ad6162cd1825d15f",
+    "bytes": 113029
+  },
+  {
+    "name": "PolyLine2D.dxf",
+    "url": "https://raw.githubusercontent.com/LibreDWG/libredwg/d21b25ed90f6abd066422ee5219159ab3ea4b167/test/test-data/2000/PolyLine2D.dxf",
+    "sha256": "e74f03a383593ef96d5a349618390a393e8c5697e253014d4218fd40e3f37250",
+    "bytes": 200301
+  },
+  {
+    "name": "PolyLine3D.dwg",
+    "url": "https://raw.githubusercontent.com/LibreDWG/libredwg/d21b25ed90f6abd066422ee5219159ab3ea4b167/test/test-data/2000/PolyLine3D.dwg",
+    "sha256": "f51f4f65ba027bf1a001480d3c7b5bc5667960050081c67f9bb9c7bdbcfe815a",
+    "bytes": 179722
+  },
+  {
+    "name": "PolyLine3D.dxf",
+    "url": "https://raw.githubusercontent.com/LibreDWG/libredwg/d21b25ed90f6abd066422ee5219159ab3ea4b167/test/test-data/2000/PolyLine3D.dxf",
+    "sha256": "a869cf5e71afdf98ea1fdb261bfaf4d3e6a565dd3f387e6484ae40c024705fd2",
+    "bytes": 331300
+  },
+  {
+    "name": "Line-2004.dwg",
+    "url": "https://raw.githubusercontent.com/LibreDWG/libredwg/d21b25ed90f6abd066422ee5219159ab3ea4b167/test/test-data/2004/Line.dwg",
+    "sha256": "60c86e1d4f038a3f1755d15bd22710c34608900957af61282432e4719b730c24",
+    "bytes": 62118
+  },
+  {
+    "name": "Line-2010.dwg",
+    "url": "https://raw.githubusercontent.com/LibreDWG/libredwg/d21b25ed90f6abd066422ee5219159ab3ea4b167/test/test-data/2010/Line.dwg",
+    "sha256": "315729e57328ea09fc0e3530540294144fb1217922ca28ba076936bf52a9d0ec",
+    "bytes": 62664
+  },
+  {
+    "name": "Line-2013.dwg",
+    "url": "https://raw.githubusercontent.com/LibreDWG/libredwg/d21b25ed90f6abd066422ee5219159ab3ea4b167/test/test-data/2013/Line.dwg",
+    "sha256": "351a239cdae05894fe11863aabecfde171bd4d1758a3dd1c9868d8fe534fe6c1",
+    "bytes": 37961
+  },
+  {
+    "name": "Line-2018.dwg",
+    "url": "https://raw.githubusercontent.com/LibreDWG/libredwg/d21b25ed90f6abd066422ee5219159ab3ea4b167/test/test-data/2018/Line.dwg",
+    "sha256": "1f4edd4c11aaf28b3295fd69fa59376f9cb911c637aa47a6073408ecac4797a3",
+    "bytes": 27982
+  },
+  {
+    "name": "Arc-2018.dwg",
+    "url": "https://raw.githubusercontent.com/LibreDWG/libredwg/d21b25ed90f6abd066422ee5219159ab3ea4b167/test/test-data/2018/Arc.dwg",
+    "sha256": "22f3275c5cd7d2899068043b07b19eacabbc38b3bbd785b8cc02cdc5b824c2a1",
+    "bytes": 27822
+  },
+  {
+    "name": "Arc-2018.dxf",
+    "url": "https://raw.githubusercontent.com/LibreDWG/libredwg/d21b25ed90f6abd066422ee5219159ab3ea4b167/test/test-data/2007/Arc.dxf",
+    "sha256": "51f54b2e0e0cf67b9fb423b34c2c59c45ba12ebecc515504e218905ec06236c5",
+    "bytes": 271809
+  },
+  {
+    "name": "circle-2018.dwg",
+    "url": "https://raw.githubusercontent.com/LibreDWG/libredwg/d21b25ed90f6abd066422ee5219159ab3ea4b167/test/test-data/2018/circle.dwg",
+    "sha256": "003bbd8925ae17962814e31293a401655409a3576220922dea747ace928e1020",
+    "bytes": 27886
+  },
+  {
+    "name": "circle-2018.dxf",
+    "url": "https://raw.githubusercontent.com/LibreDWG/libredwg/d21b25ed90f6abd066422ee5219159ab3ea4b167/test/test-data/2007/circle.dxf",
+    "sha256": "965996b659a8287302cc72c2ddb70ed8b986a6e2d7dff4166da23c8d96e34a39",
+    "bytes": 275439
+  },
+  {
+    "name": "Polyline-2018.dwg",
+    "url": "https://raw.githubusercontent.com/LibreDWG/libredwg/d21b25ed90f6abd066422ee5219159ab3ea4b167/test/test-data/2018/Polyline.dwg",
+    "sha256": "999c517db6da368fa6d92c38c2d659593bcc3766451a05800556d39ffb2f15f8",
+    "bytes": 27691
+  },
+  {
+    "name": "Polyline-2018.dxf",
+    "url": "https://raw.githubusercontent.com/LibreDWG/libredwg/d21b25ed90f6abd066422ee5219159ab3ea4b167/test/test-data/2007/Polyline.dxf",
+    "sha256": "1583874360c485caeee32269cb0019c07329c6d21bcc4d0a4a201a6f68ca134a",
+    "bytes": 279848
+  },
+  {
+    "name": "Polygon-2018.dwg",
+    "url": "https://raw.githubusercontent.com/LibreDWG/libredwg/d21b25ed90f6abd066422ee5219159ab3ea4b167/test/test-data/2018/Polygon.dwg",
+    "sha256": "1ec17be949e20b4a9db88ac9192e1668935e3965b06943a108d6450728c66364",
+    "bytes": 27950
+  },
+  {
+    "name": "Polygon-2018.dxf",
+    "url": "https://raw.githubusercontent.com/LibreDWG/libredwg/d21b25ed90f6abd066422ee5219159ab3ea4b167/test/test-data/2007/Polygon.dxf",
+    "sha256": "50a914162a4da7411e8e8a0bb8c779cb1dbb74c5c89bf3689478746b757954dc",
+    "bytes": 272189
+  },
+  {
+    "name": "Dynblocks-2018.dwg",
+    "url": "https://raw.githubusercontent.com/LibreDWG/libredwg/d21b25ed90f6abd066422ee5219159ab3ea4b167/test/test-data/2018/Dynblocks.dwg",
+    "sha256": "95cc558d02a2596d13ce2a8da30e22c734a5fba7e0ba990fcf203955674c7f88",
+    "bytes": 2179277
+  },
+  {
+    "name": "Dynblocks-2018.dxf",
+    "url": "https://raw.githubusercontent.com/LibreDWG/libredwg/d21b25ed90f6abd066422ee5219159ab3ea4b167/test/test-data/2018/Dynblocks.dxf",
+    "sha256": "3320aac4a5b8128d58f9a7a28d013c6d06b1f7785d00884a7c952b58afdb13cc",
+    "bytes": 10308881
+  },
+  {
+    "name": "example-2018.dwg",
+    "url": "https://raw.githubusercontent.com/LibreDWG/libredwg/d21b25ed90f6abd066422ee5219159ab3ea4b167/test/test-data/example_2018.dwg",
+    "sha256": "7bc7721224003062b237845842b7a976e46771c37eba6833b9ed3712e7a5a65a",
+    "bytes": 149218
+  },
+  {
+    "name": "example-2018.dxf",
+    "url": "https://raw.githubusercontent.com/LibreDWG/libredwg/d21b25ed90f6abd066422ee5219159ab3ea4b167/test/test-data/example_2018.dxf",
+    "sha256": "e64b0cfb6e1587f9d2bb4387d59064efa5bc667cda9ecbc00313459b304bb997",
+    "bytes": 845818
+  },
+  {
+    "name": "Arc-2010.dwg",
+    "url": "https://raw.githubusercontent.com/LibreDWG/libredwg/d21b25ed90f6abd066422ee5219159ab3ea4b167/test/test-data/2010/Arc.dwg",
+    "sha256": "92f71737e697bac4c4e547f3cbc30e6c02bd29c8d83807784410d1299ec73826",
+    "bytes": 63276
+  },
+  {
+    "name": "circle-2010.dwg",
+    "url": "https://raw.githubusercontent.com/LibreDWG/libredwg/d21b25ed90f6abd066422ee5219159ab3ea4b167/test/test-data/2010/circle.dwg",
+    "sha256": "c1f4ec9a377ffbccdb024530ed82d16752deb5922639b0cc85cce14a2bc4de47",
+    "bytes": 64302
+  },
+  {
+    "name": "Polyline-2010.dwg",
+    "url": "https://raw.githubusercontent.com/LibreDWG/libredwg/d21b25ed90f6abd066422ee5219159ab3ea4b167/test/test-data/2010/Polyline.dwg",
+    "sha256": "b02fd1d77f7e14867de400c3a633e19f88322f9edce71a60fff8d8f8f5d89cc5",
+    "bytes": 63239
+  },
+  {
+    "name": "Polygon-2010.dwg",
+    "url": "https://raw.githubusercontent.com/LibreDWG/libredwg/d21b25ed90f6abd066422ee5219159ab3ea4b167/test/test-data/2010/Polygon.dwg",
+    "sha256": "59a714c8ec07bec1332bc98aae66abd717c9968f19474f00d8126ab14fa0e0bf",
+    "bytes": 62923
+  },
+  {
+    "name": "Arc-2013.dwg",
+    "url": "https://raw.githubusercontent.com/LibreDWG/libredwg/d21b25ed90f6abd066422ee5219159ab3ea4b167/test/test-data/2013/Arc.dwg",
+    "sha256": "dbeae61442f85490a6f32ebdd3afcb5a74f9c3421beb8bc7850f30d096554950",
+    "bytes": 36305
+  },
+  {
+    "name": "circle-2013.dwg",
+    "url": "https://raw.githubusercontent.com/LibreDWG/libredwg/d21b25ed90f6abd066422ee5219159ab3ea4b167/test/test-data/2013/circle.dwg",
+    "sha256": "e6b00316de1360f5bfd550aa8a2c3b9b25ec898b921a351ac044f56d96441d82",
+    "bytes": 30971
+  },
+  {
+    "name": "Polyline-2013.dwg",
+    "url": "https://raw.githubusercontent.com/LibreDWG/libredwg/d21b25ed90f6abd066422ee5219159ab3ea4b167/test/test-data/2013/Polyline.dwg",
+    "sha256": "9dd9152a053fceca8b339c2a6a892cef22505a4fbd3bf312dbbdd75f2f766f0f",
+    "bytes": 30782
+  },
+  {
+    "name": "Polygon-2013.dwg",
+    "url": "https://raw.githubusercontent.com/LibreDWG/libredwg/d21b25ed90f6abd066422ee5219159ab3ea4b167/test/test-data/2013/Polygon.dwg",
+    "sha256": "26cdadbdcd87df1489af232746307903c740ea6e6fe7efde8c777a47f8f77fbf",
+    "bytes": 32156
+  },
+  {
+    "name": "PolyLine3D-2010.dwg",
+    "url": "https://raw.githubusercontent.com/LibreDWG/libredwg/d21b25ed90f6abd066422ee5219159ab3ea4b167/test/test-data/2010/PolyLine3D.dwg",
+    "sha256": "3332aff86777e67148830999fe8dc1f98c2a671af988f302a381295cd52cb328",
+    "bytes": 63399
+  },
+  {
+    "name": "PolyLine3D-2013.dwg",
+    "url": "https://raw.githubusercontent.com/LibreDWG/libredwg/d21b25ed90f6abd066422ee5219159ab3ea4b167/test/test-data/2013/PolyLine3D.dwg",
+    "sha256": "5d9b4b33d9a1c9287d2ffe4d64ef98f91d17c05ae6b4eedfb2085739f741b178",
+    "bytes": 30939
+  },
+  {
+    "name": "PolyLine3D-2018.dwg",
+    "url": "https://raw.githubusercontent.com/LibreDWG/libredwg/d21b25ed90f6abd066422ee5219159ab3ea4b167/test/test-data/2018/PolyLine3D.dwg",
+    "sha256": "261c9ac42ee26b2cd27f12824cd2525f41ac4061ed47f21813b470ac7c373e6d",
+    "bytes": 27819
+  },
+  {
+    "name": "Line-2007.dwg",
+    "url": "https://raw.githubusercontent.com/LibreDWG/libredwg/d21b25ed90f6abd066422ee5219159ab3ea4b167/test/test-data/2007/Line.dwg",
+    "sha256": "75ed6e8ad65af25133def49823a33bb8754b6626881d5fa3d9ed5436c4645bde",
+    "bytes": 74880
+  },
+  {
+    "name": "Arc-2007.dwg",
+    "url": "https://raw.githubusercontent.com/LibreDWG/libredwg/d21b25ed90f6abd066422ee5219159ab3ea4b167/test/test-data/2007/Arc.dwg",
+    "sha256": "5e479da6db8e628d64f47d5ca92af0ce975bcda9d5f0b96da5eb1cb440186fd3",
+    "bytes": 75392
+  },
+  {
+    "name": "circle-2007.dwg",
+    "url": "https://raw.githubusercontent.com/LibreDWG/libredwg/d21b25ed90f6abd066422ee5219159ab3ea4b167/test/test-data/2007/circle.dwg",
+    "sha256": "2dbaacba3ec90eb1c81c4e8b31f98df649aa0e019524076131eedc5b375ad661",
+    "bytes": 77472
+  },
+  {
+    "name": "Polyline-2007.dwg",
+    "url": "https://raw.githubusercontent.com/LibreDWG/libredwg/d21b25ed90f6abd066422ee5219159ab3ea4b167/test/test-data/2007/Polyline.dwg",
+    "sha256": "0cee4f28f408329dbe5961d7ce0ba77a1dadb002896db2d9fb9f1e001d6279c3",
+    "bytes": 75936
+  },
+  {
+    "name": "Polygon-2007.dwg",
+    "url": "https://raw.githubusercontent.com/LibreDWG/libredwg/d21b25ed90f6abd066422ee5219159ab3ea4b167/test/test-data/2007/Polygon.dwg",
+    "sha256": "ca6f769a4e78fb36c628975dd73597825d13aad1f3638a09253913f8d38172b8",
+    "bytes": 75392
+  },
+  {
+    "name": "PolyLine3D-2007.dwg",
+    "url": "https://raw.githubusercontent.com/LibreDWG/libredwg/d21b25ed90f6abd066422ee5219159ab3ea4b167/test/test-data/2007/PolyLine3D.dwg",
+    "sha256": "4b01bdcd4e3f9e785828e0599264c0578260b52f9354444fb5a5826e05d3ba74",
+    "bytes": 75936
+  },
+  {
+    "name": "example-2007.dwg",
+    "url": "https://raw.githubusercontent.com/LibreDWG/libredwg/d21b25ed90f6abd066422ee5219159ab3ea4b167/test/test-data/example_2007.dwg",
+    "sha256": "fe2d27229f67ae801b64cc01b50d4f7cdf53770de3e23640be9c24a14de5bc12",
+    "bytes": 456000
+  },
+  {
+    "name": "example-2007.dxf",
+    "url": "https://raw.githubusercontent.com/LibreDWG/libredwg/d21b25ed90f6abd066422ee5219159ab3ea4b167/test/test-data/example_2007.dxf",
+    "sha256": "c51b813e30c5686090ee3fefb6a04cd5f75bcad4eec994ad6e17b3b19d129d43",
+    "bytes": 925472
+  },
+  {
+    "name": "Text-2010.dwg",
+    "url": "https://raw.githubusercontent.com/LibreDWG/libredwg/d21b25ed90f6abd066422ee5219159ab3ea4b167/test/test-data/2010/Text.dwg",
+    "sha256": "12b9fa57323b75230022fcc2ee892f345961ba3dec3577cba43bd5f37750810e",
+    "bytes": 62535
+  },
+  {
+    "name": "Text-2013.dwg",
+    "url": "https://raw.githubusercontent.com/LibreDWG/libredwg/d21b25ed90f6abd066422ee5219159ab3ea4b167/test/test-data/2013/Text.dwg",
+    "sha256": "5410979aab86bf912aa7018845e8723ed756d98c01d6008a223b0fd0b2072ebc",
+    "bytes": 31164
+  },
+  {
+    "name": "Ellipse-2010.dwg",
+    "url": "https://raw.githubusercontent.com/LibreDWG/libredwg/d21b25ed90f6abd066422ee5219159ab3ea4b167/test/test-data/2010/Ellipse.dwg",
+    "sha256": "fd89a9ee5e9b690dbd67100747399b4b29bf697127a616cf924daf959bed81fa",
+    "bytes": 63468
+  },
+  {
+    "name": "Ellipse-2013.dwg",
+    "url": "https://raw.githubusercontent.com/LibreDWG/libredwg/d21b25ed90f6abd066422ee5219159ab3ea4b167/test/test-data/2013/Ellipse.dwg",
+    "sha256": "5ba988ddcca91e915e2130e3b43509befa794c54fe3b5dddd4248fb0001d0b1a",
+    "bytes": 32090
+  },
+  {
+    "name": "Text-2007.dxf",
+    "url": "https://raw.githubusercontent.com/LibreDWG/libredwg/d21b25ed90f6abd066422ee5219159ab3ea4b167/test/test-data/2007/Text.dxf",
+    "sha256": "fe5c497429da0d81f788684757e12334fda95a108118db11afe1c58a6ee51a41",
+    "bytes": 280260
+  },
+  {
+    "name": "Ellipse-2007.dxf",
+    "url": "https://raw.githubusercontent.com/LibreDWG/libredwg/d21b25ed90f6abd066422ee5219159ab3ea4b167/test/test-data/2007/Ellipse.dxf",
+    "sha256": "79cac0a209db9101111260e9102288147d7c5b61bc0f341622063a4c25ed4f39",
+    "bytes": 271875
+  },
+  {
+    "name": "example-2010.dwg",
+    "url": "https://raw.githubusercontent.com/LibreDWG/libredwg/d21b25ed90f6abd066422ee5219159ab3ea4b167/test/test-data/example_2010.dwg",
+    "sha256": "457fb3d06cacd16dd945b7342651bebdefde03d7eca0d1bd5743c6730e436634",
+    "bytes": 450071
+  },
+  {
+    "name": "example-2013.dwg",
+    "url": "https://raw.githubusercontent.com/LibreDWG/libredwg/d21b25ed90f6abd066422ee5219159ab3ea4b167/test/test-data/example_2013.dwg",
+    "sha256": "ce80953e4881899cde8c42b97919feb2697259554ca54dc4005b19068a12c18f",
+    "bytes": 146906
+  }
+]

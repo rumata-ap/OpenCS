@@ -56,12 +56,12 @@ public sealed class GroundDatabaseTests : IDisposable
     }
 
     [Fact]
-    public void NewDatabase_HasSchemaVersion112AndAll11GroundTables()
+    public void NewDatabase_HasSchemaVersion113AndAll11GroundTables()
     {
         var dbPath = PathOf("fresh.ocs");
         using (var db = new DatabaseService(dbPath))
         {
-            Assert.Equal(112, DatabaseService.SchemaVersion);
+            Assert.Equal(113, DatabaseService.SchemaVersion);
             db.LoadAll();
             Assert.Empty(db.GroundSites);
         }

@@ -1,0 +1,12 @@
+[
+  {
+    "name": "CP1251.TXT",
+    "url": "https://www.unicode.org/Public/MAPPINGS/VENDORS/MICSFT/WINDOWS/CP1251.TXT",
+    "sha256": "d9d491808bd7956c26ef8ed07fa63015bfab32860720e07d5bf3a64a609927ee"
+  },
+  {
+    "name": "CP1252.TXT",
+    "url": "https://www.unicode.org/Public/MAPPINGS/VENDORS/MICSFT/WINDOWS/CP1252.TXT",
+    "sha256": "f607ae328b4dff5e9bfef725f5fff0ae23f38797f8a5b95998a0d2735c0e8fad"
+  }
+]

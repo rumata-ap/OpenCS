@@ -10562,4 +10562,27 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="Pile24Data">Геометрия и отметки</system:String>
     <system:String x:Key="Pile24InvalidJson">Повреждены параметры сваи.</system:String>
     <system:String x:Key="Pile24A">a / Ø, м</system:String>
+    <system:String x:Key="SurveyTitle">Топоплан DWG</system:String>
+    <system:String x:Key="SurveyOpen">Открыть DWG…</system:String>
+    <system:String x:Key="SurveyFilter">Чертежи DWG (*.dwg)|*.dwg</system:String>
+    <system:String x:Key="SurveyVersion">Поддерживаются DWG 2000, 2007, 2010, 2013 и 2018. Пересохраните чертёж в одном из этих форматов.</system:String>
+    <system:String x:Key="SurveyPlatform">Для чтения DWG требуется Windows x64.</system:String>
+    <system:String x:Key="SurveyLimit">Размер DWG превышает 64 МиБ.</system:String>
+    <system:String x:Key="SurveyInvalid">Не удалось прочитать DWG. Проверьте целостность и поддерживаемые объекты чертежа.</system:String>
+    <system:String x:Key="SurveyAll">Все слои</system:String>
+    <system:String x:Key="SurveyOnly">Только числовые подписи</system:String>
+    <system:String x:Key="SurveySave">Сохранить показанные подписи</system:String>
+    <system:String x:Key="SurveyReplace">Заменить топоплан площадки показанными подписями?</system:String>
+    <system:String x:Key="SurveyInfo">{0}   ·   Показано {1} из {2}   ·   Метров в единице чертежа — {3}</system:String>
+    <system:String x:Key="SurveyUnknown">не задано</system:String>
+    <system:String x:Key="SurveyHint">XYZ — точка вставки в единицах модели. Отметка — число из текста в метрах. Проверьте слой и исключите посторонние подписи.</system:String>
+    <system:String x:Key="SurveyLayer">Слой</system:String>
+    <system:String x:Key="SurveyKind">Тип</system:String>
+    <system:String x:Key="SurveyText">Текст</system:String>
+    <system:String x:Key="SurveyElevation">Отметка, м</system:String>
+    <system:String x:Key="SurveyX">X</system:String>
+    <system:String x:Key="SurveyY">Y</system:String>
+    <system:String x:Key="SurveyZ">Z вставки</system:String>
+    <system:String x:Key="SurveyCancel">Закрыть</system:String>
+    <system:String x:Key="SurveyEmpty">Откройте DWG для просмотра текстов в пространстве модели.</system:String>
 </ResourceDictionary>

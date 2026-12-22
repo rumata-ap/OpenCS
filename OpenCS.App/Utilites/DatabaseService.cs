@@ -33,7 +33,7 @@ namespace OpenCS.Utilites
          WriteIndented = false
       };
 
-      const int CurrentSchemaVersion = 112;
+      const int CurrentSchemaVersion = 113;
 
       /// <summary>
       /// Шаги миграции схемы: ключ — версия БД ДО шага, значение — переход к версии «ключ + 1».
@@ -132,6 +132,7 @@ namespace OpenCS.Utilites
             [109] = MigrateV110,
             [110] = MigrateV111,
             [111] = MigrateV112,
+            [112] = MigrateV113,
       };
 
       /// <summary>Текущая версия схемы БД.</summary>
@@ -849,6 +850,7 @@ namespace OpenCS.Utilites
          MigrateV110();
          MigrateV111();
          MigrateV112();
+         MigrateV113();
          MigrateV50();
 
          // Для новых БД сразу выставляем текущую версию, чтобы Migrate() не гнал старые миграции

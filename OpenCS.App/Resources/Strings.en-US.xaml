@@ -10562,4 +10562,27 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="Pile24Data">Geometry and elevations</system:String>
     <system:String x:Key="Pile24InvalidJson">Invalid pile settings.</system:String>
     <system:String x:Key="Pile24A">a / Ø, m</system:String>
+    <system:String x:Key="SurveyTitle">DWG survey</system:String>
+    <system:String x:Key="SurveyOpen">Open DWG…</system:String>
+    <system:String x:Key="SurveyFilter">DWG drawings (*.dwg)|*.dwg</system:String>
+    <system:String x:Key="SurveyVersion">Supported DWG formats are 2000, 2007, 2010, 2013 and 2018. Save the drawing in one of these formats.</system:String>
+    <system:String x:Key="SurveyPlatform">Reading DWG requires Windows x64.</system:String>
+    <system:String x:Key="SurveyLimit">DWG exceeds 64 MiB.</system:String>
+    <system:String x:Key="SurveyInvalid">Unable to read DWG. Check file integrity and supported drawing objects.</system:String>
+    <system:String x:Key="SurveyAll">All layers</system:String>
+    <system:String x:Key="SurveyOnly">Numeric labels only</system:String>
+    <system:String x:Key="SurveySave">Save displayed labels</system:String>
+    <system:String x:Key="SurveyReplace">Replace the site survey with the displayed labels?</system:String>
+    <system:String x:Key="SurveyInfo">{0}   ·   Showing {1} of {2}   ·   Metres per drawing unit — {3}</system:String>
+    <system:String x:Key="SurveyUnknown">unknown</system:String>
+    <system:String x:Key="SurveyHint">XYZ is the insertion point in model units. Elevation is the numeric label in metres. Check the layer and exclude unrelated labels.</system:String>
+    <system:String x:Key="SurveyLayer">Layer</system:String>
+    <system:String x:Key="SurveyKind">Type</system:String>
+    <system:String x:Key="SurveyText">Text</system:String>
+    <system:String x:Key="SurveyElevation">Elevation, m</system:String>
+    <system:String x:Key="SurveyX">X</system:String>
+    <system:String x:Key="SurveyY">Y</system:String>
+    <system:String x:Key="SurveyZ">Insertion Z</system:String>
+    <system:String x:Key="SurveyCancel">Close</system:String>
+    <system:String x:Key="SurveyEmpty">Open a DWG to inspect model space labels.</system:String>
 </ResourceDictionary>

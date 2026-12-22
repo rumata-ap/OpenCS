@@ -1,0 +1,4 @@
+# All LINE geometry/handles from ezdwg-core0.22.0 public API, commit1e66f0d853a785e9f984a6385a72b5bb16d96842
+# Sorted handle; each record: handle:u64LE,layer:u64LE,startXYZ/endXYZ:f64LE. Oracle0record errors.
+# objects	lines	bytes	CRC32	SHA256
+48101	45316	2900224	4e25d7d2	f89544a2acb0c3372a378bba157d247c13fd69795e572c2340bd561c64082a85

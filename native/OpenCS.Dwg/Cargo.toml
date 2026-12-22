@@ -1,0 +1,14 @@
+[package]
+name = "opencs_dwg"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+mini_fem_dwg_reader = { path = "dwg_reader" }
+
+[profile.release]
+strip = true
