@@ -27,7 +27,10 @@
          <Button Style="{StaticResource GroundButton}" Content="{StaticResource CmdIcon_CreateNode}" ToolTip="{DynamicResource GroundAddPoint}" Click="Add_Click"/>
          <Button Style="{StaticResource GroundButton}" Content="{StaticResource GroundIconHole}" ToolTip="{DynamicResource GroundNewHole}" Click="AddHole_Click" Margin="6,0"/>
          <Button Style="{StaticResource GroundButton}" Content="{StaticResource CmdIcon_Delete}" ToolTip="{DynamicResource GroundDelete}" Click="Delete_Click"/>
+         <Button Content="{DynamicResource SiteFillZ}" ToolTip="{DynamicResource SiteFillHint}"
+                 Click="FillFromTerrain_Click" Padding="6,3" Margin="8,0"/>
       </WrapPanel>
+      <TextBlock x:Name="FillStatus" TextWrapping="Wrap" Margin="4,0" DockPanel.Dock="Top"/>
       <TextBlock DockPanel.Dock="Top" Text="{DynamicResource GroundRingHint}" Margin="4" TextWrapping="Wrap"/>
       <DataGrid x:Name="PlanGrid" AutoGenerateColumns="False" CanUserAddRows="False" CanUserSortColumns="False"
                 CellEditEnding="PlanGrid_CellEditEnding">

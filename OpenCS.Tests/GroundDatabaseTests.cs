@@ -1,4 +1,5 @@
 using System.IO;
+using OpenCS.ViewModels.Ground;
 using CSground.Domain;
 using Microsoft.Data.Sqlite;
 using OpenCS.Utilites;
@@ -56,18 +57,51 @@ public sealed class GroundDatabaseTests : IDisposable
     }
 
     [Fact]
-    public void NewDatabase_HasSchemaVersion113AndAll11GroundTables()
+    public void NewDatabase_HasSchemaVersion114AndAll11GroundTables()
     {
         var dbPath = PathOf("fresh.ocs");
         using (var db = new DatabaseService(dbPath))
         {
-            Assert.Equal(113, DatabaseService.SchemaVersion);
+            Assert.Equal(114, DatabaseService.SchemaVersion);
             db.LoadAll();
             Assert.Empty(db.GroundSites);
         }
 
         foreach (var t in GroundTables)
             Assert.True(TableExists(dbPath, t), $"Отсутствует таблица {t}");
+    }
+
+    [Fact]
+    public void SurveySurfacesAndView_AreIndependentAfterReopen()
+    {
+        var path = PathOf("survey.ocs");
+        int id;
+        using (var db = new DatabaseService(path))
+        {
+            id = new OpenCS.Services.Ground.GroundProjectService(db).CreateSite().Id;
+            db.SetSurvey(id, new("natural.pdf", 1, []));
+        }
+        var view = new TerrainViewSettings(false, true, false, false, true, true, true, false, true);
+        using (var db = new DatabaseService(path))
+        {
+            var site = Assert.Single(GroundTreeBuilder.BuildRoots(db));
+            var terrain = Assert.Single(site.Children.OfType<GroundTerrainNode>());
+            Assert.Collection(terrain.Children.OfType<GroundTerrainNode>(),
+                node => Assert.False(node.Design), node => Assert.True(node.Design));
+            var structures = Assert.Single(site.Children.OfType<GroundStructuresFolderNode>());
+            var structure = Assert.Single(structures.Children.OfType<GroundStructureTreeNode>());
+            Assert.Single(structure.Children.OfType<GroundParametersNode>());
+            Assert.Single(structure.Children.OfType<GroundFoundationsFolderNode>());
+            Assert.Null(db.GetSurvey(id, design: true));
+            db.SetSurvey(id, new("design.pdf", 1, []), design: true);
+            db.SetTerrainView(id, view);
+        }
+        using var reopened = new DatabaseService(path);
+        Assert.Equal("natural.pdf", reopened.GetSurvey(id)!.FileName);
+        Assert.Equal("design.pdf", reopened.GetSurvey(id, design: true)!.FileName);
+        Assert.Equal(view, reopened.GetTerrainView(id));
+        reopened.SetSurvey(id, null);
+        Assert.Equal("design.pdf", reopened.GetSurvey(id, design: true)!.FileName);
     }
 
     [Fact]

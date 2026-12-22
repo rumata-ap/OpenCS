@@ -1,4 +1,5 @@
 using CSground.Geometry;
+using CSground.Domain;
 using OpenCS.Services.Cad;
 using OpenCS.Services.Ground;
 using Xunit;
@@ -10,6 +11,24 @@ public class TerrainTests
     static SurveyLabel Mark(double x, double y, string value) => new("MTEXT", "A", x, y, 999, value);
     static readonly DxfCoordTransform Identity = new(0, 0, 1, 0);
     static readonly SurveyLabel[] Plane = [Mark(0, 0, "10"), Mark(4, 0, "14"), Mark(0, 4, "10")];
+
+    [Fact]
+    public void FillMissingRespectsRoleManualValuesAndCoverage()
+    {
+        var natural = SurveyTerrainBuilder.Build(Plane, Identity, 1).Mesh;
+        var design = SurveyTerrainBuilder.Build(Plane.Select(t => t with { Text = "12" }).ToArray(), Identity, 1).Mesh;
+        StructureVertex[] vertices = [new() { X = 1, Y = 1 }, new() { X = 2, Y = 1, Black = 0, Red = 8 },
+            new() { X = 5, Y = 5 }];
+        Assert.Equal(1, SurveyTerrainBuilder.FillMissing(vertices, natural, null));
+        Assert.Equal(11d, vertices[0].Black);
+        Assert.Null(vertices[0].Red);
+        Assert.Equal(1, SurveyTerrainBuilder.FillMissing(vertices, natural, design));
+        Assert.Equal(12d, vertices[0].Red);
+        Assert.Equal(0d, vertices[1].Black);
+        Assert.Equal(8d, vertices[1].Red);
+        Assert.Null(vertices[2].Black);
+        Assert.Null(vertices[2].Red);
+    }
 
     [Fact]
     public void RegistrationIsIndependentOfHeightAndInsertionZ()

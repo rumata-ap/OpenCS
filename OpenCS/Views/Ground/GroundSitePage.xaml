@@ -13,13 +13,25 @@
             <Separator/>
             <Button Style="{StaticResource GroundButton}" Content="{StaticResource GroundIconPlusBore}" ToolTip="{DynamicResource GroundAddBore}" Click="AddBore_Click"/>
             <Button Style="{StaticResource GroundButton}" Content="{StaticResource GroundIconPlusSection}" ToolTip="{DynamicResource GroundAddSection}" Click="AddSection_Click"/>
-            <Button Content="{DynamicResource SurveyTitle}" Click="Survey_Click" Padding="6,2"/>
+            <Button x:Name="SurveyButton" Content="{DynamicResource SurveyTitle}" Click="Survey_Click" Padding="6,2"/>
          </ToolBar>
       </ToolBarTray>
 
+      <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,4">
+         <TextBlock x:Name="SurfaceTitle" FontWeight="SemiBold" VerticalAlignment="Center" Margin="4,0,8,0"/>
+                <CheckBox x:Name="Backdrop" Content="{DynamicResource SurveyBackground}" Margin="5,3" Click="Layers_Click"/>
+                <CheckBox x:Name="Marks" Content="{DynamicResource SurveyPoints}" Margin="5,3" Click="Layers_Click"/>
+                <CheckBox x:Name="Texts" Content="{DynamicResource SurveyLabels}" Margin="5,3" Click="Layers_Click"/>
+                <CheckBox x:Name="Edges" Content="{DynamicResource SurveyMesh}" Margin="5,3" Click="Layers_Click"/>
+                <CheckBox x:Name="FillFaces" Content="{DynamicResource SurveyShading}" Margin="5,3" Click="Layers_Click"/>
+                <CheckBox x:Name="Isolines" Content="{DynamicResource SurveyContours}" Margin="5,3" Click="Layers_Click"/>
+                <CheckBox x:Name="BoresLayer" Content="{DynamicResource GroundNodeBores}" Margin="5,3" Click="Layers_Click"/>
+                <CheckBox x:Name="SectionsLayer" Content="{DynamicResource GroundNodeSections}" Margin="5,3" Click="Layers_Click"/>
+         <Button Content="{DynamicResource SiteRemember}" Click="Remember_Click" Padding="6,2" Margin="6,0"/>
+      </WrapPanel>
       <Grid>
          <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="1.6*" MinWidth="280"/>
+            <ColumnDefinition x:Name="PlanColumn" Width="1.6*" MinWidth="280"/>
             <ColumnDefinition Width="Auto"/>
             <ColumnDefinition Width="*" MinWidth="260"/>
          </Grid.ColumnDefinitions>
@@ -151,6 +163,64 @@
                         </DataGridTextColumn>
                         <DataGridTextColumn Binding="{Binding MaxPressureQ, StringFormat=F2}" Width="68">
                            <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColQMax}"/></DataGridTextColumn.Header>
+                        </DataGridTextColumn>
+                     </DataGrid.Columns>
+                  </DataGrid>
+               </DockPanel>
+            </TabItem>
+            <TabItem x:Name="TerrainTab" Header="{DynamicResource SiteTerrain}">
+               <DockPanel Margin="8">
+                  <StackPanel DockPanel.Dock="Top">
+                     <TextBlock x:Name="SurveyFile" TextWrapping="Wrap" Foreground="DimGray"/>
+                     <TextBlock x:Name="SurveySummary" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,6"/>
+                     <TextBlock x:Name="SurveyWarning" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                     <Button x:Name="EditSurface" Click="Survey_Click" HorizontalAlignment="Left" Padding="10,4" Margin="0,0,0,8"/>
+                  </StackPanel>
+                  <DataGrid x:Name="SpotGrid" IsReadOnly="True" CanUserAddRows="False" AutoGenerateColumns="False"
+                            SelectionMode="Single" SelectionChanged="Spot_Changed">
+                     <DataGrid.Columns>
+                        <DataGridTextColumn Binding="{Binding X, StringFormat=F3}" Width="Auto" MinWidth="72">
+                           <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColX}"/></DataGridTextColumn.Header>
+                        </DataGridTextColumn>
+                        <DataGridTextColumn Binding="{Binding Y, StringFormat=F3}" Width="Auto" MinWidth="72">
+                           <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundColY}"/></DataGridTextColumn.Header>
+                        </DataGridTextColumn>
+                        <DataGridTextColumn Binding="{Binding Z, StringFormat=F2}" Width="Auto" MinWidth="72">
+                           <DataGridTextColumn.Header><TextBlock Text="{DynamicResource SurveyElevation}"/></DataGridTextColumn.Header>
+                        </DataGridTextColumn>
+                        <DataGridTextColumn Binding="{Binding Layer}" Width="Auto" MinWidth="72">
+                           <DataGridTextColumn.Header><TextBlock Text="{DynamicResource SurveyLayer}"/></DataGridTextColumn.Header>
+                        </DataGridTextColumn>
+                     </DataGrid.Columns>
+                  </DataGrid>
+               </DockPanel>
+            </TabItem>
+            <TabItem x:Name="StructuresTab" Header="{DynamicResource GroundNodeStructures}">
+               <DockPanel Margin="6">
+                  <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                     <Button Content="{DynamicResource GroundAddStructure}" Click="AddStructure_Click" Padding="6,3"/>
+                     <Button Content="{DynamicResource SiteOpenStructure}" Click="Structure_Click" Margin="6,0" Padding="6,3"/>
+                  </WrapPanel>
+                  <DataGrid x:Name="StructuresGrid" IsReadOnly="True" CanUserAddRows="False" AutoGenerateColumns="False"
+                            SelectionMode="Single" MouseDoubleClick="Structure_DoubleClick">
+                     <DataGrid.Columns>
+                        <DataGridTextColumn Binding="{Binding Name}" Width="Auto" MinWidth="58">
+                           <DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundLblName}"/></DataGridTextColumn.Header>
+                        </DataGridTextColumn>
+                        <DataGridTextColumn Binding="{Binding Length}" Width="Auto" MinWidth="58">
+                           <DataGridTextColumn.Header><TextBlock Text="{DynamicResource SiteLength}"/></DataGridTextColumn.Header>
+                        </DataGridTextColumn>
+                        <DataGridTextColumn Binding="{Binding Height}" Width="Auto" MinWidth="58">
+                           <DataGridTextColumn.Header><TextBlock Text="{DynamicResource SiteHeight}"/></DataGridTextColumn.Header>
+                        </DataGridTextColumn>
+                        <DataGridTextColumn Binding="{Binding NullLevel}" Width="Auto" MinWidth="58">
+                           <DataGridTextColumn.Header><TextBlock Text="{DynamicResource SiteZero}"/></DataGridTextColumn.Header>
+                        </DataGridTextColumn>
+                        <DataGridTextColumn Binding="{Binding Count}" Width="Auto" MinWidth="72">
+                           <DataGridTextColumn.Header><TextBlock Text="{DynamicResource SiteFoundationCount}"/></DataGridTextColumn.Header>
+                        </DataGridTextColumn>
+                        <DataGridTextColumn Binding="{Binding Flex}" Width="Auto" MinWidth="58">
+                           <DataGridTextColumn.Header><TextBlock Text="{DynamicResource SiteFlex}"/></DataGridTextColumn.Header>
                         </DataGridTextColumn>
                      </DataGrid.Columns>
                   </DataGrid>

@@ -44,7 +44,7 @@ public sealed class GroundNodeIconConverter : IValueConverter
             GroundSectionsFolderNode or GroundSectionTreeNode => "GroundIconSection",
             GroundStructuresFolderNode => "FemIcon_Schemas",
             GroundStructureTreeNode => "GroundIconStructure",
-            GroundPlanningTreeNode => "GroundIconPlanning",
+            GroundTerrainNode or GroundParametersNode => "GroundIconPlanning",
             GroundFoundationsFolderNode => "FemIcon_Foundation",
             GroundFoundationTreeNode f => f.Foundation.Kind switch
             {

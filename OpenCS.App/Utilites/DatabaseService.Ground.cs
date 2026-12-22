@@ -5,6 +5,10 @@ using Microsoft.Data.Sqlite;
 
 namespace OpenCS.Utilites
 {
+    /// <summary>Видимость слоёв общего плана площадки.</summary>
+    public sealed record TerrainViewSettings(bool Background, bool Points, bool Labels, bool Mesh, bool Fill,
+        bool Contours, bool Bores, bool Sections, bool Foundations);
+
     /// <summary>CRUD подсистемы «Грунт» (таблицы ground_*). Все удаления дочерних записей явные (PRAGMA foreign_keys=OFF).</summary>
     public partial class DatabaseService
     {
@@ -37,21 +41,38 @@ namespace OpenCS.Utilites
 
         #region ground_sites
 
-        public Services.Cad.SurveyDrawing? GetSurvey(int siteId)
+        public Services.Cad.SurveyDrawing? GetSurvey(int siteId, bool design = false)
         {
             using var cmd = _connection.CreateCommand();
-            cmd.CommandText = "SELECT survey_json FROM ground_sites WHERE id=$id";
+            cmd.CommandText = design ? "SELECT design_survey_json FROM ground_sites WHERE id=$id" : "SELECT survey_json FROM ground_sites WHERE id=$id";
             cmd.Parameters.AddWithValue("$id", siteId);
             return cmd.ExecuteScalar() is string json
                 ? JsonSerializer.Deserialize<Services.Cad.SurveyDrawing>(json) : null;
         }
 
-        public void SetSurvey(int siteId, Services.Cad.SurveyDrawing? drawing)
+        public void SetSurvey(int siteId, Services.Cad.SurveyDrawing? drawing, bool design = false)
         {
             using var cmd = _connection.CreateCommand();
-            cmd.CommandText = "UPDATE ground_sites SET survey_json=$data WHERE id=$id";
+            cmd.CommandText = design ? "UPDATE ground_sites SET design_survey_json=$data WHERE id=$id" : "UPDATE ground_sites SET survey_json=$data WHERE id=$id";
             cmd.Parameters.AddWithValue("$id", siteId);
             cmd.Parameters.AddWithValue("$data", drawing == null ? DBNull.Value : JsonSerializer.Serialize(drawing));
+            if (cmd.ExecuteNonQuery() != 1) throw new InvalidOperationException(Loc.S("GroundErrSiteNotFound"));
+        }
+
+        public TerrainViewSettings? GetTerrainView(int siteId)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "SELECT terrain_view_json FROM ground_sites WHERE id=$id";
+            cmd.Parameters.AddWithValue("$id", siteId);
+            return cmd.ExecuteScalar() is string json ? JsonSerializer.Deserialize<TerrainViewSettings>(json) : null;
+        }
+
+        public void SetTerrainView(int siteId, TerrainViewSettings view)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "UPDATE ground_sites SET terrain_view_json=$data WHERE id=$id";
+            cmd.Parameters.AddWithValue("$id", siteId);
+            cmd.Parameters.AddWithValue("$data", JsonSerializer.Serialize(view));
             if (cmd.ExecuteNonQuery() != 1) throw new InvalidOperationException(Loc.S("GroundErrSiteNotFound"));
         }
 

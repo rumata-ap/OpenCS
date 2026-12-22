@@ -28,6 +28,8 @@ public sealed record SurveyDrawing(string FileName, double? MetersPerUnit, Surve
     public double Width { get; init; }
     public double Height { get; init; }
     public byte[]? PreviewPng { get; init; }
+    /// <summary>Сжатая геометрия только выбранного листа для автономной работы с PDF.</summary>
+    public byte[]? PdfGeometryV1 { get; init; }
     public DxfCoordTransform? Registration { get; init; }
 }
 

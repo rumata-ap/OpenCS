@@ -25,7 +25,6 @@ public static class GroundTreeBuilder
             var bores = db.GetGroundBores(site.Id, includeLayers: false);
             var sections = db.GetGroundSections(site.Id);
             var structures = db.GetGroundStructures(site.Id);
-            var planningCounts = db.GetGroundPlanningCountsBySite(site.Id);
             var foundationCounts = db.GetGroundFoundationCountsBySite(site.Id);
             var calcResults = db.GetGroundCalcResults(site.Id);
 
@@ -40,6 +39,21 @@ public static class GroundTreeBuilder
                 IsBold = true,
                 IsExpanded = IsExp(siteKey, true)
             };
+
+            var terrain = new GroundTerrainNode
+            {
+                Key = $"terrain:{site.Id}", SiteId = site.Id, Title = Loc.S("SiteTerrain"),
+                IsExpanded = IsExp($"terrain:{site.Id}", true)
+            };
+            terrain.Children.Add(new GroundTerrainNode
+            {
+                Key = $"natural:{site.Id}", SiteId = site.Id, Title = Loc.S("SiteNatural")
+            });
+            terrain.Children.Add(new GroundTerrainNode
+            {
+                Key = $"design:{site.Id}", SiteId = site.Id, Title = Loc.S("SiteDesign"), Design = true
+            });
+            siteNode.Children.Add(terrain);
 
             // ИГЭ
             var igesKey = $"iges:{site.Id}";
@@ -128,13 +142,12 @@ public static class GroundTreeBuilder
                     IsExpanded = IsExp(stKey, true)
                 };
 
-                var planningCount = planningCounts.GetValueOrDefault(st.Id);
-                stNode.Children.Add(new GroundPlanningTreeNode
+                stNode.Children.Add(new GroundParametersNode
                 {
-                    Key = $"planning:{st.Id}",
+                    Key = $"parameters:{st.Id}",
                     SiteId = site.Id,
                     Structure = st,
-                    Title = $"{Loc.S("GroundNodePlanning")} ({planningCount})"
+                    Title = Loc.S("SiteParameters")
                 });
 
                 var totalFounds = foundationCounts.GetValueOrDefault(st.Id);

@@ -1,4 +1,5 @@
 using CSground.Geometry;
+using CSground.Domain;
 using CSTriangulation;
 using OpenCS.Services.Cad;
 
@@ -16,6 +17,26 @@ public sealed record SurveyTerrainResult(SurfaceMesh? Mesh, IReadOnlyList<Survey
 /// <summary>Построение поверхности по выбранным подписям без изменения чертежа, скважин и ИГЭ.</summary>
 public static class SurveyTerrainBuilder
 {
+    /// <summary>По команде пользователя дополняет только пустые отметки в пределах соответствующей сетки.</summary>
+    public static int FillMissing(IEnumerable<StructureVertex> vertices, SurfaceMesh? natural, SurfaceMesh? design)
+    {
+        int count = 0;
+        foreach (var v in vertices)
+        {
+            if (v.Black == null && natural?.TrySampleElevation(v.X, v.Y) is double black)
+            {
+                v.Black = black;
+                count++;
+            }
+            if (v.Red == null && design?.TrySampleElevation(v.X, v.Y) is double red)
+            {
+                v.Red = red;
+                count++;
+            }
+        }
+        return count;
+    }
+
     /// <summary>Масштаб единиц задаётся явно после проверки привязки. Преобразование действует только на XY.</summary>
     public static SurveyTerrainResult Build(IReadOnlyList<SurveyLabel> labels, DxfCoordTransform transform, double metersPerUnit)
     {

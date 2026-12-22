@@ -16,6 +16,8 @@
                 <TextBox x:Name="PageInput" Width="40" Text="1"/>
                 <Button Content="{DynamicResource SurveyFit}" Click="Fit_Click"/>
                 <CheckBox x:Name="Underlay" Content="{DynamicResource SurveyBackground}" IsChecked="True" Checked="Redraw" Unchecked="Redraw"/>
+                <CheckBox x:Name="VectorView" Content="{DynamicResource SurveyVector}" ToolTip="{DynamicResource SurveyVectorHint}" IsEnabled="False" Checked="Redraw" Unchecked="Redraw"/>
+                <CheckBox x:Name="Isolate" Content="{DynamicResource SurveyIsolate}" IsEnabled="{Binding IsEnabled, ElementName=VectorView}" Checked="Redraw" Unchecked="Redraw"/>
                 <CheckBox x:Name="Points" Content="{DynamicResource SurveyPoints}" IsChecked="True" Checked="Redraw" Unchecked="Redraw"/>
                 <CheckBox x:Name="Labels" Content="{DynamicResource SurveyLabels}" Checked="Redraw" Unchecked="Redraw"/>
                 <CheckBox x:Name="Mesh" Content="{DynamicResource SurveyMesh}" Checked="Rebuild" Unchecked="Rebuild"/>
@@ -60,8 +62,10 @@
                 <ColumnDefinition Width="5"/>
                 <ColumnDefinition Width="*" MinWidth="380"/>
             </Grid.ColumnDefinitions>
-            <Image x:Name="Plot" Stretch="Fill" SizeChanged="Redraw" MouseWheel="Zoom"
-                   MouseDown="BeginDrag" MouseMove="Drag" MouseUp="EndDrag"/>
+            <Grid x:Name="Plot" Background="WhiteSmoke" ClipToBounds="True" SizeChanged="Redraw"
+                  MouseWheel="Zoom" MouseDown="BeginDrag" MouseMove="Drag" MouseUp="EndDrag">
+                <Image x:Name="PlotImage" Stretch="Fill" IsHitTestVisible="False"/>
+            </Grid>
             <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch"/>
             <DockPanel Grid.Column="2" Margin="8,0,0,0">
                 <DockPanel DockPanel.Dock="Top" Margin="0,0,0,5">
@@ -82,6 +86,7 @@
                         <DataGridCheckBoxColumn Header="{DynamicResource SurveyAccepted}" Binding="{Binding Included, Mode=OneWay}"/>
                         <DataGridTextColumn Header="{DynamicResource SurveyText}" Binding="{Binding Label.Text}"/>
                         <DataGridTextColumn Header="{DynamicResource SurveyElevation}" Binding="{Binding Label.Elevation}"/>
+                        <DataGridTextColumn Header="{DynamicResource SurveyIssue}" Binding="{Binding Issue}" Foreground="Crimson"/>
                         <DataGridTextColumn Header="{DynamicResource SurveyLayer}" Binding="{Binding Label.Layer}"/>
                         <DataGridTextColumn Header="{DynamicResource SurveyX}" Binding="{Binding Label.X}"/>
                         <DataGridTextColumn Header="{DynamicResource SurveyY}" Binding="{Binding Label.Y}"/>

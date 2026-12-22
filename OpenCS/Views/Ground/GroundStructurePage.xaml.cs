@@ -3,6 +3,8 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using CSground.Domain;
+using OpenCS.Services.Ground;
+using CSground.Geometry;
 using OpenCS.Utilites;
 
 namespace OpenCS.Views.Ground;
@@ -16,7 +18,7 @@ public partial class GroundStructurePage : UserControl
     GroundStructure? _structure;
     readonly ObservableCollection<StructureVertex> _vertices = [];
 
-    public GroundStructurePage(AppViewModel vm, int siteId, int structureId, bool focusPlanning = false)
+    public GroundStructurePage(AppViewModel vm, int siteId, int structureId)
     {
         InitializeComponent();
         _vm = vm;
@@ -24,7 +26,6 @@ public partial class GroundStructurePage : UserControl
         _structureId = structureId;
         PlanGrid.ItemsSource = _vertices;
         Load();
-        if (focusPlanning) PlanGrid.Focus();
         _vm.PropertyChanged += OnVmPropertyChanged;
         Unloaded += (_, _) => _vm.PropertyChanged -= OnVmPropertyChanged;
     }
@@ -66,6 +67,24 @@ public partial class GroundStructurePage : UserControl
             boundary?.Area.ToString("F2") ?? "—");
         if (_vertices.Count > 0 && (!Complete || boundary == null))
             SummaryText.Text += "  " + Loc.S("GroundInvalidRing");
+    }
+
+    void FillFromTerrain_Click(object sender, RoutedEventArgs e)
+    {
+        if (!PlanGrid.CommitEdit(DataGridEditingUnit.Cell, true) ||
+            !PlanGrid.CommitEdit(DataGridEditingUnit.Row, true)) return;
+        SurfaceMesh? Surface(bool design)
+        {
+            var survey = _vm.GroundDb.GetSurvey(_siteId, design);
+            return survey?.Registration is { } t ? SurveyTerrainBuilder.Build(survey.Labels, t, 1).Mesh : null;
+        }
+        var natural = Surface(false);
+        var design = Surface(true);
+        var count = SurveyTerrainBuilder.FillMissing(_vertices, natural, design);
+        PlanGrid.Items.Refresh();
+        UpdateSummary();
+        FillStatus.Text = string.Format(Loc.S("SiteFilled"), count,
+            _vertices.Count(v => v.Black == null) + _vertices.Count(v => v.Red == null));
     }
 
     void AddVertex(int ring)

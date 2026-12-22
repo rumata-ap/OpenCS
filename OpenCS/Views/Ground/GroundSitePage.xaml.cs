@@ -1,4 +1,6 @@
 using System.Globalization;
+using OpenCS.Views.Ground.Controls;
+using OpenCS.ViewModels.Ground;
 using System.Windows;
 using System.Windows.Controls;
 using CSground.Calculations.Sp22;
@@ -8,6 +10,9 @@ using OpenCS.Services.Ground;
 using OpenCS.Utilites;
 
 namespace OpenCS.Views.Ground;
+
+/// <summary>Начальное представление плана площадки.</summary>
+public enum SiteView { Site, Natural, Design, Structures }
 
 /// <summary>Страница площадки: интерактивный план, настройки интерполяции S2/S3, DXF-привязка и клик-интерполяция.</summary>
 public partial class GroundSitePage : UserControl
@@ -28,30 +33,164 @@ public partial class GroundSitePage : UserControl
     GroundSite? _site;
     GroundSiteBundle? _bundle;
 
+    readonly SiteView _view;
+    bool Design => _view == SiteView.Design;
+    sealed record StructureRow(GroundStructure Item, string Name, double? Length, double? Height,
+        double? NullLevel, int Count, string Flex);
+
+    void LoadSurface()
+    {
+        var survey = _vm.GroundDb.GetSurvey(_siteId, Design);
+        SurfaceTitle.SetResourceReference(TextBlock.TextProperty, Design ? "SiteDesign" : "SiteNatural");
+        EditSurface.SetResourceReference(ContentControl.ContentProperty, survey == null ? "SiteImport" : "SiteEdit");
+        SurveyFile.Text = survey?.FileName ?? "";
+        SurveySummary.Text = "";
+        SurveyWarning.Text = Loc.S(survey == null ? "SiteNoTerrain" : "SiteUnregistered");
+        var spots = new List<GroundPlanView.Spot>();
+        SurveyTerrainResult? terrain = null;
+        if (survey?.Registration is { } transform)
+        {
+            foreach (var label in survey.Labels)
+            {
+                if (label.Elevation is not double z) continue;
+                var point = transform.ToSite(label.X, label.Y);
+                if (double.IsFinite(point.X) && double.IsFinite(point.Y))
+                    spots.Add(new(point.X, point.Y, z, label.Layer));
+            }
+            SurveySummary.Text = spots.Count == 0 ? Loc.S("SiteNoMarks") :
+                string.Format(Loc.S("SiteStats"), spots.Count, spots.Min(p => p.Z), spots.Max(p => p.Z));
+            terrain = SurveyTerrainBuilder.Build(survey.Labels, transform, 1);
+            SurveyWarning.Text = terrain.Mesh == null ? Loc.S("SiteNoMesh") : string.Format(Loc.S("SurveyMeshInfo"), terrain.Mesh?.Triangles.Count ?? 0,
+                terrain.Issues.Count(i => i.Kind == SurveyIssueKind.Duplicate),
+                terrain.Issues.Count(i => i.Kind == SurveyIssueKind.Conflict));
+        }
+        SpotGrid.ItemsSource = spots;
+        Backdrop.IsEnabled = survey?.PreviewPng != null;
+        PlanView.SetTerrain(survey, spots, terrain);
+    }
+
+    TerrainViewSettings Layers() => new(Backdrop.IsChecked == true, Marks.IsChecked == true,
+        Texts.IsChecked == true, Edges.IsChecked == true, FillFaces.IsChecked == true,
+        Isolines.IsChecked == true, BoresLayer.IsChecked == true, SectionsLayer.IsChecked == true,
+        ShowFoundationsToggle.IsChecked == true);
+
+    void Layers_Click(object sender, RoutedEventArgs e) => PlanView.SetLayers(Layers());
+
+    void Remember_Click(object sender, RoutedEventArgs e)
+    {
+        _vm.GroundDb.SetTerrainView(_siteId, Layers());
+        _vm.MarkDirty();
+        _vm.LogService.Info(Loc.S("GroundLblSaved"));
+    }
+
+    void Spot_Changed(object sender, SelectionChangedEventArgs e) =>
+        PlanView.SelectSpot(SpotGrid.SelectedItem as GroundPlanView.Spot);
+
+    void AddStructure_Click(object sender, RoutedEventArgs e)
+    {
+        var db = _vm.GroundDb;
+        var num = db.GetGroundStructures(_siteId).Select(s => s.Num).DefaultIfEmpty().Max() + 1;
+        var item = new GroundStructure { SiteId = _siteId, Num = num, Name = string.Format(Loc.S("GroundDefaultStructureName"), num) };
+        item.Id = db.InsertGroundStructure(item);
+        _vm.MarkDirty();
+        _vm.RefreshGroundTree();
+        OpenStructure(item);
+    }
+
+    void Structure_Click(object sender, RoutedEventArgs e)
+    {
+        if (StructuresGrid.SelectedItem is StructureRow row) OpenStructure(row.Item);
+    }
+
+    void Structure_DoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (ItemsControl.ContainerFromElement(StructuresGrid, e.OriginalSource as DependencyObject)
+            is DataGridRow { Item: StructureRow row }) OpenStructure(row.Item);
+    }
+
+    void OpenStructure(GroundStructure item)
+    {
+        if (Window.GetWindow(this) is MainWindow window &&
+            window.groundTree.Items[0] is TreeViewItem parent)
+        {
+            foreach (var key in new[] { $"site:{_siteId}", $"structures:{_siteId}", $"structure:{item.Id}" })
+            {
+                parent.IsExpanded = true;
+                parent.UpdateLayout();
+                var node = parent.Items.OfType<GroundTreeNode>().FirstOrDefault(n => n.Key == key);
+                if (node == null || parent.ItemContainerGenerator.ContainerFromItem(node) is not TreeViewItem child)
+                    break;
+                parent = child;
+                if (node is GroundStructureTreeNode)
+                {
+                    child.IsSelected = true;
+                    child.BringIntoView();
+                    return;
+                }
+            }
+        }
+        _vm.OpenGroundNodePage(new GroundStructureTreeNode
+        {
+            Key = $"structure:{item.Id}", SiteId = _siteId, Structure = item
+        });
+    }
+
     void Survey_Click(object sender, RoutedEventArgs e)
     {
         try
         {
             var db = _vm.GroundDb;
-            var window = new SurveyWindow(db.GetSurvey(_siteId))
+            var window = new SurveyWindow(db.GetSurvey(_siteId, Design))
             {
                 Owner = Window.GetWindow(this),
                 Bores = db.GetGroundBores(_siteId, false),
                 Foundations = db.GetGroundFoundationsBySite(_siteId)
             };
             if (window.ShowDialog() != true || window.Result == null) return;
-            db.SetSurvey(_siteId, window.Result);
+            db.SetSurvey(_siteId, window.Result, Design);
             _vm.MarkDirty();
+            LoadSurface();
+            RightTabs.SelectedItem = TerrainTab;
+            Marks.IsChecked = true;
+            PlanView.SetLayers(Layers());
             _vm.LogService.Info(Loc.S("GroundLblSaved"));
         }
         catch (Exception ex) { _vm.LogService.Error(ex.Message); }
     }
 
-    public GroundSitePage(AppViewModel vm, int siteId)
+    public GroundSitePage(AppViewModel vm, int siteId, SiteView view = SiteView.Site)
     {
         InitializeComponent();
         _vm = vm;
         _siteId = siteId;
+        _view = view;
+        var terrain = view is SiteView.Natural or SiteView.Design;
+        var layers = vm.GroundDb.GetTerrainView(siteId) ??
+            new TerrainViewSettings(false, terrain, false, false, terrain, true, true, true, true);
+        Backdrop.IsChecked = layers.Background;
+        Marks.IsChecked = layers.Points;
+        Texts.IsChecked = layers.Labels;
+        Edges.IsChecked = layers.Mesh;
+        FillFaces.IsChecked = layers.Fill;
+        Isolines.IsChecked = layers.Contours;
+        BoresLayer.IsChecked = layers.Bores;
+        SectionsLayer.IsChecked = layers.Sections;
+        ShowFoundationsToggle.IsChecked = layers.Foundations;
+        PlanView.SetLayers(layers);
+        if (terrain) RightTabs.SelectedItem = TerrainTab;
+        RightTabs.SelectionChanged += (_, e) =>
+        {
+            if (e.OriginalSource == RightTabs &&
+                (e.AddedItems.Contains(StructuresTab) || e.RemovedItems.Contains(StructuresTab)))
+                PlanColumn.Width = new GridLength(StructuresTab.IsSelected ? 1 : 1.6, GridUnitType.Star);
+        };
+        if (view == SiteView.Structures) RightTabs.SelectedItem = StructuresTab;
+        PlanView.SpotPicked += spot =>
+        {
+            RightTabs.SelectedItem = TerrainTab;
+            SpotGrid.SelectedItem = spot;
+            SpotGrid.ScrollIntoView(spot);
+        };
         PlanView.PointClicked += OnPlanPointClicked;
         _vm.PropertyChanged += OnVmPropertyChanged;
         Unloaded += (_, _) => _vm.PropertyChanged -= OnVmPropertyChanged;
@@ -74,6 +213,12 @@ public partial class GroundSitePage : UserControl
         _bundle = bundle;
         _site = bundle.Site;
         PlanView.SiteBundle = bundle;
+        LoadSurface();
+        StructuresGrid.ItemsSource = bundle.Structures.Select(s => new StructureRow(s,
+            string.IsNullOrWhiteSpace(s.Name) ? string.Format(Loc.S("GroundDefaultStructureName"), s.Num) : s.Name,
+            s.Length, s.Height, s.NullLevel, bundle.FoundationsByStructure.GetValueOrDefault(s.Id)?.Count ?? 0,
+            Loc.S(s.FlexType == 1 ? "GroundFlexRigid" : "GroundFlexFlexible"))).ToList();
+        if (StructuresGrid.Items.Count > 0) StructuresGrid.SelectedIndex = 0;
 
         NameBox.Text = _site.Name;
         DescBox.Text = _site.Description;

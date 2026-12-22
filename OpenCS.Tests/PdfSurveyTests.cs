@@ -94,6 +94,13 @@ public class PdfSurveyTests
             Assert.Equal(source.Labels, saved.SourceLabels);
             Assert.Equal(source.Labels[0], Assert.Single(saved.Labels));
             Assert.Equal(0.25, saved.Registration!.Scale);
+            var restored = PdfSurveyImport.RestorePage(saved)!;
+            using var original = Sheet(0);
+            var page = VectorPdfReader.Read(original);
+            Assert.Equal(page.Lines, restored.Lines);
+            Assert.Equal(page.Texts, restored.Texts);
+            Assert.Equal(page.Layers, restored.Layers);
+            Assert.Null(PdfSurveyImport.RestorePage(saved with { PdfGeometryV1 = null }));
         }
         finally { File.Delete(path); }
     }

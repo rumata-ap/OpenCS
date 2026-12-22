@@ -20,6 +20,7 @@ public partial class SurveyWindow : Window
     {
         public SurveyLabel Label { get; } = label;
         public bool Included { get; set; } = included;
+        public string Issue { get; set; } = "";
     }
 
     readonly bool _replace;
@@ -37,7 +38,7 @@ public partial class SurveyWindow : Window
     {
         InitializeComponent();
         _replace = current != null;
-        if (current != null) ShowDrawing(current, null, true);
+        if (current != null) ShowDrawing(current, PdfSurveyImport.RestorePage(current), true);
     }
 
     static (SurveyDrawing, VectorPdfPage?) Read(string path, int number)
@@ -95,12 +96,16 @@ public partial class SurveyWindow : Window
         _updating = true;
         _background = bitmap;
         _page = page;
+        _paths.Clear();
+        VectorView.IsEnabled = page != null;
+        VectorView.IsChecked = Isolate.IsChecked = false;
         _drawing = drawing;
         _terrain = null;
         var accepted = drawing.Labels.ToHashSet();
         _rows = (drawing.SourceLabels ?? drawing.Labels).Select((label, index) =>
             new Row(label with { SourceId = label.SourceId ?? index + 1 }, saved && accepted.Contains(label))).ToArray();
-        _layers = _rows.Select(r => r.Label.Layer).Concat(page?.Layers ?? []).Distinct().Order().ToArray();
+        _layers = _rows.Select(r => r.Label.Layer).Concat(page?.Layers ?? [])
+            .Concat(page?.Lines.Select(l => l.Layer) ?? []).Distinct().Order().ToArray();
         Layers.ItemsSource = _layers.Select(l => l == "" ? Loc.S("SurveyNone") : l).Prepend(Loc.S("SurveyAll")).ToArray();
         Layers.SelectedIndex = 0;
         PageInput.Text = (drawing.PageNumber ?? 1).ToString();
@@ -115,18 +120,34 @@ public partial class SurveyWindow : Window
         Refresh();
     }
 
-    void Refresh_Click(object sender, RoutedEventArgs e) => Refresh();
+    void Refresh_Click(object sender, RoutedEventArgs e)
+    {
+        if (_updating) return;
+        if (sender == Layers && e is System.Windows.Controls.SelectionChangedEventArgs change &&
+            Layers.SelectedItems.Count > 1 && Layers.SelectedItems.Contains(Layers.Items[0]))
+        {
+            _updating = true;
+            if (change.AddedItems.Contains(Layers.Items[0])) Layers.SelectedIndex = 0;
+            else Layers.SelectedItems.Remove(Layers.Items[0]);
+            _updating = false;
+        }
+        Refresh();
+    }
+
+    HashSet<string> _visibleLayers = [];
+    bool VisibleLayer(string layer) => Isolate.IsChecked != true || _visibleLayers.Count == 0 || _visibleLayers.Contains(layer);
 
     void Refresh()
     {
         if (_updating || _drawing == null) return;
         _updating = true;
-        var layers = Layers.SelectedItems.Cast<string>().ToHashSet();
-        bool all = layers.Count == 0 || layers.Contains(Loc.S("SurveyAll"));
-        _shown = _rows.Where(r => (all || layers.Contains(r.Label.Layer == "" ? Loc.S("SurveyNone") : r.Label.Layer))
+        var selected = Rows.SelectedItems.Cast<Row>().ToHashSet();
+        _visibleLayers = _layers.Where((_, i) => Layers.SelectedItems.Contains(Layers.Items[i + 1])).ToHashSet();
+        _shown = _rows.Where(r => (_visibleLayers.Count == 0 || _visibleLayers.Contains(r.Label.Layer))
             && (OnlyNumbers.IsChecked != true || r.Label.Elevation.HasValue)
             && (OnlyAccepted.IsChecked != true || r.Included)).ToArray();
         Rows.ItemsSource = _shown;
+        foreach (var row in _shown.Where(selected.Contains)) Rows.SelectedItems.Add(row);
         string name = _drawing.PageNumber is int n ? string.Format(Loc.S("SurveySheet"), _drawing.FileName, n) : _drawing.FileName;
         Summary.Text = string.Format(Loc.S("SurveyInfo"), name, _shown.Length,
             _rows.Length, _drawing.MetersPerUnit?.ToString("G8") ?? Loc.S("SurveyUnknown"));
@@ -190,6 +211,24 @@ public partial class SurveyWindow : Window
 
     void UpdateStatus()
     {
+        var acceptedRows = _rows.Where(r => r.Included).ToArray();
+        var issues = new Dictionary<Row, string>();
+        foreach (var group in acceptedRows.Where(r => r.Label.Elevation.HasValue)
+                     .GroupBy(r => (r.Label.X, r.Label.Y)).Where(g => g.Count() > 1))
+        {
+            string message = Loc.S(group.Select(r => r.Label.Elevation).Distinct().Count() > 1
+                ? "SurveyConflict" : "SurveyDuplicate");
+            foreach (var row in group) issues[row] = message;
+        }
+        bool changed = false;
+        foreach (var row in _rows)
+        {
+            var message = issues.GetValueOrDefault(row) ?? (Outside(row) ? Loc.S("SurveyAlert") : "");
+            if (row.Issue == message) continue;
+            row.Issue = message;
+            changed = true;
+        }
+        if (changed) Rows.Items.Refresh();
         var accepted = Accepted();
         var heights = accepted.Select(t => t.Elevation).Where(z => z.HasValue).ToArray();
         bool valid = _registration != null || (ScaleInput.Text.Trim() == "" && Number(ShiftX.Text) == 0 &&
@@ -208,7 +247,7 @@ public partial class SurveyWindow : Window
                     _terrain.Issues.Count(i => i.Kind == SurveyIssueKind.Duplicate),
                     _terrain.Issues.Count(i => i.Kind == SurveyIssueKind.Conflict));
                 if (Contours.IsChecked == true && _terrain.Mesh is { MinElevation: double min, MaxElevation: double max })
-                    Status.Text += " · " + string.Format(Loc.S("SurveyInterval"), Interval(max - min));
+                    Status.Text += " · " + string.Format(Loc.S("SurveyInterval"), TerrainRenderer.Interval(max - min));
             }
         }
         RenderPlot();
@@ -393,7 +432,22 @@ public partial class SurveyWindow : Window
         {
             var t = row.Label;
             var a = new Point(t.X, t.Y);
-            var b = _page != null && t.SourceId is int id ? new Point(_page.Texts[id - 1].EndX, _page.Texts[id - 1].EndY) : a;
+            if (!VisibleLayer(t.Layer)) continue;
+            var b = Underlay.IsChecked == true && _page != null && t.SourceId is int id && id > 0 && id <= _page.Texts.Length
+                ? new Point(_page.Texts[id - 1].EndX, _page.Texts[id - 1].EndY) : a;
+            if (VectorMode && b != a)
+            {
+                var axis = b - a;
+                var up = new Vector(-axis.Y, axis.X) * (0.65 / Math.Max(1, t.Text.Length));
+                a += up;
+                b += up;
+                double gap = Math.Max(0, Distance(p, a, b) - up.Length);
+                if (gap > best) continue;
+                best = gap;
+                hit = row;
+                layer = t.Layer;
+                continue;
+            }
             double distance = Distance(p, a, b);
             if (distance > best) continue;
             best = distance;
@@ -404,6 +458,7 @@ public partial class SurveyWindow : Window
         {
             foreach (var line in _page.Lines)
             {
+                if (!VisibleLayer(line.Layer)) continue;
                 double d = Distance(p, new(line.X1, line.Y1), new(line.X2, line.Y2));
                 if (d >= best) continue;
                 best = d;
@@ -419,10 +474,13 @@ public partial class SurveyWindow : Window
         Layers.ScrollIntoView(item);
         _updating = false;
         Refresh();
-        if (hit != null && _shown.Contains(hit)) SelectRows([hit], false);
+        if (hit != null && _shown.Contains(hit)) SelectRows([hit], add);
     }
 
-    void Redraw(object sender, RoutedEventArgs e) => RenderPlot();
+    void Redraw(object sender, RoutedEventArgs e)
+    {
+        if (!_updating) RenderPlot();
+    }
     void Rows_SelectionChanged(object sender, RoutedEventArgs e)
     {
         if (_updating) return;
@@ -440,7 +498,8 @@ public partial class SurveyWindow : Window
         {
             dc.DrawRectangle(Brushes.WhiteSmoke, null, bounds);
             dc.PushClip(new RectangleGeometry(bounds));
-            if (Underlay.IsChecked == true && _background != null)
+            if (VectorMode) DrawVectors(dc, bounds);
+            else if (Underlay.IsChecked == true && _background != null)
                 dc.DrawImage(_background, new Rect(At(0, 0), At(_drawing.Width, _drawing.Height)));
             DrawOverlays(dc);
             var font = new Typeface("Segoe UI");
@@ -452,7 +511,7 @@ public partial class SurveyWindow : Window
                 var point = At(t.X, t.Y);
                 if (!bounds.Contains(point)) continue;
                 if (Points.IsChecked == true)
-                    dc.DrawEllipse(Outside(row) ? Brushes.Crimson : row.Included ? Brushes.Teal :
+                    dc.DrawEllipse(row.Issue.Length != 0 ? Brushes.Crimson : row.Included ? Brushes.Teal :
                         t.Elevation.HasValue ? Brushes.RoyalBlue : Brushes.SlateGray, null, point, 3, 3);
                 if (Labels.IsChecked == true)
                     dc.DrawText(new FormattedText(t.Text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
@@ -464,6 +523,6 @@ public partial class SurveyWindow : Window
             dc.Pop();
         }
         group.Freeze();
-        Plot.Source = new DrawingImage(group);
+        PlotImage.Source = new DrawingImage(group);
     }
 }

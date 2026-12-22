@@ -2,6 +2,15 @@ namespace OpenCS.Utilites
 {
     public partial class DatabaseService
     {
+        /// <summary>Проектная поверхность независима от природной съёмки версии 113.</summary>
+        void MigrateV114()
+        {
+            if (!ColumnExists("ground_sites", "design_survey_json"))
+                MigExec("ALTER TABLE ground_sites ADD COLUMN design_survey_json TEXT");
+            if (!ColumnExists("ground_sites", "terrain_view_json"))
+                MigExec("ALTER TABLE ground_sites ADD COLUMN terrain_view_json TEXT");
+        }
+
         /// <summary>Тексты топоплана площадки загружаются отдельно от перечня площадок.</summary>
         void MigrateV113()
         {

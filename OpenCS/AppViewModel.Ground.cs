@@ -191,18 +191,18 @@ namespace OpenCS
                 case GroundSectionTreeNode sec:
                     CurrentPage = new Views.Ground.GroundSectionPage(this, sec.SiteId, sec.Section.Id);
                     break;
-                case GroundStructuresFolderNode stf:
-                {
-                    var firstSt = db.GetGroundStructures(stf.SiteId).FirstOrDefault();
-                    if (firstSt is not null)
-                        CurrentPage = new Views.Ground.GroundStructurePage(this, stf.SiteId, firstSt.Id);
+                case GroundTerrainNode terrain:
+                    CurrentPage = new Views.Ground.GroundSitePage(this, terrain.SiteId,
+                        terrain.Design ? Views.Ground.SiteView.Design : Views.Ground.SiteView.Natural);
                     break;
-                }
+                case GroundStructuresFolderNode stf:
+                    CurrentPage = new Views.Ground.GroundSitePage(this, stf.SiteId, Views.Ground.SiteView.Structures);
+                    break;
                 case GroundStructureTreeNode st:
                     CurrentPage = new Views.Ground.GroundStructurePage(this, st.SiteId, st.Structure.Id);
                     break;
-                case GroundPlanningTreeNode pl:
-                    CurrentPage = new Views.Ground.GroundStructurePage(this, pl.SiteId, pl.Structure.Id, focusPlanning: true);
+                case GroundParametersNode pl:
+                    CurrentPage = new Views.Ground.GroundStructurePage(this, pl.SiteId, pl.Structure.Id);
                     break;
                 case GroundFoundationsFolderNode ff:
                     CurrentPage = new Views.Ground.GroundFoundationsPage(this, ff.SiteId, ff.Structure.Id);

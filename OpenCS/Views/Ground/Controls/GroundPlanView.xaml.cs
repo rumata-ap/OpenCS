@@ -4,6 +4,9 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using CSground.Domain;
+using OpenCS.Services.Cad;
+using System.Windows.Media.Imaging;
+using System.IO;
 using CSground.Formats.Sld;
 using CSground.Interpolation;
 using OpenCS.Services.Ground;
@@ -192,7 +195,7 @@ public partial class GroundPlanView : UserControl
     public event Action<double, double>? PointClicked;
 
     readonly Dictionary<int, SldMesh> _meshes = [];
-    readonly List<Point[]> _boundaries = [];
+    readonly List<(Point[] Ring, string? Name)> _boundaries = [];
     StreamGeometry? _meshDrawing;
     CachedFoundation[] _foundations = [];
     CachedSection[] _sections = [];
@@ -229,6 +232,73 @@ public partial class GroundPlanView : UserControl
             v.InvalidatePlot();
     }
 
+    public sealed record Spot(double X, double Y, double Z, string Layer);
+    public event Action<Spot>? SpotPicked;
+    IReadOnlyList<Spot> _spots = [];
+    Spot? _selectedSpot;
+    SurveyDrawing? _survey;
+    SurveyTerrainResult? _terrain;
+    BitmapImage? _preview;
+    TerrainViewSettings _view = new(false, false, false, false, false, true, true, true, true);
+
+    public void SetTerrain(SurveyDrawing? drawing, IReadOnlyList<Spot> spots, SurveyTerrainResult? terrain)
+    {
+        _spots = spots;
+        _selectedSpot = null;
+        _survey = drawing;
+        _terrain = terrain;
+        _preview = null;
+        RebuildCache();
+        FitToView();
+    }
+
+    public void SetLayers(TerrainViewSettings view)
+    {
+        _view = view;
+        InvalidatePlot();
+    }
+
+    public void SelectSpot(Spot? spot)
+    {
+        _selectedSpot = spot;
+        if (spot != null && !new Rect(PlotHost.RenderSize).Contains(ToScreen(spot.X, spot.Y)))
+        {
+            _offsetX = PlotHost.ActualWidth / 2 - spot.X * _scale;
+            _offsetY = PlotHost.ActualHeight / 2 + spot.Y * _scale;
+        }
+        InvalidatePlot();
+    }
+
+    void DrawSurvey(DrawingContext dc)
+    {
+        if (_survey?.Registration is not { } transform) return;
+        if (_view.Background && _survey.PreviewPng is { } png)
+        {
+            if (_preview == null)
+            {
+                using var stream = new MemoryStream(png);
+                _preview = new BitmapImage();
+                _preview.BeginInit();
+                _preview.CacheOption = BitmapCacheOption.OnLoad;
+                _preview.StreamSource = stream;
+                _preview.EndInit();
+                _preview.Freeze();
+            }
+            Point Map(double x, double y)
+            {
+                var p = transform.ToSite(x, y);
+                return ToScreen(p.X, p.Y);
+            }
+            var origin = Map(0, _survey.Height);
+            var u = Map(_survey.Width, _survey.Height) - origin;
+            var v = Map(0, 0) - origin;
+            dc.PushTransform(new MatrixTransform(u.X, u.Y, v.X, v.Y, origin.X, origin.Y));
+            dc.DrawImage(_preview, new Rect(0, 0, 1, 1));
+            dc.Pop();
+        }
+        TerrainRenderer.Draw(dc, _terrain?.Mesh, p => ToScreen(p.X, p.Y), _view.Fill, _view.Mesh, _view.Contours);
+    }
+
     void InvalidatePlot() => PlotHost.InvalidateVisual();
 
     void RebuildCache()
@@ -254,17 +324,20 @@ public partial class GroundPlanView : UserControl
             if (y > maxY) maxY = y;
         }
 
+        foreach (var spot in _spots) AddBounds(spot.X, spot.Y);
         foreach (var bore in b.Bores)
             AddBounds(bore.X, bore.Y);
 
-        foreach (var vertices in b.PlanningByStructure.Values)
+        foreach (var structure in b.Structures)
         {
+            if (!b.PlanningByStructure.TryGetValue(structure.Id, out var vertices)) continue;
             var rows = StructureVertex.Combine(vertices);
             if (StructureVertex.Boundary(rows) == null) continue;
             foreach (var ring in rows.GroupBy(v => v.RingIndex))
             {
                 foreach (var v in ring) AddBounds(v.X, v.Y);
-                _boundaries.Add(ring.Select(v => new Point(v.X, v.Y)).ToArray());
+                _boundaries.Add((ring.Select(v => new Point(v.X, v.Y)).ToArray(),
+                    ring.Key == 0 ? structure.Name : null));
             }
         }
 
@@ -399,6 +472,7 @@ public partial class GroundPlanView : UserControl
         var (visMinX, visMaxY) = ToWorld(new Point(0, 0));
         var (visMaxX, visMinY) = ToWorld(new Point(w, h));
 
+        DrawSurvey(dc);
         DrawGrid(dc, w, h, visMinX, visMaxX, visMinY, visMaxY, dpi);
 
         var boreLabelsHi = new List<PendingLabel>();
@@ -518,8 +592,14 @@ public partial class GroundPlanView : UserControl
             dc.Pop();
         }
 
-        foreach (var boundary in _boundaries)
+        foreach (var (boundary, name) in _boundaries)
         {
+            if (!string.IsNullOrWhiteSpace(name))
+            {
+                var anchor = ToScreen(boundary[0].X, boundary[0].Y);
+                if (new Rect(0, 0, w, h).Contains(anchor))
+                    sectionLabels.Add(new PendingLabel(name, anchor, 4, -14, Brushes.DarkSlateGray, 11, true, true, true));
+            }
             var pen = new Pen(Brushes.DarkSlateGray, 1.8) { DashStyle = DashStyles.DashDot };
             var prev = boundary[^1];
             foreach (var p in boundary)
@@ -530,6 +610,7 @@ public partial class GroundPlanView : UserControl
         }
 
         // 2. Линии разрезов
+        if (_view.Sections)
         foreach (var sec in _sections)
         {
             if (sec.WorldPts.Length < 2) continue;
@@ -548,6 +629,7 @@ public partial class GroundPlanView : UserControl
         }
 
         // 3. Скважины (всегда поверх фундаментов и разрезов)
+        if (_view.Bores)
         foreach (var bore in b.Bores)
         {
             var sp = ToScreen(bore.X, bore.Y);
@@ -576,6 +658,22 @@ public partial class GroundPlanView : UserControl
         DrawLabelsWithCollisionAvoidance(dc, sectionLabels, placedRects, w, h, dpi);
         DrawLabelsWithCollisionAvoidance(dc, foundationLabels, placedRects, w, h, dpi);
 
+        if (_view.Points || _view.Labels || _selectedSpot != null)
+        {
+            var labels = new List<PendingLabel>();
+            foreach (var spot in _spots)
+            {
+                var p = ToScreen(spot.X, spot.Y);
+                if (p.X < 0 || p.Y < 0 || p.X > w || p.Y > h) continue;
+                if (_view.Points) dc.DrawEllipse(Brushes.Teal, null, p, 2.5, 2.5);
+                if (ReferenceEquals(spot, _selectedSpot))
+                    dc.DrawEllipse(Brushes.White, new Pen(Brushes.OrangeRed, 2), p, 5, 5);
+                if (_view.Labels)
+                    labels.Add(new PendingLabel(spot.Z.ToString("F2"), p, 4, -12, Brushes.DarkBlue, 10, false, false, false));
+            }
+            DrawLabelsWithCollisionAvoidance(dc, labels, placedRects, w, h, dpi);
+        }
+
         // 5. Маркер клик-интерполяции
         if (_marker is var (mx, my))
         {
@@ -584,7 +682,7 @@ public partial class GroundPlanView : UserControl
             dc.DrawLine(MarkerPen, new Point(mp.X, mp.Y - 8), new Point(mp.X, mp.Y + 8));
         }
 
-        if (b.Bores.Count == 0 && _foundations.Length == 0 && _sections.Length == 0)
+        if (!_hasWorldBounds)
             dc.DrawText(MakeText(Loc.S("GroundLblNoDataToPlot"), AxisTextBrush, 12, false, dpi), new Point(18, 18));
     }
 
@@ -748,6 +846,13 @@ public partial class GroundPlanView : UserControl
         _isPanning = false;
         PlotHost.ReleaseMouseCapture();
 
+        if (!_moved && e.ChangedButton == MouseButton.Left && !IsClickInterpolateEnabled &&
+            (_view.Points || _view.Labels) && _spots.Count > 0)
+        {
+            var mouse = e.GetPosition(PlotHost);
+            var hit = _spots.MinBy(s => (ToScreen(s.X, s.Y) - mouse).LengthSquared)!;
+            if ((ToScreen(hit.X, hit.Y) - mouse).Length <= 8) SpotPicked?.Invoke(hit);
+        }
         if (!_moved && e.ChangedButton == MouseButton.Left && IsClickInterpolateEnabled)
         {
             var (wx, wy) = ToWorld(e.GetPosition(PlotHost));

@@ -25,6 +25,12 @@ public sealed class GroundSiteTreeNode : GroundTreeNode
     public required GroundSite Site { get; init; }
 }
 
+/// <summary>Общий вид рельефа или одна из двух поверхностей площадки.</summary>
+public sealed class GroundTerrainNode : GroundTreeNode
+{
+    public bool Design { get; init; }
+}
+
 /// <summary>Папка ИГЭ площадки.</summary>
 public sealed class GroundIgesFolderNode : GroundTreeNode { }
 
@@ -61,8 +67,8 @@ public sealed class GroundStructureTreeNode : GroundTreeNode
     public required GroundStructure Structure { get; init; }
 }
 
-/// <summary>Узел вертикальной планировки сооружения.</summary>
-public sealed class GroundPlanningTreeNode : GroundTreeNode
+/// <summary>Параметры сооружения, включая контуры и ручные отметки.</summary>
+public sealed class GroundParametersNode : GroundTreeNode
 {
     public required GroundStructure Structure { get; init; }
 }
