@@ -1,0 +1,79 @@
+using CSground.Geometry;
+using CSTriangulation;
+using OpenCS.Services.Cad;
+
+namespace OpenCS.Services.Ground;
+
+/// <summary>Причина исключения подписи из набора вершин.</summary>
+public enum SurveyIssueKind { NonNumeric, InvalidCoordinate, Duplicate, Conflict }
+
+/// <summary>Индексы в переданной выборке, начиная с нуля. Для совпадения XY указан первый пикет.</summary>
+public sealed record SurveyIssue(SurveyIssueKind Kind, int Index, int? FirstIndex = null);
+
+/// <summary>Предварительная поверхность по выпуклой оболочке. При конфликте или вырожденной геометрии сетка отсутствует.</summary>
+public sealed record SurveyTerrainResult(SurfaceMesh? Mesh, IReadOnlyList<SurveyIssue> Issues);
+
+/// <summary>Построение поверхности по выбранным подписям без изменения чертежа, скважин и ИГЭ.</summary>
+public static class SurveyTerrainBuilder
+{
+    /// <summary>Масштаб единиц задаётся явно после проверки привязки. Преобразование действует только на XY.</summary>
+    public static SurveyTerrainResult Build(IReadOnlyList<SurveyLabel> labels, DxfCoordTransform transform, double metersPerUnit)
+    {
+        if (!double.IsFinite(metersPerUnit) || metersPerUnit <= 0)
+            throw new ArgumentOutOfRangeException(nameof(metersPerUnit));
+        if (!double.IsFinite(transform.Scale) || transform.Scale <= 0 ||
+            !double.IsFinite(transform.Scale * metersPerUnit) || !double.IsFinite(transform.RotationDeg) ||
+            !double.IsFinite(transform.OffsetX) || !double.IsFinite(transform.OffsetY))
+            throw new ArgumentOutOfRangeException(nameof(transform));
+
+        var issues = new List<SurveyIssue>();
+        var vertices = new List<(Point2d Point, double Height, int Source)>();
+        var indices = new Dictionary<Point2d, int>();
+        for (int i = 0; i < labels.Count; i++)
+        {
+            var label = labels[i];
+            if (label.Elevation is not double height)
+            {
+                issues.Add(new(SurveyIssueKind.NonNumeric, i));
+                continue;
+            }
+
+            var point = transform.ToSite(label.X, label.Y, metersPerUnit);
+            if (!double.IsFinite(point.X) || !double.IsFinite(point.Y))
+            {
+                issues.Add(new(SurveyIssueKind.InvalidCoordinate, i));
+                continue;
+            }
+
+            if (indices.TryGetValue(point, out int index))
+            {
+                var first = vertices[index];
+                issues.Add(new(first.Height == height ? SurveyIssueKind.Duplicate : SurveyIssueKind.Conflict, i, first.Source));
+                continue;
+            }
+            indices.Add(point, vertices.Count);
+            vertices.Add((point, height, i));
+        }
+
+        if (issues.Any(i => i.Kind == SurveyIssueKind.Conflict))
+            return new(null, issues);
+
+        var faces = PointDelaunay.Triangulate(vertices.Select(v => (v.Point.X, v.Point.Y)).ToArray());
+        if (faces == null)
+            return new(null, issues);
+
+        var triangles = new Triangle2d[faces.Length / 3];
+        for (int i = 0; i < triangles.Length; i++)
+        {
+            var a = vertices[faces[3 * i]];
+            var b = vertices[faces[3 * i + 1]];
+            var c = vertices[faces[3 * i + 2]];
+            triangles[i] = new Triangle2d
+            {
+                A = a.Point, B = b.Point, C = c.Point,
+                Za = a.Height, Zb = b.Height, Zc = c.Height
+            };
+        }
+        return new(new SurfaceMesh(triangles), issues);
+    }
+}
