@@ -11,8 +11,32 @@ public enum SurveyIssueKind { NonNumeric, InvalidCoordinate, Duplicate, Conflict
 /// <summary>Индексы в переданной выборке, начиная с нуля. Для совпадения XY указан первый пикет.</summary>
 public sealed record SurveyIssue(SurveyIssueKind Kind, int Index, int? FirstIndex = null);
 
-/// <summary>Предварительная поверхность по выпуклой оболочке. При конфликте или вырожденной геометрии сетка отсутствует.</summary>
-public sealed record SurveyTerrainResult(SurfaceMesh? Mesh, IReadOnlyList<SurveyIssue> Issues);
+/// <summary>Ключ грани не зависит от порядка вершин или нумерации в триангуляторе.</summary>
+public readonly record struct SurveyFace(Point2d A, Point2d B, Point2d C)
+{
+    public static SurveyFace From(Triangle2d t)
+    {
+        static bool After(Point2d p, Point2d q) => p.X > q.X || (p.X == q.X && p.Y > q.Y);
+        var (a, b, c) = (t.A, t.B, t.C);
+        if (After(a, b)) (a, b) = (b, a);
+        if (After(b, c)) (b, c) = (c, b);
+        if (After(a, b)) (a, b) = (b, a);
+        return new(a, b, c);
+    }
+}
+
+/// <summary>Для интерполяции доступна только подтверждённая часть предварительной триангуляции.</summary>
+public sealed record SurveyTerrainResult(IReadOnlyList<Triangle2d> Candidates, IReadOnlyList<SurveyIssue> Issues)
+{
+    public SurfaceMesh? Mesh { get; private init; }
+
+    public SurveyTerrainResult WithCoverage(IEnumerable<SurveyFace>? coverage)
+    {
+        var keys = coverage?.ToHashSet() ?? [];
+        var faces = Candidates.Where(t => keys.Contains(SurveyFace.From(t))).ToArray();
+        return this with { Mesh = faces.Length == 0 ? null : new SurfaceMesh(faces) };
+    }
+}
 
 /// <summary>Построение поверхности по выбранным подписям без изменения чертежа, скважин и ИГЭ.</summary>
 public static class SurveyTerrainBuilder
@@ -37,7 +61,12 @@ public static class SurveyTerrainBuilder
         return count;
     }
 
-    /// <summary>Масштаб единиц задаётся явно после проверки привязки. Преобразование действует только на XY.</summary>
+    public static SurveyTerrainResult Build(SurveyDrawing survey) =>
+        survey.Registration is { } transform
+            ? Build(survey.Labels, transform, 1).WithCoverage(survey.CoverageV1)
+            : new([], []);
+
+    /// <summary>Предпросмотр без подтверждения. Масштаб применяется только к XY.</summary>
     public static SurveyTerrainResult Build(IReadOnlyList<SurveyLabel> labels, DxfCoordTransform transform, double metersPerUnit)
     {
         if (!double.IsFinite(metersPerUnit) || metersPerUnit <= 0)
@@ -77,11 +106,11 @@ public static class SurveyTerrainBuilder
         }
 
         if (issues.Any(i => i.Kind == SurveyIssueKind.Conflict))
-            return new(null, issues);
+            return new([], issues);
 
         var faces = PointDelaunay.Triangulate(vertices.Select(v => (v.Point.X, v.Point.Y)).ToArray());
         if (faces == null)
-            return new(null, issues);
+            return new([], issues);
 
         var triangles = new Triangle2d[faces.Length / 3];
         for (int i = 0; i < triangles.Length; i++)
@@ -95,6 +124,6 @@ public static class SurveyTerrainBuilder
                 Za = a.Height, Zb = b.Height, Zc = c.Height
             };
         }
-        return new(new SurfaceMesh(triangles), issues);
+        return new(triangles, issues);
     }
 }

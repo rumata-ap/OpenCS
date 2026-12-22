@@ -31,6 +31,7 @@ public partial class SurveyWindow : Window
     VectorPdfPage? _page;
     DxfCoordTransform? _registration;
     SurveyTerrainResult? _terrain;
+    HashSet<SurveyFace> _coverage = [];
     bool _updating;
     public SurveyDrawing? Result { get; private set; }
 
@@ -100,6 +101,8 @@ public partial class SurveyWindow : Window
         VectorView.IsEnabled = page != null;
         VectorView.IsChecked = Isolate.IsChecked = false;
         _drawing = drawing;
+        SelectMarks.IsChecked = true;
+        _coverage = drawing.CoverageV1?.ToHashSet() ?? [];
         _terrain = null;
         var accepted = drawing.Labels.ToHashSet();
         _rows = (drawing.SourceLabels ?? drawing.Labels).Select((label, index) =>
@@ -158,8 +161,11 @@ public partial class SurveyWindow : Window
     void Accept_Click(object sender, RoutedEventArgs e)
     {
         if (_shown.Length == 0) return;
-        foreach (var row in _rows) row.Included = false;
-        SetIncluded(_shown, true);
+        var shown = _shown.ToHashSet();
+        if (_rows.All(r => r.Included == shown.Contains(r))) return;
+        foreach (var row in _rows) row.Included = shown.Contains(row);
+        ResetCoverage();
+        Refresh();
     }
 
     void Include_Click(object sender, RoutedEventArgs e) => SetIncluded(Rows.SelectedItems.Cast<Row>(), true);
@@ -167,9 +173,18 @@ public partial class SurveyWindow : Window
 
     void SetIncluded(IEnumerable<Row> rows, bool include)
     {
-        foreach (var row in rows) row.Included = include;
-        _terrain = null;
+        var changed = rows.Where(r => r.Included != include).ToArray();
+        if (changed.Length == 0) return;
+        foreach (var row in changed) row.Included = include;
+        ResetCoverage();
         Refresh();
+    }
+
+    void ResetCoverage()
+    {
+        _coverage.Clear();
+        _terrain = null;
+        SelectMarks.IsChecked = true;
     }
 
     void Save_Click(object sender, RoutedEventArgs e)
@@ -178,7 +193,7 @@ public partial class SurveyWindow : Window
         if (_replace && MessageBox.Show(this, Loc.S("SurveyReplace"), Title, MessageBoxButton.YesNo,
             MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
         Result = _drawing with { Labels = Accepted(), SourceLabels = _rows.Select(r => r.Label).ToArray(),
-            Registration = _registration };
+            Registration = _registration, CoverageV1 = _coverage.ToArray() };
         DialogResult = true;
     }
 
@@ -194,7 +209,7 @@ public partial class SurveyWindow : Window
         _registration = scale > 0 && Number(ShiftX.Text) is double x && Number(ShiftY.Text) is double y &&
             Number(Angle.Text) is double angle ? new(x, y, scale.Value, angle) : null;
         _checking = _aligning = false;
-        _terrain = null;
+        ResetCoverage();
         UpdateStatus();
     }
 
@@ -205,6 +220,7 @@ public partial class SurveyWindow : Window
 
     void Rebuild(object sender, RoutedEventArgs e)
     {
+        if (!_updating && sender == Mesh && Mesh.IsChecked != true) SelectMarks.IsChecked = true;
         if (!_updating && _drawing != null) UpdateStatus();
     }
     bool Outside(Row row) => row.Label.Elevation is double z && (z < Number(Low.Text) || z > Number(High.Text));
@@ -237,19 +253,20 @@ public partial class SurveyWindow : Window
         Status.Text = string.Format(Loc.S("SurveyCount"), accepted.Length, heights.Length, heights.Min(), heights.Max())
             + " · " + Loc.S("SurveyAlert") + " " + _rows.Count(r => r.Included && Outside(r));
         if (!valid) Status.Text += " · " + Loc.S("SurveyTransformError");
-        else if (ShowTerrain || ShowBores.IsChecked == true || ShowFoundations.IsChecked == true)
+        else if (accepted.Length > 0 || ShowTerrain || ShowBores.IsChecked == true || ShowFoundations.IsChecked == true)
         {
             if (_registration == null) Status.Text += " · " + Loc.S("SurveyCheckScale");
-            else if (ShowTerrain)
+            else
             {
-                _terrain ??= SurveyTerrainBuilder.Build(accepted, _registration, 1);
+                _terrain ??= SurveyTerrainBuilder.Build(accepted, _registration, 1).WithCoverage(_coverage);
                 Status.Text += " · " + string.Format(Loc.S("SurveyMeshInfo"), _terrain.Mesh?.Triangles.Count ?? 0,
                     _terrain.Issues.Count(i => i.Kind == SurveyIssueKind.Duplicate),
-                    _terrain.Issues.Count(i => i.Kind == SurveyIssueKind.Conflict));
+                    _terrain.Issues.Count(i => i.Kind == SurveyIssueKind.Conflict), _terrain.Candidates.Count);
                 if (Contours.IsChecked == true && _terrain.Mesh is { MinElevation: double min, MaxElevation: double max })
                     Status.Text += " · " + string.Format(Loc.S("SurveyInterval"), TerrainRenderer.Interval(max - min));
             }
         }
+        ConfirmFaces.IsEnabled = RemoveFaces.IsEnabled = _terrain?.Candidates.Count > 0;
         RenderPlot();
     }
 
@@ -267,6 +284,7 @@ public partial class SurveyWindow : Window
 
     void Verify_Click(object sender, RoutedEventArgs e)
     {
+        SelectMarks.IsChecked = true;
         _checking = _aligning = false;
         if (_registration == null) Status.Text = Loc.S("SurveyCheckScale");
         else if (ParsePoint(TargetA.Text) is Point target)
@@ -286,6 +304,7 @@ public partial class SurveyWindow : Window
 
     void Align_Click(object sender, RoutedEventArgs e)
     {
+        SelectMarks.IsChecked = true;
         _checking = _aligning = false;
         if (_drawing == null) return;
         if (ParsePoint(TargetA.Text) is not Point a || ParsePoint(TargetB.Text) is not Point b || a == b)
@@ -314,7 +333,7 @@ public partial class SurveyWindow : Window
         _updating = true;
         DisplayTransform();
         _updating = _aligning = false;
-        _terrain = null;
+        ResetCoverage();
         UpdateStatus();
     }
 
@@ -387,7 +406,11 @@ public partial class SurveyWindow : Window
         _start = null;
         if (_pan) return;
         bool add = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
-        if (_frame is Rect frame)
+        if (SelectMarks.IsChecked != true && _terrain != null)
+        {
+            EditCoverage(e.GetPosition(Plot));
+        }
+        else if (_frame is Rect frame)
         {
             _frame = null;
             SelectRows(_shown.Where(r => frame.Contains(At(r.Label.X, r.Label.Y))), add);
@@ -402,6 +425,43 @@ public partial class SurveyWindow : Window
         }
         else if (_aligning) Pick(Source(e.GetPosition(Plot)));
         else Hit(e.GetPosition(Plot), add);
+    }
+
+    void CoverageMode(object sender, RoutedEventArgs e)
+    {
+        _aligning = _checking = false;
+        Mesh.IsChecked = true;
+        UpdateStatus();
+    }
+
+    void EditCoverage(Point point)
+    {
+        var frame = _frame;
+        _frame = null;
+        if (_terrain == null || _registration == null) return;
+        bool confirm = ConfirmFaces.IsChecked == true;
+        var source = Source(point);
+        var site = _registration.ToSite(source.X, source.Y);
+        var box = frame.HasValue ? new RectangleGeometry(frame.Value) : null;
+        foreach (var t in _terrain.Candidates)
+        {
+            if (frame is Rect rect)
+            {
+                var a = Vertex(t.A);
+                var b = Vertex(t.B);
+                var c = Vertex(t.C);
+                // Принимаем только целые грани, исключаем даже частично задетые.
+                if (confirm ? !(rect.Contains(a) && rect.Contains(b) && rect.Contains(c))
+                    : TerrainRenderer.Polygon(a, b, c).FillContainsWithDetail(box!) == IntersectionDetail.Empty)
+                    continue;
+            }
+            else if (!t.TrySampleElevation(site.X, site.Y, out _)) continue;
+            if (confirm) _coverage.Add(SurveyFace.From(t));
+            else _coverage.Remove(SurveyFace.From(t));
+            if (!frame.HasValue) break;
+        }
+        _terrain = _terrain.WithCoverage(_coverage);
+        UpdateStatus();
     }
 
     void SelectRows(IEnumerable<Row> rows, bool add)

@@ -31,6 +31,8 @@ public sealed record SurveyDrawing(string FileName, double? MetersPerUnit, Surve
     /// <summary>Сжатая геометрия только выбранного листа для автономной работы с PDF.</summary>
     public byte[]? PdfGeometryV1 { get; init; }
     public DxfCoordTransform? Registration { get; init; }
+    /// <summary>Подтверждённые грани в координатах площадки. Без подтверждения интерполяция запрещена.</summary>
+    public Ground.SurveyFace[]? CoverageV1 { get; init; }
 }
 
 public static class DwgSurveyReader

@@ -82,6 +82,13 @@ public partial class SurveyWindow
     void DrawOverlays(DrawingContext dc)
     {
         if (_registration == null) return;
+        if (Mesh.IsChecked == true && _terrain != null)
+        {
+            var pending = new Pen(Brushes.DarkOrange, 1) { DashStyle = DashStyles.Dash };
+            foreach (var t in _terrain.Candidates)
+                if (!_coverage.Contains(Services.Ground.SurveyFace.From(t)))
+                    dc.DrawGeometry(null, pending, TerrainRenderer.Polygon(Vertex(t.A), Vertex(t.B), Vertex(t.C)));
+        }
         TerrainRenderer.Draw(dc, _terrain?.Mesh, Vertex, Shading.IsChecked == true,
             Mesh.IsChecked == true, Contours.IsChecked == true);
         if (ShowFoundations.IsChecked == true)
@@ -110,6 +117,16 @@ public partial class SurveyWindow
 /// <summary>Единая отрисовка сетки в координатах редактора и плана площадки.</summary>
 internal static class TerrainRenderer
 {
+    public static StreamGeometry Polygon(Point a, Point b, Point c)
+    {
+        var polygon = new StreamGeometry();
+        using var ctx = polygon.Open();
+        ctx.BeginFigure(a, true, true);
+        ctx.LineTo(b, true, false);
+        ctx.LineTo(c, true, false);
+        return polygon;
+    }
+
     public static double Interval(double span) => span <= 0 ? 1 : Math.Pow(10, Math.Floor(Math.Log10(span))) / 2;
 
     public static void Draw(DrawingContext dc, SurfaceMesh? mesh, Func<Point2d, Point> vertex,
@@ -121,8 +138,16 @@ internal static class TerrainRenderer
             double span = max - min;
             var edge = edges ? new Pen(Brushes.SteelBlue, 0.8) : null;
             var contour = new Pen(Brushes.SaddleBrown, 1.4);
+            var boundary = new HashSet<(Point2d, Point2d)>();
+            void Toggle(Point2d p, Point2d q)
+            {
+                if (!boundary.Remove((q, p)) && !boundary.Remove((p, q))) boundary.Add((p, q));
+            }
             foreach (var t in mesh.Triangles)
             {
+                Toggle(t.A, t.B);
+                Toggle(t.B, t.C);
+                Toggle(t.C, t.A);
                 var a = vertex(t.A);
                 var b = vertex(t.B);
                 var c = vertex(t.C);
@@ -134,14 +159,7 @@ internal static class TerrainRenderer
                         double u = span > 0 ? ((t.Za + t.Zb + t.Zc) / 3 - min) / span : 0.5;
                         fill = new SolidColorBrush(Color.FromArgb(140, (byte)(245 * u), 155, (byte)(230 * (1 - u))));
                     }
-                    var polygon = new StreamGeometry();
-                    using (var ctx = polygon.Open())
-                    {
-                        ctx.BeginFigure(a, true, true);
-                        ctx.LineTo(b, true, false);
-                        ctx.LineTo(c, true, false);
-                    }
-                    dc.DrawGeometry(fill, edge, polygon);
+                    dc.DrawGeometry(fill, edge, Polygon(a, b, c));
                 }
                 if (!contours || span <= 0) continue;
                 double step = Interval(span);
@@ -163,6 +181,8 @@ internal static class TerrainRenderer
                     Cross(c, a, t.Zc, t.Za);
                 }
             }
+            var outline = new Pen(Brushes.DarkCyan, 2.2);
+            foreach (var (a, b) in boundary) dc.DrawLine(outline, vertex(a), vertex(b));
         }
     }
 }

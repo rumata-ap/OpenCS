@@ -59,10 +59,10 @@ public partial class GroundSitePage : UserControl
             }
             SurveySummary.Text = spots.Count == 0 ? Loc.S("SiteNoMarks") :
                 string.Format(Loc.S("SiteStats"), spots.Count, spots.Min(p => p.Z), spots.Max(p => p.Z));
-            terrain = SurveyTerrainBuilder.Build(survey.Labels, transform, 1);
-            SurveyWarning.Text = terrain.Mesh == null ? Loc.S("SiteNoMesh") : string.Format(Loc.S("SurveyMeshInfo"), terrain.Mesh?.Triangles.Count ?? 0,
+            terrain = SurveyTerrainBuilder.Build(survey);
+            SurveyWarning.Text = terrain.Candidates.Count == 0 ? Loc.S("SiteNoMesh") : string.Format(Loc.S("SurveyMeshInfo"), terrain.Mesh?.Triangles.Count ?? 0,
                 terrain.Issues.Count(i => i.Kind == SurveyIssueKind.Duplicate),
-                terrain.Issues.Count(i => i.Kind == SurveyIssueKind.Conflict));
+                terrain.Issues.Count(i => i.Kind == SurveyIssueKind.Conflict), terrain.Candidates.Count);
         }
         SpotGrid.ItemsSource = spots;
         Backdrop.IsEnabled = survey?.PreviewPng != null;

@@ -10069,7 +10069,7 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="SiteStats">Elevations {0} · Z from {1:F2} to {2:F2} m</system:String>
     <system:String x:Key="SiteRemember">Remember layers</system:String>
     <system:String x:Key="SiteFillZ">Fill missing elevations from terrain</system:String>
-    <system:String x:Key="SiteFillHint">Black elevations use natural terrain and red elevations use design terrain. Check convex hull coverage before saving.</system:String>
+    <system:String x:Key="SiteFillHint">Only confirmed faces are used. Black elevations use natural terrain and red elevations use design terrain.</system:String>
     <system:String x:Key="SiteFilled">Filled {0} elevations. Still empty {1}. Check coverage and save changes.</system:String>
     <system:String x:Key="SiteOpenStructure">Open parameters</system:String>
     <system:String x:Key="SiteNoMarks">No numeric elevations.</system:String>
@@ -10612,7 +10612,7 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="SurveyBores">Boreholes</system:String>
     <system:String x:Key="SurveyFoundations">Foundations</system:String>
     <system:String x:Key="SurveyInterval">Contour interval {0} m</system:String>
-    <system:String x:Key="SurveySnapshot">The entire underlay and source labels will be saved.</system:String>
+    <system:String x:Key="SurveySnapshot">The full backdrop and labels are saved. Changing selection or registration resets coverage.</system:String>
     <system:String x:Key="SurveyOffsets">Offset X Y, m</system:String>
     <system:String x:Key="SurveyAngle">Rotation, °</system:String>
     <system:String x:Key="SurveyVerify">Check point 1</system:String>
@@ -10639,7 +10639,11 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="SurveyLayers">Layers</system:String>
     <system:String x:Key="SurveyGrid">Grid m/unit</system:String>
     <system:String x:Key="SurveyMesh">Triangulation</system:String>
-    <system:String x:Key="SurveyMeshInfo">Triangles {0} · duplicates {1} · conflicts {2}. Check convex hull coverage.</system:String>
+    <system:String x:Key="SurveyMeshInfo">Confirmed faces {0} of {3} · duplicates {1} · conflicts {2}</system:String>
+    <system:String x:Key="SurveySelectMarks">Labels</system:String>
+    <system:String x:Key="SurveyConfirmFaces">Confirm faces</system:String>
+    <system:String x:Key="SurveyRemoveFaces">Exclude faces</system:String>
+    <system:String x:Key="SurveyFaceHint">Click a face. Drag to confirm enclosed faces or exclude intersected faces. Orange dashes indicate no interpolation.</system:String>
     <system:String x:Key="SurveyCheckScale">Enter a positive scale verified against the grid.</system:String>
     <system:String x:Key="SurveyOnlyAccepted">Included only</system:String>
     <system:String x:Key="SurveyAlign">Two-point alignment</system:String>

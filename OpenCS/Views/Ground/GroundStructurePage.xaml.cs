@@ -76,7 +76,7 @@ public partial class GroundStructurePage : UserControl
         SurfaceMesh? Surface(bool design)
         {
             var survey = _vm.GroundDb.GetSurvey(_siteId, design);
-            return survey?.Registration is { } t ? SurveyTerrainBuilder.Build(survey.Labels, t, 1).Mesh : null;
+            return survey == null ? null : SurveyTerrainBuilder.Build(survey).Mesh;
         }
         var natural = Surface(false);
         var design = Surface(true);

@@ -43,6 +43,14 @@
                 <TextBox x:Name="Angle" Width="110" Text="0" TextChanged="ScaleChanged"/>
                 <TextBlock Text="{DynamicResource SurveySnapshot}" Margin="8,0" VerticalAlignment="Center"/>
             </WrapPanel>
+            <WrapPanel Margin="2,5">
+                <RadioButton x:Name="SelectMarks" IsChecked="True" Content="{DynamicResource SurveySelectMarks}"/>
+                <RadioButton x:Name="ConfirmFaces" Margin="14,0" IsEnabled="False" Checked="CoverageMode"
+                             Content="{DynamicResource SurveyConfirmFaces}"/>
+                <RadioButton x:Name="RemoveFaces" Margin="0,0,14,0" IsEnabled="False" Checked="CoverageMode"
+                             Content="{DynamicResource SurveyRemoveFaces}"/>
+                <TextBlock Text="{DynamicResource SurveyFaceHint}" TextWrapping="Wrap"/>
+            </WrapPanel>
             <TextBlock x:Name="Summary" Text="{DynamicResource SurveyEmpty}" Margin="2,6" TextWrapping="Wrap"/>
         </StackPanel>
         <StackPanel DockPanel.Dock="Bottom">

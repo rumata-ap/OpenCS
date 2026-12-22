@@ -10069,7 +10069,7 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="SiteStats">Отметок {0} · Z от {1:F2} до {2:F2} м</system:String>
     <system:String x:Key="SiteRemember">Запомнить слои</system:String>
     <system:String x:Key="SiteFillZ">Заполнить пустые отметки по рельефу</system:String>
-    <system:String x:Key="SiteFillHint">Чёрные отметки берутся с природной поверхности, красные с проектной. Проверьте покрытие выпуклой оболочки перед сохранением.</system:String>
+    <system:String x:Key="SiteFillHint">Только в подтверждённых гранях. Чёрные отметки берутся с природной поверхности, красные с проектной.</system:String>
     <system:String x:Key="SiteFilled">Заполнено отметок {0}. Осталось пустых {1}. Проверьте покрытие и сохраните изменения.</system:String>
     <system:String x:Key="SiteOpenStructure">Открыть параметры</system:String>
     <system:String x:Key="SiteNoMarks">Нет числовых отметок.</system:String>
@@ -10612,7 +10612,7 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="SurveyBores">Скважины</system:String>
     <system:String x:Key="SurveyFoundations">Фундаменты</system:String>
     <system:String x:Key="SurveyInterval">Шаг горизонталей {0} м</system:String>
-    <system:String x:Key="SurveySnapshot">Сохранится вся подложка и исходные подписи.</system:String>
+    <system:String x:Key="SurveySnapshot">Сохраняются вся подложка и подписи. Смена выборки или привязки сбрасывает покрытие.</system:String>
     <system:String x:Key="SurveyOffsets">Сдвиг X Y, м</system:String>
     <system:String x:Key="SurveyAngle">Поворот, °</system:String>
     <system:String x:Key="SurveyVerify">Проверить точку 1</system:String>
@@ -10639,7 +10639,11 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="SurveyLayers">Слои</system:String>
     <system:String x:Key="SurveyGrid">м/ед. по сетке</system:String>
     <system:String x:Key="SurveyMesh">Триангуляция</system:String>
-    <system:String x:Key="SurveyMeshInfo">Треугольников {0} · дублей {1} · конфликтов {2}. Проверьте покрытие выпуклой оболочки.</system:String>
+    <system:String x:Key="SurveyMeshInfo">Подтверждено граней {0} из {3} · дублей {1} · конфликтов {2}</system:String>
+    <system:String x:Key="SurveySelectMarks">Подписи</system:String>
+    <system:String x:Key="SurveyConfirmFaces">Подтвердить грани</system:String>
+    <system:String x:Key="SurveyRemoveFaces">Исключить грани</system:String>
+    <system:String x:Key="SurveyFaceHint">Щелчок — одна грань. Рамка принимает целые грани, исключает все задетые. Оранжевый пунктир — без интерполяции.</system:String>
     <system:String x:Key="SurveyCheckScale">Укажите положительный масштаб по координатной сетке.</system:String>
     <system:String x:Key="SurveyOnlyAccepted">Только принятые</system:String>
     <system:String x:Key="SurveyAlign">Привязка по двум точкам</system:String>
