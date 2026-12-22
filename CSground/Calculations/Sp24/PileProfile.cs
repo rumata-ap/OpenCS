@@ -19,7 +19,7 @@ public static class PileProfile
             value.ValueKind == JsonValueKind.Number && value.TryGetDouble(out var n) && double.IsFinite(n)
                 ? n : throw new JsonException();
 
-        if (p.IsOrganic || p.IsCollapsible || Local("OverrideFi", p.OverrideFi) != null ||
+        if ((p.IsOrganic && p.SoilKind is not (PileSoilKind.Peat or PileSoilKind.Silt or PileSoilKind.Sapropel)) || p.IsCollapsible || Local("OverrideFi", p.OverrideFi) != null ||
             Local("OverrideR", p.OverrideR) != null)
             throw new NotSupportedException();
         var soil = new PileSoil(p.SoilKind ?? throw new ArgumentException(nameof(p.SoilKind)),

@@ -1,7 +1,7 @@
 namespace CSground.Calculations.Sp24;
 
 /// <summary>Вид грунта по таблицам 7.2 и 7.3 СП 24, уточняемый независимо от групп СП 22.</summary>
-public enum PileSoilKind { CoarseSand, MediumSand, FineSand, SiltySand, SandyLoam, Loam, Clay }
+public enum PileSoilKind { CoarseSand, MediumSand, FineSand, SiltySand, SandyLoam, Loam, Clay, Peat, Silt, Sapropel }
 
 /// <summary>Плотность песка и способ её определения для примечания 4 к таблице 7.2.</summary>
 public enum PileSandDensity { Medium, DenseBySounding, DenseByOtherTests }
@@ -10,11 +10,13 @@ public enum PileSandDensity { Medium, DenseBySounding, DenseByOtherTests }
 public sealed record PileSoil(PileSoilKind Kind, PileSandDensity? Density = null,
     double? IL = null, double? VoidRatio = null, double? PlasticityPercent = null)
 {
+    internal bool SoftOrganic => Kind is PileSoilKind.Peat or PileSoilKind.Silt or PileSoilKind.Sapropel;
     internal bool IsClayey => Kind is PileSoilKind.SandyLoam or PileSoilKind.Loam or PileSoilKind.Clay;
 
     internal PileSoil Effective()
     {
         if (!Enum.IsDefined(Kind)) throw new ArgumentOutOfRangeException(nameof(Kind));
+        if (SoftOrganic) return this;
         if (!IsClayey)
         {
             if (Density is not { } density || !Enum.IsDefined(density))
@@ -95,6 +97,7 @@ internal static class DrivenPileResistance
 
     internal static PileResistance Lookup(PileSoil soil, double depth, bool tip)
     {
+        if (soil.SoftOrganic) throw new ArgumentException(null, "organic");
         soil = soil.Effective();
         double column;
         double factor = 1;

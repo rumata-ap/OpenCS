@@ -43,6 +43,100 @@ public sealed class DrivenPileCapacityTests
         Assert.Equal(2750 + 200 * 2.0 / 3, r.TableKpa, 8);
     }
 
+    [Theory]
+    [InlineData(-5, -2)]
+    [InlineData(-3, 0)]
+    [InlineData(3, 0)]
+    [InlineData(7.1, 4.1)]
+    public void ReferenceLevel(double rise, double datum) =>
+        Assert.Equal(datum, new PilePlanning(rise).DatumM, 8);
+
+    [Fact]
+    public void CutAndColumnLimit()
+    {
+        var r = DrivenPileCapacity.Calculate(new(), 0, [new(1, 0, 12, Sand)], 100, 1, false, new(-4));
+        Assert.Equal(4, r.Slices.First().TopM);
+        Assert.Equal(9, r.TableTipM);
+        var col = DrivenPileCapacity.Calculate(new(), 0, [new(1, 0, 12, Sand)], 500, 1, true);
+        Assert.Equal(990 / 1.6, col.AllowableKn, 8);
+        Assert.Equal(col.AllowableKn / 9.80665, col.AllowableTf, 8);
+        Assert.Equal(600, DrivenPileCapacity.Calculate(new(), 0, [new(1, 0, 12, Sand)], 610, 1.1, true).AllowableKn);
+    }
+
+    [Fact]
+    public void FillRequiresSettlementAndPreservesInterfaces()
+    {
+        double[] z = [0, 0.3, 2.8, 6.9, 12];
+        double[] il = [1, 0, 0.43, 0.26];
+        var layers = il.Select((v, i) => new PileLayer(i+1, z[i], z[i+1],
+            new(PileSoilKind.Loam, IL: v, VoidRatio: 0.7))).ToArray();
+        DrivenPileResult Run(PilePlanning p) => DrivenPileCapacity.Calculate(
+            new() { LengthM = 16, SizeA = 0.4, SizeB = 0.4 }, -6.6, layers, 0, 1, false, p);
+        var plan = new PilePlanning(7.1, 0.2, new(9, -7.1, 0, Sand), UseFirstRow: true);
+        Assert.Equal("settlement", Assert.Throws<ArgumentException>(() => Run(plan)).ParamName);
+        // Профиль осадки и состав насыпи синтетические.
+        var r = Run(plan with { LimitMm = 100, Settlements = [new(0, 90), new(17, 10)] });
+        Assert.Equal(13.5, r.TableTipM, 8);
+        Assert.Equal(4478, r.R.Kpa, 8);
+        Assert.Equal(8.5, r.DragDepthM, 8);
+        Assert.Equal(16, r.Slices.Sum(x => x.ThicknessM), 8);
+        foreach (var boundary in z.Take(4).Append(1.4))
+            Assert.Contains(r.Slices, x => Math.Abs(x.BottomM - boundary) < 1e-8);
+        Assert.All(r.Slices, x =>
+        {
+            Assert.InRange(x.ThicknessM, 1e-9, 0.2000001);
+            Assert.Equal(x.MidDepthM < 1.4, x.ForceKn < 0);
+        });
+    }
+
+    [Theory]
+    [InlineData(1.9, 0, 0)]
+    [InlineData(2, -0.4, -5)]
+    [InlineData(5, -0.4, -5)]
+    [InlineData(5.1, -1, -5)]
+    public void BuriedPeat(double rise, double factor, double peat)
+    {
+        var r = DrivenPileCapacity.Calculate(new(), -1,
+            [new(1, 0, 2, Sand), new(2, 2, 3, new(PileSoilKind.Peat)), new(3, 3, 15, Sand)],
+            0, 1, false, new(rise, Fill: new(4, -rise, 0, Sand), UseFirstRow: true));
+        Assert.True(r.PeatRule);
+        Assert.Equal(factor, r.Slices[0].Fi.Factor);
+        Assert.Equal(peat, r.Slices.Single(x => x.IgeId == 2).Fi.Kpa);
+        Assert.True(r.Slices.Last().ForceKn > 0);
+    }
+
+    [Fact]
+    public void PeatBelowTipCannotBypassSettlementCheck()
+    {
+        PileLayer[] profile = [new(1, 0, 12, Sand), new(2, 12, 14, new(PileSoilKind.Peat))];
+        DrivenPileResult Run(PilePlanning p) => DrivenPileCapacity.Calculate(new(), 0, profile, 0, 1, false, p);
+        Assert.Equal("settlement", Assert.Throws<ArgumentException>(() => Run(new(1.01))).ParamName);
+        Assert.Equal("settlement", Assert.Throws<ArgumentException>(() => Run(new(OtherDrag: true))).ParamName);
+        Assert.Equal(0, Run(new(1)).DragDepthM);
+        Assert.Equal("shallow", Assert.Throws<ArgumentException>(() => Run(new(StepM: 0.2))).ParamName);
+        Assert.Throws<ArgumentException>(() => Run(new(StepM: 2.01)));
+        var p = new PilePlanning(OtherDrag: true, LimitMm: 80, Settlements: [new(0, 40), new(10, 0)]);
+        Assert.Equal(0, Run(p).DragDepthM);
+        Assert.Throws<ArgumentException>(() => Run(p with { Settlements = [new(0, 80), new(9, 0)] }));
+        Assert.Throws<ArgumentException>(() => Run(p with { Settlements = [new(0, 40), new(10, 41)] }));
+        var r = Run(p with { Settlements = [new(0, 80), new(10, 50)] });
+        Assert.False(r.Passed);
+        Assert.Equal(0, r.AllowableKn);
+        Assert.All(r.Slices, x => Assert.True(x.ForceKn < 0));
+    }
+
+    [Fact]
+    public void EquivalentSurchargeDoesNotMoveDatum()
+    {
+        var r = DrivenPileCapacity.Calculate(new(), 0,
+            [new(1, 0, 2, Sand), new(2, 2, 3, new(PileSoilKind.Peat)), new(3, 3, 12, Sand)],
+            0, 1, false, new(EquivalentFillM: 4));
+        Assert.Equal(0, r.DatumM);
+        Assert.Equal(10, r.TableTipM);
+        Assert.Equal(-14, r.Slices[0].Fi.Kpa, 8);
+        Assert.Equal(-5, r.Slices[1].Fi.Kpa);
+    }
+
     static readonly PileSoil Sand = new(PileSoilKind.MediumSand, PileSandDensity.Medium);
 
     [Fact]
