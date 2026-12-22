@@ -4,6 +4,11 @@ OpenCS распространяется под GNU GPL v3 (файл `LICENSE`). 
 
 Перечень охватывает нативные решатели и вложенные в репозиторий библиотеки; пакеты NuGet, подключаемые при сборке, сопровождаются лицензиями в своих пакетах.
 
+## Векторные PDF
+
+- [PdfPig 0.1.16](https://www.nuget.org/packages/PdfPig/0.1.16) и [PdfPig.Rendering.Skia 0.1.16.8](https://www.nuget.org/packages/PdfPig.Rendering.Skia/0.1.16.8) используются без изменения. Лицензия Apache 2.0 приведена ниже.
+- SkiaSharp 3.119.4 и HarfBuzzSharp 8.3.1.5. Copyright (c) 2015-2016 Xamarin, Inc. Copyright (c) 2017-2018 Microsoft Corporation. Текст MIT License приведён ниже.
+
 ## HiGHS — решатель линейного программирования
 
 - Где: `runtimes\<rid>\native\highs.dll` (пакет NuGet `Highs.Native` 1.16.1), проект `CSlimit`.

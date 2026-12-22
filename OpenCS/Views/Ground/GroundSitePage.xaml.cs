@@ -33,7 +33,12 @@ public partial class GroundSitePage : UserControl
         try
         {
             var db = _vm.GroundDb;
-            var window = new SurveyWindow(db.GetSurvey(_siteId)) { Owner = Window.GetWindow(this) };
+            var window = new SurveyWindow(db.GetSurvey(_siteId))
+            {
+                Owner = Window.GetWindow(this),
+                Bores = db.GetGroundBores(_siteId, false),
+                Foundations = db.GetGroundFoundationsBySite(_siteId)
+            };
             if (window.ShowDialog() != true || window.Result == null) return;
             db.SetSurvey(_siteId, window.Result);
             _vm.MarkDirty();

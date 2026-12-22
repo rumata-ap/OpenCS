@@ -5,6 +5,20 @@ namespace OpenCS.Services.Cad;
 /// <summary>Аффинное преобразование координат CAD-подложки (масштаб, поворот и смещение).</summary>
 public sealed record DxfCoordTransform(double OffsetX, double OffsetY, double Scale, double RotationDeg)
 {
+    /// <summary>Привязка по двум парам точек. Масштаб включает перевод исходной единицы в метры.</summary>
+    public static DxfCoordTransform? Align(Point2d a, Point2d b, Point2d targetA, Point2d targetB)
+    {
+        double dx = b.X - a.X, dy = b.Y - a.Y;
+        double tx = targetB.X - targetA.X, ty = targetB.Y - targetA.Y;
+        double scale = double.Hypot(tx, ty) / double.Hypot(dx, dy);
+        if (!double.IsFinite(scale) || scale <= 0) return null;
+        double angle = (Math.Atan2(ty, tx) - Math.Atan2(dy, dx)) * 180 / Math.PI;
+        var transform = new DxfCoordTransform(0, 0, scale, Math.IEEERemainder(angle, 360));
+        var mapped = transform.ToSite(a.X, a.Y);
+        double x = targetA.X - mapped.X, y = targetA.Y - mapped.Y;
+        return double.IsFinite(x) && double.IsFinite(y) ? transform with { OffsetX = x, OffsetY = y } : null;
+    }
+
     /// <summary>Преобразует точку из координат чертежа (с учётом множителя единиц в метры) в координаты площадки (м).</summary>
     public Point2d ToSite(double cadX, double cadY, double metersPerUnit = 1.0)
     {

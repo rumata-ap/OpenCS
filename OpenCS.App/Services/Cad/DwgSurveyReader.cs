@@ -10,14 +10,26 @@ namespace OpenCS.Services.Cad;
 /// <summary>Точка вставки в мировой системе чертежа. Высотная отметка читается только из полной числовой подписи.</summary>
 public sealed record SurveyLabel(string Kind, string Layer, double X, double Y, double Z, string Text)
 {
+    public int? SourceId { get; init; }
+    [JsonIgnore]
+    public double? InsertionZ => Kind == "PDF" ? null : Z;
+
     [JsonIgnore]
     public double? Elevation => double.TryParse(Text.Trim().Replace(',', '.').Replace('−', '-'),
         NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture,
         out double z) && double.IsFinite(z) ? z : null;
 }
 
-/// <summary>Снимок текстов пространства модели в исходных единицах, без внешней ссылки на файл.</summary>
-public sealed record SurveyDrawing(string FileName, double? MetersPerUnit, SurveyLabel[] Labels);
+/// <summary>Принятая выборка и необязательные исходные данные для повторного редактирования.</summary>
+public sealed record SurveyDrawing(string FileName, double? MetersPerUnit, SurveyLabel[] Labels)
+{
+    public SurveyLabel[]? SourceLabels { get; init; }
+    public int? PageNumber { get; init; }
+    public double Width { get; init; }
+    public double Height { get; init; }
+    public byte[]? PreviewPng { get; init; }
+    public DxfCoordTransform? Registration { get; init; }
+}
 
 public static class DwgSurveyReader
 {
