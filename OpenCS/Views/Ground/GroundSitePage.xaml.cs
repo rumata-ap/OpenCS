@@ -101,6 +101,51 @@ public partial class GroundSitePage : UserControl
         OpenStructure(item);
     }
 
+    void ImportContours_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var db = _vm.GroundDb;
+            var bundle = GroundSiteBundle.Load(db, _siteId);
+            if (bundle == null) return;
+            var window = new StructureContourImportWindow(
+                bundle, db.GetSurvey(_siteId, false), db.GetSurvey(_siteId, true), singleStructureMode: false)
+            {
+                Owner = Window.GetWindow(this)
+            };
+            if (window.ShowDialog() != true || window.SelectedItems.Count == 0) return;
+
+            int nextNum = db.GetGroundStructures(_siteId).Select(s => s.Num).DefaultIfEmpty().Max() + 1;
+            int totalFilled = 0, missingBlack = 0, missingRed = 0;
+            foreach (var item in window.SelectedItems)
+            {
+                var st = new GroundStructure { SiteId = _siteId, Num = nextNum++, Name = item.Name };
+                st.Id = db.InsertGroundStructure(st);
+                var vr = GroundStructureCadImport.ToVertices(
+                    item.Candidate, window.NaturalMesh, window.DesignMesh,
+                    window.FillTerrainLevels, window.FillTerrainLevels);
+                var split = vr.Vertices.SelectMany(v => v.Split()).ToList();
+                if (split.Count > 0)
+                    db.ReplaceGroundPlanningVertices(st.Id, split);
+                totalFilled += vr.FilledCount;
+                missingBlack += vr.MissingBlack;
+                missingRed += vr.MissingRed;
+            }
+            _vm.MarkDirty();
+            _vm.RefreshGroundTree();
+            Reload();
+            RightTabs.SelectedItem = StructuresTab;
+
+            string msg = missingBlack > 0 || missingRed > 0
+                ? string.Format(Loc.S("StructImpBatchDoneMissing"), window.SelectedItems.Count, totalFilled, missingBlack, missingRed)
+                : string.Format(Loc.S("StructImpBatchDone"), window.SelectedItems.Count, totalFilled);
+            StructuresImportStatus.Text = msg;
+            StructuresImportStatus.Visibility = Visibility.Visible;
+            _vm.LogService.Info(msg);
+        }
+        catch (Exception ex) { _vm.LogService.Error(ex.Message); }
+    }
+
     void Structure_Click(object sender, RoutedEventArgs e)
     {
         if (StructuresGrid.SelectedItem is StructureRow row) OpenStructure(row.Item);

@@ -13,7 +13,8 @@
             <Separator/>
             <Button Style="{StaticResource GroundButton}" Content="{StaticResource GroundIconPlusBore}" ToolTip="{DynamicResource GroundAddBore}" Click="AddBore_Click"/>
             <Button Style="{StaticResource GroundButton}" Content="{StaticResource GroundIconPlusSection}" ToolTip="{DynamicResource GroundAddSection}" Click="AddSection_Click"/>
-            <Button x:Name="SurveyButton" Content="{DynamicResource SurveyTitle}" Click="Survey_Click" Padding="6,2"/>
+            <Separator/>
+            <Button x:Name="SurveyButton" Style="{StaticResource GroundButton}" Content="{StaticResource GroundIconTerrain}" ToolTip="{DynamicResource SurveyTitle}" Click="Survey_Click"/>
          </ToolBar>
       </ToolBarTray>
 
@@ -27,7 +28,7 @@
                 <CheckBox x:Name="Isolines" Content="{DynamicResource SurveyContours}" Margin="5,3" Click="Layers_Click"/>
                 <CheckBox x:Name="BoresLayer" Content="{DynamicResource GroundNodeBores}" Margin="5,3" Click="Layers_Click"/>
                 <CheckBox x:Name="SectionsLayer" Content="{DynamicResource GroundNodeSections}" Margin="5,3" Click="Layers_Click"/>
-         <Button Content="{DynamicResource SiteRemember}" Click="Remember_Click" Padding="6,2" Margin="6,0"/>
+         <Button x:Name="RememberLayersButton" Style="{StaticResource GroundButton}" Content="{StaticResource GroundIconSave}" ToolTip="{DynamicResource SiteRemember}" Click="Remember_Click" Margin="6,0"/>
       </WrapPanel>
       <Grid>
          <Grid.ColumnDefinitions>
@@ -129,7 +130,7 @@
                               </ComboBox>
                               <TextBlock Text="{DynamicResource GroundCalcGrid}" VerticalAlignment="Center" Margin="0,0,4,4"/>
                               <TextBox x:Name="SitePasternakGridBox" Width="38" Text="11" Margin="0,0,10,4"/>
-                              <Button x:Name="RunSitePasternakBtn" Content="{DynamicResource GroundCalcSiteRun}" Click="RunSitePasternak_Click" Padding="8,2" Margin="0,0,0,4"/>
+                              <Button x:Name="RunSitePasternakBtn" Style="{StaticResource GroundPrimaryButton}" Content="{DynamicResource GroundCalcSiteRun}" Click="RunSitePasternak_Click" Margin="0,0,0,4"/>
                            </WrapPanel>
                            <TextBlock x:Name="SitePasternakStatusText" Foreground="#0F766E" TextWrapping="Wrap" Visibility="Collapsed"/>
                         </StackPanel>
@@ -174,7 +175,7 @@
                      <TextBlock x:Name="SurveyFile" TextWrapping="Wrap" Foreground="DimGray"/>
                      <TextBlock x:Name="SurveySummary" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,6"/>
                      <TextBlock x:Name="SurveyWarning" TextWrapping="Wrap" Margin="0,0,0,6"/>
-                     <Button x:Name="EditSurface" Click="Survey_Click" HorizontalAlignment="Left" Padding="10,4" Margin="0,0,0,8"/>
+                     <Button x:Name="EditSurface" Style="{StaticResource GroundPrimaryButton}" Click="Survey_Click" HorizontalAlignment="Left" Margin="0,0,0,8"/>
                   </StackPanel>
                   <DataGrid x:Name="SpotGrid" IsReadOnly="True" CanUserAddRows="False" AutoGenerateColumns="False"
                             SelectionMode="Single" SelectionChanged="Spot_Changed">
@@ -197,10 +198,15 @@
             </TabItem>
             <TabItem x:Name="StructuresTab" Header="{DynamicResource GroundNodeStructures}">
                <DockPanel Margin="6">
-                  <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
-                     <Button Content="{DynamicResource GroundAddStructure}" Click="AddStructure_Click" Padding="6,3"/>
-                     <Button Content="{DynamicResource SiteOpenStructure}" Click="Structure_Click" Margin="6,0" Padding="6,3"/>
-                  </WrapPanel>
+                  <Border DockPanel.Dock="Top" Background="#F8FAFC" BorderBrush="#D5DCE4" BorderThickness="1" CornerRadius="4" Padding="4,2" Margin="0,0,0,6">
+                     <StackPanel Orientation="Horizontal">
+                        <Button x:Name="AddStructureButton" Style="{StaticResource GroundButton}" Content="{StaticResource GroundIconPlusStructure}" ToolTip="{DynamicResource GroundAddStructure}" Click="AddStructure_Click"/>
+                        <Button x:Name="OpenStructureButton" Style="{StaticResource GroundButton}" Content="{StaticResource CmdIcon_OpenEditor}" ToolTip="{DynamicResource SiteOpenStructure}" Click="Structure_Click" Margin="2,0"/>
+                        <Border Width="1" Background="#CBD5E1" Margin="6,3"/>
+                        <Button x:Name="ImportContoursButton" Style="{StaticResource GroundButton}" Content="{StaticResource GroundIconImportContour}" ToolTip="{DynamicResource StructImpBtnBatch}" Click="ImportContours_Click"/>
+                     </StackPanel>
+                  </Border>
+                  <TextBlock x:Name="StructuresImportStatus" DockPanel.Dock="Top" TextWrapping="Wrap" Foreground="DimGray" Margin="0,0,0,4" Visibility="Collapsed"/>
                   <DataGrid x:Name="StructuresGrid" IsReadOnly="True" CanUserAddRows="False" AutoGenerateColumns="False"
                             SelectionMode="Single" MouseDoubleClick="Structure_DoubleClick">
                      <DataGrid.Columns>

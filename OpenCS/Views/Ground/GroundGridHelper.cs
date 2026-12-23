@@ -36,8 +36,16 @@ internal static class GroundGridHelper
     {
         if (grid is null) return;
         CommitEdits(grid);
-        if (grid.Items is IEditableCollectionView view && (view.IsEditingItem || view.IsAddingNew))
-            return;
+        if (grid.Items is IEditableCollectionView view)
+        {
+            if (view.IsEditingItem)
+            {
+                try { view.CommitEdit(); }
+                catch (InvalidOperationException) { }
+            }
+            if (view.IsEditingItem || view.IsAddingNew)
+                return;
+        }
         grid.Items.Refresh();
     }
 }

@@ -41,15 +41,66 @@ public static class SurveyPlanning
         return result;
     }
 
+    static bool IsValidMark(SurveyLabel l) =>
+        l.Path == null && l.Elevation.HasValue && double.IsFinite(l.X) && double.IsFinite(l.Y);
+
+    static Dictionary<double, SurveyLabel> Unique(IReadOnlyList<SurveyLabel> rows)
+    {
+        var valid = rows.Where(IsValidMark).ToArray();
+        if (valid.Length == 0) return [];
+        double minX = valid.Min(l => l.X), maxX = valid.Max(l => l.X);
+        double minY = valid.Min(l => l.Y), maxY = valid.Max(l => l.Y);
+        double dupTol = Math.Max(1e-4, double.Hypot(maxX - minX, maxY - minY) * 1e-5);
+
+        var result = new Dictionary<double, SurveyLabel>();
+        foreach (var group in valid.GroupBy(l => l.Elevation!.Value))
+        {
+            SurveyLabel? first = null;
+            bool distinct = false;
+            foreach (var item in group)
+            {
+                if (first == null) { first = item; continue; }
+                if (double.Hypot(item.X - first.X, item.Y - first.Y) > dupTol)
+                {
+                    distinct = true;
+                    break;
+                }
+            }
+            if (first != null && !distinct)
+                result.Add(group.Key, first);
+        }
+        return result;
+    }
+
     /// <summary>Привязка по общей съёмке. Используются только однозначные совпадения высот на обоих планах.</summary>
     public static (DxfCoordTransform Transform, int Matches, int Total, double Rms)? Match(
         IEnumerable<SurveyLabel> source, SurveyDrawing natural)
     {
         if (natural.Registration is not { } registration) return null;
-        static Dictionary<double, SurveyLabel> Unique(IEnumerable<SurveyLabel> rows) =>
-            rows.Where(l => l.Path == null && l.Elevation.HasValue && double.IsFinite(l.X) && double.IsFinite(l.Y))
-                .GroupBy(l => l.Elevation!.Value).Where(g => g.Count() == 1).ToDictionary(g => g.Key, g => g.Single());
         var targets = Unique(natural.Labels);
+        if (targets.Count < 4) return null;
+        var sourceList = source.Where(IsValidMark).ToArray();
+        if (sourceList.Length < 4) return null;
+
+        var best = MatchCandidates(sourceList, targets, registration);
+        var layers = sourceList.GroupBy(l => l.Layer).ToArray();
+        if (layers.Length > 1)
+        {
+            foreach (var layer in layers)
+            {
+                if (layer.Count() < 4) continue;
+                var candidate = MatchCandidates(layer.ToArray(), targets, registration);
+                if (candidate is not { } c) continue;
+                if (best is not { } b || c.Matches > b.Matches || (c.Matches == b.Matches && c.Rms < b.Rms))
+                    best = c;
+            }
+        }
+        return best;
+    }
+
+    static (DxfCoordTransform Transform, int Matches, int Total, double Rms)? MatchCandidates(
+        IReadOnlyList<SurveyLabel> source, Dictionary<double, SurveyLabel> targets, DxfCoordTransform registration)
+    {
         var points = Unique(source).Where(p => targets.ContainsKey(p.Key)).OrderBy(p => p.Key).Select(p =>
         {
             var t = targets[p.Key];

@@ -71,8 +71,7 @@ public partial class GroundStructurePage : UserControl
 
     void FillFromTerrain_Click(object sender, RoutedEventArgs e)
     {
-        if (!PlanGrid.CommitEdit(DataGridEditingUnit.Cell, true) ||
-            !PlanGrid.CommitEdit(DataGridEditingUnit.Row, true)) return;
+        GroundGridHelper.CommitEdits(PlanGrid);
         SurfaceMesh? Surface(bool design)
         {
             var survey = _vm.GroundDb.GetSurvey(_siteId, design);
@@ -81,10 +80,47 @@ public partial class GroundStructurePage : UserControl
         var natural = Surface(false);
         var design = Surface(true);
         var count = SurveyTerrainBuilder.FillMissing(_vertices, natural, design);
-        PlanGrid.Items.Refresh();
+        GroundGridHelper.SafeRefresh(PlanGrid);
         UpdateSummary();
         FillStatus.Text = string.Format(Loc.S("SiteFilled"), count,
             _vertices.Count(v => v.Black == null) + _vertices.Count(v => v.Red == null));
+    }
+
+    void ImportContour_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            GroundGridHelper.CommitEdits(PlanGrid);
+            var db = _vm.GroundDb;
+            var bundle = GroundSiteBundle.Load(db, _siteId);
+            if (bundle == null) return;
+            var window = new StructureContourImportWindow(
+                bundle, db.GetSurvey(_siteId, false), db.GetSurvey(_siteId, true),
+                singleStructureMode: true, currentStructureId: _structureId)
+            {
+                Owner = Window.GetWindow(this)
+            };
+            if (window.ShowDialog() != true || window.SelectedItems.Count == 0) return;
+
+            if (_vertices.Count > 0 && MessageBox.Show(
+                Window.GetWindow(this),
+                string.Format(Loc.S("StructImpReplaceConfirm"), _vertices.Count),
+                Loc.S("StructImpTitleSingle"),
+                MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                return;
+
+            var item = window.SelectedItems[0];
+            var vr = GroundStructureCadImport.ToVertices(
+                item.Candidate, window.NaturalMesh, window.DesignMesh,
+                window.FillTerrainLevels, window.FillTerrainLevels);
+            _vertices.Clear();
+            foreach (var v in vr.Vertices) _vertices.Add(v);
+            GroundGridHelper.SafeRefresh(PlanGrid);
+            UpdateSummary();
+            FillStatus.Text = string.Format(Loc.S("StructImpSingleDone"),
+                vr.Vertices.Count, item.Candidate.Holes.Count, vr.FilledCount, vr.MissingBlack + vr.MissingRed);
+        }
+        catch (Exception ex) { _vm.LogService.Error(ex.Message); }
     }
 
     void AddVertex(int ring)

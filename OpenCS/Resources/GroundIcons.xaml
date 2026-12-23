@@ -6,25 +6,153 @@
    <DataTemplate x:Key="GroundActionImage">
       <Image Width="19" Height="19" Source="{Binding}" SnapsToDevicePixels="True"/>
    </DataTemplate>
-   <Style x:Key="GroundButton" TargetType="Button" BasedOn="{StaticResource {x:Static ToolBar.ButtonStyleKey}}">
+   <Style x:Key="GroundButton" TargetType="Button">
       <Setter Property="ContentTemplate" Value="{StaticResource GroundActionImage}"/>
       <Setter Property="Padding" Value="5,4"/>
       <Setter Property="Margin" Value="1,0"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Focusable" Value="False"/>
       <Setter Property="AutomationProperties.Name" Value="{Binding ToolTip, RelativeSource={RelativeSource Self}}"/>
       <Setter Property="ToolTipService.InitialShowDelay" Value="250"/>
-      <Style.Triggers>
-         <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45"/></Trigger>
-      </Style.Triggers>
+      <Setter Property="ToolTipService.ShowOnDisabled" Value="True"/>
+      <Setter Property="Template">
+         <Setter.Value>
+            <ControlTemplate TargetType="Button">
+               <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                       BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="4" Padding="{TemplateBinding Padding}"
+                       SnapsToDevicePixels="True">
+                  <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+               </Border>
+               <ControlTemplate.Triggers>
+                  <Trigger Property="IsMouseOver" Value="True">
+                     <Setter TargetName="Bd" Property="Background" Value="#EBF3FC"/>
+                     <Setter TargetName="Bd" Property="BorderBrush" Value="#93B8E8"/>
+                  </Trigger>
+                  <Trigger Property="IsPressed" Value="True">
+                     <Setter TargetName="Bd" Property="Background" Value="#D6E7F9"/>
+                     <Setter TargetName="Bd" Property="BorderBrush" Value="#5B8EC9"/>
+                  </Trigger>
+                  <Trigger Property="IsEnabled" Value="False">
+                     <Setter Property="Opacity" Value="0.4"/>
+                  </Trigger>
+               </ControlTemplate.Triggers>
+            </ControlTemplate>
+         </Setter.Value>
+      </Setter>
    </Style>
-   <Style x:Key="GroundToggleButton" TargetType="ToggleButton" BasedOn="{StaticResource {x:Static ToolBar.ToggleButtonStyleKey}}">
+   <Style x:Key="GroundToggleButton" TargetType="ToggleButton">
       <Setter Property="ContentTemplate" Value="{StaticResource GroundActionImage}"/>
       <Setter Property="Padding" Value="5,4"/>
       <Setter Property="Margin" Value="1,0"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Focusable" Value="False"/>
       <Setter Property="AutomationProperties.Name" Value="{Binding ToolTip, RelativeSource={RelativeSource Self}}"/>
       <Setter Property="ToolTipService.InitialShowDelay" Value="250"/>
-      <Style.Triggers>
-         <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45"/></Trigger>
-      </Style.Triggers>
+      <Setter Property="ToolTipService.ShowOnDisabled" Value="True"/>
+      <Setter Property="Template">
+         <Setter.Value>
+            <ControlTemplate TargetType="ToggleButton">
+               <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                       BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="4" Padding="{TemplateBinding Padding}"
+                       SnapsToDevicePixels="True">
+                  <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+               </Border>
+               <ControlTemplate.Triggers>
+                  <Trigger Property="IsChecked" Value="True">
+                     <Setter TargetName="Bd" Property="Background" Value="#DCEBFA"/>
+                     <Setter TargetName="Bd" Property="BorderBrush" Value="#6B9CD4"/>
+                  </Trigger>
+                  <Trigger Property="IsMouseOver" Value="True">
+                     <Setter TargetName="Bd" Property="Background" Value="#EBF3FC"/>
+                     <Setter TargetName="Bd" Property="BorderBrush" Value="#93B8E8"/>
+                  </Trigger>
+                  <Trigger Property="IsPressed" Value="True">
+                     <Setter TargetName="Bd" Property="Background" Value="#CEE2F7"/>
+                     <Setter TargetName="Bd" Property="BorderBrush" Value="#4A7DB8"/>
+                  </Trigger>
+                  <Trigger Property="IsEnabled" Value="False">
+                     <Setter Property="Opacity" Value="0.4"/>
+                  </Trigger>
+               </ControlTemplate.Triggers>
+            </ControlTemplate>
+         </Setter.Value>
+      </Setter>
+   </Style>
+   <Style x:Key="GroundPrimaryButton" TargetType="Button">
+      <Setter Property="Background" Value="#2F6DB5"/>
+      <Setter Property="Foreground" Value="White"/>
+      <Setter Property="BorderBrush" Value="#245794"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Padding" Value="12,5"/>
+      <Setter Property="Margin" Value="2"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="ToolTipService.InitialShowDelay" Value="250"/>
+      <Setter Property="Template">
+         <Setter.Value>
+            <ControlTemplate TargetType="Button">
+               <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                       BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="4" Padding="{TemplateBinding Padding}"
+                       SnapsToDevicePixels="True">
+                  <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+               </Border>
+               <ControlTemplate.Triggers>
+                  <Trigger Property="IsMouseOver" Value="True">
+                     <Setter TargetName="Bd" Property="Background" Value="#255A99"/>
+                     <Setter TargetName="Bd" Property="BorderBrush" Value="#1E4A7E"/>
+                  </Trigger>
+                  <Trigger Property="IsPressed" Value="True">
+                     <Setter TargetName="Bd" Property="Background" Value="#1D497C"/>
+                  </Trigger>
+                  <Trigger Property="IsEnabled" Value="False">
+                     <Setter TargetName="Bd" Property="Background" Value="#94A3B8"/>
+                     <Setter TargetName="Bd" Property="BorderBrush" Value="#94A3B8"/>
+                     <Setter Property="Opacity" Value="0.7"/>
+                  </Trigger>
+               </ControlTemplate.Triggers>
+            </ControlTemplate>
+         </Setter.Value>
+      </Setter>
+   </Style>
+   <Style x:Key="GroundSecondaryButton" TargetType="Button">
+      <Setter Property="Background" Value="White"/>
+      <Setter Property="Foreground" Value="#1F2937"/>
+      <Setter Property="BorderBrush" Value="#CBD5E1"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Padding" Value="10,4"/>
+      <Setter Property="Margin" Value="2"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="ToolTipService.InitialShowDelay" Value="250"/>
+      <Setter Property="Template">
+         <Setter.Value>
+            <ControlTemplate TargetType="Button">
+               <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                       BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="4" Padding="{TemplateBinding Padding}"
+                       SnapsToDevicePixels="True">
+                  <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+               </Border>
+               <ControlTemplate.Triggers>
+                  <Trigger Property="IsMouseOver" Value="True">
+                     <Setter TargetName="Bd" Property="Background" Value="#F1F5F9"/>
+                     <Setter TargetName="Bd" Property="BorderBrush" Value="#94A3B8"/>
+                  </Trigger>
+                  <Trigger Property="IsPressed" Value="True">
+                     <Setter TargetName="Bd" Property="Background" Value="#E2E8F0"/>
+                     <Setter TargetName="Bd" Property="BorderBrush" Value="#64748B"/>
+                  </Trigger>
+                  <Trigger Property="IsEnabled" Value="False">
+                     <Setter Property="Opacity" Value="0.48"/>
+                  </Trigger>
+               </ControlTemplate.Triggers>
+            </ControlTemplate>
+         </Setter.Value>
+      </Setter>
    </Style>
    <!-- Общая сетка 16 × 16. У команд добавления и обмена своя метка поверх пиктограммы объекта. -->
    <DrawingGroup x:Key="GroundShapeSite">
@@ -426,6 +554,125 @@
             <GeometryDrawing Brush="Transparent" Geometry="M0,0 H16 V16 H0 Z"/>
             <StaticResource ResourceKey="GroundShapeSld"/>
             <StaticResource ResourceKey="GroundShapeExport"/>
+         </DrawingGroup>
+      </DrawingImage.Drawing>
+   </DrawingImage>
+   <DrawingImage x:Key="GroundIconPlusStructure">
+      <DrawingImage.Drawing>
+         <DrawingGroup>
+            <GeometryDrawing Brush="Transparent" Geometry="M0,0 H16 V16 H0 Z"/>
+            <StaticResource ResourceKey="GroundShapeStructure"/>
+            <StaticResource ResourceKey="GroundShapePlus"/>
+         </DrawingGroup>
+      </DrawingImage.Drawing>
+   </DrawingImage>
+   <DrawingImage x:Key="GroundIconImportContour">
+      <DrawingImage.Drawing>
+         <DrawingGroup>
+            <GeometryDrawing Brush="Transparent" Geometry="M0,0 H16 V16 H0 Z"/>
+            <StaticResource ResourceKey="GroundShapePlanning"/>
+            <StaticResource ResourceKey="GroundShapeImport"/>
+         </DrawingGroup>
+      </DrawingImage.Drawing>
+   </DrawingImage>
+   <DrawingImage x:Key="GroundIconTerrain">
+      <DrawingImage.Drawing>
+         <DrawingGroup>
+            <GeometryDrawing Brush="Transparent" Geometry="M0,0 H16 V16 H0 Z"/>
+            <GeometryDrawing Brush="{StaticResource FemIconTealLight}" Geometry="M1.5,2.5 H14.5 V13.5 H1.5 Z">
+               <GeometryDrawing.Pen><Pen Brush="{StaticResource FemIconTeal}" Thickness="1.15" LineJoin="Round"/></GeometryDrawing.Pen>
+            </GeometryDrawing>
+            <GeometryDrawing Geometry="M2.5,6.5 Q6,4 9.5,6.5 T13.5,5.5 M2.5,10 Q6.5,8 10,10.5 T13.5,9.5">
+               <GeometryDrawing.Pen><Pen Brush="{StaticResource FemIconOrange}" Thickness="1.15" StartLineCap="Round" EndLineCap="Round"/></GeometryDrawing.Pen>
+            </GeometryDrawing>
+            <GeometryDrawing Brush="{StaticResource FemIconBlueDark}" Geometry="M4.2,4.8 a1,1 0 1,0 0.001,0 Z M11.2,7.8 a1,1 0 1,0 0.001,0 Z M6.5,11.5 a1,1 0 1,0 0.001,0 Z"/>
+         </DrawingGroup>
+      </DrawingImage.Drawing>
+   </DrawingImage>
+   <DrawingImage x:Key="GroundIconFillTerrain">
+      <DrawingImage.Drawing>
+         <DrawingGroup>
+            <GeometryDrawing Brush="Transparent" Geometry="M0,0 H16 V16 H0 Z"/>
+            <GeometryDrawing Geometry="M1,5.5 Q4.5,2 8,4.5 T15,3.5">
+               <GeometryDrawing.Pen><Pen Brush="{StaticResource FemIconTeal}" Thickness="1.35" StartLineCap="Round" EndLineCap="Round"/></GeometryDrawing.Pen>
+            </GeometryDrawing>
+            <GeometryDrawing Geometry="M1,8.5 Q5,6 8.5,7.5 T15,6.5">
+               <GeometryDrawing.Pen><Pen Brush="{StaticResource FemIconRed}" Thickness="1.2" StartLineCap="Round" EndLineCap="Round"/></GeometryDrawing.Pen>
+            </GeometryDrawing>
+            <GeometryDrawing Brush="{StaticResource FemIconBlue}" Geometry="M6.8,8.5 H9.2 V11.5 H11 L8,14.8 L5,11.5 H6.8 Z"/>
+            <GeometryDrawing Brush="{StaticResource FemIconBlueDark}" Geometry="M2,13.2 H4.5 V14.8 H2 Z M11.5,13.2 H14 V14.8 H11.5 Z"/>
+         </DrawingGroup>
+      </DrawingImage.Drawing>
+   </DrawingImage>
+   <DrawingImage x:Key="GroundIconOpenFile">
+      <DrawingImage.Drawing>
+         <DrawingGroup>
+            <GeometryDrawing Brush="Transparent" Geometry="M0,0 H16 V16 H0 Z"/>
+            <GeometryDrawing Brush="{StaticResource FemIconOrangeLight}" Geometry="M1.5,3 H6.2 L7.8,4.8 H13.5 V13 H1.5 Z">
+               <GeometryDrawing.Pen><Pen Brush="{StaticResource FemIconOrange}" Thickness="1.15" LineJoin="Round"/></GeometryDrawing.Pen>
+            </GeometryDrawing>
+            <GeometryDrawing Brush="White" Geometry="M3,6.5 H14.8 L13.2,13 H1.5 Z">
+               <GeometryDrawing.Pen><Pen Brush="{StaticResource FemIconOrange}" Thickness="1.15" LineJoin="Round"/></GeometryDrawing.Pen>
+            </GeometryDrawing>
+         </DrawingGroup>
+      </DrawingImage.Drawing>
+   </DrawingImage>
+   <DrawingImage x:Key="GroundIconCad">
+      <DrawingImage.Drawing>
+         <DrawingGroup>
+            <GeometryDrawing Brush="Transparent" Geometry="M0,0 H16 V16 H0 Z"/>
+            <GeometryDrawing Brush="{StaticResource FemIconBlueLight}" Geometry="M1.5,2 H13.5 V11 H1.5 Z">
+               <GeometryDrawing.Pen><Pen Brush="{StaticResource FemIconBlueDark}" Thickness="1.15" LineJoin="Round"/></GeometryDrawing.Pen>
+            </GeometryDrawing>
+            <GeometryDrawing Geometry="M4,8.5 L4,4.2 L9.5,8.5 Z">
+               <GeometryDrawing.Pen><Pen Brush="{StaticResource FemIconBlueDark}" Thickness="1.1" LineJoin="Round"/></GeometryDrawing.Pen>
+            </GeometryDrawing>
+            <GeometryDrawing Brush="{StaticResource FemIconGreen}" Geometry="M8.5,11.5 H11 V8.5 H13.2 V11.5 H15.5 L12,15.2 Z">
+               <GeometryDrawing.Pen><Pen Brush="White" Thickness="0.9" LineJoin="Round"/></GeometryDrawing.Pen>
+            </GeometryDrawing>
+         </DrawingGroup>
+      </DrawingImage.Drawing>
+   </DrawingImage>
+   <DrawingImage x:Key="GroundIconMatch">
+      <DrawingImage.Drawing>
+         <DrawingGroup>
+            <GeometryDrawing Brush="Transparent" Geometry="M0,0 H16 V16 H0 Z"/>
+            <GeometryDrawing Brush="{StaticResource FemIconTealLight}" Geometry="M1.5,2 H9.5 V10 H1.5 Z">
+               <GeometryDrawing.Pen><Pen Brush="{StaticResource FemIconTeal}" Thickness="1.15" LineJoin="Round"/></GeometryDrawing.Pen>
+            </GeometryDrawing>
+            <GeometryDrawing Brush="{StaticResource FemIconBlueLight}" Geometry="M6.5,6 H14.5 V14 H6.5 Z">
+               <GeometryDrawing.Pen><Pen Brush="{StaticResource FemIconBlue}" Thickness="1.15" LineJoin="Round"/></GeometryDrawing.Pen>
+            </GeometryDrawing>
+            <GeometryDrawing Brush="{StaticResource FemIconOrange}" Geometry="M8,6.5 A1.5,1.5 0 1,0 8,9.5 A1.5,1.5 0 1,0 8,6.5 Z"/>
+         </DrawingGroup>
+      </DrawingImage.Drawing>
+   </DrawingImage>
+   <DrawingImage x:Key="GroundIconAlign">
+      <DrawingImage.Drawing>
+         <DrawingGroup>
+            <GeometryDrawing Brush="Transparent" Geometry="M0,0 H16 V16 H0 Z"/>
+            <GeometryDrawing Geometry="M4,12 L12,4">
+               <GeometryDrawing.Pen><Pen Brush="{StaticResource FemIconBlueDark}" Thickness="1.2" DashStyle="{x:Static DashStyles.Dash}"/></GeometryDrawing.Pen>
+            </GeometryDrawing>
+            <GeometryDrawing Brush="{StaticResource FemIconTealLight}" Geometry="M4,10 a2,2 0 1,0 0,4 a2,2 0 1,0 0,-4 Z">
+               <GeometryDrawing.Pen><Pen Brush="{StaticResource FemIconTeal}" Thickness="1.2"/></GeometryDrawing.Pen>
+            </GeometryDrawing>
+            <GeometryDrawing Brush="{StaticResource FemIconOrangeLight}" Geometry="M12,2 a2,2 0 1,0 0,4 a2,2 0 1,0 0,-4 Z">
+               <GeometryDrawing.Pen><Pen Brush="{StaticResource FemIconOrange}" Thickness="1.2"/></GeometryDrawing.Pen>
+            </GeometryDrawing>
+         </DrawingGroup>
+      </DrawingImage.Drawing>
+   </DrawingImage>
+   <DrawingImage x:Key="GroundIconVerify">
+      <DrawingImage.Drawing>
+         <DrawingGroup>
+            <GeometryDrawing Brush="Transparent" Geometry="M0,0 H16 V16 H0 Z"/>
+            <GeometryDrawing Geometry="M7,2 A5,5 0 1,0 7,12 A5,5 0 1,0 7,2 M7,0.5 V3.5 M7,10.5 V13.5 M0.5,7 H3.5 M10.5,7 H13.5">
+               <GeometryDrawing.Pen><Pen Brush="{StaticResource FemIconBlue}" Thickness="1.15"/></GeometryDrawing.Pen>
+            </GeometryDrawing>
+            <GeometryDrawing Geometry="M7.5,11.5 L10,14 L15,8">
+               <GeometryDrawing.Pen><Pen Brush="{StaticResource FemIconGreen}" Thickness="1.7" StartLineCap="Round" EndLineCap="Round" LineJoin="Round"/></GeometryDrawing.Pen>
+            </GeometryDrawing>
          </DrawingGroup>
       </DrawingImage.Drawing>
    </DrawingImage>

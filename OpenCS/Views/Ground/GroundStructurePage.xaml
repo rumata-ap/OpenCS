@@ -23,13 +23,18 @@
 
       <TextBlock x:Name="SummaryText" DockPanel.Dock="Bottom" Margin="4,4" Foreground="DimGray"/>
 
-      <WrapPanel DockPanel.Dock="Top" Margin="4">
-         <Button Style="{StaticResource GroundButton}" Content="{StaticResource CmdIcon_CreateNode}" ToolTip="{DynamicResource GroundAddPoint}" Click="Add_Click"/>
-         <Button Style="{StaticResource GroundButton}" Content="{StaticResource GroundIconHole}" ToolTip="{DynamicResource GroundNewHole}" Click="AddHole_Click" Margin="6,0"/>
-         <Button Style="{StaticResource GroundButton}" Content="{StaticResource CmdIcon_Delete}" ToolTip="{DynamicResource GroundDelete}" Click="Delete_Click"/>
-         <Button Content="{DynamicResource SiteFillZ}" ToolTip="{DynamicResource SiteFillHint}"
-                 Click="FillFromTerrain_Click" Padding="6,3" Margin="8,0"/>
-      </WrapPanel>
+      <Border DockPanel.Dock="Top" Background="#F8FAFC" BorderBrush="#D5DCE4" BorderThickness="1" CornerRadius="4" Padding="4,2" Margin="0,0,0,4">
+         <StackPanel Orientation="Horizontal">
+            <Button Style="{StaticResource GroundButton}" Content="{StaticResource CmdIcon_CreateNode}" ToolTip="{DynamicResource GroundAddPoint}" Click="Add_Click"/>
+            <Button Style="{StaticResource GroundButton}" Content="{StaticResource GroundIconHole}" ToolTip="{DynamicResource GroundNewHole}" Click="AddHole_Click" Margin="2,0"/>
+            <Button Style="{StaticResource GroundButton}" Content="{StaticResource CmdIcon_Delete}" ToolTip="{DynamicResource GroundDelete}" Click="Delete_Click"/>
+            <Border Width="1" Background="#CBD5E1" Margin="6,3"/>
+            <Button x:Name="FillFromTerrainButton" Style="{StaticResource GroundButton}" Content="{StaticResource GroundIconFillTerrain}"
+                    ToolTip="{DynamicResource SiteFillZ}" Click="FillFromTerrain_Click"/>
+            <Button x:Name="ImportContourButton" Style="{StaticResource GroundButton}" Content="{StaticResource GroundIconImportContour}"
+                    ToolTip="{DynamicResource StructImpBtnSingle}" Click="ImportContour_Click" Margin="2,0"/>
+         </StackPanel>
+      </Border>
       <TextBlock x:Name="FillStatus" TextWrapping="Wrap" Margin="4,0" DockPanel.Dock="Top"/>
       <TextBlock DockPanel.Dock="Top" Text="{DynamicResource GroundRingHint}" Margin="4" TextWrapping="Wrap"/>
       <DataGrid x:Name="PlanGrid" AutoGenerateColumns="False" CanUserAddRows="False" CanUserSortColumns="False"

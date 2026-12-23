@@ -46,6 +46,39 @@ public class TerrainTests
     }
 
     [Fact]
+    public void CommonSurveyDeduplicatesCopiedLayersAndFallsBackToBestLayer()
+    {
+        SurveyLabel[] naturalMarks =
+        [
+            Mark(0, 0, "161.10"), Mark(10, 0, "162.20"), Mark(0, 10, "163.30"),
+            Mark(10, 10, "164.40"), Mark(5, 5, "165.50"), Mark(7, 3, "166.60")
+        ];
+        var natural = new SurveyDrawing("nat", 1, naturalMarks) { Registration = new(100, 200, 1, 0) };
+
+        // Все 6 отметок продублированы между PDF _Текст и OPENCS_TERRAIN_MARKS с совпадающими (X, Y, Z)
+        var pdfLayer = naturalMarks.Select(l => l with { Layer = "PDF _Текст", X = l.X + 10, Y = l.Y - 5 }).ToArray();
+        var copiedLayer = pdfLayer.Select(l => l with { Layer = "OPENCS_TERRAIN_MARKS" }).ToArray();
+        var matchAll = SurveyPlanning.Match(pdfLayer.Concat(copiedLayer), natural)!.Value;
+        Assert.Equal(6, matchAll.Matches);
+        Assert.Equal(6, matchAll.Total);
+        Assert.Equal(0, matchAll.Rms, 8);
+        var pt = matchAll.Transform.ToSite(10, -5);
+        Assert.Equal(100, pt.X, 8);
+        Assert.Equal(200, pt.Y, 8);
+
+        // Если на втором слое копии сдвинуты сверх допуска, fallback по лучшему отдельному слою всё равно находит 6/6
+        var shiftedLayer = pdfLayer.Select(l => l with { Layer = "OPENCS_TERRAIN_MARKS", X = l.X + 0.5 }).ToArray();
+        var matchShifted = SurveyPlanning.Match(pdfLayer.Concat(shiftedLayer), natural)!.Value;
+        Assert.Equal(6, matchShifted.Matches);
+        Assert.Equal(6, matchShifted.Total);
+        Assert.Equal(0, matchShifted.Rms, 8);
+
+        // Две реально разные точки с одинаковой высотой на одном слое по-прежнему отсеиваются как неоднозначные
+        var ambiguous = naturalMarks.Take(4).Select(l => l with { Text = "161.10" }).ToArray();
+        Assert.Null(SurveyPlanning.Match(ambiguous, natural));
+    }
+
+    [Fact]
     public void DxfSnapshotPreservesInsertionHeightSeparately()
     {
         var doc = new netDxf.DxfDocument();
