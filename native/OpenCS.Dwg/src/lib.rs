@@ -1,7 +1,8 @@
 use mini_fem_dwg_reader::{plain_text, read_drawing, Limits, PrimitiveRef};
 
 // Little-endian stream: metres per unit (0 if unknown), then records until EOF.
-// Each record contains kind, insertion XYZ, layer and contents (u32 length + UTF-8).
+// Text: kind 1/2, insertion XYZ, layer and contents (u32 length + UTF-8).
+// Straight segment: kind 3, start XY, end XY and layer.
 fn labels(input: &[u8]) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
     let limits = Limits::default();
     let drawing = read_drawing(input, &limits)?;
@@ -9,6 +10,49 @@ fn labels(input: &[u8]) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
         .to_le_bytes()
         .to_vec();
     for placed in drawing.modelspace_instances(&limits)? {
+        if matches!(
+            placed.source,
+            PrimitiveRef::Line(_) | PrimitiveRef::LwPolyline(_)
+        ) {
+            let layer = drawing
+                .layers
+                .get(&placed.layer_handle)
+                .ok_or("layer")?
+                .name
+                .to_utf8()?;
+            let mut add = |a, b| -> Result<(), Box<dyn std::error::Error>> {
+                if result.len() + layer.len() + 37 > 128 * 1024 * 1024 {
+                    return Err("output limit".into());
+                }
+                result.push(3);
+                for point in [a, b] {
+                    let p = placed.transform.point(point)?;
+                    result.extend(p[0].to_le_bytes());
+                    result.extend(p[1].to_le_bytes());
+                }
+                result.extend((layer.len() as u32).to_le_bytes());
+                result.extend(layer.as_bytes());
+                Ok(())
+            };
+            match placed.source {
+                PrimitiveRef::Line(i) => {
+                    let line = &drawing.lines[i];
+                    add(line.start, line.end)?;
+                }
+                PrimitiveRef::LwPolyline(i) => {
+                    let path = &drawing.polylines[i];
+                    for j in 0..path.segment_count() {
+                        if let Ok(mini_fem_dwg_reader::PolylineSegment::Line { start, end }) =
+                            path.segment(j)
+                        {
+                            add(start, end)?;
+                        }
+                    }
+                }
+                _ => unreachable!(),
+            }
+            continue;
+        }
         let (kind, point, text) = match placed.source {
             PrimitiveRef::Text(i) => {
                 let t = &drawing.texts[i];

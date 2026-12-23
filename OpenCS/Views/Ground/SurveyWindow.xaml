@@ -1,4 +1,4 @@
-﻿<Window x:Class="OpenCS.Views.Ground.SurveyWindow"
+<Window x:Class="OpenCS.Views.Ground.SurveyWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="{DynamicResource SurveyTitle}" Width="1220" Height="790" MinWidth="910" MinHeight="600"
@@ -12,6 +12,7 @@
         <StackPanel DockPanel.Dock="Top">
             <WrapPanel>
                 <Button x:Name="OpenButton" Content="{DynamicResource SurveyOpen}" Click="Open_Click"/>
+                <Button x:Name="CadButton" Content="{DynamicResource SurveyCad}" Click="Cad_Click"/>
                 <TextBlock Text="{DynamicResource SurveyPage}" VerticalAlignment="Center" Margin="8,0,0,0"/>
                 <TextBox x:Name="PageInput" Width="40" Text="1"/>
                 <Button Content="{DynamicResource SurveyFit}" Click="Fit_Click"/>
@@ -51,6 +52,34 @@
                              Content="{DynamicResource SurveyRemoveFaces}"/>
                 <TextBlock Text="{DynamicResource SurveyFaceHint}" TextWrapping="Wrap"/>
             </WrapPanel>
+            <WrapPanel>
+                <ComboBox x:Name="PairFilter" SelectedIndex="0" MinWidth="165" VerticalContentAlignment="Center"
+                          SelectionChanged="Refresh_Click" ToolTip="{DynamicResource SurveyPairsHint}">
+                    <ComboBoxItem Content="{DynamicResource SurveyAllMarks}"/>
+                    <ComboBoxItem Content="{DynamicResource SurveyUpper}"/>
+                    <ComboBoxItem Content="{DynamicResource SurveyLower}"/>
+                    <ComboBoxItem Content="{DynamicResource SurveySingle}"/>
+                    <ComboBoxItem Content="{DynamicResource SurveyLines}"/>
+                </ComboBox>
+                <TextBlock x:Name="PairInfo" Margin="8,0" VerticalAlignment="Center"/>
+                <Button x:Name="MatchButton" Content="{DynamicResource SurveyMatch}" Click="Match_Click"/>
+                <CheckBox x:Name="NaturalMarks" Content="{DynamicResource SurveyReference}" Checked="Redraw" Unchecked="Redraw"/>
+            </WrapPanel>
+            <Expander Header="{DynamicResource SurveyLineHeader}" x:Name="LinePanel">
+                <WrapPanel>
+                    <TextBlock Text="{DynamicResource SurveyLineLayer}" VerticalAlignment="Center"/>
+                    <ComboBox Width="180" x:Name="LineLayer"/>
+                    <TextBlock Text="{DynamicResource SurveyTextLayer}" VerticalAlignment="Center" Margin="6,0"/>
+                    <ComboBox Width="180" x:Name="TextLayer"/>
+                    <TextBlock Text="{DynamicResource SurveyWhole}" VerticalAlignment="Center"/>
+                    <TextBox Width="52" x:Name="Whole"/>
+                    <TextBlock Text="{DynamicResource SurveyRadius}" VerticalAlignment="Center"/>
+                    <TextBox Width="55" x:Name="Radius"/>
+                    <Button Content="{DynamicResource SurveyFindLines}" x:Name="FindLines" Click="FindLines_Click"/>
+                    <TextBox Width="68" x:Name="LineZ"/>
+                    <Button Content="{DynamicResource SurveySetLevel}" x:Name="SetLevel" Click="SetLevel_Click"/>
+                </WrapPanel>
+            </Expander>
             <TextBlock x:Name="Summary" Text="{DynamicResource SurveyEmpty}" Margin="2,6" TextWrapping="Wrap"/>
         </StackPanel>
         <StackPanel DockPanel.Dock="Bottom">
@@ -94,6 +123,7 @@
                         <DataGridCheckBoxColumn Header="{DynamicResource SurveyAccepted}" Binding="{Binding Included, Mode=OneWay}"/>
                         <DataGridTextColumn Header="{DynamicResource SurveyText}" Binding="{Binding Label.Text}"/>
                         <DataGridTextColumn Header="{DynamicResource SurveyElevation}" Binding="{Binding Label.Elevation}"/>
+                        <DataGridTextColumn Header="{DynamicResource SurveyPair}" Binding="{Binding Pair}"/>
                         <DataGridTextColumn Header="{DynamicResource SurveyIssue}" Binding="{Binding Issue}" Foreground="Crimson"/>
                         <DataGridTextColumn Header="{DynamicResource SurveyLayer}" Binding="{Binding Label.Layer}"/>
                         <DataGridTextColumn Header="{DynamicResource SurveyX}" Binding="{Binding Label.X}"/>

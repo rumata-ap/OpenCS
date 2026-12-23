@@ -55,7 +55,11 @@ public partial class GroundSitePage : UserControl
                 if (label.Elevation is not double z) continue;
                 var point = transform.ToSite(label.X, label.Y);
                 if (double.IsFinite(point.X) && double.IsFinite(point.Y))
-                    spots.Add(new(point.X, point.Y, z, label.Layer));
+                    spots.Add(new(point.X, point.Y, z, label.Layer, label.Path?.Select(p =>
+                    {
+                        var v = transform.ToSite(p.X, p.Y);
+                        return new Point(v.X, v.Y);
+                    }).ToArray()));
             }
             SurveySummary.Text = spots.Count == 0 ? Loc.S("SiteNoMarks") :
                 string.Format(Loc.S("SiteStats"), spots.Count, spots.Min(p => p.Z), spots.Max(p => p.Z));
@@ -140,7 +144,7 @@ public partial class GroundSitePage : UserControl
         try
         {
             var db = _vm.GroundDb;
-            var window = new SurveyWindow(db.GetSurvey(_siteId, Design))
+            var window = new SurveyWindow(db.GetSurvey(_siteId, Design), Design ? db.GetSurvey(_siteId, false) : null)
             {
                 Owner = Window.GetWindow(this),
                 Bores = db.GetGroundBores(_siteId, false),

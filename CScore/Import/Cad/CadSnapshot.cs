@@ -103,7 +103,10 @@ public sealed record CadCircle(string Layer, double X, double Y, double R)
 }
 
 /// <summary>Однострочный или многострочный текст (без кодов форматирования).</summary>
-public sealed record CadText(string Layer, double X, double Y, double Height, string Text);
+public sealed record CadText(string Layer, double X, double Y, double Height, string Text)
+{
+   public double Z { get; init; }
+}
 
 /// <summary>Точка чертежа: POINT или точка вставки блока-значка без контуров (стержень, нарисованный значком).</summary>
 public sealed record CadMark(string Layer, double X, double Y);

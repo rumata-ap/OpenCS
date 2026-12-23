@@ -10063,7 +10063,7 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="SiteDesign">Проектный рельеф</system:String>
     <system:String x:Key="SiteParameters">Параметры</system:String>
     <system:String x:Key="SiteNoTerrain">Загрузите топосъёмку, выберите отметки и задайте привязку к площадке.</system:String>
-    <system:String x:Key="SiteImport">Импорт PDF / DWG…</system:String>
+    <system:String x:Key="SiteImport">Импорт PDF / DWG / DXF / CAD…</system:String>
     <system:String x:Key="SiteEdit">Редактировать съёмку…</system:String>
     <system:String x:Key="SiteUnregistered">Для отображения на плане задайте привязку в редакторе.</system:String>
     <system:String x:Key="SiteStats">Отметок {0} · Z от {1:F2} до {2:F2} м</system:String>
@@ -10583,9 +10583,37 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="Pile24Data">Геометрия и отметки</system:String>
     <system:String x:Key="Pile24InvalidJson">Повреждены параметры сваи.</system:String>
     <system:String x:Key="Pile24A">a / Ø, м</system:String>
-    <system:String x:Key="SurveyTitle">Топосъёмка PDF / DWG</system:String>
+    <system:String x:Key="SurveyTitle">Рельеф · PDF / DWG / DXF / САПР</system:String>
+    <system:String x:Key="SurveyCad">Из САПР…</system:String>
+    <system:String x:Key="SurveyNoCad">Нет доступных чертежей в запущенных САПР. Можно открыть экспорт DXF.</system:String>
+    <system:String x:Key="SurveyReadCad">Загрузить снимок активного чертежа {0}?</system:String>
+    <system:String x:Key="SurveyPairsHint">Кандидаты по повторяющемуся шагу строк на одном слое. Сверьте с легендой и исключите лишнее перед сохранением.</system:String>
+    <system:String x:Key="SurveyAllMarks">Все подписи</system:String>
+    <system:String x:Key="SurveyUpper">↑ Проектные (верх пары)</system:String>
+    <system:String x:Key="SurveyLower">↓ Существующие (низ пары)</system:String>
+    <system:String x:Key="SurveySingle">Числа без пары</system:String>
+    <system:String x:Key="SurveyPair">Пара</system:String>
+    <system:String x:Key="SurveyPairs">Кандидатов пар — {0}. Сверьте с легендой.</system:String>
+    <system:String x:Key="SurveyMatch">Совместить по общей съёмке…</system:String>
+    <system:String x:Key="SurveyReference">Природные точки (зелёные кольца)</system:String>
+    <system:String x:Key="SurveyNoMatch">Недостаточно общих однозначных отметок. Используйте привязку по двум точкам.</system:String>
+    <system:String x:Key="SurveyMatchInfo">Совпало по XY в пределах 0,15 м — {0} из {1} уникальных отметок. СКП совпавших {2:F3} м. Масштаб {3:G8} м/ед., поворот {4:F4}°. Применить и сбросить покрытие?</system:String>
+    <system:String x:Key="SurveyLines">Горизонтали</system:String>
+    <system:String x:Key="SurveyLineHeader">Проектные горизонтали · 10 = 0,10 м сверх целой части. Проверьте переходы через целый метр.</system:String>
+    <system:String x:Key="SurveyLineLayer">Линии </system:String>
+    <system:String x:Key="SurveyTextLayer">Подписи</system:String>
+    <system:String x:Key="SurveyWhole"> Целые м</system:String>
+    <system:String x:Key="SurveyRadius"> Радиус, ед.</system:String>
+    <system:String x:Key="SurveyFindLines">Найти линии</system:String>
+    <system:String x:Key="SurveySetLevel">Задать Z, м</system:String>
+    <system:String x:Key="SurveyBadLineInput">Целая часть — целое число метров. Для CAD задайте положительный радиус поиска в единицах чертежа. PDF допускает пустой радиус.</system:String>
+    <system:String x:Key="SurveyReplaceLines">Заменить найденные линии и ручные правки? Покрытие будет сброшено.</system:String>
+    <system:String x:Key="SurveyLineSelect">Выберите горизонтали в таблице и введите полную отметку рядом с кнопкой задания Z.</system:String>
+    <system:String x:Key="SurveyLineCount">С отметкой {0} из {1}. Серые линии без отметок пропускаются.</system:String>
+    <system:String x:Key="SurveyNoLevel">Нет Z</system:String>
+    <system:String x:Key="SurveyInvalidLines">Нет сетки. Проверьте пересечения линий, точки на рёбрах и достаточность данных.</system:String>
     <system:String x:Key="SurveyOpen">Открыть…</system:String>
-    <system:String x:Key="SurveyFilter">Чертежи PDF и DWG|*.pdf;*.dwg|PDF|*.pdf|DWG|*.dwg</system:String>
+    <system:String x:Key="SurveyFilter">Чертежи|*.pdf;*.dwg;*.dxf|PDF|*.pdf|DWG|*.dwg|DXF|*.dxf</system:String>
     <system:String x:Key="SurveyVersion">Поддерживаются DWG 2000, 2007, 2010, 2013 и 2018. Пересохраните чертёж в одном из этих форматов.</system:String>
     <system:String x:Key="SurveyPlatform">Для чтения DWG требуется Windows x64.</system:String>
     <system:String x:Key="SurveyLimit">Размер DWG превышает 64 МиБ.</system:String>
@@ -10602,7 +10630,7 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="SurveyReplace">Заменить топоплан площадки?</system:String>
     <system:String x:Key="SurveyInfo">{0}   ·   Показано {1} из {2}   ·   м/ед. по файлу — {3}</system:String>
     <system:String x:Key="SurveyUnknown">не задано</system:String>
-    <system:String x:Key="SurveyHint">PDF — начало текста в единицах листа, Y вверх. DWG — XYZ вставки. Высота только из текста, м. Колесо — масштаб, правая кнопка — сдвиг, щелчок — слой, Ctrl — добавить, рамка — выбор.</system:String>
+    <system:String x:Key="SurveyHint">PDF — начало текста в единицах листа, Y вверх. САПР — XYZ вставки. Высота только из текста, м. Колесо — масштаб, правая кнопка — сдвиг, щелчок — слой, Ctrl — добавить, рамка — выбор.</system:String>
     <system:String x:Key="SurveyLayer">Слой</system:String>
     <system:String x:Key="SurveyKind">Тип</system:String>
     <system:String x:Key="SurveyText">Текст</system:String>
@@ -10627,6 +10655,7 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="SurveyNoText">На листе нет текстовых подписей. Для сканов и текста в кривых требуется распознавание.</system:String>
     <system:String x:Key="SurveyInvalidPdf">Не удалось прочитать лист PDF.</system:String>
     <system:String x:Key="SurveyBackground">Подложка</system:String>
+    <system:String x:Key="SurveySources">Исходные точки и линии</system:String>
     <system:String x:Key="SurveyPoints">Точки</system:String>
     <system:String x:Key="SurveyLabels">Подписи</system:String>
     <system:String x:Key="SurveyFit">Весь лист</system:String>
@@ -10654,5 +10683,5 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="SurveyRange">Диапазон, м</system:String>
     <system:String x:Key="SurveyAlert">Вне диапазона</system:String>
     <system:String x:Key="SurveyCancel">Закрыть</system:String>
-    <system:String x:Key="SurveyEmpty">Откройте векторный PDF или DWG.</system:String>
+    <system:String x:Key="SurveyEmpty">Откройте векторный PDF, DWG, DXF или снимок САПР.</system:String>
 </ResourceDictionary>

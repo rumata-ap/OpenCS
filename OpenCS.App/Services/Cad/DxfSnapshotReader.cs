@@ -103,10 +103,10 @@ public static class DxfSnapshotReader
             break;
          }
          case Text t:
-            b.AddText(layer, t.Position.X, t.Position.Y, t.Height, t.Value);
+            b.AddText(layer, t.Position.X, t.Position.Y, t.Height, t.Value, t.Position.Z);
             break;
          case MText m:
-            b.AddText(layer, m.Position.X, m.Position.Y, m.Height, m.PlainText());
+            b.AddText(layer, m.Position.X, m.Position.Y, m.Height, m.PlainText(), m.Position.Z);
             break;
          case Point pt:
             b.AddPoint(layer, pt.Position.X, pt.Position.Y);

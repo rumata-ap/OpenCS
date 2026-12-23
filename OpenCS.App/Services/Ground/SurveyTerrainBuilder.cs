@@ -79,6 +79,25 @@ public static class SurveyTerrainBuilder
         var issues = new List<SurveyIssue>();
         var vertices = new List<(Point2d Point, double Height, int Source)>();
         var indices = new Dictionary<Point2d, int>();
+        // Из-за округления при выводе в PDF концы смежных штрихов могут образовать
+        // микропересечение после поворота. Совмещаем только концы линий, в метрах.
+        const double tolerance = 1e-6;
+        var endpoints = new Dictionary<(double X, double Y), List<Point2d>>();
+        Point2d Endpoint(Point2d p)
+        {
+            double x = Math.Floor(p.X / tolerance), y = Math.Floor(p.Y / tolerance);
+            for (int i = -1; i <= 1; i++)
+            for (int j = -1; j <= 1; j++)
+            {
+                if (!endpoints.TryGetValue((x + i, y + j), out var nearby)) continue;
+                foreach (var other in nearby)
+                    if (double.Hypot(p.X - other.X, p.Y - other.Y) <= tolerance) return other;
+            }
+            if (!endpoints.TryGetValue((x, y), out var bucket)) endpoints.Add((x, y), bucket = []);
+            bucket.Add(p);
+            return p;
+        }
+        var edges = new HashSet<(int A, int B)>();
         for (int i = 0; i < labels.Count; i++)
         {
             var label = labels[i];
@@ -88,6 +107,28 @@ public static class SurveyTerrainBuilder
                 continue;
             }
 
+            if (label.Path != null)
+            {
+                int previous = -1;
+                foreach (var p in label.Path)
+                {
+                    var v = transform.ToSite(p.X, p.Y, metersPerUnit);
+                    if (!double.IsFinite(v.X) || !double.IsFinite(v.Y) || !double.IsFinite(height))
+                        return new([], [new(SurveyIssueKind.InvalidCoordinate, i)]);
+                    if (p == label.Path[0] || p == label.Path[^1]) v = Endpoint(v);
+                    if (!indices.TryGetValue(v, out int current))
+                    {
+                        indices.Add(v, current = vertices.Count);
+                        vertices.Add((v, height, i));
+                    }
+                    else if (vertices[current].Height != height)
+                        issues.Add(new(SurveyIssueKind.Conflict, i, vertices[current].Source));
+                    if (previous >= 0 && current != previous)
+                        edges.Add((Math.Min(previous, current), Math.Max(previous, current)));
+                    previous = current;
+                }
+                continue;
+            }
             var point = transform.ToSite(label.X, label.Y, metersPerUnit);
             if (!double.IsFinite(point.X) || !double.IsFinite(point.Y))
             {
@@ -108,7 +149,7 @@ public static class SurveyTerrainBuilder
         if (issues.Any(i => i.Kind == SurveyIssueKind.Conflict))
             return new([], issues);
 
-        var faces = PointDelaunay.Triangulate(vertices.Select(v => (v.Point.X, v.Point.Y)).ToArray());
+        var faces = PointDelaunay.Triangulate(vertices.Select(v => (v.Point.X, v.Point.Y)).ToArray(), edges.ToArray());
         if (faces == null)
             return new([], issues);
 

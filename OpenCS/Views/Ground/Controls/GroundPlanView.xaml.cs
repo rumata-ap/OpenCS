@@ -232,7 +232,7 @@ public partial class GroundPlanView : UserControl
             v.InvalidatePlot();
     }
 
-    public sealed record Spot(double X, double Y, double Z, string Layer);
+    public sealed record Spot(double X, double Y, double Z, string Layer, Point[]? Path = null);
     public event Action<Spot>? SpotPicked;
     IReadOnlyList<Spot> _spots = [];
     Spot? _selectedSpot;
@@ -324,7 +324,12 @@ public partial class GroundPlanView : UserControl
             if (y > maxY) maxY = y;
         }
 
-        foreach (var spot in _spots) AddBounds(spot.X, spot.Y);
+        foreach (var spot in _spots)
+        {
+            AddBounds(spot.X, spot.Y);
+            if (spot.Path != null)
+                foreach (var p in spot.Path) AddBounds(p.X, p.Y);
+        }
         foreach (var bore in b.Bores)
             AddBounds(bore.X, bore.Y);
 
@@ -661,11 +666,19 @@ public partial class GroundPlanView : UserControl
         if (_view.Points || _view.Labels || _selectedSpot != null)
         {
             var labels = new List<PendingLabel>();
+            var sourceLine = new Pen(Brushes.Crimson, 1.6);
+            var highlight = new Pen(Brushes.DarkOrange, 3);
             foreach (var spot in _spots)
             {
+                if (spot.Path is { } path && (_view.Points || ReferenceEquals(spot, _selectedSpot)))
+                {
+                    var pen = ReferenceEquals(spot, _selectedSpot) ? highlight : sourceLine;
+                    for (int i = 1; i < path.Length; i++)
+                        dc.DrawLine(pen, ToScreen(path[i - 1].X, path[i - 1].Y), ToScreen(path[i].X, path[i].Y));
+                }
                 var p = ToScreen(spot.X, spot.Y);
                 if (p.X < 0 || p.Y < 0 || p.X > w || p.Y > h) continue;
-                if (_view.Points) dc.DrawEllipse(Brushes.Teal, null, p, 2.5, 2.5);
+                if (_view.Points && spot.Path == null) dc.DrawEllipse(Brushes.Teal, null, p, 2.5, 2.5);
                 if (ReferenceEquals(spot, _selectedSpot))
                     dc.DrawEllipse(Brushes.White, new Pen(Brushes.OrangeRed, 2), p, 5, 5);
                 if (_view.Labels)
@@ -850,8 +863,24 @@ public partial class GroundPlanView : UserControl
             (_view.Points || _view.Labels) && _spots.Count > 0)
         {
             var mouse = e.GetPosition(PlotHost);
-            var hit = _spots.MinBy(s => (ToScreen(s.X, s.Y) - mouse).LengthSquared)!;
-            if ((ToScreen(hit.X, hit.Y) - mouse).Length <= 8) SpotPicked?.Invoke(hit);
+            double Distance(Spot spot)
+            {
+                double best = (ToScreen(spot.X, spot.Y) - mouse).LengthSquared;
+                if (_view.Points && spot.Path is { } path)
+                {
+                    for (int i = 1; i < path.Length; i++)
+                    {
+                        var a = ToScreen(path[i - 1].X, path[i - 1].Y);
+                        var d = ToScreen(path[i].X, path[i].Y) - a;
+                        if (d.LengthSquared == 0) continue;
+                        var t = Math.Clamp(Vector.Multiply(mouse - a, d) / d.LengthSquared, 0, 1);
+                        best = Math.Min(best, (mouse - (a + t * d)).LengthSquared);
+                    }
+                }
+                return best;
+            }
+            var hit = _spots.MinBy(Distance)!;
+            if (Distance(hit) <= 64) SpotPicked?.Invoke(hit);
         }
         if (!_moved && e.ChangedButton == MouseButton.Left && IsClickInterpolateEnabled)
         {

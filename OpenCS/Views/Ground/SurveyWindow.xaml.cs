@@ -1,4 +1,5 @@
-﻿using System.Globalization;
+using System.Globalization;
+using CScore.Import.Cad;
 using System.IO;
 using System.Windows;
 using System.Windows.Input;
@@ -18,8 +19,10 @@ public partial class SurveyWindow : Window
 {
     sealed class Row(SurveyLabel label, bool included)
     {
-        public SurveyLabel Label { get; } = label;
+        public SurveyLabel Label { get; set; } = label;
         public bool Included { get; set; } = included;
+        public int Role { get; set; } = label.Path == null ? 0 : 4;
+        public string Pair { get; set; } = "";
         public string Issue { get; set; } = "";
     }
 
@@ -35,15 +38,23 @@ public partial class SurveyWindow : Window
     bool _updating;
     public SurveyDrawing? Result { get; private set; }
 
-    public SurveyWindow(SurveyDrawing? current)
+    readonly SurveyDrawing? _natural;
+
+    public SurveyWindow(SurveyDrawing? current, SurveyDrawing? natural = null)
     {
         InitializeComponent();
+        _natural = natural;
+        MatchButton.Visibility = NaturalMarks.Visibility = natural?.Registration == null
+            ? Visibility.Collapsed : Visibility.Visible;
+        MatchButton.IsEnabled = false;
         _replace = current != null;
         if (current != null) ShowDrawing(current, PdfSurveyImport.RestorePage(current), true);
     }
 
     static (SurveyDrawing, VectorPdfPage?) Read(string path, int number)
     {
+        if (Path.GetExtension(path).Equals(".dxf", StringComparison.OrdinalIgnoreCase))
+            return (DwgSurveyReader.FromSnapshot(DxfSnapshotReader.Read(path, CadArcDiscretization.Fixed(16), 1e-3)), null);
         if (!Path.GetExtension(path).Equals(".pdf", StringComparison.OrdinalIgnoreCase))
             return (DwgSurveyReader.Read(path), null);
 
@@ -58,6 +69,46 @@ public partial class SurveyWindow : Window
         double scale = 4096 / Math.Max(page.Width, page.Height);
         using var image = renderer.GetPageAsPng(number, (float)scale, 100);
         return (PdfSurveyImport.FromPage(path, page) with { PreviewPng = image.ToArray() }, page);
+    }
+
+    async void Cad_Click(object sender, RoutedEventArgs e)
+    {
+        IsEnabled = false;
+        try
+        {
+            var instances = await Task.Run(CadComConnector.Find);
+            if (instances.Count == 0) MessageBox.Show(this, Loc.S("SurveyNoCad"), Title);
+            foreach (var cad in instances)
+            {
+                if (MessageBox.Show(this, string.Format(Loc.S("SurveyReadCad"), cad), Title,
+                    MessageBoxButton.YesNo) != MessageBoxResult.Yes) continue;
+                var snapshot = await Task.Run(() => CadComConnector.Read(cad, CadArcDiscretization.Fixed(16), 1e-3));
+                ShowDrawing(DwgSurveyReader.FromSnapshot(snapshot), null, false);
+                break;
+            }
+        }
+        catch (Exception ex) { MessageBox.Show(this, ex.Message, Title); }
+        finally { IsEnabled = true; }
+    }
+
+    void Match_Click(object sender, RoutedEventArgs e)
+    {
+        if (_natural == null) return;
+        if (SurveyPlanning.Match(_rows.Select(r => r.Label), _natural) is not { } match)
+        {
+            MessageBox.Show(this, Loc.S("SurveyNoMatch"), Title);
+            return;
+        }
+        if (MessageBox.Show(this, string.Format(Loc.S("SurveyMatchInfo"), match.Matches, match.Total,
+            match.Rms, match.Transform.Scale, match.Transform.RotationDeg), Title,
+            MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        _registration = match.Transform;
+        _updating = true;
+        DisplayTransform();
+        _updating = _checking = _aligning = false;
+        ResetCoverage();
+        NaturalMarks.IsChecked = true;
+        UpdateStatus();
     }
 
     async void Open_Click(object sender, RoutedEventArgs e)
@@ -105,10 +156,29 @@ public partial class SurveyWindow : Window
         _coverage = drawing.CoverageV1?.ToHashSet() ?? [];
         _terrain = null;
         var accepted = drawing.Labels.ToHashSet();
+        var paths = drawing.Labels.Where(l => l.Path != null).Select(l => l.SourceId).ToHashSet();
+        _lines = page?.Lines ?? drawing.CadLines ?? [];
+        LinePanel.IsExpanded = false;
+        LinePanel.Visibility = _lines.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        Whole.Text = Radius.Text = LineZ.Text = "";
         _rows = (drawing.SourceLabels ?? drawing.Labels).Select((label, index) =>
-            new Row(label with { SourceId = label.SourceId ?? index + 1 }, saved && accepted.Contains(label))).ToArray();
+            new Row(label with { SourceId = label.SourceId ?? index + 1 }, saved && (label.Path == null ? accepted.Contains(label) : paths.Contains(label.SourceId)))).ToArray();
+        ConfigureLayers(LineLayer, _lines.Select(l => l.Layer), false);
+        ConfigureLayers(TextLayer, _rows.Where(r => r.Label.Path == null).Select(r => r.Label.Layer), true);
+        PairFilter.SelectedIndex = 0;
+        var pairs = SurveyPlanning.Pairs(_rows.Select(r => r.Label).ToArray());
+        foreach (var (top, bottom) in pairs)
+        {
+            _rows[top].Role = 1;
+            _rows[bottom].Role = 2;
+            _rows[top].Pair = "↑  / " + _rows[bottom].Label.Text;
+            _rows[bottom].Pair = "↓  / " + _rows[top].Label.Text;
+        }
+        PairInfo.Text = string.Format(Loc.S("SurveyPairs"), pairs.Count);
+        MatchButton.IsEnabled = true;
+        NaturalMarks.IsChecked = false;
         _layers = _rows.Select(r => r.Label.Layer).Concat(page?.Layers ?? [])
-            .Concat(page?.Lines.Select(l => l.Layer) ?? []).Distinct().Order().ToArray();
+            .Concat(_lines.Select(l => l.Layer)).Distinct().Order().ToArray();
         Layers.ItemsSource = _layers.Select(l => l == "" ? Loc.S("SurveyNone") : l).Prepend(Loc.S("SurveyAll")).ToArray();
         Layers.SelectedIndex = 0;
         PageInput.Text = (drawing.PageNumber ?? 1).ToString();
@@ -122,6 +192,58 @@ public partial class SurveyWindow : Window
         Fit_Click(this, new RoutedEventArgs());
         Refresh();
     }
+
+    PdfSegment[] _lines = [];
+
+    static void ConfigureLayers(System.Windows.Controls.ComboBox box, IEnumerable<string> names, bool text)
+    {
+        var items = names.Distinct().Order().ToArray();
+        box.ItemsSource = items;
+        box.SelectedItem = items.FirstOrDefault(l => l.Contains("CONTOUR", StringComparison.OrdinalIgnoreCase)
+            && l.Contains("LABEL", StringComparison.OrdinalIgnoreCase) == text) ?? items.FirstOrDefault();
+    }
+
+    void FindLines_Click(object sender, RoutedEventArgs e)
+    {
+        if (LineLayer.SelectedItem is not string layer || TextLayer.SelectedItem is not string text) return;
+        var whole = Number(Whole.Text);
+        var radius = Number(Radius.Text);
+        if ((Whole.Text.Trim() != "" && (whole == null || whole % 1 != 0)) ||
+            ((Radius.Text.Trim() != "" || _page == null) && !(radius > 0)))
+        {
+            Status.Text = Loc.S("SurveyBadLineInput");
+            return;
+        }
+        if (_rows.Any(r => r.Role == 4) && MessageBox.Show(this, Loc.S("SurveyReplaceLines"), Title,
+            MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        var marks = _rows.Where(r => r.Role != 4).ToArray();
+        var paths = SurveyContours.Recognize(_lines.Where(l => l.Layer == layer).ToArray(),
+            marks.Where(r => r.Label.Layer == text).Select(r => r.Label), _page?.Texts, whole, radius ?? 0);
+        _updating = true;
+        _rows = [.. marks, .. paths.Select(p => new Row(p, false))];
+        Layers.UnselectAll();
+        Layers.SelectedIndex = 0;
+        PairFilter.SelectedIndex = 4;
+        OnlyNumbers.IsChecked = OnlyAccepted.IsChecked = false;
+        _updating = false;
+        ResetCoverage();
+        Refresh();
+    }
+
+    void SetLevel_Click(object sender, RoutedEventArgs e)
+    {
+        var rows = Rows.SelectedItems.Cast<Row>().Where(r => r.Role == 4).ToArray();
+        if (Number(LineZ.Text) is not double level || rows.Length == 0)
+        {
+            Status.Text = Loc.S("SurveyLineSelect");
+            return;
+        }
+        foreach (var row in rows) row.Label = row.Label with { Level = level };
+        ResetCoverage();
+        Refresh();
+    }
+
+    static bool CanInclude(Row row) => row.Role != 4 || row.Label.Elevation.HasValue;
 
     void Refresh_Click(object sender, RoutedEventArgs e)
     {
@@ -147,6 +269,8 @@ public partial class SurveyWindow : Window
         var selected = Rows.SelectedItems.Cast<Row>().ToHashSet();
         _visibleLayers = _layers.Where((_, i) => Layers.SelectedItems.Contains(Layers.Items[i + 1])).ToHashSet();
         _shown = _rows.Where(r => (_visibleLayers.Count == 0 || _visibleLayers.Contains(r.Label.Layer))
+            && (PairFilter.SelectedIndex == 0 || r.Role == PairFilter.SelectedIndex ||
+                (PairFilter.SelectedIndex == 3 && r.Role == 0 && r.Label.Elevation.HasValue))
             && (OnlyNumbers.IsChecked != true || r.Label.Elevation.HasValue)
             && (OnlyAccepted.IsChecked != true || r.Included)).ToArray();
         Rows.ItemsSource = _shown;
@@ -154,6 +278,8 @@ public partial class SurveyWindow : Window
         string name = _drawing.PageNumber is int n ? string.Format(Loc.S("SurveySheet"), _drawing.FileName, n) : _drawing.FileName;
         Summary.Text = string.Format(Loc.S("SurveyInfo"), name, _shown.Length,
             _rows.Length, _drawing.MetersPerUnit?.ToString("G8") ?? Loc.S("SurveyUnknown"));
+        if (PairFilter.SelectedIndex == 4)
+            Summary.Text += " · " + string.Format(Loc.S("SurveyLineCount"), _shown.Count(CanInclude), _shown.Length);
         _updating = false;
         UpdateStatus();
     }
@@ -161,7 +287,8 @@ public partial class SurveyWindow : Window
     void Accept_Click(object sender, RoutedEventArgs e)
     {
         if (_shown.Length == 0) return;
-        var shown = _shown.ToHashSet();
+        var shown = _shown.Where(CanInclude).ToHashSet();
+        if (shown.Count == 0) return;
         if (_rows.All(r => r.Included == shown.Contains(r))) return;
         foreach (var row in _rows) row.Included = shown.Contains(row);
         ResetCoverage();
@@ -173,7 +300,7 @@ public partial class SurveyWindow : Window
 
     void SetIncluded(IEnumerable<Row> rows, bool include)
     {
-        var changed = rows.Where(r => r.Included != include).ToArray();
+        var changed = rows.Where(r => r.Included != include && (!include || CanInclude(r))).ToArray();
         if (changed.Length == 0) return;
         foreach (var row in changed) row.Included = include;
         ResetCoverage();
@@ -229,7 +356,7 @@ public partial class SurveyWindow : Window
     {
         var acceptedRows = _rows.Where(r => r.Included).ToArray();
         var issues = new Dictionary<Row, string>();
-        foreach (var group in acceptedRows.Where(r => r.Label.Elevation.HasValue)
+        foreach (var group in acceptedRows.Where(r => r.Role != 4 && r.Label.Elevation.HasValue)
                      .GroupBy(r => (r.Label.X, r.Label.Y)).Where(g => g.Count() > 1))
         {
             string message = Loc.S(group.Select(r => r.Label.Elevation).Distinct().Count() > 1
@@ -239,7 +366,7 @@ public partial class SurveyWindow : Window
         bool changed = false;
         foreach (var row in _rows)
         {
-            var message = issues.GetValueOrDefault(row) ?? (Outside(row) ? Loc.S("SurveyAlert") : "");
+            var message = !CanInclude(row) ? Loc.S("SurveyNoLevel") : issues.GetValueOrDefault(row) ?? (Outside(row) ? Loc.S("SurveyAlert") : "");
             if (row.Issue == message) continue;
             row.Issue = message;
             changed = true;
@@ -262,6 +389,8 @@ public partial class SurveyWindow : Window
                 Status.Text += " · " + string.Format(Loc.S("SurveyMeshInfo"), _terrain.Mesh?.Triangles.Count ?? 0,
                     _terrain.Issues.Count(i => i.Kind == SurveyIssueKind.Duplicate),
                     _terrain.Issues.Count(i => i.Kind == SurveyIssueKind.Conflict), _terrain.Candidates.Count);
+                if (_terrain.Candidates.Count == 0 && accepted.Any(l => l.Path != null))
+                    Status.Text += " · " + Loc.S("SurveyInvalidLines");
                 if (Contours.IsChecked == true && _terrain.Mesh is { MinElevation: double min, MaxElevation: double max })
                     Status.Text += " · " + string.Format(Loc.S("SurveyInterval"), TerrainRenderer.Interval(max - min));
             }
@@ -493,6 +622,17 @@ public partial class SurveyWindow : Window
             var t = row.Label;
             var a = new Point(t.X, t.Y);
             if (!VisibleLayer(t.Layer)) continue;
+            if (t.Path is { } path)
+            {
+                if (!_shown.Contains(row)) continue;
+                for (int i = 1; i < path.Length; i++)
+                {
+                    double gap = Distance(p, new(path[i - 1].X, path[i - 1].Y), new(path[i].X, path[i].Y));
+                    if (gap <= best) (hit, best, layer) = (row, gap, t.Layer);
+                }
+                continue;
+            }
+            if (PairFilter.SelectedIndex == 4) continue;
             var b = Underlay.IsChecked == true && _page != null && t.SourceId is int id && id > 0 && id <= _page.Texts.Length
                 ? new Point(_page.Texts[id - 1].EndX, _page.Texts[id - 1].EndY) : a;
             if (VectorMode && b != a)
@@ -562,6 +702,12 @@ public partial class SurveyWindow : Window
             else if (Underlay.IsChecked == true && _background != null)
                 dc.DrawImage(_background, new Rect(At(0, 0), At(_drawing.Width, _drawing.Height)));
             DrawOverlays(dc);
+            if (NaturalMarks.IsChecked == true && _natural?.Registration is { } tr && _registration != null)
+            {
+                var outline = new Pen(Brushes.DarkGreen, 1.5);
+                foreach (var mark in _natural.Labels.Where(l => l.Elevation.HasValue))
+                    dc.DrawEllipse(null, outline, Vertex(tr.ToSite(mark.X, mark.Y)), 5, 5);
+            }
             var font = new Typeface("Segoe UI");
             var selected = Rows.SelectedItems.Cast<Row>().ToHashSet();
             var highlight = new Pen(Brushes.OrangeRed, 2);
@@ -569,12 +715,19 @@ public partial class SurveyWindow : Window
             {
                 var t = row.Label;
                 var point = At(t.X, t.Y);
+                if (t.Path is { } path)
+                {
+                    var pen = selected.Contains(row) ? highlight : new Pen(!CanInclude(row) ? Brushes.Gray :
+                        row.Included ? Brushes.Teal : Brushes.Crimson, 1.8);
+                    for (int i = 1; i < path.Length; i++)
+                        dc.DrawLine(pen, At(path[i - 1].X, path[i - 1].Y), At(path[i].X, path[i].Y));
+                }
                 if (!bounds.Contains(point)) continue;
-                if (Points.IsChecked == true)
+                if (Points.IsChecked == true && t.Path == null)
                     dc.DrawEllipse(row.Issue.Length != 0 ? Brushes.Crimson : row.Included ? Brushes.Teal :
                         t.Elevation.HasValue ? Brushes.RoyalBlue : Brushes.SlateGray, null, point, 3, 3);
                 if (Labels.IsChecked == true)
-                    dc.DrawText(new FormattedText(t.Text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
+                    dc.DrawText(new FormattedText(t.Level?.ToString("F2") ?? t.Text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
                         font, 12, Brushes.DarkBlue, VisualTreeHelper.GetDpi(Plot).PixelsPerDip), point + new Vector(4, -15));
                 if (selected.Contains(row)) dc.DrawEllipse(null, highlight, point, 6, 6);
             }

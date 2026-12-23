@@ -20,7 +20,7 @@
       <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,4">
          <TextBlock x:Name="SurfaceTitle" FontWeight="SemiBold" VerticalAlignment="Center" Margin="4,0,8,0"/>
                 <CheckBox x:Name="Backdrop" Content="{DynamicResource SurveyBackground}" Margin="5,3" Click="Layers_Click"/>
-                <CheckBox x:Name="Marks" Content="{DynamicResource SurveyPoints}" Margin="5,3" Click="Layers_Click"/>
+                <CheckBox x:Name="Marks" Content="{DynamicResource SurveySources}" Margin="5,3" Click="Layers_Click"/>
                 <CheckBox x:Name="Texts" Content="{DynamicResource SurveyLabels}" Margin="5,3" Click="Layers_Click"/>
                 <CheckBox x:Name="Edges" Content="{DynamicResource SurveyMesh}" Margin="5,3" Click="Layers_Click"/>
                 <CheckBox x:Name="FillFaces" Content="{DynamicResource SurveyShading}" Margin="5,3" Click="Layers_Click"/>

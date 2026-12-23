@@ -8,6 +8,114 @@ namespace OpenCS.Tests;
 
 public class TerrainTests
 {
+    [Fact]
+    public void PlanningPairsIgnoreLegendAndAmbiguousColumn()
+    {
+        SurveyLabel[] labels = [Mark(0, 10, "163,42"), Mark(0, 11, "163.28"),
+            Mark(1, 0, "163.34"), Mark(1, 1.01, "163.34"),
+            Mark(2, 1, "162.00"), Mark(2, 0, "163.00"),
+            Mark(3, 0, "163.87"), Mark(3, 1.13, "163.60"),
+            Mark(4, 0, "161.00"), Mark(4, 1, "162.00"), Mark(4, 2, "163.00")];
+        var pairs = SurveyPlanning.Pairs(labels);
+        Assert.Equal(3, pairs.Count);
+        Assert.Equal(0, pairs[1]);
+        Assert.Equal(2, pairs[3]);
+        Assert.Equal(5, pairs[4]);
+        var preview = SurveyTerrainBuilder.Build(pairs.Keys.Select(i => labels[i]).ToArray(), Identity, 1);
+        Assert.Null(preview.Mesh);
+        Assert.Equal(163.28, preview.WithCoverage(preview.Candidates.Select(SurveyFace.From)).Mesh!.TrySampleElevation(0, 11));
+    }
+
+    [Fact]
+    public void CommonSurveyUsesRegisteredNaturalXYAndRejectsOutlier()
+    {
+        SurveyLabel[] labels = [Mark(0, 0, "10"), Mark(3, 0, "11"), Mark(0, 4, "12"),
+            Mark(3, 4, "13"), Mark(2, 2, "14"), Mark(1, 1, "15"), Mark(2, 3, "15")];
+        var natural = new SurveyDrawing("ref", 0.001, labels) { Registration = new(50, -10, 2, 90) };
+        var source = labels.Select(l => l with { X = l.X + 20 }).ToArray();
+        source[4] = Mark(900, 0, "14");
+        var match = SurveyPlanning.Match(source, natural)!.Value;
+        Assert.Equal(4, match.Matches);
+        Assert.Equal(5, match.Total);
+        Assert.Equal(0, match.Rms, 8);
+        var point = match.Transform.ToSite(23, 4);
+        Assert.Equal(42, point.X, 8);
+        Assert.Equal(-4, point.Y, 8);
+        Assert.Null(SurveyPlanning.Match(source.Take(3), natural));
+        Assert.Null(SurveyPlanning.Match(source, natural with { Registration = null }));
+    }
+
+    [Fact]
+    public void DxfSnapshotPreservesInsertionHeightSeparately()
+    {
+        var doc = new netDxf.DxfDocument();
+        doc.Entities.Add(new netDxf.Entities.Text("163,45", new netDxf.Vector3(1, 2, 999), 1));
+        var snapshot = DxfSnapshotReader.Read(doc, CScore.Import.Cad.CadArcDiscretization.Fixed(16), 0.001, "a.dxf");
+        var label = Assert.Single(DwgSurveyReader.FromSnapshot(snapshot).Labels);
+        Assert.Equal(999, label.InsertionZ);
+        Assert.Equal(163.45, label.Elevation);
+        Assert.Equal(1, label.SourceId);
+    }
+
+    [Fact]
+    public void ContoursNeedDatumAndRespectEdgesAfterJson()
+    {
+        OpenCS.Services.Pdf.PdfSegment[] lines = [new("L", 0, 0, 10, 0), new("L", 10, 0, 20, 1)];
+        SurveyLabel[] text = [Mark(4, 0.1, "10"), Mark(12, 0.2, "10")];
+        Assert.Null(Assert.Single(SurveyContours.Recognize(lines, text, null, null, 1)).Elevation);
+        var path = Assert.Single(SurveyContours.Recognize(lines, text, null, 163, 1));
+        Assert.Equal(163.10, path.Elevation);
+        Assert.Equal(3, path.Path!.Length);
+        var survey = new SurveyDrawing("test", 1, [path, Mark(5, 1, "164"), Mark(5, -1, "162")])
+            { Registration = Identity };
+        var json = System.Text.Json.JsonSerializer.Serialize(survey);
+        var result = SurveyTerrainBuilder.Build(System.Text.Json.JsonSerializer.Deserialize<SurveyDrawing>(json)!);
+        Assert.Null(result.Mesh);
+        Assert.Contains(result.Candidates, t => new[] { t.A, t.B, t.C }.Contains(new Point2d(0, 0))
+            && new[] { t.A, t.B, t.C }.Contains(new Point2d(10, 0)));
+        Assert.Equal(163.10, result.WithCoverage(result.Candidates.Select(SurveyFace.From)).Mesh!.TrySampleElevation(5, 0));
+        Assert.Empty(SurveyTerrainBuilder.Build([.. survey.Labels, Mark(5, 0, "164")], Identity, 1).Candidates);
+        Assert.Null(Assert.Single(SurveyContours.Recognize(lines, [.. text, Mark(3, 0.1, "20")], null, 163, 1)).Level);
+    }
+
+    [Fact]
+    public void PdfThickStrokeBecomesAxisAndRotatedTextRequiresParallelLine()
+    {
+        OpenCS.Services.Pdf.PdfSegment[] lines = [new("L", 10, 0, 10, 2), new("L", 10, 2, 0, 0),
+            new("L", 0, 0, 10, 0), new("L", 10, 2, 0, 0), new("L", 0, 0, 0, 2), new("L", 0, 2, 10, 2)];
+        var mark = Mark(3, 2, "164.00") with { SourceId = 1 };
+        var run = new OpenCS.Services.Pdf.PdfTextRun(1, "A", mark.Text, 3, 2, 9, 2);
+        var path = Assert.Single(SurveyContours.Recognize(lines, [mark], [run], null, 0));
+        Assert.Equal(164, path.Level);
+        Assert.All(path.Path!, p => Assert.Equal(1, p.Y));
+        Assert.Null(Assert.Single(SurveyContours.Recognize(lines, [mark], [run with { EndX = 3, EndY = 8 }], null, 0)).Level);
+    }
+
+    [Fact]
+    public void AdjacentContoursDoNotCompeteByDistanceToEnd()
+    {
+        OpenCS.Services.Pdf.PdfSegment[] lines = [new("L", 0, 10, 5, 10), new("L", 0, 0, 30, 0)];
+        var mark = Mark(3, 5, "20") with { SourceId = 1 };
+        var run = new OpenCS.Services.Pdf.PdfTextRun(1, "A", mark.Text, 3, 5, 11, 5);
+        var found = SurveyContours.Recognize(lines, [mark], [run], 163, 11);
+        Assert.Null(found[0].Level);
+        Assert.Equal(163.20, found[1].Level);
+        lines[0] = lines[0] with { X2 = 30 };
+        Assert.All(SurveyContours.Recognize(lines, [mark], [run], 163, 11), l => Assert.Null(l.Level));
+    }
+
+    [Fact]
+    public void RotatedContoursJoinAtRoundingGapAndBlockConflictingHeights()
+    {
+        var a = Mark(0, 0, "50") with { Path = [new(0, 0), new(10, 0)], Level = 163.5 };
+        var b = Mark(10, 0, "50") with { Path = [new(10, -0.0000004), new(10, 20)], Level = 163.5 };
+        var tr = new DxfCoordTransform(97.58, 59, 0.176, -0.001);
+        Assert.Single(SurveyTerrainBuilder.Build([a, b], tr, 1).Candidates);
+        var conflict = SurveyTerrainBuilder.Build([a, b with { Level = 164 }], tr, 1);
+        Assert.Empty(conflict.Candidates);
+        Assert.Equal(SurveyIssueKind.Conflict, Assert.Single(conflict.Issues).Kind);
+    }
+
     static SurveyTerrainResult Confirmed(SurveyLabel[] labels, DxfCoordTransform transform, double units)
     {
         var preview = SurveyTerrainBuilder.Build(labels, transform, units);

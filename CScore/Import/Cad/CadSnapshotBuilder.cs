@@ -82,9 +82,9 @@ public sealed class CadSnapshotBuilder(CadArcDiscretization arcs, double toleran
    /// <summary>Точка: POINT или точка вставки блока-значка.</summary>
    public void AddPoint(string layer, double x, double y) => _s.Points.Add(new CadMark(layer, x, y));
 
-   public void AddText(string layer, double x, double y, double height, string text)
+   public void AddText(string layer, double x, double y, double height, string text, double z = 0)
    {
-      if (!string.IsNullOrWhiteSpace(text)) _s.Texts.Add(new CadText(layer, x, y, height, text.Trim()));
+      if (!string.IsNullOrWhiteSpace(text)) _s.Texts.Add(new CadText(layer, x, y, height, text.Trim()) { Z = z });
    }
 
    /// <summary>Замкнутая линия: контур и линия с шириной.</summary>
