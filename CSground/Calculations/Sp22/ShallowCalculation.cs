@@ -18,6 +18,8 @@ public sealed record GroundVertical(Point2d Point, StressRow[] Rows, double Fl, 
 public sealed record FieldPoint(double X, double Y, double Q, double Smm, double Hc, double C1, double C2);
 /// <summary>Границы области, к центру которой относится значение поля.</summary>
 public sealed record FieldCell(Point2d[] Outer, Point2d[][] Holes);
+/// <summary>Отметка подошвы и напряжения в начале расчётной вертикали при z = 0.</summary>
+public sealed record BaseStress(double Fl, double SigmaG, double SigmaP, double SigmaY);
 public sealed record GroundReport(Sp22Options Options, Resistance? Resistance, StressRow[] Layers,
     double Smm, double Hc, double? TiltX, double? TiltY, FieldPoint[] Points, string[] Warnings,
     PasternakReport? Coupled = null)
@@ -30,6 +32,8 @@ public sealed record GroundReport(Sp22Options Options, Resistance? Resistance, S
     public FieldCell? Footprint { get; init; }
     /// <summary>Названия котлованов на момент расчёта.</summary>
     public string[]? PitNames { get; init; }
+    /// <summary>У прежних отчётов напряжения на подошве неизвестны.</summary>
+    public BaseStress? AtBase { get; init; }
 }
 
 /// <summary>Расчёты площадки по единому снимку нагрузок, геологии и планировки.</summary>
@@ -164,7 +168,8 @@ public static class ShallowCalculation
         double pa = a / 2 + options.PitMargin, pb = b / 2 + options.PitMargin;
         Point2d[] pit = [Global(-pa, -pb), Global(pa, -pb), Global(pa, pb), Global(-pa, pb)];
         bool regular = rect && field.Patches.Count == 1 && !s.HasPartialLiftOff;
-        List<StressRow> Vertical(Point2d t, bool uniform = false, VirtualBorehole? sample = null)
+        List<StressRow> Vertical(Point2d t, bool uniform = false, VirtualBorehole? sample = null,
+            Action<BaseStress>? captureBase = null)
         {
             bool central = t == center;
             double Pit(double z)
@@ -186,7 +191,7 @@ public static class ShallowCalculation
                     : own.At(t.X, t.Y, fl - z);
                 return local + nearby.At(t.X, t.Y, fl - z);
             }
-            return Column(t, sample: sample).Settle(width, s.AvgPressureQ, Stress, Pit);
+            return Column(t, sample: sample).Settle(width, s.AvgPressureQ, Stress, Pit, captureBase);
         }
         if (point is { } p0)
         {
@@ -196,7 +201,8 @@ public static class ShallowCalculation
             var bore = geology(p0.X, p0.Y);
             return (null, new(p0, Vertical(p0, sample: bore).ToArray(), fl, bore));
         }
-        var rows = Vertical(center);
+        BaseStress? atBase = null;
+        var rows = Vertical(center, captureBase: value => atBase = value);
         double? tx = null, ty = null;
         if (rect && length / width <= 10)
         {
@@ -279,6 +285,6 @@ public static class ShallowCalculation
         }
         if (!rect || length / width > 10) warnings.Add(tx == null ? "GroundCalcNoTilt" : "GroundCalcFit");
         return (new(options, null, rows.ToArray(), rows.Sum(r => r.SiMm), rows[^1].Z, tx, ty, points, warnings.ToArray())
-            { FieldCells=cells?.ToArray(), FieldBoundary=boundary, Footprint=new(ring,holes) }, null);
+            { AtBase=atBase, FieldCells=cells?.ToArray(), FieldBoundary=boundary, Footprint=new(ring,holes) }, null);
     }
 }

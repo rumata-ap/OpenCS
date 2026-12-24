@@ -1,6 +1,7 @@
 <UserControl x:Class="OpenCS.Views.Ground.GroundFoundationPage"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:OpenCS.Views.Ground"
              xmlns:ctrl="clr-namespace:OpenCS.Views.Ground.Controls">
    <TabControl x:Name="MainTabs" Margin="4">
       <!-- Вкладка 1: Геометрия и геология под подошвой -->
@@ -328,11 +329,17 @@
             <ScrollViewer DockPanel.Dock="Top" MaxHeight="125" VerticalScrollBarVisibility="Auto">
                <TextBlock x:Name="CalcSummary" TextWrapping="Wrap" Margin="4"/>
             </ScrollViewer>
-            <ComboBox DockPanel.Dock="Top" x:Name="PlotKind" HorizontalAlignment="Left" MinWidth="130" Margin="4" Visibility="Collapsed" SelectionChanged="PlotChanged"/>
+            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal">
+               <ComboBox x:Name="PlotKind" MinWidth="130" Margin="4" Visibility="Collapsed" SelectionChanged="PlotChanged"/>
+               <Button x:Name="ExpandStress" Content="{DynamicResource GroundStressOpen}" Margin="4" Padding="10,2" Visibility="Collapsed" Click="ExpandStress_Click"/>
+               <TextBlock Text="{DynamicResource GroundStressHelp}" Visibility="{Binding Visibility, ElementName=ExpandStress}" Margin="8,0" VerticalAlignment="Center" Foreground="SlateGray"/>
+            </StackPanel>
             <Grid>
-               <Grid.ColumnDefinitions><ColumnDefinition Width="3*"/><ColumnDefinition Width="2*"/></Grid.ColumnDefinitions>
-               <DataGrid x:Name="CalcRows" IsReadOnly="True" CanUserAddRows="False" AutoGenerateColumns="True" AutoGeneratingColumn="CalcHeader"/>
-               <DockPanel Grid.Column="1" Margin="8,4">
+               <Grid.ColumnDefinitions><ColumnDefinition Width="*" MinWidth="130"/><ColumnDefinition Width="5"/><ColumnDefinition Width="*" MinWidth="320"/></Grid.ColumnDefinitions>
+               <DataGrid x:Name="CalcRows" IsReadOnly="True" CanUserAddRows="False" AutoGenerateColumns="True" AutoGeneratingColumn="CalcHeader" SelectionChanged="StressRowChanged" SelectionMode="Single"/>
+               <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch"/>
+               <local:StressDiagram x:Name="StressPlot" Grid.Column="2" Visibility="Collapsed" Margin="6,0,0,0"/>
+               <DockPanel Grid.Column="2" Margin="8,4">
                   <TextBlock DockPanel.Dock="Bottom" x:Name="Legend" TextWrapping="Wrap"/>
                   <Canvas x:Name="Plot" ClipToBounds="True" SizeChanged="PlotResized"/>
                </DockPanel>

@@ -118,7 +118,8 @@ public sealed class Sp22Column(VirtualBorehole bore, double fl, double dl, doubl
             g1, g2, k, kz, d1, db, below, above, phi, c, mg, mq, mc);
     }
 
-    public List<StressRow> Settle(double width, double p, Func<double, double> stress, Func<double, double> pit)
+    public List<StressRow> Settle(double width, double p, Func<double, double> stress, Func<double, double> pit,
+        Action<BaseStress>? captureBase = null)
     {
         if (!(width > 0 && options.Step > 0 && options.EeRatio > 0 && nl >= fl && dl >= fl))
             throw new GroundInputException("GroundCalcGeometry");
@@ -126,6 +127,7 @@ public sealed class Sp22Column(VirtualBorehole bore, double fl, double dl, doubl
         double minimum = Math.Min(10, width <= 10 ? width / 2 : 4 + .1 * width);
         double removed = Weight(Math.Min(dl, nl), fl);
         double z = 0, prevP = stress(0), prevY = pit(0) * removed, prevG = Weight(nl, fl);
+        captureBase?.Invoke(new(fl, prevG, prevP, prevY));
         double pRef = Math.Max(1e-6, Math.Max(p, prevP));
         var rows = new List<StressRow>();
         double? weakBottom = null;

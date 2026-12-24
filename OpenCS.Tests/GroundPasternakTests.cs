@@ -78,6 +78,9 @@ public class GroundPasternakTests
         var single = GroundCalculationService.Calculate(b,1,GroundCalcKind.Sp22Settlement,
             options with { PitIds = [7] }).Report;
         Assert.Equal(single.Layers,r.Layers);
+        Assert.Equal(new BaseStress(0,54,225,54), r.AtBase);
+        Assert.Equal(r.AtBase, System.Text.Json.JsonSerializer.Deserialize<GroundReport>(saved.ResultJson)!.AtBase);
+        Assert.Equal(single.AtBase, r.AtBase);
         Assert.Equal(54 * Sp22Tables.Alpha(r.Layers[0].Z/2,1),r.Layers[0].SigmaY,7);
         var equivalent = GroundCalculationService.Calculate(b,1,GroundCalcKind.Sp22Settlement,new(PitMargin:1)).Report;
         Assert.Equal(equivalent.Layers,r.Layers);

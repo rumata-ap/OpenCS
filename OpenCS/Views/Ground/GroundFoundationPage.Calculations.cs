@@ -16,6 +16,7 @@ namespace OpenCS.Views.Ground;
 public partial class GroundFoundationPage
 {
     GroundReport? report;
+    double? stressElevation;
 
     void PitSelectionChanged(object sender, SelectionChangedEventArgs e) => UpdatePitPanel();
 
@@ -126,18 +127,23 @@ public partial class GroundFoundationPage
     void CalcSelected(object sender, SelectionChangedEventArgs e)
     {
         report = null;
+        StressPlot.Visibility = ExpandStress.Visibility = Visibility.Collapsed;
         FromReactions.Visibility = Visibility.Collapsed;
         ExportCalc.IsEnabled = false;
         CalcRows.ItemsSource = null;
         CalcSummary.Text = CalcMessage.Text = Legend.Text = "";
         Plot.Children.Clear();
+        // При повторном выборе того же вида эпюры WPF сохраняет индекс и не вызывает PlotChanged.
+        PlotKind.SelectedIndex = -1;
         PlotKind.Visibility = Visibility.Collapsed;
         if (CalcsGrid.SelectedItem is not GroundCalcResult r) return;
         try
         {
             var data = ViewModels.Ground.GroundResultsVM.Read([r], r.Id);
             var b = GroundSiteBundle.Load(_vm.GroundDb, _siteId)!;
-            if (GroundCalculationService.Snapshot(b, data.Options) != r.InputSnapshotJson)
+            bool current = GroundCalculationService.Snapshot(b, data.Options) == r.InputSnapshotJson;
+            stressElevation = data.AtBase?.Fl ?? (current ? b.AllFoundations.SingleOrDefault(f => f.Id == r.TargetId)?.Fl : null);
+            if (!current)
                 CalcMessage.Text = Loc.S("GroundCalcStale");
             report = data;
             CalcSummary.Text = GroundCalculationService.Summary(data);
@@ -199,6 +205,10 @@ public partial class GroundFoundationPage
     void PlotChanged(object sender, SelectionChangedEventArgs e)
     {
         if (report == null || PlotKind.SelectedIndex < 0) return;
+        bool stress = report.Coupled == null && PlotKind.SelectedIndex == 0 && report.Layers.Length > 0;
+        StressPlot.Visibility = ExpandStress.Visibility = stress ? Visibility.Visible : Visibility.Collapsed;
+        Legend.Text = "";
+        if (stress) StressPlot.Set(report, stressElevation, SelectStressRow);
         CalcRows.ItemsSource = report.Coupled is { } c
             ? (PlotKind.SelectedIndex == 7 && c.DepthProfile is { Length: > 0 } dp ? dp : c.Nodes)
             : PlotKind.SelectedIndex == 0 ? report.Layers : report.Points;
@@ -206,6 +216,33 @@ public partial class GroundFoundationPage
     }
 
     void PlotResized(object sender, SizeChangedEventArgs e) => DrawCalculation();
+
+    void SelectStressRow(StressRow? row)
+    {
+        CalcRows.SelectedItem = row;
+        if (row != null) CalcRows.ScrollIntoView(row);
+    }
+
+    void StressRowChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (StressPlot.Visibility == Visibility.Visible)
+            StressPlot.Select(CalcRows.SelectedItem as StressRow);
+    }
+
+    void ExpandStress_Click(object sender, RoutedEventArgs e)
+    {
+        if (report == null) return;
+        var diagram = new StressDiagram { Margin = new Thickness(14) };
+        diagram.Set(report, stressElevation, SelectStressRow);
+        diagram.Select(CalcRows.SelectedItem as StressRow);
+        var window = new Window
+        {
+            Owner = Window.GetWindow(this), WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Width = 900, Height = 680, MinWidth = 480, MinHeight = 340, Content = diagram
+        };
+        window.SetResourceReference(Window.TitleProperty, "GroundStressTitle");
+        window.ShowDialog();
+    }
 
     void DrawBed(PasternakReport mesh, double width, double height)
     {
@@ -278,19 +315,7 @@ public partial class GroundFoundationPage
         if (report == null || w < 10 || h < 10) return;
         if (report.Coupled is { } mesh) { DrawBed(mesh, w, h); return; }
         if (report.Layers.Length == 0) return;
-        if (PlotKind.SelectedIndex <= 0)
-        {
-            double max = report.Layers.Max(r => Math.Max(r.SigmaG, r.SigmaP));
-            foreach (bool self in new[] { true, false })
-            {
-                var curve = new Polyline { Stroke = self ? Brushes.SteelBlue : Brushes.DarkOrange, StrokeThickness = 2 };
-                foreach (var row in report.Layers)
-                    curve.Points.Add(new((self ? row.SigmaG : row.SigmaP) * w / max, row.Z * h / report.Hc));
-                Plot.Children.Add(curve);
-            }
-            Legend.Text = string.Format(Loc.S("GroundCalcLegend"), max, report.Hc);
-            return;
-        }
+        if (PlotKind.SelectedIndex <= 0) return;
         var pts = report.Points;
         if (pts.Length == 0) return;
         int index = PlotKind.SelectedIndex;

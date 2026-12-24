@@ -10313,7 +10313,9 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="GroundCalcPit">Отступ котлована, м</system:String>
     <system:String x:Key="GroundCalcOne">1 · q / Sp</system:String>
     <system:String x:Key="GroundCalcTwo">2 · Власов–Леонтьев</system:String>
-    <system:String x:Key="GroundCalcLayer">σzg / σzp</system:String>
+    <system:String x:Key="GroundCalcLayer">σzg / σzp / σzy</system:String>
+    <system:String x:Key="GroundStressFL">FL</system:String>
+    <system:String x:Key="GroundStressHc">Hc</system:String>
     <system:String x:Key="GroundCalcFormat">CSV (*.csv)|*.csv|DXF (*.dxf)|*.dxf</system:String>
     <system:String x:Key="GroundCalcCsv">CSV (*.csv)|*.csv</system:String>
     <system:String x:Key="GroundCalcExport">Экспорт</system:String>
@@ -10335,7 +10337,17 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="GroundCalcMeanP">σzp,i, кПа</system:String>
     <system:String x:Key="GroundCalcX">X, м</system:String>
     <system:String x:Key="GroundCalcY">Y, м</system:String>
-    <system:String x:Key="GroundCalcLegend">σzg (синий), σzp (оранжевый), кПа · 0…{0:F1} · z ↓ 0…{1:F2} м</system:String>
+    <system:String x:Key="GroundStressOpen">Развернуть эпюры</system:String>
+    <system:String x:Key="GroundStressTitle">Вертикальные напряжения под подошвой</system:String>
+    <system:String x:Key="GroundStressHelp">Наведите на точку для просмотра. Щелчок выбирает слой в таблице. ↑ ↓ — переход по глубине.</system:String>
+    <system:String x:Key="GroundStressLevel">Отм., м</system:String>
+    <system:String x:Key="GroundStressAt"> · отм. {0:F3} м</system:String>
+    <system:String x:Key="GroundStressBase">Подошва · z = 0 м</system:String>
+    <system:String x:Key="GroundStressLimit">Hc = {0:F3} м</system:String>
+    <system:String x:Key="GroundStressDepth">z = {0:F3} м</system:String>
+    <system:String x:Key="GroundStressG">σzg {0:G5} кПа</system:String>
+    <system:String x:Key="GroundStressP">σzp {0:G5} кПа</system:String>
+    <system:String x:Key="GroundStressY">σzy {0:G5} кПа</system:String>
     <system:String x:Key="GroundCalcScale">{0} · синий {1:G5} → красный {2:G5}</system:String>
     <system:String x:Key="GroundCalcFit">Крен оценён по плоскости осадок методом наименьших квадратов вне области таблицы 5.9.</system:String>
     <system:String x:Key="GroundCalcCross">Метод 3 требует итерационного расчёта плиты с обновляемыми реакциями КЭ.</system:String>

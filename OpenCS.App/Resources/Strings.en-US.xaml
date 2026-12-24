@@ -10313,7 +10313,9 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="GroundCalcPit">Pit margin, m</system:String>
     <system:String x:Key="GroundCalcOne">1 · q / Sp</system:String>
     <system:String x:Key="GroundCalcTwo">2 · Vlasov–Leontiev</system:String>
-    <system:String x:Key="GroundCalcLayer">σzg / σzp</system:String>
+    <system:String x:Key="GroundCalcLayer">σzg / σzp / σzy</system:String>
+    <system:String x:Key="GroundStressFL">FL</system:String>
+    <system:String x:Key="GroundStressHc">Hc</system:String>
     <system:String x:Key="GroundCalcFormat">CSV (*.csv)|*.csv|DXF (*.dxf)|*.dxf</system:String>
     <system:String x:Key="GroundCalcCsv">CSV (*.csv)|*.csv</system:String>
     <system:String x:Key="GroundCalcExport">Export</system:String>
@@ -10335,7 +10337,17 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="GroundCalcMeanP">σzp,i, kPa</system:String>
     <system:String x:Key="GroundCalcX">X, m</system:String>
     <system:String x:Key="GroundCalcY">Y, m</system:String>
-    <system:String x:Key="GroundCalcLegend">σzg (blue), σzp (orange), kPa · 0…{0:F1} · z ↓ 0…{1:F2} m</system:String>
+    <system:String x:Key="GroundStressOpen">Enlarge diagram</system:String>
+    <system:String x:Key="GroundStressTitle">Vertical stresses below the footing</system:String>
+    <system:String x:Key="GroundStressHelp">Hover to inspect. Click to select a layer. Use ↑ ↓ to step through depths.</system:String>
+    <system:String x:Key="GroundStressLevel">Elev., m</system:String>
+    <system:String x:Key="GroundStressAt"> · elev. {0:F3} m</system:String>
+    <system:String x:Key="GroundStressBase">Base · z = 0 m</system:String>
+    <system:String x:Key="GroundStressLimit">Hc = {0:F3} m</system:String>
+    <system:String x:Key="GroundStressDepth">z = {0:F3} m</system:String>
+    <system:String x:Key="GroundStressG">σzg {0:G5} kPa</system:String>
+    <system:String x:Key="GroundStressP">σzp {0:G5} kPa</system:String>
+    <system:String x:Key="GroundStressY">σzy {0:G5} kPa</system:String>
     <system:String x:Key="GroundCalcScale">{0} · blue {1:G5} → red {2:G5}</system:String>
     <system:String x:Key="GroundCalcFit">Outside Table 5.9, tilt is estimated from a least-squares settlement plane.</system:String>
     <system:String x:Key="GroundCalcCross">Method 3 requires an iterative slab solver with updated element reactions.</system:String>
