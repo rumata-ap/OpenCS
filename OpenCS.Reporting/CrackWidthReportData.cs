@@ -53,10 +53,14 @@ public sealed class CrackWidthReportData
     [JsonPropertyName("eps_tension_limit")] public double EpsTensionLimit { get; set; }
     /// <summary>Эффективная высота сечения h0, мм.</summary>
     [JsonPropertyName("h0")] public double H0 { get; set; }
+    /// <summary>Расстояние a от крайней растянутой грани до равнодействующей растянутой арматуры, мм.</summary>
+    [JsonPropertyName("a")] public double? A { get; set; }
     /// <summary>Высота сечения по направлению градиента плоскости трещинообразования, мм.</summary>
     [JsonPropertyName("h")] public double? H { get; set; }
     /// <summary>Высота растянутой зоны xt до ограничений п. 8.2.17, мм (null — сечение растянуто целиком).</summary>
     [JsonPropertyName("xt")] public double? Xt { get; set; }
+    /// <summary>Принятая высота растянутой зоны xt,eff для Abt после ограничений п. 8.2.17, мм.</summary>
+    [JsonPropertyName("xt_eff")] public double? XtEff { get; set; }
     /// <summary>Трещинообразование от продольной силы — точка на луче полной нагрузки.</summary>
     [JsonPropertyName("onset_by_axial_force")] public bool OnsetByAxialForce { get; set; }
     /// <summary>Нагрузка — центральное растяжение: образование трещин по N &gt; N_crc (ф. 8.117).</summary>

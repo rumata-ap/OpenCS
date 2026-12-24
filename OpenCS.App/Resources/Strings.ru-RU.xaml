@@ -2181,6 +2181,8 @@
    <system:String x:Key="NormalReport_Ashort">a_crc,short, мм</system:String>
    <system:String x:Key="NormalReport_Intermediate">Промежуточные величины</system:String>
    <system:String x:Key="NormalReport_Height">h / xt (по направлению плоскости)</system:String>
+  <system:String x:Key="NormalReport_HeightEff">h / xt / xt,eff (по направлению плоскости)</system:String>
+  <system:String x:Key="NormalReport_AbtBounds">a / 2a / 0,5h (п. 8.2.17)</system:String>
    <system:String x:Key="NormalReport_FullTension">всё сечение растянуто</system:String>
    <system:String x:Key="NormalReport_ConcreteUtil">Кисп сжатия бетона (справочно, п. 8.1.30)</system:String>
    <system:String x:Key="NormalReport_LongFail">Длительная ширина раскрытия превышает предельное значение.</system:String>

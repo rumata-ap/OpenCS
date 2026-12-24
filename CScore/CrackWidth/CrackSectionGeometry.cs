@@ -30,17 +30,19 @@ internal static class CrackSectionGeometry
     /// <summary>
     /// Вычисляет h, a, h0, xt и Abt.
     /// <para>
-    /// Abt — площадь бетона в полосе s ≥ s_t − xt,eff, xt,eff = xt в пределах [2a; 0,5h] (при
-    /// 2a &gt; 0,5h — 2a, как и прежде). Если плоскость трещинообразования растягивает всё
-    /// сечение (xt ≥ h, в том числе центральное растяжение |g| ≈ 0), Abt — вся площадь бетона:
-    /// растянутой считается и арматура обеих граней, и ls по (8.136) остаётся непрерывным при
-    /// переходе к центральному растяжению (при 0,5h площадь на всю арматуру обеих граней
-    /// занизила бы ls вдвое).
+    /// Abt — площадь бетона в полосе s ≥ s_t − xt,eff, xt,eff = min(0,5h, max(2a, max(xt, 0))).
+    /// При распределённом армировании возможно 2a &gt; 0,5h (a &gt; 0,25h): приоритет отдаётся
+    /// верхнему пределу 0,5h, чтобы при двухзначной эпюре деформаций зона растянутого бетона
+    /// не захватывала сжатую половину сечения. Если плоскость трещинообразования растягивает
+    /// всё сечение (xt ≥ h, в том числе центральное растяжение |g| ≈ 0), Abt — вся площадь
+    /// бетона: растянутой считается и арматура обеих граней, и ls по (8.136) остаётся
+    /// непрерывным при переходе к центральному растяжению (при 0,5h площадь на всю арматуру
+    /// обеих граней занизила бы ls вдвое).
     /// </para>
     /// </summary>
     /// <param name="crackPlane">Плоскость в момент трещинообразования (ten = true).</param>
     /// <param name="servicePlane">Пост-трещинная плоскость: направление n, если плоскость трещинообразования равномерна.</param>
-    /// <param name="tensileCentroid">Центр тяжести растянутой арматуры (полная площадь стержней).</param>
+    /// <param name="tensileCentroid">Центр равнодействующей растягивающих усилий в арматуре (взвешенный по Ai·σi).</param>
     public static Result Compute(CrossSection section, Kurvature crackPlane, Kurvature servicePlane,
         (double X, double Y) tensileCentroid)
     {
@@ -74,7 +76,7 @@ internal static class CrackSectionGeometry
         if (xt >= h)
             return new Result(h, a, h0, xt, h, totalArea, WholeSectionInTension: true);
 
-        double xtEff = Math.Max(2.0 * a, Math.Min(Math.Max(xt, 0.0), 0.5 * h));
+        double xtEff = Math.Min(0.5 * h, Math.Max(2.0 * a, Math.Max(xt, 0.0)));
         double sCut = sT - xtEff;
         double abt = 0.0;
         foreach (var area in areas)

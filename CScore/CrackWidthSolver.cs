@@ -80,10 +80,14 @@ public sealed class CrackWidthResult
     public double EpsTensionLimit { get; set; }
     /// <summary>Эффективная высота сечения h0, м (используется при расчёте ls/Abt).</summary>
     public double H0 { get; set; }
+    /// <summary>Расстояние a от крайнего растянутого волокна до равнодействующей растянутой арматуры по нормали к н.о., м.</summary>
+    public double A { get; set; }
     /// <summary>Высота сечения h по направлению градиента плоскости трещинообразования, м (п. 8.2.17, обобщение на косой изгиб).</summary>
     public double H { get; set; }
     /// <summary>Высота растянутой зоны xt плоскости трещинообразования (до ограничений 2a ≤ xt ≤ 0,5h), м.</summary>
     public double Xt { get; set; }
+    /// <summary>Принятая высота растянутой зоны xt,eff для расчёта Abt после ограничений п. 8.2.17, м.</summary>
+    public double XtEff { get; set; }
     /// <summary>Напряжение в наиболее растянутом стержне от полной нагрузки (кратковременная диаграмма), кПа.</summary>
     public double SigmaSTotal { get; set; }
     /// <summary>Rs,ser наиболее растянутой арматуры, кПа (п. 8.2.16: σs ≤ Rs,ser).</summary>

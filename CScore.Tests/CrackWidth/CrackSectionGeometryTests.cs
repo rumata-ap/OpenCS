@@ -117,4 +117,21 @@ public class CrackSectionGeometryTests
         Assert.Equal(0.15, g.Abt, 12);
         Assert.Equal(0.5, g.H, 9);
     }
+
+    [Fact]
+    public void TwoAExceedsHalfH_UpperLimitHalfHGoverns()
+    {
+        // При распределённом армировании возможно a > 0,25h (2a > 0,5h):
+        // h = 0,5, центр тяжести на y = −0,10 ⇒ a = 0,15, 2a = 0,30 > 0,5h = 0,25.
+        // Верхний предел 0,5h должен быть жёстким, чтобы Abt не захватывала сжатую половину.
+        var plane = new Kurvature { e0 = -0.0001, ky = -0.001, kz = 0.0 };   // xt = 0,15 < 0,5h < 2a
+        var g = CrackSectionGeometry.Compute(Rect03x05(), plane, plane, (0.0, -0.10));
+
+        Assert.Equal(0.5, g.H, 9);
+        Assert.Equal(0.15, g.A, 9);
+        Assert.Equal(0.15, g.Xt, 9);
+        Assert.Equal(0.25, g.XtEff, 9);
+        Assert.Equal(0.3 * 0.25, g.Abt, 9);
+        Assert.False(g.WholeSectionInTension);
+    }
 }

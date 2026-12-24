@@ -434,4 +434,123 @@ public class CrackWidthSolverTests
             Assert.True(e.PsiS2 > 0.0 && e.PsiS2 <= 1.0);
         });
     }
+
+    // При неравномерных напряжениях в слоях растянутой арматуры расстояние a определяется
+    // до линии действия равнодействующей Fi = Ai·σi (веса σi/σ_max), а не до геометрического
+    // центра полных площадей; при одинаковых напряжениях оба подхода совпадают.
+    [Fact]
+    public void Compute_TwoBottomLayers_CoverAIsByResultantForce_NotPlainCentroid()
+    {
+        var singleLayer = TestSections.RectWithBottomRebar(h: 0.5, b: 0.3, diam: 0.016);
+        double mcrcSingle = new CrackingSolver(singleLayer, CalcType.N).CrackingMoment(0, -1, 0).Mx;
+        var resSingle = new CrackWidthSolver(singleLayer).Compute(N: 0.0, mxLong: mcrcSingle * 2.5);
+        Assert.True(resSingle.Cracked);
+        // Один слой на 40 мм от растянутой грани: напряжения равны → a строго 40 мм.
+        Assert.Equal(0.04, resSingle.A, 6);
+        Assert.Equal(0.46, resSingle.H0, 6);
+
+        var twoLayers = TestSections.RectWithTwoBottomRebarLayers(h: 0.5, b: 0.3, diam: 0.016);
+        double mcrcTwo = new CrackingSolver(twoLayers, CalcType.N).CrackingMoment(0, -1, 0).Mx;
+        var resTwo = new CrackWidthSolver(twoLayers).Compute(N: 0.0, mxLong: mcrcTwo * 2.5);
+        Assert.True(resTwo.Cracked);
+
+        // Два слоя на 40 мм и 200 мм от нижней грани: геометрический центр = 120 мм.
+        // Нижний слой напряжён существенно сильнее верхнего ⇒ равнодействующая ближе к грани (< 120 мм).
+        const double plainMeanA = 0.5 * (0.04 + 0.20);
+        Assert.InRange(resTwo.A, 0.04, plainMeanA - 0.02);
+        Assert.Equal(resTwo.H - resTwo.A, resTwo.H0, 9);
+    }
+
+    // При разных диаметрах в одном уровне растянутой арматуры (одинаковые напряжения)
+    // эквивалентный диаметр ds_eq должен соответствовать ф. (4.28) Пособия к СП 63.13330.2018:
+    // ds = (∑ ni·di²) / (∑ ni·di) = (∑ Ai) / (∑ Ai/di) (сохранение периметра сцепления).
+    [Fact]
+    public void Compute_MixedRebarDiameters_DsEqMatchesHarmonicBondFormula()
+    {
+        // Симметричная по X раскладка разных диаметров в одном уровне y = −0,21 м:
+        // при чистом изгибе Mx кривизна kz = 0 и напряжения во всех 4 стержнях равны.
+        const double d1 = 0.028, d2 = 0.016;
+        var section = TestSections.Rect(0.3, 0.5, 12, 20,
+            bars: [(-0.10, -0.21, d1), (0.10, -0.21, d1), (-0.04, -0.21, d2), (0.04, -0.21, d2)]);
+        double mcrc = new CrackingSolver(section, CalcType.N).CrackingMoment(0, -1, 0).Mx;
+
+        var res = new CrackWidthSolver(section).Compute(N: 0.0, mxLong: mcrc * 2.5);
+        Assert.True(res.Cracked);
+
+        double expectedDs = (d1 * d1 + d2 * d2) / (d1 + d2);
+        Assert.Equal(expectedDs, res.DsEq, 6);
+    }
+
+    // Регрессия по Г-образной колонне 650×650×200 мм (В30, А500, ⌀28 + ⌀16, косой изгиб):
+    // при невзвешенном центре тяжести растянутых стержней 4 слабонагруженных ⌀16 у н.о.
+    // смещали a до 154,8 мм (2a = 309,6 > 0,5h = 303,55 мм), раздувая Abt до 1317 см².
+    // По равнодействующей Fi = Ai·σi получаем a ≈ 119,4 мм, 2a ≈ 239 мм < 0,5h и Abt ≈ 917 см².
+    [Fact]
+    public void Compute_L650ObliqueColumn_ResultantCoverResolvesBoundsAndAbt()
+    {
+        var concrete = TestMaterials.Concrete("B30");
+        var rebarMat = TestMaterials.Rebar("A500");
+
+        // Контур Г650×650×200 в главных осях u, v (метры) — из модели угловой колонны.
+        double[] xs = [-0.3294474775982778, 0.13017193017297805, 0.27159328641028753,
+                       -0.04660476512365883, 0.27159328641028753, 0.13017193017297805, -0.3294474775982778];
+        double[] ys = [0.0, -0.45961940777125585, -0.31819805153394634,
+                       0.0, 0.31819805153394634, 0.45961940777125585, 0.0];
+        var hull = new Contour(xs, ys, "outer");
+
+        var concreteArea = new MaterialArea
+        {
+            Tag = "concrete",
+            Category = AreaCategory.Region,
+            Material = concrete,
+            MaterialId = concrete.Id,
+            DiagrammType = DiagrammType.L3,
+            Hull = hull,
+        };
+        concreteArea.SetWKT();
+        concreteArea.SliceXY(nx: 60, ny: 90);
+
+        (double x, double y, double d)[] bars =
+        [
+            (-0.2587367994796231,  0.0,                 0.028),
+            (-0.18802612136096832, -0.07071067811865474, 0.028),
+            (-0.18802612136096832,  0.07071067811865474, 0.028),
+            (-0.11731544324231358,  0.0,                 0.028),
+            (-0.0819601041829862,   0.17677669529663686, 0.016),
+            (-0.011249426064331455, 0.10606601717798212, 0.016),
+            ( 0.02410591299499592,  0.28284271247461896, 0.016),
+            ( 0.09481659111365066,  0.21213203435596424, 0.016),
+            ( 0.13017193017297805,  0.3889087296526011,  0.028),
+            ( 0.20088260829163278,  0.31819805153394634, 0.028),
+            (-0.0819601041829862,  -0.17677669529663686, 0.016),
+            (-0.011249426064331455,-0.10606601717798212, 0.016),
+            ( 0.02410591299499592, -0.28284271247461896, 0.016),
+            ( 0.09481659111365066, -0.21213203435596424, 0.016),
+            ( 0.13017193017297805, -0.3889087296526011,  0.028),
+            ( 0.20088260829163278, -0.31819805153394634, 0.028),
+        ];
+
+        var rebarArea = new MaterialArea
+        {
+            Tag = "rebar",
+            Category = AreaCategory.RebarGroup,
+            Material = rebarMat,
+            MaterialId = rebarMat.Id,
+            DiagrammType = DiagrammType.L2,
+            Fibers = bars.Select(b => Fiber.CreatePoint(b.d, b.x, b.y)).ToList(),
+        };
+
+        var section = new CrossSection { Areas = [concreteArea, rebarArea] };
+        section.ResolveAndBuildDiagramms(0.85, pool: null, rebarDifferentialDiagram: false);
+
+        var res = new CrackWidthSolver(section).Compute(N: -547.17, mxLong: 8.25, myLong: 176.05);
+
+        Assert.True(res.Cracked);
+        Assert.InRange(res.H * 1000.0, 605.0, 610.0);
+        Assert.InRange(res.A * 1000.0, 117.0, 122.0);
+        Assert.True(2.0 * res.A < 0.5 * res.H, $"Конфликт пределов 2a={2*res.A*1000:F1} >= 0.5h={0.5*res.H*1000:F1}");
+        Assert.Equal(2.0 * res.A, res.XtEff, 4);
+        Assert.InRange(res.Abt * 1e4, 895.0, 940.0);   // ~917 см² (вместо ошибочных 1317 см²)
+        Assert.InRange(res.DsEq * 1000.0, 24.5, 26.2); // гармоническое среднее < арифметического 26,37 мм
+    }
 }

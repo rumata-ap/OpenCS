@@ -234,8 +234,10 @@ public sealed class CrackWidthCore
             PassedSteel = totalConverged && utilSteel <= 1.0 + 1e-9,
             UtilConcrete = utilConcrete,
             H0 = geom.H0,
+            A = geom.A,
             H = geom.H,
             Xt = geom.Xt,
+            XtEff = geom.XtEff,
             PlaneLong = planeLong,
             PlaneTotal = planeTotal,
             SigmaS = sigmaLongKPa,
@@ -469,13 +471,18 @@ public sealed class CrackWidthCore
     /// <paramref name="calcType"/> — не зависит от того, построены ли в MaterialArea.Diagramms
     /// разностные (сталь-бетон) кривые.
     /// <para>
-    /// As_tens/ds_eq считаются НЕ "в лоб" (полная площадь любого стержня с eps&gt;0), а с
-    /// весом σi/σ_max — инженерное уточнение сверх буквы п.8.2.17 (там просто "площадь
-    /// растянутой арматуры"), актуальное при косом изгибе: стержень у самой нейтральной оси
-    /// формально в растяжении, но почти не работает, и учёт его площади наравне со стержнем
-    /// у растянутой грани занижал бы ls (и, как следствие, acrc) без физических оснований.
-    /// Центр тяжести растянутой арматуры (для a и h0, см. <see cref="CrackSectionGeometry"/>) —
-    /// геометрическая величина, взвешиванию не подлежит, считается по полной площади.
+    /// As_tens, ds_eq и точка приложения равнодействующей растяжения в арматуре (для a и h0,
+    /// см. <see cref="CrackSectionGeometry"/>) считаются с единым весом σi/σ_max — инженерное
+    /// уточнение сверх буквы п. 8.2.17, актуальное при косом изгибе и распределённом
+    /// армировании: стержень у самой нейтральной оси формально в растяжении, но почти не
+    /// работает, и учёт его полной площади занижал бы ls, а без весов в центре тяжести —
+    /// смещал бы a вглубь сечения и искусственно раздувал нижнюю границу 2a для Abt.
+    /// Вес σi/σ_max для координат стержней тождественно равен взвешиванию по усилию Fi = Ai·σi
+    /// (линия действия равнодействующей растянутой арматуры); при одинаковых напряжениях во
+    /// всех растянутых стержнях совпадает с геометрическим центром тяжести.
+    /// Эквивалентный диаметр ds_eq вычисляется по ф. (4.28) Пособия к СП 63.13330.2018
+    /// (гармоническое среднее по площади с тем же весом, сохраняющее отношение площади к
+    /// суммарному периметру сцепления ∑(Ai·wi/di)).
     /// </para>
     /// </summary>
     (double sigmaMaxKPa, double epsAtSigmaMax, double asTens, double dsEq, (double X, double Y) centroid)
@@ -503,10 +510,10 @@ public sealed class CrackWidthCore
 
         if (sigmaMax < 1e-9) return (0.0, 0.0, 0.0, 0.0, (0.0, 0.0));
 
-        // Второй проход: взвешенные As_tens/ds_eq (вес σi/σ_max) и "чистый" (без
-        // взвешивания) центр тяжести растянутой арматуры.
-        double asWeighted = 0.0, asDWeighted = 0.0;
-        double asPlain = 0.0, axPlain = 0.0, ayPlain = 0.0;
+        // Второй проход: приведённая площадь As_tens, гармонический диаметр ds_eq и центр
+        // равнодействующей растягивающих усилий — все с единым весом w = σi/σ_max.
+        double asWeighted = 0.0, asOverDWeighted = 0.0;
+        double axWeighted = 0.0, ayWeighted = 0.0;
 
         foreach (var (area, ka) in section.EnumerateAreas(k))
         {
@@ -523,19 +530,18 @@ public sealed class CrackWidthCore
                 double sig = ownDgr.Sig(eps, out _);
                 if (sig <= 0.0) continue;
 
-                double w = sig / sigmaMax;
-                asWeighted += f.Area * w;
-                asDWeighted += f.Area * w * f.Diameter;
-                asPlain += f.Area;
-                axPlain += f.Area * f.X;
-                ayPlain += f.Area * f.Y;
+                double aw = f.Area * (sig / sigmaMax);
+                asWeighted += aw;
+                if (f.Diameter > 0.0) asOverDWeighted += aw / f.Diameter;
+                axWeighted += aw * f.X;
+                ayWeighted += aw * f.Y;
             }
         }
 
-        if (asWeighted < 1e-15) return (0.0, 0.0, 0.0, 0.0, (0.0, 0.0));
+        if (asWeighted < 1e-15 || asOverDWeighted < 1e-15) return (0.0, 0.0, 0.0, 0.0, (0.0, 0.0));
 
-        double dsEq = asDWeighted / asWeighted;
-        return (sigmaMax, epsAtSigmaMax, asTens: asWeighted, dsEq, (axPlain / asPlain, ayPlain / asPlain));
+        double dsEq = asWeighted / asOverDWeighted;
+        return (sigmaMax, epsAtSigmaMax, asTens: asWeighted, dsEq, (axWeighted / asWeighted, ayWeighted / asWeighted));
     }
 
     /// <summary>

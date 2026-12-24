@@ -115,6 +115,22 @@ public sealed class CrackWidthReportProvider(Func<string, string>? localize = nu
             document.Add(new ReportParagraph(L("TotalOnly")));
         if (data.OnsetByAxialForce)
             document.Add(new ReportParagraph(L("Onset") + " " + SectionReportSections.F(data.NCrc) + " " + L("Force")));
+        var intermediate = new List<(string Key, string Value)>
+        {
+            ("h0", $"{V("h0")} {L("Mm")}"),
+            data.XtEff is double xtEff
+                ? (L("HeightEff"), $"{SectionReportSections.F(data.H)} / {(data.Xt is double xt ? F(xt) : L("FullTension"))} / {F(xtEff)} {L("Mm")}")
+                : (L("Height"), $"{SectionReportSections.F(data.H)} / {(data.Xt is double xtOld ? F(xtOld) : L("FullTension"))} {L("Mm")}")
+        };
+        if (data.A is double aVal && data.H is double hVal)
+            intermediate.Add((L("AbtBounds"), $"{F(aVal)} / {F(2.0 * aVal)} / {F(0.5 * hVal)} {L("Mm")}"));
+        intermediate.AddRange([
+            (L("ConcreteUtil"), SectionReportSections.F(data.UtilConcrete)),
+            ("σs,total / Rs,ser", $"{V("sigma_s_total")} / {V("rs_ser")} {L("MPa")}"),
+            ("σs / σs,cr / σs,cr2", $"{V("sigma_s")} / {V("sigma_s_crc")} / {V("sigma_s_crc2")} {L("MPa")}"),
+            ("As,tens / Abt", $"{V("As_tens")} / {V("Abt")} {L("Cm2")}"),
+            ("ls / ds,eq", $"{V("ls")} / {V("ds_eq")} {L("Mm")}")
+        ]);
         document
             .Add(new ReportParagraph(L("PerBar")))
             .Add(new ReportTable(
@@ -122,16 +138,7 @@ public sealed class CrackWidthReportProvider(Func<string, string>? localize = nu
                 data.AcrcByRebar.Select(row => (IReadOnlyList<string>)[
                     F(row.X), F(row.Y), F(row.PsiS), F(row.AcrcLongMm), F(row.PsiS2), F(row.AcrcShortMm)]).ToList()))
             .Add(new ReportHeading(1, L("Intermediate")))
-            .Add(new ReportKeyValueTable(
-            [
-                ("h0", $"{V("h0")} {L("Mm")}"),
-                (L("Height"), $"{SectionReportSections.F(data.H)} / {(data.Xt is double xt ? F(xt) : L("FullTension"))} {L("Mm")}"),
-                (L("ConcreteUtil"), SectionReportSections.F(data.UtilConcrete)),
-                ("σs,total / Rs,ser", $"{V("sigma_s_total")} / {V("rs_ser")} {L("MPa")}"),
-                ("σs / σs,cr / σs,cr2", $"{V("sigma_s")} / {V("sigma_s_crc")} / {V("sigma_s_crc2")} {L("MPa")}"),
-                ("As,tens / Abt", $"{V("As_tens")} / {V("Abt")} {L("Cm2")}"),
-                ("ls / ds,eq", $"{V("ls")} / {V("ds_eq")} {L("Mm")}")
-            ], L("Parameter"), L("Value")));
+            .Add(new ReportKeyValueTable(intermediate, L("Parameter"), L("Value")));
 
         AddCommonSections(document, context, data);
         if (!data.PassedLong)

@@ -2181,6 +2181,8 @@
    <system:String x:Key="NormalReport_Ashort">a_crc,short, mm</system:String>
    <system:String x:Key="NormalReport_Intermediate">Intermediate values</system:String>
    <system:String x:Key="NormalReport_Height">h / xt along the plane gradient</system:String>
+  <system:String x:Key="NormalReport_HeightEff">h / xt / xt,eff along the plane gradient</system:String>
+  <system:String x:Key="NormalReport_AbtBounds">a / 2a / 0.5h (cl. 8.2.17)</system:String>
    <system:String x:Key="NormalReport_FullTension">entire section in tension</system:String>
    <system:String x:Key="NormalReport_ConcreteUtil">Concrete compression utilization (8.1.30, indicative)</system:String>
    <system:String x:Key="NormalReport_LongFail">Sustained crack width exceeds its limit.</system:String>

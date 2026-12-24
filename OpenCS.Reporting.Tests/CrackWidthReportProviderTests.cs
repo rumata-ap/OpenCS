@@ -126,6 +126,21 @@ public sealed class CrackWidthReportProviderTests
         Assert.Single(doc.Blocks.OfType<ReportCalculationStep>());
     }
 
+    [Fact]
+    public void Provider_ShowsCoverAndEffectiveXt_WhenPresentInJson()
+    {
+        var task = new CalcTask { Kind = "crack_width", CalcType = CalcType.N };
+        var json = CrackWidthJson.Replace("\"h0\":258,", "\"h0\":487.7,\"a\":119.4,\"h\":607.1,\"xt\":197.2,\"xt_eff\":238.9,");
+        var data = CrackWidthReportData.Parse(json);
+        Assert.Equal(119.4, data.A);
+        Assert.Equal(238.9, data.XtEff);
+
+        var doc = new CrackWidthReportProvider().Build(new ReportContext(task, new CalcResult { DataJson = json }));
+        var kvRows = doc.Blocks.OfType<ReportKeyValueTable>().SelectMany(t => t.Rows).ToList();
+        Assert.Contains(kvRows, r => r.Key.Contains("xt,eff") && r.Value.Contains("238.9"));
+        Assert.Contains(kvRows, r => r.Key.Contains("2a / 0,5h") && r.Value.Contains("119.4"));
+    }
+
     static IEnumerable<string> documentBlock(ReportDocument document)
         => document.Blocks.OfType<ReportParagraph>().Select(x => x.Text);
 }
