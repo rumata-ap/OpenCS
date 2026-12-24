@@ -14,6 +14,8 @@ public partial class GroundSectionView : UserControl
 {
     SectionProfile? _profile;
     TerrainSegment[] _natural = [], _design = [];
+    public sealed record PitOverlay(string Label, TerrainSegment[] Lines, (double D, double Z)[] Crests);
+    IReadOnlyList<PitOverlay> _pits = [];
     bool _showCollars;
 
     public GroundSectionView()
@@ -22,11 +24,12 @@ public partial class GroundSectionView : UserControl
     }
 
     public void SetProfile(SectionProfile? profile, TerrainSegment[]? natural = null, TerrainSegment[]? design = null,
-        bool hasBores = true)
+        bool hasBores = true, IReadOnlyList<PitOverlay>? pits = null)
     {
         _profile = profile;
         _natural = natural ?? [];
         _design = design ?? [];
+        _pits = pits ?? [];
         _showCollars = hasBores || _natural.Length + _design.Length == 0;
         Redraw();
     }
@@ -61,7 +64,7 @@ public partial class GroundSectionView : UserControl
                 minZ = Math.Min(minZ, l.AbsBot);
             }
         }
-        foreach (var segment in _natural.Concat(_design))
+        foreach (var segment in _natural.Concat(_design).Concat(_pits.SelectMany(p => p.Lines)))
         {
             maxZ = Math.Max(maxZ, Math.Max(segment.Z0, segment.Z1));
             minZ = Math.Min(minZ, Math.Min(segment.Z0, segment.Z1));
@@ -162,6 +165,35 @@ public partial class GroundSectionView : UserControl
             double bx = X(pb.Distance);
             SecCanvas.Children.Add(new Line { X1 = bx, Y1 = Y(pb.ZTop), X2 = bx, Y2 = padT + plotH, Stroke = Brushes.Black, StrokeThickness = 1.3 });
             AddClampedText($"{pb.Name} ({pb.ZTop:F2})", bx, Math.Max(4, Y(pb.ZTop) - 16), 3, Brushes.Black, 9.5, true, w, h, centerX: false);
+        }
+
+        Brush[] colors = [Brushes.MediumBlue, Brushes.DarkGreen, Brushes.DarkViolet, Brushes.DarkOrange];
+        for (int i = 0; i < _pits.Count; i++)
+        {
+            var pit = _pits[i];
+            var color = colors[i % colors.Length];
+            var geometry = new StreamGeometry();
+            using (var context = geometry.Open())
+                foreach (var line in pit.Lines)
+                {
+                    context.BeginFigure(new Point(X(line.D0),Y(line.Z0)), false, false);
+                    context.LineTo(new Point(X(line.D1),Y(line.Z1)), true, false);
+                }
+            geometry.Freeze();
+            foreach (var width in new[] { 4.5, 2.5 })
+                SecCanvas.Children.Add(new Path { Data = geometry, Stroke = width > 3 ? Brushes.White : color,
+                    StrokeThickness = width, StrokeStartLineCap = PenLineCap.Round,
+                    StrokeEndLineCap = PenLineCap.Round, ToolTip = pit.Label });
+            foreach (var (d,z) in pit.Crests)
+            {
+                var mark = new Ellipse { Width = 8, Height = 8, Fill = Brushes.White, Stroke = color,
+                    StrokeThickness = 2, ToolTip = string.Format(Loc.S("EarthSectionCrest"), pit.Label, d, z) };
+                Canvas.SetLeft(mark, X(d)-4);
+                Canvas.SetTop(mark, Y(z)-4);
+                SecCanvas.Children.Add(mark);
+            }
+            LegendPanel.Children.Add(new TextBlock { Text = pit.Label, Foreground = color,
+                FontWeight = FontWeights.SemiBold, Margin = new Thickness(0,0,14,2) });
         }
 
         // Сетка осей

@@ -6,6 +6,33 @@ namespace CSground.Tests;
 
 public class EarthworksTests
 {
+    static readonly Polygon2d Box = new([new(3,3),new(7,3),new(7,7),new(3,7)]);
+
+    [Fact]
+    public void PitProfileIntersectsInclinedTerrainAndAccountsForMargin()
+    {
+        var cut = Earthworks.PitProfile(Square(x => 2+x/5), Box, 1, 0.5, 1,
+            [new(0,5),new(10,5)]);
+        Assert.Equal(1.5/1.2, cut.Lines.Min(s => s.D0), 7);
+        Assert.Equal(10, cut.Lines.Max(s => s.D1), 7);
+        Assert.Equal(5, cut.Lines.Where(s => s.Z0 == 1 && s.Z1 == 1).Sum(s => s.D1-s.D0), 7);
+        Assert.Single(cut.Crests); // Справа съёмка заканчивается раньше бровки.
+        Assert.Equal(2.25, cut.Crests[0].Z, 7);
+    }
+
+    [Fact]
+    public void VerticalWallsOnBrokenPathWithCourtyard()
+    {
+        var limit = new Polygon2d(Box.Outer, [[new(4,4),new(4,6),new(6,6),new(6,4)]]);
+        var cut = Earthworks.PitProfile(Square(_ => 5), limit, 2, 0, 0,
+            [new(0,5),new(5,5),new(5,10)]);
+        Assert.Equal(new double[]{3,4,6,7}, cut.Crests.Select(c => Math.Round(c.D,6)));
+        Assert.Equal(4, cut.Lines.Count(s => s.D0 == s.D1));
+        Assert.Equal(2, cut.Lines.Sum(s => s.D1-s.D0), 7);
+        Assert.Empty(Earthworks.PitProfile(Square(_ => 1), Box, 2, 0, 1,
+            [new(0,5),new(10,5)]).Lines);
+    }
+
     static SurfaceMesh Square(Func<double,double> h, bool flip = false, double x = 0)
     {
         Point2d[] p = [new(x,0), new(x+10,0), new(x+10,10), new(x,10)];

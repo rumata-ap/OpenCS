@@ -7,6 +7,7 @@ using CSground.Domain;
 using CSground.Geometry;
 using OpenCS.Services.Ground;
 using OpenCS.Utilites;
+using OpenCS.Views.Ground.Controls;
 
 namespace OpenCS.Views.Ground;
 
@@ -69,11 +70,39 @@ public partial class GroundSectionPage : UserControl
                 return;
             }
             var profile = new GroundInterpolationService(_vm.GroundDb).BuildSection(_siteId, pts, step);
-            TerrainSegment[] Trace(bool design) =>
+            SurfaceMesh? Mesh(bool design) =>
                 _vm.GroundDb.GetSurvey(_siteId, design) is { } survey
-                    ? TerrainProfile.Trace(SurveyTerrainBuilder.Build(survey).Mesh, pts) : [];
-            SecView.SetProfile(profile, Trace(false), Trace(true),
-                _vm.GroundDb.GetGroundBores(_siteId, includeLayers: false).Count > 0);
+                    ? SurveyTerrainBuilder.Build(survey).Mesh : null;
+            var natural = Mesh(false);
+            var design = Mesh(true);
+            var pits = new List<GroundSectionView.PitOverlay>();
+            var db = _vm.GroundDb;
+            var saved = db.GetGroundPits(_siteId);
+            if (saved.Count > 0)
+            {
+                var names = db.GetGroundStructures(_siteId).ToDictionary(s => s.Id, s => s.Name);
+                var vertices = db.GetGroundPlanningVerticesBySite(_siteId).ToLookup(v => v.StructureId);
+                foreach (var pit in saved)
+                {
+                    var source = pit.Design ? design : natural;
+                    var label = string.Format(Loc.S("EarthSectionPit"), pit.Name,
+                        names.GetValueOrDefault(pit.StructureId), pit.Bottom);
+                    try
+                    {
+                        var boundary = StructureVertex.Boundary(StructureVertex.Combine(vertices[pit.StructureId]));
+                        if (source != null && boundary != null)
+                        {
+                            var cut = Earthworks.PitProfile(source, boundary, pit.Bottom, pit.Margin, pit.Slope, pts);
+                            if (cut.Lines.Length > 0) pits.Add(new(label, cut.Lines, cut.Crests));
+                            continue;
+                        }
+                    }
+                    catch (ArgumentException) { /* Контур мог измениться после сохранения котлована. */ }
+                    _vm.LogService.Error(string.Format(Loc.S("EarthSectionPitUnavailable"), label));
+                }
+            }
+            SecView.SetProfile(profile, TerrainProfile.Trace(natural, pts), TerrainProfile.Trace(design, pts),
+                db.GetGroundBores(_siteId, includeLayers: false).Count > 0, pits);
         }
         catch (Exception ex)
         {

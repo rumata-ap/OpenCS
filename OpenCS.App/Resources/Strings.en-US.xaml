@@ -10740,6 +10740,9 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="StructImpPlotHint">Wheel — zoom · RMB — pan · LMB on contour — select row.</system:String>
     <system:String x:Key="EarthTitle">Earthworks and pits</system:String>
     <system:String x:Key="EarthBores">Borehole collars (dashed)</system:String>
+    <system:String x:Key="EarthSectionPit">Pit “{0}” · {1} · bottom {2:F2} m</system:String>
+    <system:String x:Key="EarthSectionCrest">{0}&#10;Crest · distance {1:F2} m · elevation {2:F2} m</system:String>
+    <system:String x:Key="EarthSectionPitUnavailable">{0} — check the boundary, offset and terrain surface.</system:String>
     <system:String x:Key="EarthMode">Calculation</system:String>
     <system:String x:Key="EarthGrade">Site grading</system:String>
     <system:String x:Key="EarthPitNatural">Pit from natural terrain</system:String>

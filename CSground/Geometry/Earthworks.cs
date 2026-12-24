@@ -59,6 +59,9 @@ public static class Earthworks
     /// <summary>Только выемка. Участки ниже дна входят в покрытие с нулевым объёмом.</summary>
     public static EarthMap Pit(SurfaceMesh source, Polygon2d limit, double bottom, double step,
         double margin = 0, double slope = 0, bool footprintOnly = false)
+        => Calculate(source, null, Floor(limit, margin, slope), bottom, step, slope, footprintOnly);
+
+    static Polygon2d Floor(Polygon2d limit, double margin, double slope)
     {
         if (!double.IsFinite(margin) || margin < 0 || !double.IsFinite(slope) || slope < 0)
             throw new ArgumentOutOfRangeException(nameof(margin));
@@ -67,7 +70,84 @@ public static class Earthworks
         if (margin > 0)
             floor = new(Offset(floor.Outer, margin), floor.Holes.Select(h => Offset(h, margin)).ToArray(), true);
         if (!floor.IsValid() || floor.IsEmpty) throw new ArgumentException(nameof(margin));
-        return Calculate(source, null, floor, bottom, step, slope, footprintOnly);
+        return floor;
+    }
+
+    static double Reach(SurfaceMesh source, double bottom, double slope) =>
+        slope == 0 ? 0 : slope * Math.Max(0, source.Triangles
+            .Select(t => Math.Max(t.Za, Math.Max(t.Zb,t.Zc))).DefaultIfEmpty(bottom).Max() - bottom);
+
+    /// <summary>Линии выемки и бровки в координатах разреза. Разрывы съёмки остаются пустыми.</summary>
+    public static (TerrainSegment[] Lines, (double D, double Z)[] Crests) PitProfile(
+        SurfaceMesh source, Polygon2d limit, double bottom, double margin, double slope, IReadOnlyList<Point2d> path)
+    {
+        if (!double.IsFinite(bottom)) throw new ArgumentOutOfRangeException(nameof(bottom));
+        var floor = Floor(limit, margin, slope);
+        var faces = Faces(floor, Reach(source, bottom, slope)).ToArray();
+        var lines = new List<TerrainSegment>();
+        var crests = new List<(double D, double Z)>();
+        const double eps = 1e-8;
+        double distance = 0;
+        for (int i = 1; i < path.Count; i++)
+        {
+            var a = new Vec2d(path[i-1].X, path[i-1].Y);
+            var delta = new Vec2d(path[i].X, path[i].Y) - a;
+            double length = delta.Length;
+            if (length < 1e-10) continue;
+            Vec2d At(double d) => a + delta * (d / length);
+
+            // Между пересечениями с рёбрами и границами треугольников обе отметки линейны.
+            var cuts = new SortedSet<double>();
+            foreach (var ring in floor.Holes.Prepend(floor.Outer).Concat(faces.Select(f => f.Ring)))
+                for (int j = 0; j < ring.Length; j++)
+                {
+                    var p = ring[j] - a;
+                    var q = ring[(j+1)%ring.Length] - a;
+                    double u = delta.Cross(p), v = delta.Cross(q);
+                    if (Math.Abs(u) <= eps*length) cuts.Add(delta.Dot(p)/length);
+                    if (u*v < 0) cuts.Add(delta.Dot(p + (q-p)*(u/(u-v)))/length);
+                }
+            foreach (var t in TerrainProfile.Trace(source, [path[i-1], path[i]]))
+            {
+                double Ground(double d) => t.Z0 + (t.Z1-t.Z0)*((d-t.D0)/(t.D1-t.D0));
+                double start = t.D0;
+                foreach (double end in cuts.GetViewBetween(t.D0,t.D1).Append(t.D1))
+                {
+                    double left = start, right = end;
+                    start = end;
+                    if (right-left < eps) continue;
+                    var mid = At((left+right)/2);
+                    PitFace? face = null;
+                    if (!floor.Covers(mid))
+                    {
+                        face = faces.FirstOrDefault(f => Predicates2d.LocateInRing(f.Ring,mid) != Location2d.Exterior);
+                        if (face == null) continue;
+                    }
+                    double Z(double d) => face == null ? bottom : bottom + face.Normal.Dot(At(d)-face.Origin)/slope;
+                    double h0 = Ground(left)-Z(left), h1 = Ground(right)-Z(right);
+                    if (Math.Max(h0,h1) <= eps) continue;
+                    if (h0 < 0) left += (right-left)*h0/(h0-h1);
+                    else if (h1 < 0) right -= (right-left)*h1/(h1-h0);
+                    if (right-left < eps) continue;
+                    lines.Add(new(distance+left,Z(left),distance+right,Z(right)));
+                    Mark(left);
+                    Mark(right);
+
+                    void Mark(double d)
+                    {
+                        double top = Ground(d), station = distance+d;
+                        if (top-Z(d) > eps)
+                        {
+                            if (slope != 0 || floor.DistanceToBoundary(At(d)) > eps) return;
+                            lines.Add(new(station,bottom,station,top));
+                        }
+                        if (!crests.Any(c => Math.Abs(c.D-station) < eps)) crests.Add((station,top));
+                    }
+                }
+            }
+            distance += length;
+        }
+        return (lines.Distinct().OrderBy(s => s.D0).ToArray(), crests.OrderBy(c => c.D).ToArray());
     }
 
     static Vec2d Normal(Vec2d a, Vec2d b) => new Vec2d(b.Y-a.Y, a.X-b.X).Normalized();
@@ -147,8 +227,7 @@ public static class Earthworks
             windows.Build();
         }
 
-        double reach = slope == 0 ? 0 : slope * Math.Max(0, source.Triangles
-            .Select(t => Math.Max(t.Za, Math.Max(t.Zb,t.Zc))).DefaultIfEmpty(bottom).Max() - bottom);
+        double reach = Reach(source, bottom, slope);
         var faces = new SpatialIndex2d<PitFace>();
         double envelope = 0;
         if (reach > 0)

@@ -10740,6 +10740,9 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="StructImpPlotHint">Колесо — масштаб · ПКМ — сдвиг · ЛКМ по контуру — выбрать строку.</system:String>
     <system:String x:Key="EarthTitle">Картограмма и котлованы</system:String>
     <system:String x:Key="EarthBores">Устья скважин (пунктир)</system:String>
+    <system:String x:Key="EarthSectionPit">Котлован «{0}» · {1} · дно {2:F2} м</system:String>
+    <system:String x:Key="EarthSectionCrest">{0}&#10;Бровка · расстояние {1:F2} м · отметка {2:F2} м</system:String>
+    <system:String x:Key="EarthSectionPitUnavailable">{0} — проверьте контур, отступ и поверхность рельефа.</system:String>
     <system:String x:Key="EarthMode">Расчёт</system:String>
     <system:String x:Key="EarthGrade">Вертикальная планировка</system:String>
     <system:String x:Key="EarthPitNatural">Котлован от природного рельефа</system:String>
