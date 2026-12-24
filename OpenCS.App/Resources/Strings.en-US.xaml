@@ -10085,6 +10085,11 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="GroundKindPile">Pile</system:String>
     <system:String x:Key="GroundStrategyS2">S2 (Layered IDW)</system:String>
     <system:String x:Key="GroundStrategyS3">S3 (Lithological field)</system:String>
+    <system:String x:Key="GroundStrategyS2Boundary">S2 · extend boundary profile</system:String>
+    <system:String x:Key="GroundStrategyS3Boundary">S3 · extend boundary profile</system:String>
+    <system:String x:Key="GroundNoBoreArea">Logged boreholes do not enclose an area. Check whether the profile applies.</system:String>
+    <system:String x:Key="GroundOutsideCenter">Extrapolation. Foundation center outside the borehole hull by</system:String>
+    <system:String x:Key="GroundOutsideEdge">Extrapolation. Center inside, footing extends beyond the borehole hull by up to</system:String>
     <system:String x:Key="GroundFlexFlexible">Flexible</system:String>
     <system:String x:Key="GroundFlexRigid">Rigid</system:String>
     <system:String x:Key="GroundLayerModeDepth">Depth from–to</system:String>

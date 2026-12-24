@@ -17,9 +17,7 @@ public sealed class GroundInterpolationService(DatabaseService db)
         var bores = db.GetGroundBores(siteId, includeLayers: true);
         var mapped = BoreholeMapper.Map(bores, iges);
 
-        return site.InterpStrategy == GroundInterpStrategy.S3
-            ? InterpolateS3.Evaluate(mapped, x, y, site.IdwPower, site.S3Dz)
-            : InterpolateS2.Evaluate(mapped, x, y, site.IdwPower);
+        return new InterpolationSettings(site.InterpStrategy, site.IdwPower, site.S3Dz).Prepare(mapped)(x, y);
     }
 
     /// <summary>Строит виртуальную колонку в центроиде каждого фундамента площадки.</summary>

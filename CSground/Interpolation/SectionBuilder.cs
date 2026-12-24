@@ -22,12 +22,11 @@ public static class SectionBuilder
         var stations = new List<SectionStation>();
         var cumDist = 0.0;
         var prev = linePoints[0];
+        var interpolate = settings.Prepare(boreholes);
 
         void AddStation(double dist, Point2d pt)
         {
-            var vb = settings.Strategy == GroundInterpStrategy.S3
-                ? InterpolateS3.Evaluate(boreholes, pt.X, pt.Y, settings.IdwPower, settings.S3Dz)
-                : InterpolateS2.Evaluate(boreholes, pt.X, pt.Y, settings.IdwPower);
+            var vb = interpolate(pt.X, pt.Y);
             vb.Id = $"d={dist:F1}м";
             stations.Add(new SectionStation(Math.Round(dist, 3), pt.X, pt.Y, vb));
         }

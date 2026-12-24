@@ -280,9 +280,7 @@ public static class PasternakSiteSolver
         if (needGeology && (mapped.Count == 0 || mapped.Any(m => m.Layers.Count == 0)))
             throw new GroundInputException("GroundCalcDepth");
 
-        VirtualBorehole Geology(double x, double y) => b.Site.InterpStrategy == GroundInterpStrategy.S3
-            ? InterpolateS3.Evaluate(mapped, x, y, b.Site.IdwPower, b.Site.S3Dz)
-            : InterpolateS2.Evaluate(mapped, x, y, b.Site.IdwPower);
+        var Geology = new InterpolationSettings(b.Site.InterpStrategy, b.Site.IdwPower, b.Site.S3Dz).Prepare(mapped);
 
         var structuresById = b.Structures.ToDictionary(s => s.Id);
         var foundationsById = b.AllFoundations.ToDictionary(f => f.Id);

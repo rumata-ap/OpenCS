@@ -1,4 +1,5 @@
 using CSground.Domain;
+using CSgeometry;
 
 namespace CSground.Interpolation;
 
@@ -12,7 +13,33 @@ public static class InterpolationConstants
 public sealed record InterpolationSettings(
     GroundInterpStrategy Strategy = GroundInterpStrategy.S2,
     double IdwPower = 2.0,
-    double S3Dz = 0.1);
+    double S3Dz = 0.1)
+{
+    /// <summary>Подготавливает общую для всех запросов границу по скважинам с колонками.</summary>
+    public Func<double, double, VirtualBorehole> Prepare(IReadOnlyList<InterpolationBorehole> bores)
+    {
+        bool boundary = Strategy is GroundInterpStrategy.S2Boundary or GroundInterpStrategy.S3Boundary;
+        var hull = boundary
+            ? PolygonOps2d.ConvexHull(bores.Where(b => b.Layers.Count > 0).Select(b => new Vec2d(b.X, b.Y)))
+            : [];
+        return (x, y) =>
+        {
+            var p = new Vec2d(x, y);
+            var q = boundary ? FoundationCentroid.Project(hull, p) : p;
+            var column = Strategy is GroundInterpStrategy.S3 or GroundInterpStrategy.S3Boundary
+                ? InterpolateS3.Evaluate(bores, q.X, q.Y, IdwPower, S3Dz)
+                : InterpolateS2.Evaluate(bores, q.X, q.Y, IdwPower);
+            column.Strategy = Strategy;
+            if (p != q)
+            {
+                column.X = x;
+                column.Y = y;
+                column.Id = $"({x:F1}, {y:F1})";
+            }
+            return column;
+        };
+    }
+}
 
 /// <summary>Слой скважины, подготовленный для интерполяции.</summary>
 public sealed class InterpolationLayer

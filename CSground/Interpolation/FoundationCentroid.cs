@@ -1,12 +1,48 @@
 using System.Text.Json;
 using CSground.Domain;
 using CSground.Geometry;
+using CSgeometry;
 
 namespace CSground.Interpolation;
 
 /// <summary>Вычисление центроида фундамента по контуру ContourJson или явным координатам X/Y.</summary>
 public static class FoundationCentroid
 {
+    /// <summary>Выход центра и наиболее удалённой вершины подошвы за контур скважин, м. Без площадной опоры возвращает null.</summary>
+    public static (double Center, double Extent)? Extrapolation(GroundFoundation foundation, IReadOnlyList<GroundBore> bores)
+    {
+        var hull = PolygonOps2d.ConvexHull(bores.Where(b => b.Layers.Count > 0).Select(b => new Vec2d(b.X, b.Y)));
+        if (hull.Length < 3) return null;
+        double Distance(Point2d p)
+        {
+            var v = new Vec2d(p.X, p.Y);
+            return v.DistanceTo(Project(hull, v));
+        }
+        var center = Distance(Get(foundation));
+        var vertices = Loads.SiteLoadFieldBuilder.ResolveShallowFootprint(foundation, null, out _);
+        return (center, vertices.Select(Distance).DefaultIfEmpty(center).Max());
+    }
+
+    /// <summary>Метрическая проекция на замкнутую выпуклую область, отрезок или точку.</summary>
+    internal static Vec2d Project(Vec2d[] hull, Vec2d p)
+    {
+        if (hull.Length == 0) return p;
+        if (hull.Length == 1) return hull[0];
+        if (hull.Length >= 3 && Predicates2d.LocateInRing(hull, p) != Location2d.Exterior) return p;
+        var nearest = hull[0];
+        var best = p.DistanceSquaredTo(nearest);
+        for (int i = 0; i < hull.Length; i++)
+        {
+            var a = hull[i];
+            var edge = hull[(i + 1) % hull.Length] - a;
+            if (edge.LengthSquared == 0) continue;
+            var q = a + edge * Math.Clamp((p - a).Dot(edge) / edge.LengthSquared, 0, 1);
+            double distance = p.DistanceSquaredTo(q);
+            if (distance < best) (nearest, best) = (q, distance);
+        }
+        return nearest;
+    }
+
     /// <summary>Возвращает центроид: сначала контур (>= 3 точек), если контура нет — явные координаты X/Y.</summary>
     public static Point2d Get(GroundFoundation foundation)
     {

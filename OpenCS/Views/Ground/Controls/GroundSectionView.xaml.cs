@@ -83,15 +83,34 @@ public partial class GroundSectionView : UserControl
         {
             var s0 = stations[i];
             var s1 = stations[i + 1];
-            var l1ByIge = s1.Borehole.Layers.ToDictionary(l => l.IgeId);
-            foreach (var l0 in s0.Borehole.Layers)
+            var left = s0.Borehole.Layers;
+            var right = s1.Borehole.Layers;
+            // Один ИГЭ может встречаться на нескольких глубинах. При смене
+            // последовательности прослоев не соединяем разные линзы наугад.
+            bool repeated = left.DistinctBy(l => l.IgeId).Count() < left.Count ||
+                            right.DistinctBy(l => l.IgeId).Count() < right.Count;
+            if (repeated && !left.Select(l => l.IgeId).SequenceEqual(right.Select(l => l.IgeId)))
+            {
+                var middle = (s0.Distance + s1.Distance) / 2;
+                foreach (var layer in left) DrawLayer(layer, layer, s0.Distance, middle);
+                foreach (var layer in right) DrawLayer(layer, layer, middle, s1.Distance);
+                continue;
+            }
+            for (int j = 0; j < left.Count; j++)
+            {
+                var layer = left[j];
+                var next = repeated ? right[j] : right.FirstOrDefault(l => l.IgeId == layer.IgeId);
+                DrawLayer(layer, next, s0.Distance, s1.Distance);
+            }
+
+            void DrawLayer(VirtualLayer l0, VirtualLayer? l1, double d0, double d1)
             {
                 legend.TryAdd(l0.IgeId, (l0.Name, l0.Color));
                 Brush fill;
                 try { fill = (Brush)new BrushConverter().ConvertFromString(IgePalette.NormalizeHex(l0.Color))!; }
                 catch { fill = Brushes.Tan; }
 
-                if (l1ByIge.TryGetValue(l0.IgeId, out var l1))
+                if (l1 != null)
                 {
                     var poly = new Polygon
                     {
@@ -100,10 +119,10 @@ public partial class GroundSectionView : UserControl
                         StrokeThickness = 0.4,
                         Points =
                         [
-                            new Point(X(s0.Distance), Y(l0.AbsTop)),
-                            new Point(X(s1.Distance), Y(l1.AbsTop)),
-                            new Point(X(s1.Distance), Y(l1.AbsBot)),
-                            new Point(X(s0.Distance), Y(l0.AbsBot))
+                            new Point(X(d0), Y(l0.AbsTop)),
+                            new Point(X(d1), Y(l1.AbsTop)),
+                            new Point(X(d1), Y(l1.AbsBot)),
+                            new Point(X(d0), Y(l0.AbsBot))
                         ]
                     };
                     SecCanvas.Children.Add(poly);
@@ -119,9 +138,9 @@ public partial class GroundSectionView : UserControl
                         StrokeThickness = 0.4,
                         Points =
                         [
-                            new Point(X(s0.Distance), Y(l0.AbsTop)),
-                            new Point(X(s1.Distance), Y(midZ)),
-                            new Point(X(s0.Distance), Y(l0.AbsBot))
+                            new Point(X(d0), Y(l0.AbsTop)),
+                            new Point(X(d1), Y(midZ)),
+                            new Point(X(d0), Y(l0.AbsBot))
                         ]
                     };
                     SecCanvas.Children.Add(poly);
@@ -160,11 +179,12 @@ public partial class GroundSectionView : UserControl
             SecCanvas.Children.Add(wlLine);
 
         // Стволы спроецированных скважин
-        foreach (var pb in _profile.ProjectedBores)
+        var boreLabels = new List<Rect>();
+        foreach (var pb in _profile.ProjectedBores.OrderBy(p => p.Distance))
         {
             double bx = X(pb.Distance);
             SecCanvas.Children.Add(new Line { X1 = bx, Y1 = Y(pb.ZTop), X2 = bx, Y2 = padT + plotH, Stroke = Brushes.Black, StrokeThickness = 1.3 });
-            AddClampedText($"{pb.Name} ({pb.ZTop:F2})", bx, Math.Max(4, Y(pb.ZTop) - 16), 3, Brushes.Black, 9.5, true, w, h, centerX: false);
+            AddClampedText($"{pb.Name} ({pb.ZTop:F2})", bx, Math.Max(4, Y(pb.ZTop) - 16), 3, Brushes.Black, 9.5, true, w, h, centerX: false, occupied: boreLabels);
         }
 
         Brush[] colors = [Brushes.MediumBlue, Brushes.DarkGreen, Brushes.DarkViolet, Brushes.DarkOrange];
@@ -226,7 +246,7 @@ public partial class GroundSectionView : UserControl
         }
     }
 
-    void AddClampedText(string text, double anchorX, double top, double offsetX, Brush brush, double size, bool bold, double w, double h, bool centerX)
+    void AddClampedText(string text, double anchorX, double top, double offsetX, Brush brush, double size, bool bold, double w, double h, bool centerX, List<Rect>? occupied = null)
     {
         var tb = new TextBlock
         {
@@ -247,6 +267,17 @@ public partial class GroundSectionView : UserControl
 
         left = Math.Clamp(left, 4, Math.Max(4, w - tw - 4));
         top = Math.Clamp(top, 2, Math.Max(2, h - th - 2));
+        if (occupied != null)
+        {
+            double initial = top;
+            while (occupied.Any(r => r.IntersectsWith(new Rect(left, top, tw, th))))
+            {
+                top = top <= initial ? top - th - 2 : top + th + 2;
+                if (top < 2) top = initial + th + 2;
+                if (top + th > h - 2) { top = initial; break; }
+            }
+            occupied.Add(new Rect(left, top, tw, th));
+        }
 
         Canvas.SetLeft(tb, left);
         Canvas.SetTop(tb, top);

@@ -10085,6 +10085,11 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="GroundKindPile">Свайный</system:String>
     <system:String x:Key="GroundStrategyS2">S2 (Послойная IDW)</system:String>
     <system:String x:Key="GroundStrategyS3">S3 (Литологическое поле)</system:String>
+    <system:String x:Key="GroundStrategyS2Boundary">S2 · перенос с границы</system:String>
+    <system:String x:Key="GroundStrategyS3Boundary">S3 · перенос с границы</system:String>
+    <system:String x:Key="GroundNoBoreArea">Скважины с геологией не образуют площадной контур. Проверьте применимость профиля.</system:String>
+    <system:String x:Key="GroundOutsideCenter">Экстраполяция. Центр фундамента за контуром скважин на</system:String>
+    <system:String x:Key="GroundOutsideEdge">Экстраполяция. Центр внутри, выход края подошвы за контур скважин до</system:String>
     <system:String x:Key="GroundFlexFlexible">Гибкое</system:String>
     <system:String x:Key="GroundFlexRigid">Жёсткое</system:String>
     <system:String x:Key="GroundLayerModeDepth">Глубина от–до</system:String>

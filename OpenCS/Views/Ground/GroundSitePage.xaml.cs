@@ -278,7 +278,8 @@ public partial class GroundSitePage : UserControl
 
         NameBox.Text = _site.Name;
         DescBox.Text = _site.Description;
-        StrategyCombo.SelectedIndex = _site.InterpStrategy == GroundInterpStrategy.S3 ? 1 : 0;
+        StrategyCombo.SelectedValuePath = "Tag";
+        StrategyCombo.SelectedValue = ((int)_site.InterpStrategy).ToString();
         IdwPowerBox.Text = _site.IdwPower.ToString(CultureInfo.InvariantCulture);
         S3DzBox.Text = _site.S3Dz.ToString(CultureInfo.InvariantCulture);
         DxfOffXBox.Text = _site.DxfOffsetX.ToString(CultureInfo.InvariantCulture);
@@ -378,7 +379,8 @@ public partial class GroundSitePage : UserControl
         if (_site is null) return;
         _site.Name = NameBox.Text.Trim();
         _site.Description = DescBox.Text.Trim();
-        _site.InterpStrategy = StrategyCombo.SelectedIndex == 1 ? GroundInterpStrategy.S3 : GroundInterpStrategy.S2;
+        if (Enum.TryParse<GroundInterpStrategy>(StrategyCombo.SelectedValue as string, out var strategy))
+            _site.InterpStrategy = strategy;
         _site.IdwPower = Math.Max(0.1, ParseD(IdwPowerBox.Text, 2.0));
         _site.S3Dz = Math.Max(0.01, ParseD(S3DzBox.Text, 0.1));
         _site.DxfOffsetX = ParseD(DxfOffXBox.Text, 0.0);

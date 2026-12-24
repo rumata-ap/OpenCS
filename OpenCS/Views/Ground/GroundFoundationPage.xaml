@@ -3,6 +3,14 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="clr-namespace:OpenCS.Views.Ground"
              xmlns:ctrl="clr-namespace:OpenCS.Views.Ground.Controls">
+   <DockPanel>
+   <Border x:Name="CoverageNotice" DockPanel.Dock="Top" Visibility="Collapsed"
+           Background="#FFF4D6" Margin="4,2" Padding="8,4">
+      <TextBlock Foreground="#753800" TextWrapping="Wrap">
+         <Run x:Name="CoverageLabel"/><Run x:Name="CoverageDistance"/>
+         <Run x:Name="CoverageUnit" Text="{DynamicResource GroundUnitM}"/>
+      </TextBlock>
+   </Border>
    <TabControl x:Name="MainTabs" Margin="4">
       <!-- Вкладка 1: Геометрия и геология под подошвой -->
       <TabItem Header="{DynamicResource GroundTabGeometry}">
@@ -377,4 +385,5 @@
          </DockPanel>
       </TabItem>
    </TabControl>
+   </DockPanel>
 </UserControl>

@@ -190,6 +190,7 @@ public partial class GroundFoundationPage : UserControl
 
     void RefreshCentroidColumn()
     {
+        CoverageNotice.Visibility = Visibility.Collapsed;
         if (_f is null) return;
         try
         {
@@ -198,6 +199,18 @@ public partial class GroundFoundationPage : UserControl
             vb.Id = $"{_f.Name} ({c.X:F2}, {c.Y:F2})";
             double? tipElev = _piles.Count > 0 ? _piles.Min(p => p.ZTip ?? ((_f.Fl ?? vb.ZTop) - p.LengthM)) : null;
             CentroidColumnView.SetVirtualBorehole(vb, footingElev: _f.Fl, pileTipElev: tipElev);
+            var coverage = FoundationCentroid.Extrapolation(_f, _vm.GroundDb.GetGroundBores(_siteId));
+            if (coverage is null || coverage.Value.Center > 1e-5 || coverage.Value.Extent > 1e-5)
+            {
+                var key = coverage is null ? "GroundNoBoreArea" :
+                    coverage.Value.Center > 1e-5 ? "GroundOutsideCenter" : "GroundOutsideEdge";
+                CoverageLabel.SetResourceReference(System.Windows.Documents.Run.TextProperty, key);
+                CoverageDistance.Text = coverage is { } d ? $" {(d.Center > 1e-5 ? d.Center : d.Extent):0.###} " : "";
+                CoverageUnit.Text = "";
+                if (coverage != null)
+                    CoverageUnit.SetResourceReference(System.Windows.Documents.Run.TextProperty, "GroundUnitM");
+                CoverageNotice.Visibility = Visibility.Visible;
+            }
         }
         catch
         {

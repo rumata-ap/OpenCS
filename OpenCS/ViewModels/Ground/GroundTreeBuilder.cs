@@ -35,7 +35,13 @@ public static class GroundTreeBuilder
                 SiteId = site.Id,
                 Site = site,
                 Title = string.IsNullOrWhiteSpace(site.Name) ? string.Format(Loc.S("GroundDefaultSiteName"), site.Num) : site.Name,
-                Subtitle = site.InterpStrategy == GroundInterpStrategy.S3 ? "S3" : "S2",
+                Subtitle = site.InterpStrategy switch
+                {
+                    GroundInterpStrategy.S2Boundary => Loc.S("GroundStrategyS2Boundary"),
+                    GroundInterpStrategy.S3Boundary => Loc.S("GroundStrategyS3Boundary"),
+                    GroundInterpStrategy.S3 => "S3",
+                    _ => "S2"
+                },
                 IsBold = true,
                 IsExpanded = IsExp(siteKey, true)
             };

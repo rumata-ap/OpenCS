@@ -55,6 +55,8 @@
                      <ComboBox x:Name="StrategyCombo" Margin="0,0,0,6">
                         <ComboBoxItem Content="{DynamicResource GroundStrategyS2}" Tag="2"/>
                         <ComboBoxItem Content="{DynamicResource GroundStrategyS3}" Tag="3"/>
+                        <ComboBoxItem Content="{DynamicResource GroundStrategyS2Boundary}" Tag="12"/>
+                        <ComboBoxItem Content="{DynamicResource GroundStrategyS3Boundary}" Tag="13"/>
                      </ComboBox>
                      <TextBlock Text="{DynamicResource GroundLblIdwPower}" Margin="0,2"/>
                      <TextBox x:Name="IdwPowerBox" Margin="0,0,0,6"/>

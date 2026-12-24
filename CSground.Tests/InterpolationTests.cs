@@ -7,6 +7,52 @@ namespace CSground.Tests;
 
 public class InterpolationTests
 {
+    [Theory]
+    [InlineData(GroundInterpStrategy.S2Boundary, GroundInterpStrategy.S2)]
+    [InlineData(GroundInterpStrategy.S3Boundary, GroundInterpStrategy.S3)]
+    public void BoundaryProfile_UsesNearestPointWithoutMovingQuery(GroundInterpStrategy strategy, GroundInterpStrategy original)
+    {
+        var (iges, bores) = CreateTwoBores();
+        var line = BoreholeMapper.Map(bores, iges);
+        var along = new InterpolationSettings(strategy).Prepare(line);
+        Assert.Equal(along(4, 0).ZTop, along(4, -100).ZTop);
+        bores.Add(new GroundBore { Id = 3, X = 0, Y = 10, ZTop = 101, Wl = 98, Layers = bores[0].Layers });
+        var mapped = BoreholeMapper.Map(bores, iges);
+        var extend = new InterpolationSettings(strategy).Prepare(mapped);
+        var normal = new InterpolationSettings(original).Prepare(mapped);
+        foreach (var (x, y, u, v) in new[] { (2, 2, 2, 2), (7, 9, 4, 6), (0, 0, 0, 0), (12, -3, 10, 0) })
+        {
+            var actual = extend(x, y);
+            var expected = normal(u, v);
+            Assert.Equal((x * 1d, y * 1d), (actual.X, actual.Y));
+            Assert.Equal(expected.ZTop, actual.ZTop);
+            Assert.Equal(expected.Wl, actual.Wl);
+            Assert.Equal(expected.Layers.Select(l => (l.IgeId, l.AbsTop, l.AbsBot)),
+                         actual.Layers.Select(l => (l.IgeId, l.AbsTop, l.AbsBot)));
+        }
+    }
+
+    [Fact]
+    public void Extrapolation_ChecksCenterAndRotatedFootprintAgainstLoggedBores()
+    {
+        GroundBore Log(double x, double y) => new()
+        {
+            X = x, Y = y, Layers = [new() { IgeId = 1, DepthTo = 10 }]
+        };
+        GroundBore[] bores = [Log(0, 0), Log(10, 0), Log(0, 10), Log(10, 10), new() { X = 15, Y = 5 }];
+        var f = new GroundFoundation { X = 9, Y = 5, B = 2, L = 4 };
+        Assert.Equal((0d, 0d), FoundationCentroid.Extrapolation(f, bores)!.Value);
+        f.AlfaDeg = 90;
+        Assert.Equal((0d, 1d), FoundationCentroid.Extrapolation(f, bores)!.Value);
+        f.X = 13;
+        Assert.Equal((3d, 5d), FoundationCentroid.Extrapolation(f, bores)!.Value);
+        f.ContourJson = "[[8,8],[12,8],[12,12],[8,12]]";
+        var atCorner = FoundationCentroid.Extrapolation(f, bores)!.Value;
+        Assert.Equal(0, atCorner.Center);
+        Assert.Equal(Math.Sqrt(8), atCorner.Extent, 8);
+        Assert.Null(FoundationCentroid.Extrapolation(f, [Log(0, 0), Log(2, 0), Log(3, 0)]));
+    }
+
     static (List<GroundIge>, List<GroundBore>) CreateTwoBores()
     {
         var iges = new List<GroundIge>

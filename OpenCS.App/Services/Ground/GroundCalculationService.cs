@@ -101,7 +101,7 @@ public static class GroundCalculationService
         bool fromLayers = !coupled || options.Pasternak is not { C1: not null } and not { C2: not null } ||
             field.AllPatches.Any(p => p.FoundationId != target && Math.Abs(p.BaseElevationZ - (f.Fl ?? 0)) >= 1e-5);
         if (fromLayers && (mapped.Count == 0 || mapped.Any(m => m.Layers.Count == 0))) throw new GroundInputException("GroundCalcDepth");
-        VirtualBorehole Column(double x, double y) => Interpolate(site, mapped, x, y);
+        var Column = new InterpolationSettings(site.InterpStrategy, site.IdwPower, site.S3Dz).Prepare(mapped);
         var profile = fromLayers ? ShallowCalculation.Run(coupled ? GroundCalcKind.SubgradeField : kind,
             f, st, field, b.Iges, Column, b.PlanningByStructure[st.Id], options, Floors(b,f,options)) : null;
         var report = coupled ? PasternakAnalysis.Run(f, field, options, profile, Column) : profile!;
@@ -138,10 +138,6 @@ public static class GroundCalculationService
         return field;
     }
 
-    static VirtualBorehole Interpolate(GroundSite site, IReadOnlyList<InterpolationBorehole> mapped, double x, double y) =>
-        site.InterpStrategy == GroundInterpStrategy.S3
-            ? InterpolateS3.Evaluate(mapped, x, y, site.IdwPower, site.S3Dz)
-            : InterpolateS2.Evaluate(mapped, x, y, site.IdwPower);
 
     /// <summary>Проверяет снимок, идентичность открытого результата и его источника реакций.</summary>
     public static bool IsCurrent(GroundSiteBundle? current, GroundSiteBundle opened, int id, Sp22Options options)
@@ -190,7 +186,9 @@ public static class GroundCalculationService
         var field = ResolveLoads(current, f, saved.CalcKind, report.Options);
         var mapped = BoreholeMapper.Map(current.Bores, current.Iges);
         if (mapped.Count == 0 || mapped.Any(m => m.Layers.Count == 0)) throw new GroundInputException("GroundCalcDepth");
-        return ShallowCalculation.Probe(f, field, (x, y) => Interpolate(current.Site, mapped, x, y),
+        var site = current.Site;
+        var interpolate = new InterpolationSettings(site.InterpStrategy, site.IdwPower, site.S3Dz).Prepare(mapped);
+        return ShallowCalculation.Probe(f, field, interpolate,
             current.PlanningByStructure[f.StructureId], report.Options, point, token, Floors(current,f,report.Options));
     }
 

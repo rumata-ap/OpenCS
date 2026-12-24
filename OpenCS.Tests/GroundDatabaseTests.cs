@@ -206,6 +206,22 @@ public sealed class GroundDatabaseTests : IDisposable
         Assert.Null(StructureVertex.Boundary(rows));
     }
 
+    [Theory]
+    [InlineData(GroundInterpStrategy.S2)]
+    [InlineData(GroundInterpStrategy.S3)]
+    [InlineData(GroundInterpStrategy.S2Boundary)]
+    [InlineData(GroundInterpStrategy.S3Boundary)]
+    public void GroundInterpolationStrategy_RoundTrips(GroundInterpStrategy strategy)
+    {
+        var path = PathOf("strategy.ocs");
+        int id;
+        using (var db = new DatabaseService(path))
+            id = db.InsertGroundSite(new GroundSite { Num = 1, InterpStrategy = strategy });
+        using var reopened = new DatabaseService(path);
+        Assert.Equal(strategy, reopened.GetGroundSite(id)!.InterpStrategy);
+        Assert.Equal(strategy, Assert.Single(reopened.GetGroundSites()).InterpStrategy);
+    }
+
     [Fact]
     public void FullGroundCrudAndCascadeDelete_WorksWithForeignKeysOff()
     {
