@@ -34,26 +34,7 @@ public static class InterpolateS3
             {
                 if (b.Layers.Count > 0)
                 {
-                    return new VirtualBorehole
-                    {
-                        Id = $"Виртуальная ({tx:F1},{ty:F1})",
-                        X = tx,
-                        Y = ty,
-                        ZTop = b.ZTop,
-                        Wl = b.Wl,
-                        Strategy = GroundInterpStrategy.S3,
-                        Layers = b.Layers.Select(l => new VirtualLayer
-                        {
-                            IgeId = l.IgeId,
-                            Name = l.Name,
-                            Color = l.Color,
-                            AbsTop = b.AbsTop(l),
-                            AbsBot = b.AbsBot(l),
-                            DepthFrom = l.DepthFrom,
-                            DepthTo = l.DepthTo,
-                            Props = new Dictionary<string, double>(l.Props, StringComparer.OrdinalIgnoreCase)
-                        }).ToList()
-                    };
+                    return b.AtMouth(tx, ty, GroundInterpStrategy.S3);
                 }
 
                 zTop = b.ZTop;

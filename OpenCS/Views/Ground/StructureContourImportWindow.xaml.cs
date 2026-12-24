@@ -130,7 +130,7 @@ public partial class StructureContourImportWindow : Window
         _designSurvey = designSurvey;
         _singleMode = singleStructureMode;
 
-        _naturalMesh = naturalSurvey == null ? null : SurveyTerrainBuilder.Build(naturalSurvey).Mesh;
+        _naturalMesh = bundle.Terrain.Natural;
         _designMesh = designSurvey == null ? null : SurveyTerrainBuilder.Build(designSurvey).Mesh;
 
         Title = Loc.S(singleStructureMode ? "StructImpTitleSingle" : "StructImpTitleBatch");

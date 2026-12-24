@@ -61,6 +61,9 @@ public sealed class GroundSite
     /// <summary>Шаг вертикальной дискретизации стратегии S3 (м).</summary>
     public double S3Dz { get; set; } = 0.1;
 
+    /// <summary>Согласовать геологию с рельефом площадки при расчёте.</summary>
+    public bool UseTerrain { get; set; } = true;
+
     /// <summary>Смещение DXF/DWG подложки по X (м).</summary>
     public double DxfOffsetX { get; set; }
 

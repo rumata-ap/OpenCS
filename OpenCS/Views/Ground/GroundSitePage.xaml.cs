@@ -68,6 +68,11 @@ public partial class GroundSitePage : UserControl
                 terrain.Issues.Count(i => i.Kind == SurveyIssueKind.Duplicate),
                 terrain.Issues.Count(i => i.Kind == SurveyIssueKind.Conflict), terrain.Candidates.Count);
         }
+        if (!Design && terrain?.Mesh == null && _bundle?.Terrain.Natural is { } fallback)
+        {
+            terrain = new SurveyTerrainResult(fallback.Triangles, []).WithCoverage(fallback.Triangles.Select(SurveyFace.From));
+            SurveyWarning.Text = Loc.S("GroundTerrainBores");
+        }
         SpotGrid.ItemsSource = spots;
         Backdrop.IsEnabled = survey?.PreviewPng != null;
         PlanView.SetTerrain(survey, spots, terrain);
@@ -205,7 +210,10 @@ public partial class GroundSitePage : UserControl
             if (window.ShowDialog() != true || window.Result == null) return;
             db.SetSurvey(_siteId, window.Result, Design);
             _vm.MarkDirty();
+            _bundle = GroundSiteBundle.Load(db, _siteId);
+            PlanView.SiteBundle = _bundle;
             LoadSurface();
+            RefreshMouths();
             RightTabs.SelectedItem = TerrainTab;
             Marks.IsChecked = true;
             PlanView.SetLayers(Layers());
@@ -256,7 +264,10 @@ public partial class GroundSitePage : UserControl
     void OnVmPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(AppViewModel.LangID))
+        {
             RefreshSiteLoadField();
+            RefreshMouths();
+        }
     }
 
     static double ParseD(string? s, double def) =>
@@ -278,6 +289,8 @@ public partial class GroundSitePage : UserControl
 
         NameBox.Text = _site.Name;
         DescBox.Text = _site.Description;
+        UseTerrain.IsChecked = _site.UseTerrain;
+        RefreshMouths();
         StrategyCombo.SelectedValuePath = "Tag";
         StrategyCombo.SelectedValue = ((int)_site.InterpStrategy).ToString();
         IdwPowerBox.Text = _site.IdwPower.ToString(CultureInfo.InvariantCulture);
@@ -374,9 +387,31 @@ public partial class GroundSitePage : UserControl
         _vm.CurrentPage = new GroundSectionPage(_vm, _siteId, sec.Id);
     }
 
+    void TerrainChanged(object sender, RoutedEventArgs e) => RefreshMouths();
+
+    void RefreshMouths()
+    {
+        if (_bundle == null) return;
+        bool enabled = UseTerrain.IsChecked == true;
+        var mesh = _bundle.NaturalSurvey;
+        var rows = _bundle.Bores.Select(b =>
+        {
+            double original = b.ZTop + b.Dz;
+            var survey = mesh?.TrySampleElevation(b.X, b.Y);
+            return new { b.Name, Original = original, Survey = survey, Delta = survey - original,
+                Effective = enabled ? survey ?? original : original };
+        }).ToArray();
+        MouthGrid.ItemsSource = rows;
+        TerrainStatus.SetResourceReference(TextBlock.TextProperty, !enabled ? "GroundTerrainOff" :
+            mesh != null ? "GroundTerrainSurvey" : _bundle.Terrain.Natural != null ? "GroundTerrainBores" : "GroundTerrainNone");
+        TerrainAlert.Text = mesh == null ? "" : string.Format(Loc.S("GroundMouthAlert"),
+            rows.Count(r => r.Survey == null), rows.Select(r => Math.Abs(r.Delta ?? 0)).DefaultIfEmpty().Max());
+    }
+
     void SaveSite_Click(object sender, RoutedEventArgs e)
     {
         if (_site is null) return;
+        _site.UseTerrain = UseTerrain.IsChecked == true;
         _site.Name = NameBox.Text.Trim();
         _site.Description = DescBox.Text.Trim();
         if (Enum.TryParse<GroundInterpStrategy>(StrategyCombo.SelectedValue as string, out var strategy))

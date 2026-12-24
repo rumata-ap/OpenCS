@@ -271,8 +271,7 @@ public partial class GroundPlanView : UserControl
 
     void DrawSurvey(DrawingContext dc)
     {
-        if (_survey?.Registration is not { } transform) return;
-        if (_view.Background && _survey.PreviewPng is { } png)
+        if (_survey?.Registration is { } transform && _view.Background && _survey.PreviewPng is { } png)
         {
             if (_preview == null)
             {

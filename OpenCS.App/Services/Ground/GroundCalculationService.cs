@@ -22,6 +22,9 @@ public static class GroundCalculationService
             b.Site.InterpStrategy,
             b.Site.IdwPower,
             b.Site.S3Dz,
+            b.Site.UseTerrain,
+            Natural = b.Site.UseTerrain ? b.NaturalSurvey?.Triangles : null,
+            Design = b.Site.UseTerrain ? b.DesignSurvey?.Triangles : null,
             b.Iges,
             b.Bores,
             b.Structures,
@@ -39,7 +42,7 @@ public static class GroundCalculationService
             });
         return JsonSerializer.Serialize(new
         {
-            Version = options.PitIds is { Length: > 0 } ? 5 : 4,
+            Version = 6,
             options,
             Hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(data))
         });
@@ -75,7 +78,7 @@ public static class GroundCalculationService
             ?? throw new GroundInputException("GroundErrFoundationNotFound");
         var st = b.Structures.Single(t => t.Id == f.StructureId);
         var site = b.Site;
-        var mapped = BoreholeMapper.Map(b.Bores, b.Iges);
+        var (mapped, settings) = b.Geology();
         bool coupled = kind == GroundCalcKind.Pasternak;
         var field = ResolveLoads(b, f, kind, options);
         if (coupled)
@@ -101,7 +104,7 @@ public static class GroundCalculationService
         bool fromLayers = !coupled || options.Pasternak is not { C1: not null } and not { C2: not null } ||
             field.AllPatches.Any(p => p.FoundationId != target && Math.Abs(p.BaseElevationZ - (f.Fl ?? 0)) >= 1e-5);
         if (fromLayers && (mapped.Count == 0 || mapped.Any(m => m.Layers.Count == 0))) throw new GroundInputException("GroundCalcDepth");
-        var Column = new InterpolationSettings(site.InterpStrategy, site.IdwPower, site.S3Dz).Prepare(mapped);
+        var Column = settings.Prepare(mapped);
         var profile = fromLayers ? ShallowCalculation.Run(coupled ? GroundCalcKind.SubgradeField : kind,
             f, st, field, b.Iges, Column, b.PlanningByStructure[st.Id], options, Floors(b,f,options)) : null;
         var report = coupled ? PasternakAnalysis.Run(f, field, options, profile, Column) : profile!;
@@ -184,10 +187,9 @@ public static class GroundCalculationService
         var f = current.AllFoundations.SingleOrDefault(t => t.Id == saved.TargetId)
             ?? throw new GroundInputException("GroundErrFoundationNotFound");
         var field = ResolveLoads(current, f, saved.CalcKind, report.Options);
-        var mapped = BoreholeMapper.Map(current.Bores, current.Iges);
+        var (mapped, settings) = current.Geology();
         if (mapped.Count == 0 || mapped.Any(m => m.Layers.Count == 0)) throw new GroundInputException("GroundCalcDepth");
-        var site = current.Site;
-        var interpolate = new InterpolationSettings(site.InterpStrategy, site.IdwPower, site.S3Dz).Prepare(mapped);
+        var interpolate = settings.Prepare(mapped);
         return ShallowCalculation.Probe(f, field, interpolate,
             current.PlanningByStructure[f.StructureId], report.Options, point, token, Floors(current,f,report.Options));
     }

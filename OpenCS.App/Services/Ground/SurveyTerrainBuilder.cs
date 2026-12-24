@@ -149,7 +149,28 @@ public static class SurveyTerrainBuilder
         if (issues.Any(i => i.Kind == SurveyIssueKind.Conflict))
             return new([], issues);
 
-        var faces = PointDelaunay.Triangulate(vertices.Select(v => (v.Point.X, v.Point.Y)).ToArray(), edges.ToArray());
+        return Triangulate(vertices, edges.ToArray(), issues);
+    }
+
+    /// <summary>Сетка по устьям ограничена выпуклой оболочкой. Противоречивые дубли не усредняются.</summary>
+    public static SurfaceMesh? FromBores(IEnumerable<GroundBore> bores)
+    {
+        var vertices = new List<(Point2d Point, double Height, int Source)>();
+        foreach (var group in bores.GroupBy(b => new Point2d(b.X, b.Y)))
+        {
+            double z = group.First().ZTop + group.First().Dz;
+            if (group.Any(b => Math.Abs(b.ZTop + b.Dz - z) > 1e-6)) return null;
+            vertices.Add((group.Key, z, vertices.Count));
+        }
+        if (vertices.Count < 3) return null;
+        var faces = Triangulate(vertices, [], []).Candidates;
+        return faces.Count == 0 ? null : new SurfaceMesh(faces);
+    }
+
+    static SurveyTerrainResult Triangulate(List<(Point2d Point, double Height, int Source)> vertices,
+        (int A, int B)[] edges, List<SurveyIssue> issues)
+    {
+        var faces = PointDelaunay.Triangulate(vertices.Select(v => (v.Point.X, v.Point.Y)).ToArray(), edges);
         if (faces == null)
             return new([], issues);
 

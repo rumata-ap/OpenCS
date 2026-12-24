@@ -77,7 +77,7 @@ public partial class GroundStructurePage : UserControl
             var survey = _vm.GroundDb.GetSurvey(_siteId, design);
             return survey == null ? null : SurveyTerrainBuilder.Build(survey).Mesh;
         }
-        var natural = Surface(false);
+        var natural = Surface(false) ?? SurveyTerrainBuilder.FromBores(_vm.GroundDb.GetGroundBores(_siteId, false));
         var design = Surface(true);
         var count = SurveyTerrainBuilder.FillMissing(_vertices, natural, design);
         GroundGridHelper.SafeRefresh(PlanGrid);

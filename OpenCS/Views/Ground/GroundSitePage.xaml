@@ -63,6 +63,20 @@
                      <TextBlock Text="{DynamicResource GroundLblS3Dz}" Margin="0,2"/>
                      <TextBox x:Name="S3DzBox" Margin="0,0,0,8"/>
 
+                     <CheckBox x:Name="UseTerrain" Content="{DynamicResource GroundUseTerrain}" Checked="TerrainChanged" Unchecked="TerrainChanged" Margin="0,4"/>
+                     <TextBlock Text="{DynamicResource GroundTerrainHint}" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                     <TextBlock x:Name="TerrainStatus" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                     <TextBlock x:Name="TerrainAlert" TextWrapping="Wrap" Foreground="DarkOrange" Margin="0,3"/>
+                     <DataGrid x:Name="MouthGrid" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="190"
+                               CanUserAddRows="False" HeadersVisibility="Column" HorizontalScrollBarVisibility="Auto">
+                        <DataGrid.Columns>
+                           <DataGridTextColumn Binding="{Binding Name}"><DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundMouthName}"/></DataGridTextColumn.Header></DataGridTextColumn>
+                           <DataGridTextColumn Binding="{Binding Original, StringFormat=F3}"><DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundMouthIgi}"/></DataGridTextColumn.Header></DataGridTextColumn>
+                           <DataGridTextColumn Binding="{Binding Survey, StringFormat=F3, TargetNullValue=—}"><DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundMouthSurvey}"/></DataGridTextColumn.Header></DataGridTextColumn>
+                           <DataGridTextColumn Binding="{Binding Delta, StringFormat=F3, TargetNullValue=—}"><DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundMouthDelta}"/></DataGridTextColumn.Header></DataGridTextColumn>
+                           <DataGridTextColumn Binding="{Binding Effective, StringFormat=F3}"><DataGridTextColumn.Header><TextBlock Text="{DynamicResource GroundMouthCalc}"/></DataGridTextColumn.Header></DataGridTextColumn>
+                        </DataGrid.Columns>
+                     </DataGrid>
                      <Separator Margin="0,4"/>
                      <TextBlock Text="{DynamicResource GroundLblDxfOffsetX}" Margin="0,2"/>
                      <TextBox x:Name="DxfOffXBox" Margin="0,0,0,6"/>
@@ -73,7 +87,7 @@
                      <TextBlock Text="{DynamicResource GroundLblDxfRotation}" Margin="0,2"/>
                      <TextBox x:Name="DxfRotBox" Margin="0,0,0,10"/>
 
-                     <Button Style="{StaticResource GroundButton}" Content="{StaticResource GroundIconSave}" ToolTip="{DynamicResource GroundSave}" Click="SaveSite_Click" HorizontalAlignment="Left"/>
+                     <Button Style="{StaticResource GroundButton}" x:Name="SaveSite" Content="{StaticResource GroundIconSave}" ToolTip="{DynamicResource GroundSave}" Click="SaveSite_Click" HorizontalAlignment="Left"/>
                   </StackPanel>
                </ScrollViewer>
             </TabItem>

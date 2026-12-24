@@ -13,7 +13,7 @@ public static class InterpolationConstants
 public sealed record InterpolationSettings(
     GroundInterpStrategy Strategy = GroundInterpStrategy.S2,
     double IdwPower = 2.0,
-    double S3Dz = 0.1)
+    double S3Dz = 0.1, Geometry.SiteTerrain? Terrain = null)
 {
     /// <summary>Подготавливает общую для всех запросов границу по скважинам с колонками.</summary>
     public Func<double, double, VirtualBorehole> Prepare(IReadOnlyList<InterpolationBorehole> bores)
@@ -26,10 +26,19 @@ public sealed record InterpolationSettings(
         {
             var p = new Vec2d(x, y);
             var q = boundary ? FoundationCentroid.Project(hull, p) : p;
-            var column = Strategy is GroundInterpStrategy.S3 or GroundInterpStrategy.S3Boundary
+            bool s3 = Strategy is GroundInterpStrategy.S3 or GroundInterpStrategy.S3Boundary;
+            var exact = !s3 && Terrain != null ? bores.FirstOrDefault(b => b.Layers.Count > 0 &&
+                Math.Abs(b.X - q.X) < 1e-9 && Math.Abs(b.Y - q.Y) < 1e-9) : null;
+            var column = exact != null ? exact.AtMouth(q.X, q.Y, Strategy) : s3
                 ? InterpolateS3.Evaluate(bores, q.X, q.Y, IdwPower, S3Dz)
                 : InterpolateS2.Evaluate(bores, q.X, q.Y, IdwPower);
             column.Strategy = Strategy;
+            if (Terrain is not null)
+            {
+                column.Surface = Terrain.Sample(x, y);
+                if (column.Surface.Natural is double z)
+                    column.FitSurface(z);
+            }
             if (p != q)
             {
                 column.X = x;
@@ -69,6 +78,31 @@ public sealed class InterpolationBorehole
     /// <summary>Абсолютная отметка подошвы слоя.</summary>
     public double AbsBot(InterpolationLayer layer) => ZTop - layer.DepthTo;
 
+    /// <summary>В устье сохраняет все измеренные интервалы, включая повторные ИГЭ.</summary>
+    internal VirtualBorehole AtMouth(double tx, double ty, GroundInterpStrategy strategy)
+    {
+        return new VirtualBorehole
+        {
+            Id = $"Виртуальная ({tx:F1},{ty:F1})",
+            X = tx,
+            Y = ty,
+            ZTop = ZTop,
+            Wl = Wl,
+            Strategy = strategy,
+            Layers = Layers.Select(l => new VirtualLayer
+            {
+                IgeId = l.IgeId,
+                Name = l.Name,
+                Color = l.Color,
+                AbsTop = AbsTop(l),
+                AbsBot = AbsBot(l),
+                DepthFrom = l.DepthFrom,
+                DepthTo = l.DepthTo,
+                Props = new Dictionary<string, double>(l.Props, StringComparer.OrdinalIgnoreCase)
+            }).ToList()
+        };
+    }
+
     /// <summary>Максимальная глубина забоя скважины (м).</summary>
     public double MaxDepth() => Layers.Count == 0 ? 0.0 : Layers.Max(l => l.DepthTo);
 }
@@ -99,6 +133,26 @@ public sealed class VirtualBorehole
     public double? Wl { get; set; }
     public GroundInterpStrategy Strategy { get; set; } = GroundInterpStrategy.S2;
     public List<VirtualLayer> Layers { get; set; } = [];
+    public Geometry.TerrainSample Surface { get; set; }
+
+    /// <summary>Сохраняет абсолютные границы ниже рельефа и пересчитывает глубины от поверхности.</summary>
+    internal void FitSurface(double z)
+    {
+        if (ZTop == z) return;
+        ZTop = z;
+        var result = new List<VirtualLayer>(Layers.Count);
+        foreach (var layer in Layers)
+        {
+            if (layer.AbsBot >= z) continue;
+            double top = result.Count == 0 ? z : layer.AbsTop;
+            result.Add(new VirtualLayer
+            {
+                IgeId = layer.IgeId, Name = layer.Name, Color = layer.Color, Props = layer.Props,
+                AbsTop = top, AbsBot = layer.AbsBot, DepthFrom = z - top, DepthTo = z - layer.AbsBot
+            });
+        }
+        Layers = result;
+    }
 }
 
 /// <summary>Результат пакетной интерполяции под один фундамент.</summary>

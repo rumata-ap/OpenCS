@@ -173,13 +173,14 @@ public partial class EarthWindow : Window
                     _db.GetGroundPlanningVertices(p.StructureId))))).ToArray();
             if (union && others.Any(o => o.Boundary == null)) { Summary.Text = Loc.S("EarthBadLimit"); return; }
             if (union) mode = selected[0].Design ? 2 : 1;
+            var bores = _db.GetGroundBores(_siteId, false);
             var natural = mode == 2 && !others.Any(o => !o.Pit.Design) ? null : _db.GetSurvey(_siteId, false);
             var design = mode == 1 && !others.Any(o => o.Pit.Design) ? null : _db.GetSurvey(_siteId, true);
             var overlaps = new List<string>();
             var skipped = new List<string>();
             _map = await Task.Run(() =>
             {
-                var a = natural == null ? null : SurveyTerrainBuilder.Build(natural).Mesh;
+                var a = (natural == null ? null : SurveyTerrainBuilder.Build(natural).Mesh) ?? SurveyTerrainBuilder.FromBores(bores);
                 var b = design == null ? null : SurveyTerrainBuilder.Build(design).Mesh;
                 if (mode == 0) return a == null || b == null ? null : Earthworks.Grade(a,b,step,_limit);
                 var source = mode == 1 ? a : b;

@@ -73,7 +73,7 @@ public partial class GroundSectionPage : UserControl
             SurfaceMesh? Mesh(bool design) =>
                 _vm.GroundDb.GetSurvey(_siteId, design) is { } survey
                     ? SurveyTerrainBuilder.Build(survey).Mesh : null;
-            var natural = Mesh(false);
+            var natural = Mesh(false) ?? SurveyTerrainBuilder.FromBores(_vm.GroundDb.GetGroundBores(_siteId, false));
             var design = Mesh(true);
             var pits = new List<GroundSectionView.PitOverlay>();
             var db = _vm.GroundDb;

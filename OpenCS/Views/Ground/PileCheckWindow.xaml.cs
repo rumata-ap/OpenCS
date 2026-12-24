@@ -9,6 +9,7 @@ using System.Windows.Shapes;
 using CSground.Calculations.Sp24;
 using CSground.Domain;
 using OpenCS.Utilites;
+using OpenCS.Services.Ground;
 
 namespace OpenCS.Views.Ground;
 
@@ -32,8 +33,15 @@ public partial class GroundFoundationPage
         }
         try
         {
-            var dialog = new PileCheckWindow(pile, _vm.GroundDb.GetGroundBores(_siteId),
-                _vm.GroundDb.GetGroundIges(_siteId)) { Owner = Window.GetWindow(this) };
+            var db = _vm.GroundDb;
+            var bores = db.GetGroundBores(_siteId);
+            // Только локальные копии диалога. В отчёте видна поправка от отметки ИГИ.
+            if (db.GetGroundSite(_siteId)?.UseTerrain == true && db.GetSurvey(_siteId) is { } survey &&
+                SurveyTerrainBuilder.Build(survey).Mesh is { } mesh)
+                foreach (var bore in bores)
+                    if (mesh.TrySampleElevation(bore.X, bore.Y) is double z)
+                        bore.Dz = z - bore.ZTop;
+            var dialog = new PileCheckWindow(pile, bores, db.GetGroundIges(_siteId)) { Owner = Window.GetWindow(this) };
             if (dialog.ShowDialog() != true) return;
             GroundGridHelper.SafeRefresh(PilesGrid);
             RedrawPileSketch();

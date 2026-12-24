@@ -9,7 +9,7 @@ public static class BoreholeMapper
     /// <summary>Собирает список <see cref="InterpolationBorehole"/> с учётом переопределений свойств в слоях.</summary>
     public static IReadOnlyList<InterpolationBorehole> Map(
         IReadOnlyList<GroundBore> bores,
-        IReadOnlyList<GroundIge> iges)
+        IReadOnlyList<GroundIge> iges, Geometry.SurfaceMesh? natural = null)
     {
         var igeById = new Dictionary<int, (GroundIge Ige, int Order)>();
         for (var i = 0; i < iges.Count; i++)
@@ -43,7 +43,7 @@ public static class BoreholeMapper
                 Name = bore.Name,
                 X = bore.X,
                 Y = bore.Y,
-                ZTop = bore.ZTop + bore.Dz,
+                ZTop = natural?.TrySampleElevation(bore.X, bore.Y) ?? (bore.ZTop + bore.Dz),
                 Wl = bore.Wl,
                 Layers = layers
             });

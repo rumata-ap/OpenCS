@@ -1,4 +1,6 @@
 using CSground.Domain;
+using CSground.Geometry;
+using CSground.Interpolation;
 using OpenCS.Utilites;
 
 namespace OpenCS.Services.Ground;
@@ -11,6 +13,18 @@ public sealed class GroundSiteBundle
     public required GroundSite Site { get; init; }
     public List<GroundIge> Iges { get; init; } = [];
     public List<GroundBore> Bores { get; init; } = [];
+    public SurfaceMesh? NaturalSurvey { get; init; }
+    public SurfaceMesh? DesignSurvey { get; init; }
+    public SiteTerrain Terrain => new(NaturalSurvey ?? SurveyTerrainBuilder.FromBores(Bores), DesignSurvey);
+
+    /// <summary>Общий источник колонок для разрезов, карточек и расчётов.</summary>
+    internal (IReadOnlyList<InterpolationBorehole> Bores, InterpolationSettings Settings) Geology()
+    {
+        var terrain = Site.UseTerrain ? Terrain : null;
+        return (BoreholeMapper.Map(Bores, Iges, terrain?.Natural),
+            new(Site.InterpStrategy, Site.IdwPower, Site.S3Dz, terrain));
+    }
+
     public List<GroundPit> Pits { get; init; } = [];
     public List<GroundSection> Sections { get; init; } = [];
     public List<GroundStructure> Structures { get; init; } = [];
@@ -23,6 +37,19 @@ public sealed class GroundSiteBundle
     /// <summary>Все фундаменты площадки во всех сооружениях (результат кешируется).</summary>
     public IReadOnlyList<GroundFoundation> AllFoundations =>
         _allFoundations ??= FoundationsByStructure.Values.SelectMany(x => x).ToList();
+
+    /// <summary>Только геология и поверхности, без нагрузок и сохранённых результатов.</summary>
+    internal static GroundSiteBundle LoadGeology(DatabaseService db, int siteId) => new()
+    {
+        Site = db.GetGroundSite(siteId) ?? throw new InvalidOperationException(Loc.S("GroundErrSiteNotFound")),
+        Bores = db.GetGroundBores(siteId),
+        Iges = db.GetGroundIges(siteId),
+        NaturalSurvey = ReadSurface(db, siteId, false),
+        DesignSurvey = ReadSurface(db, siteId, true)
+    };
+
+    static SurfaceMesh? ReadSurface(DatabaseService db, int siteId, bool design) =>
+        db.GetSurvey(siteId, design) is { } survey ? SurveyTerrainBuilder.Build(survey).Mesh : null;
 
     /// <summary>Загружает полную иерархию площадки из БД пакетными запросами; null если площадка не найдена.</summary>
     public static GroundSiteBundle? Load(DatabaseService db, int siteId)
@@ -80,6 +107,8 @@ public sealed class GroundSiteBundle
         return new GroundSiteBundle
         {
             Site = site,
+            NaturalSurvey = ReadSurface(db, siteId, false),
+            DesignSurvey = ReadSurface(db, siteId, true),
             Iges = db.GetGroundIges(siteId),
             Bores = db.GetGroundBores(siteId, includeLayers: true),
             Pits = db.GetGroundPits(siteId),

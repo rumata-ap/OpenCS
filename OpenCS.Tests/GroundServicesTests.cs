@@ -32,6 +32,94 @@ public sealed class GroundServicesTests : IDisposable
 
     string PathOf(string name) => Path.Combine(_dir, name);
 
+    [Theory]
+    [InlineData(GroundInterpStrategy.S2)]
+    [InlineData(GroundInterpStrategy.S3)]
+    [InlineData(GroundInterpStrategy.S2Boundary)]
+    [InlineData(GroundInterpStrategy.S3Boundary)]
+    public void Terrain_UsesLocalSurfaceAndKeepsAbsoluteInterfaces(GroundInterpStrategy strategy)
+    {
+        using var db = new DatabaseService(PathOf("terrain.ocs"));
+        var site = new GroundProjectService(db).CreateSite("A");
+        site.InterpStrategy = strategy;
+        db.UpdateGroundSite(site);
+        int a = db.InsertGroundIge(new GroundIge { SiteId = site.Id, Num = 1, Code = "A" });
+        int b = db.InsertGroundIge(new GroundIge { SiteId = site.Id, Num = 2, Code = "B" });
+        int id = db.InsertGroundBore(new GroundBore { SiteId = site.Id, Num = 1, ZTop = 99, Dz = .1, Wl = 96 });
+        db.ReplaceGroundBoreLayers(id, [
+            new GroundBoreLayer { IgeId = a, DepthTo = 2 },
+            new GroundBoreLayer { IgeId = b, DepthFrom = 2, DepthTo = 6, SortOrder = 1 }]);
+        var svc = new GroundInterpolationService(db);
+        string Snapshot() => GroundCalculationService.Snapshot(GroundSiteBundle.Load(db, site.Id)!, new());
+        var before = Snapshot();
+        var survey = new SurveyDrawing("test", 1, [
+            new("CAD", "", 0, 0, 0, "100"), new("CAD", "", 10, 0, 0, "90"),
+            new("CAD", "", 0, 10, 0, "110")]) { Registration = new(0, 0, 1, 0) };
+        db.SetSurvey(site.Id, survey);
+        Assert.Equal(before, Snapshot());
+        survey = survey with { CoverageV1 = SurveyTerrainBuilder.Build(survey).Candidates.Select(SurveyFace.From).ToArray() };
+        db.SetSurvey(site.Id, survey);
+        Assert.NotEqual(before, Snapshot());
+        var mouth = svc.InterpolatePoint(site.Id, 0, 0);
+        Assert.Equal(100, mouth.ZTop);
+        Assert.Equal(96, mouth.Wl);
+        Assert.Equal(2, mouth.Layers[0].DepthTo);
+        var high = svc.InterpolatePoint(site.Id, 0, 2);
+        Assert.Equal(102, high.ZTop, 7);
+        // S3 между скважинами голосует с шагом 0,1 м. Сравниваем с той же колонкой без обрезки.
+        var reference = svc.InterpolatePoint(site.Id, 1, 1);
+        Assert.Equal(reference.Layers[0].AbsBot, high.Layers[0].AbsBot);
+        Assert.Equal(reference.Layers[0].DepthTo + 2, high.Layers[0].DepthTo, 7);
+        var low = svc.InterpolatePoint(site.Id, 3, 0);
+        Assert.Equal(b, Assert.Single(low.Layers).IgeId);
+        Assert.Equal(97, low.Layers[0].AbsTop, 7);
+        Assert.Empty(svc.InterpolatePoint(site.Id, 8, 0).Layers);
+        Assert.Null(svc.InterpolatePoint(site.Id, 11, 0).Surface.Natural);
+        var withoutDesign = Snapshot();
+        db.SetSurvey(site.Id, survey with { Labels = survey.Labels.Select(l => l with { Text = "105" }).ToArray() }, true);
+        Assert.NotEqual(withoutDesign, Snapshot());
+        var planned = svc.InterpolatePoint(site.Id, 0, 2);
+        Assert.Equal(105, planned.Surface.Design!.Value, 7);
+        Assert.Equal(high.ZTop, planned.ZTop);
+        Assert.Equal(high.Layers[0].AbsBot, planned.Layers[0].AbsBot);
+        var section = svc.BuildSection(site.Id, [new(0,0), new(0,2)], 1);
+        Assert.Equal(100, Assert.Single(section.ProjectedBores).ZTop);
+        Assert.Equal(102, section.Stations[^1].Borehole.ZTop, 7);
+        site.UseTerrain = false;
+        db.UpdateGroundSite(site);
+        Assert.False(db.GetGroundSites().Single().UseTerrain);
+        Assert.Equal(99.1, svc.InterpolatePoint(site.Id, 0, 0).ZTop, 7);
+        Assert.Equal(99, db.GetGroundBores(site.Id).Single().ZTop);
+    }
+
+    [Fact]
+    public void Terrain_S2RetainsRepeatedLayersAtMouth()
+    {
+        using var db = new DatabaseService(PathOf("repeat.ocs"));
+        var site = new GroundProjectService(db).CreateSite("A");
+        int a = db.InsertGroundIge(new GroundIge { SiteId = site.Id, Num = 1, Code = "A" });
+        int b = db.InsertGroundIge(new GroundIge { SiteId = site.Id, Num = 2, Code = "B" });
+        int id = db.InsertGroundBore(new GroundBore { SiteId = site.Id, Num = 1, ZTop = 99 });
+        db.ReplaceGroundBoreLayers(id, [
+            new GroundBoreLayer { IgeId = a, DepthTo = 2 },
+            new GroundBoreLayer { IgeId = b, DepthFrom = 2, DepthTo = 6, SortOrder = 1 },
+            new GroundBoreLayer { IgeId = a, DepthFrom = 6, DepthTo = 7, SortOrder = 2 }]);
+        var v = new GroundInterpolationService(db).InterpolatePoint(site.Id, 0, 0);
+        Assert.Equal(new[] { a, b, a }, v.Layers.Select(l => l.IgeId));
+    }
+
+    [Fact]
+    public void Terrain_CollarsUsePlaneInsideHullOnly()
+    {
+        GroundBore[] bores = [new() { ZTop = 100, Dz = 1 }, new() { X = 10, ZTop = 111 },
+            new() { Y = 10, ZTop = 101 }];
+        var mesh = SurveyTerrainBuilder.FromBores(bores)!;
+        Assert.Equal(103, mesh.TrySampleElevation(2, 1)!.Value, 8);
+        Assert.Null(mesh.TrySampleElevation(9, 9));
+        Assert.Null(SurveyTerrainBuilder.FromBores(bores.Take(2)));
+        Assert.Null(SurveyTerrainBuilder.FromBores([.. bores, new() { ZTop = 99 }]));
+    }
+
     [Fact]
     public void CreateSite_AutoCreatesDefaultStructure1()
     {

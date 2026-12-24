@@ -275,12 +275,12 @@ public static class PasternakSiteSolver
         if (selectedFields.Count == 0)
             throw new GroundInputException("GroundCalcLoad");
 
-        var mapped = BoreholeMapper.Map(b.Bores, b.Iges);
+        var (mapped, interpolation) = b.Geology();
         bool needGeology = !isManualBed || initialField.AllPatches.Select(p => p.BaseElevationZ).Distinct().Count() > 1;
         if (needGeology && (mapped.Count == 0 || mapped.Any(m => m.Layers.Count == 0)))
             throw new GroundInputException("GroundCalcDepth");
 
-        var Geology = new InterpolationSettings(b.Site.InterpStrategy, b.Site.IdwPower, b.Site.S3Dz).Prepare(mapped);
+        var Geology = interpolation.Prepare(mapped);
 
         var structuresById = b.Structures.ToDictionary(s => s.Id);
         var foundationsById = b.AllFoundations.ToDictionary(f => f.Id);

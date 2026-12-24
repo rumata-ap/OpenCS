@@ -12,23 +12,18 @@ public sealed class GroundInterpolationService(DatabaseService db)
     /// <summary>Строит виртуальную колонку в точке (x, y) по настройкам площадки.</summary>
     public VirtualBorehole InterpolatePoint(int siteId, double x, double y)
     {
-        var site = db.GetGroundSite(siteId) ?? throw new InvalidOperationException(Loc.S("GroundErrSiteNotFound"));
-        var iges = db.GetGroundIges(siteId);
-        var bores = db.GetGroundBores(siteId, includeLayers: true);
-        var mapped = BoreholeMapper.Map(bores, iges);
+        var bundle = GroundSiteBundle.LoadGeology(db, siteId);
+        var (mapped, settings) = bundle.Geology();
 
-        return new InterpolationSettings(site.InterpStrategy, site.IdwPower, site.S3Dz).Prepare(mapped)(x, y);
+        return settings.Prepare(mapped)(x, y);
     }
 
     /// <summary>Строит виртуальную колонку в центроиде каждого фундамента площадки.</summary>
     public IReadOnlyList<FoundationInterpolationResult> InterpolateFoundations(int siteId)
     {
-        var site = db.GetGroundSite(siteId) ?? throw new InvalidOperationException(Loc.S("GroundErrSiteNotFound"));
-        var iges = db.GetGroundIges(siteId);
-        var bores = db.GetGroundBores(siteId, includeLayers: true);
+        var bundle = GroundSiteBundle.LoadGeology(db, siteId);
+        var (mapped, settings) = bundle.Geology();
         var foundations = db.GetGroundFoundationsBySite(siteId);
-        var mapped = BoreholeMapper.Map(bores, iges);
-        var settings = new InterpolationSettings(site.InterpStrategy, site.IdwPower, site.S3Dz);
         return BatchInterpolator.EvaluateFoundations(mapped, foundations, settings);
     }
 
@@ -44,11 +39,8 @@ public sealed class GroundInterpolationService(DatabaseService db)
     /// <summary>Строит профиль геологического разреза вдоль произвольной ломаной линии.</summary>
     public SectionProfile BuildSection(int siteId, IReadOnlyList<Point2d> linePoints, double stepM)
     {
-        var site = db.GetGroundSite(siteId) ?? throw new InvalidOperationException(Loc.S("GroundErrSiteNotFound"));
-        var iges = db.GetGroundIges(siteId);
-        var bores = db.GetGroundBores(siteId, includeLayers: true);
-        var mapped = BoreholeMapper.Map(bores, iges);
-        var settings = new InterpolationSettings(site.InterpStrategy, site.IdwPower, site.S3Dz);
+        var bundle = GroundSiteBundle.LoadGeology(db, siteId);
+        var (mapped, settings) = bundle.Geology();
         return SectionBuilder.BuildPolyline(mapped, linePoints, stepM, settings);
     }
 

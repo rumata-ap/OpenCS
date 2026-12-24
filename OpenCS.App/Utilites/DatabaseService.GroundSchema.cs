@@ -2,6 +2,12 @@ namespace OpenCS.Utilites
 {
     public partial class DatabaseService
     {
+        void MigrateV116()
+        {
+            if (!ColumnExists("ground_sites", "use_terrain"))
+                MigExec("ALTER TABLE ground_sites ADD COLUMN use_terrain INTEGER NOT NULL DEFAULT 1");
+        }
+
         void MigrateV115() => MigExec("""
             CREATE TABLE IF NOT EXISTS ground_pits (
                 id INTEGER PRIMARY KEY,

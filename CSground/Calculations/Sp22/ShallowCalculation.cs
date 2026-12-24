@@ -107,15 +107,21 @@ public static class ShallowCalculation
         if (site.Diagnostics.Count > 0) warnings.Add("GroundCalcReview");
         if (!rect) warnings.Add("GroundCalcBounds");
         if (kind == GroundCalcKind.Sp22RP && field.SourceKind == LoadFieldSourceKind.SldMeshElements) warnings.Add("GroundCalcMesh");
-        double Design(Point2d t, double natural) => red.TrySampleElevation(t.X, t.Y) ??
+        double Design(Point2d t, double natural, VirtualBorehole sample) => sample.Surface.Design ?? red.TrySampleElevation(t.X, t.Y) ??
             (f.D1 is double depth ? fl + depth : f.Dl ?? natural);
+        double Natural(Point2d t, VirtualBorehole bore) =>
+            bore.Surface.Natural ?? black.TrySampleElevation(t.X, t.Y) ?? f.Nl ?? bore.ZTop;
         Sp22Column Column(Point2d t, bool resistance = false, VirtualBorehole? sample = null)
         {
             var bore = sample ?? geology(t.X, t.Y);
-            double nl = black.TrySampleElevation(t.X, t.Y) ?? f.Nl ?? bore.ZTop;
-            double dl = Design(t, nl);
+            double nl = Natural(t, bore);
+            double dl = Design(t, nl, bore);
             if (resistance && f.Kind == GroundFoundationKind.Raft)
-                dl = Math.Min(dl, ring.Min(p => Design(p, black.TrySampleElevation(p.X, p.Y) ?? f.Nl ?? geology(p.X, p.Y).ZTop)));
+                dl = Math.Min(dl, ring.Min(p =>
+                {
+                    var corner = geology(p.X, p.Y);
+                    return Design(p, Natural(p, corner), corner);
+                }));
             return new(bore, fl, dl, nl, options);
         }
 

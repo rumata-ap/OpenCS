@@ -1,7 +1,7 @@
 namespace CSground.Geometry;
 
 /// <summary>Поверхности одной площадки в общей системе координат, в метрах.
-/// Отсутствие съёмки не меняет интерполяцию геологических колонок.</summary>
+/// Природная поверхность может быть построена по устьям скважин.</summary>
 public sealed record SiteTerrain(SurfaceMesh? Natural, SurfaceMesh? Design)
 {
     /// <summary>Отметки каждой поверхности в пределах её покрытия, без экстраполяции.</summary>

@@ -82,7 +82,7 @@ namespace OpenCS.Utilites
             using var cmd = _connection.CreateCommand();
             cmd.CommandText = """
                 SELECT id, num, name, description, interp_strategy, idw_power, s3_dz,
-                       dxf_offset_x, dxf_offset_y, dxf_scale, dxf_rotation, sld_meta_json
+                       dxf_offset_x, dxf_offset_y, dxf_scale, dxf_rotation, sld_meta_json, use_terrain
                 FROM ground_sites ORDER BY num, id
                 """;
             using var r = cmd.ExecuteReader();
@@ -101,7 +101,8 @@ namespace OpenCS.Utilites
                     DxfOffsetY = r.GetDouble(8),
                     DxfScale = r.GetDouble(9),
                     DxfRotation = r.GetDouble(10),
-                    SldMetaJson = r.GetString(11)
+                    SldMetaJson = r.GetString(11),
+                    UseTerrain = r.GetInt32(12) != 0
                 });
             }
             return list;
@@ -112,7 +113,7 @@ namespace OpenCS.Utilites
             using var cmd = _connection.CreateCommand();
             cmd.CommandText = """
                 SELECT id, num, name, description, interp_strategy, idw_power, s3_dz,
-                       dxf_offset_x, dxf_offset_y, dxf_scale, dxf_rotation, sld_meta_json
+                       dxf_offset_x, dxf_offset_y, dxf_scale, dxf_rotation, sld_meta_json, use_terrain
                 FROM ground_sites WHERE id = $id
                 """;
             cmd.Parameters.AddWithValue("$id", siteId);
@@ -131,7 +132,8 @@ namespace OpenCS.Utilites
                 DxfOffsetY = r.GetDouble(8),
                 DxfScale = r.GetDouble(9),
                 DxfRotation = r.GetDouble(10),
-                SldMetaJson = r.GetString(11)
+                SldMetaJson = r.GetString(11),
+                UseTerrain = r.GetInt32(12) != 0
             };
         }
 
@@ -140,8 +142,8 @@ namespace OpenCS.Utilites
             using var cmd = _connection.CreateCommand();
             cmd.CommandText = """
                 INSERT INTO ground_sites (num, name, description, interp_strategy, idw_power, s3_dz,
-                                          dxf_offset_x, dxf_offset_y, dxf_scale, dxf_rotation, sld_meta_json)
-                VALUES ($num, $name, $desc, $strat, $power, $dz, $ox, $oy, $scale, $rot, $meta)
+                                          dxf_offset_x, dxf_offset_y, dxf_scale, dxf_rotation, sld_meta_json, use_terrain)
+                VALUES ($num, $name, $desc, $strat, $power, $dz, $ox, $oy, $scale, $rot, $meta, $terrain)
                 """;
             cmd.Parameters.AddWithValue("$num", site.Num);
             cmd.Parameters.AddWithValue("$name", site.Name);
@@ -153,6 +155,7 @@ namespace OpenCS.Utilites
             cmd.Parameters.AddWithValue("$oy", site.DxfOffsetY);
             cmd.Parameters.AddWithValue("$scale", site.DxfScale);
             cmd.Parameters.AddWithValue("$rot", site.DxfRotation);
+            cmd.Parameters.AddWithValue("$terrain", site.UseTerrain);
             cmd.Parameters.AddWithValue("$meta", site.SldMetaJson ?? "{}");
             cmd.ExecuteNonQuery();
             site.Id = LastInsertId();
@@ -167,7 +170,7 @@ namespace OpenCS.Utilites
                 UPDATE ground_sites
                 SET num = $num, name = $name, description = $desc, interp_strategy = $strat,
                     idw_power = $power, s3_dz = $dz, dxf_offset_x = $ox, dxf_offset_y = $oy,
-                    dxf_scale = $scale, dxf_rotation = $rot, sld_meta_json = $meta
+                    dxf_scale = $scale, dxf_rotation = $rot, sld_meta_json = $meta, use_terrain = $terrain
                 WHERE id = $id
                 """;
             cmd.Parameters.AddWithValue("$id", site.Id);
@@ -181,6 +184,7 @@ namespace OpenCS.Utilites
             cmd.Parameters.AddWithValue("$oy", site.DxfOffsetY);
             cmd.Parameters.AddWithValue("$scale", site.DxfScale);
             cmd.Parameters.AddWithValue("$rot", site.DxfRotation);
+            cmd.Parameters.AddWithValue("$terrain", site.UseTerrain);
             cmd.Parameters.AddWithValue("$meta", site.SldMetaJson ?? "{}");
             cmd.ExecuteNonQuery();
 
