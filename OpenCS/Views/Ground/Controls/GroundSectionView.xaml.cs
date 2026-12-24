@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using CSground.Domain;
+using CSground.Geometry;
 using CSground.Interpolation;
 using OpenCS.Utilites;
 
@@ -12,15 +13,21 @@ namespace OpenCS.Views.Ground.Controls;
 public partial class GroundSectionView : UserControl
 {
     SectionProfile? _profile;
+    TerrainSegment[] _natural = [], _design = [];
+    bool _showCollars;
 
     public GroundSectionView()
     {
         InitializeComponent();
     }
 
-    public void SetProfile(SectionProfile? profile)
+    public void SetProfile(SectionProfile? profile, TerrainSegment[]? natural = null, TerrainSegment[]? design = null,
+        bool hasBores = true)
     {
         _profile = profile;
+        _natural = natural ?? [];
+        _design = design ?? [];
+        _showCollars = hasBores || _natural.Length + _design.Length == 0;
         Redraw();
     }
 
@@ -43,8 +50,8 @@ public partial class GroundSectionView : UserControl
 
         var stations = _profile.Stations;
         double maxD = Math.Max(1.0, stations[^1].Distance);
-        double maxZ = stations.Max(s => s.Borehole.ZTop);
-        double minZ = maxZ - 5.0;
+        double maxZ = _showCollars ? stations.Max(s => s.Borehole.ZTop) : double.NegativeInfinity;
+        double minZ = _showCollars ? maxZ - 5.0 : double.PositiveInfinity;
         foreach (var s in stations)
         {
             if (s.Borehole.Wl is double wl) maxZ = Math.Max(maxZ, wl);
@@ -53,6 +60,11 @@ public partial class GroundSectionView : UserControl
                 maxZ = Math.Max(maxZ, l.AbsTop);
                 minZ = Math.Min(minZ, l.AbsBot);
             }
+        }
+        foreach (var segment in _natural.Concat(_design))
+        {
+            maxZ = Math.Max(maxZ, Math.Max(segment.Z0, segment.Z1));
+            minZ = Math.Min(minZ, Math.Min(segment.Z0, segment.Z1));
         }
         double spanZ = Math.Max(1.0, maxZ - minZ);
 
@@ -118,7 +130,24 @@ public partial class GroundSectionView : UserControl
         var surf = new Polyline { Stroke = Brushes.SaddleBrown, StrokeThickness = 2.0 };
         foreach (var s in stations)
             surf.Points.Add(new Point(X(s.Distance), Y(s.Borehole.ZTop)));
-        SecCanvas.Children.Add(surf);
+        if (_showCollars) SecCanvas.Children.Add(surf);
+        if (_showCollars && _natural.Length + _design.Length > 0)
+        {
+            surf.StrokeDashArray = [3, 3];
+            surf.StrokeThickness = 1;
+            LegendPanel.Children.Add(new TextBlock { Text = Loc.S("EarthBores"), Foreground = surf.Stroke, Margin = new Thickness(0,0,14,2) });
+        }
+        void DrawTerrain(TerrainSegment[] segments, Brush brush, string key)
+        {
+            if (segments.Length == 0) return;
+            foreach (var line in segments)
+                SecCanvas.Children.Add(new Line { X1 = X(line.D0), Y1 = Y(line.Z0), X2 = X(line.D1),
+                    Y2 = Y(line.Z1), Stroke = brush, StrokeThickness = 2 });
+            LegendPanel.Children.Add(new TextBlock { Text = Loc.S(key), Foreground = brush,
+                FontWeight = FontWeights.SemiBold, Margin = new Thickness(0,0,14,2) });
+        }
+        DrawTerrain(_natural, Brushes.Black, "SiteNatural");
+        DrawTerrain(_design, Brushes.Crimson, "SiteDesign");
 
         // УГВ
         var wlLine = new Polyline { Stroke = Brushes.DodgerBlue, StrokeThickness = 1.6, StrokeDashArray = [5, 3] };

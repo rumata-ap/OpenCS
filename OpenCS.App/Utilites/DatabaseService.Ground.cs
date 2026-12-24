@@ -218,6 +218,7 @@ namespace OpenCS.Utilites
                 DELETE FROM ground_planning_vertices WHERE structure_id IN (
                     SELECT id FROM ground_structures WHERE site_id = $id)
                 """, siteId, tx);
+            ExecNonQuery("DELETE FROM ground_pits WHERE structure_id IN (SELECT id FROM ground_structures WHERE site_id = $id)", siteId, tx);
             ExecNonQuery("DELETE FROM ground_structures WHERE site_id = $id", siteId, tx);
             ExecNonQuery("DELETE FROM ground_sections WHERE site_id = $id", siteId, tx);
             ExecNonQuery("""
@@ -599,6 +600,56 @@ namespace OpenCS.Utilites
 
         #region ground_structures and ground_planning_vertices
 
+        public List<GroundPit> GetGroundPits(int siteId)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = """
+                SELECT p.id, p.structure_id, p.name, p.design, p.bottom, p.margin, p.slope, p.step
+                FROM ground_pits p JOIN ground_structures s ON s.id=p.structure_id
+                WHERE s.site_id=$site ORDER BY p.name, p.id
+                """;
+            cmd.Parameters.AddWithValue("$site", siteId);
+            using var r = cmd.ExecuteReader();
+            var pits = new List<GroundPit>();
+            while (r.Read())
+                pits.Add(new(r.GetInt32(0), r.GetInt32(1), r.GetString(2), r.GetBoolean(3),
+                    r.GetDouble(4), r.GetDouble(5), r.GetDouble(6), r.GetDouble(7)));
+            return pits;
+        }
+
+        public int SaveGroundPit(GroundPit pit)
+        {
+            if (string.IsNullOrWhiteSpace(pit.Name) || !double.IsFinite(pit.Bottom)
+                || !double.IsFinite(pit.Margin) || !double.IsFinite(pit.Slope) || !double.IsFinite(pit.Step)
+                || pit.Margin < 0 || pit.Slope < 0 || pit.Step <= 0)
+                throw new ArgumentException(nameof(pit));
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = pit.Id == 0 ? """
+                INSERT INTO ground_pits(structure_id,name,design,bottom,margin,slope,step)
+                VALUES ($s,$name,$design,$bottom,$margin,$slope,$step) RETURNING id
+                """ : """
+                UPDATE ground_pits SET structure_id=$s,name=$name,design=$design,bottom=$bottom,
+                    margin=$margin,slope=$slope,step=$step WHERE id=$id RETURNING id
+                """;
+            if (pit.Id != 0) cmd.Parameters.AddWithValue("$id", pit.Id);
+            cmd.Parameters.AddWithValue("$s", pit.StructureId);
+            cmd.Parameters.AddWithValue("$name", pit.Name.Trim());
+            cmd.Parameters.AddWithValue("$design", pit.Design);
+            cmd.Parameters.AddWithValue("$bottom", pit.Bottom);
+            cmd.Parameters.AddWithValue("$margin", pit.Margin);
+            cmd.Parameters.AddWithValue("$slope", pit.Slope);
+            cmd.Parameters.AddWithValue("$step", pit.Step);
+            return Convert.ToInt32(cmd.ExecuteScalar() ?? throw new InvalidOperationException(nameof(pit)));
+        }
+
+        public void DeleteGroundPit(int id)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "DELETE FROM ground_pits WHERE id=$id";
+            cmd.Parameters.AddWithValue("$id", id);
+            cmd.ExecuteNonQuery();
+        }
+
         public List<GroundStructure> GetGroundStructures(int siteId)
         {
             var list = new List<GroundStructure>();
@@ -681,6 +732,7 @@ namespace OpenCS.Utilites
                 """, structureId, tx);
             ExecNonQuery("DELETE FROM ground_foundations WHERE structure_id = $id", structureId, tx);
             ExecNonQuery("DELETE FROM ground_planning_vertices WHERE structure_id = $id", structureId, tx);
+            ExecNonQuery("DELETE FROM ground_pits WHERE structure_id = $id", structureId, tx);
             ExecNonQuery("DELETE FROM ground_structures WHERE id = $id", structureId, tx);
             tx.Commit();
         }

@@ -2,6 +2,20 @@ namespace OpenCS.Utilites
 {
     public partial class DatabaseService
     {
+        void MigrateV115() => MigExec("""
+            CREATE TABLE IF NOT EXISTS ground_pits (
+                id INTEGER PRIMARY KEY,
+                structure_id INTEGER NOT NULL REFERENCES ground_structures(id) ON DELETE CASCADE,
+                name TEXT NOT NULL,
+                design INTEGER NOT NULL,
+                bottom REAL NOT NULL,
+                margin REAL NOT NULL CHECK(margin >= 0),
+                slope REAL NOT NULL CHECK(slope >= 0),
+                step REAL NOT NULL CHECK(step > 0),
+                UNIQUE(structure_id, name)
+            );
+            """);
+
         /// <summary>Проектная поверхность независима от природной съёмки версии 113.</summary>
         void MigrateV114()
         {

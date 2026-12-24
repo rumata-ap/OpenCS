@@ -69,10 +69,15 @@ public partial class GroundSectionPage : UserControl
                 return;
             }
             var profile = new GroundInterpolationService(_vm.GroundDb).BuildSection(_siteId, pts, step);
-            SecView.SetProfile(profile);
+            TerrainSegment[] Trace(bool design) =>
+                _vm.GroundDb.GetSurvey(_siteId, design) is { } survey
+                    ? TerrainProfile.Trace(SurveyTerrainBuilder.Build(survey).Mesh, pts) : [];
+            SecView.SetProfile(profile, Trace(false), Trace(true),
+                _vm.GroundDb.GetGroundBores(_siteId, includeLayers: false).Count > 0);
         }
         catch (Exception ex)
         {
+            SecView.SetProfile(null);
             _vm.LogService.Error(ex.Message);
         }
     }

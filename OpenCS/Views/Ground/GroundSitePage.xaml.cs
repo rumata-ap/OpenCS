@@ -184,6 +184,13 @@ public partial class GroundSitePage : UserControl
         });
     }
 
+    void Earth_Click(object sender, RoutedEventArgs e)
+    {
+        var window = new EarthWindow(_vm.GroundDb, _siteId) { Owner = Window.GetWindow(this) };
+        window.ShowDialog();
+        if (window.PitsChanged) _vm.MarkDirty();
+    }
+
     void Survey_Click(object sender, RoutedEventArgs e)
     {
         try

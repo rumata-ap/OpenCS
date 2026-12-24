@@ -176,6 +176,7 @@
                      <TextBlock x:Name="SurveySummary" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,6"/>
                      <TextBlock x:Name="SurveyWarning" TextWrapping="Wrap" Margin="0,0,0,6"/>
                      <Button x:Name="EditSurface" Style="{StaticResource GroundPrimaryButton}" Click="Survey_Click" HorizontalAlignment="Left" Margin="0,0,0,8"/>
+                     <Button x:Name="EarthButton" Style="{StaticResource GroundSecondaryButton}" Content="{DynamicResource EarthTitle}" Click="Earth_Click" HorizontalAlignment="Left" Margin="0,0,0,8"/>
                   </StackPanel>
                   <DataGrid x:Name="SpotGrid" IsReadOnly="True" CanUserAddRows="False" AutoGenerateColumns="False"
                             SelectionMode="Single" SelectionChanged="Spot_Changed">

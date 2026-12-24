@@ -1,0 +1,333 @@
+using CSgeometry;
+
+namespace CSground.Geometry;
+
+/// <summary>Площадь покрытия и геометрические объёмы в м² и м³.</summary>
+public readonly record struct EarthVolume(double Area, double Cut, double Fill)
+{
+    public double Balance => Fill - Cut;
+    public static EarthVolume operator +(EarthVolume a, EarthVolume b) =>
+        new(a.Area + b.Area, a.Cut + b.Cut, a.Fill + b.Fill);
+}
+
+public sealed record EarthCell(double X, double Y, EarthVolume Volume)
+{
+    public double MeanDepth => Volume.Cut / Volume.Area;
+}
+internal sealed record PitFace(Vec2d[] Ring, Vec2d Origin, Vec2d Normal);
+public sealed record EarthPatch(Vec2d[] Ring, int Sign);
+public sealed record EarthMap(EarthVolume Total, double Uncovered, double Step,
+    IReadOnlyList<EarthCell> Cells, IReadOnlyList<EarthPatch> Patches,
+    IReadOnlyDictionary<Vec2d, double> Marks)
+{
+    public Polygon2d? Floor { get; init; }
+    public List<(Vec2d A, Vec2d B)> Crest { get; init; } = [];
+    public double MaxDepth { get; init; }
+    public IReadOnlyList<EarthPatch> DepthBands { get; init; } = [];
+    public double SlopeCut { get; init; }
+    public bool IncompleteSlopes { get; init; }
+
+    public bool Overlaps(EarthMap other)
+    {
+        var index = new SpatialIndex2d<Vec2d[]>();
+        foreach (var p in other.Patches.Where(p => p.Sign < 0))
+            index.Insert(Bounds2d.FromPoints(p.Ring), p.Ring);
+        index.Build();
+        foreach (var p in Patches.Where(p => p.Sign < 0))
+            foreach (var q in index.Query(Bounds2d.FromPoints(p.Ring)))
+                if (Math.Abs(PolygonOps2d.SignedArea(PolygonClip2d.ClipRingByConvex(p.Ring, q))) > 1e-8)
+                    return true;
+        return false;
+    }
+}
+
+/// <summary>Пересечение двух независимых сеток либо выемка до горизонтального дна.</summary>
+public static class Earthworks
+{
+    const double MinArea = 1e-10;
+    static Vec2d[] Ring(Triangle2d t) => [new(t.A.X,t.A.Y), new(t.B.X,t.B.Y), new(t.C.X,t.C.Y)];
+
+    static double Area(SurfaceMesh mesh) => mesh.Triangles.Sum(t =>
+    {
+        var p = Ring(t);
+        return Math.Abs((p[1]-p[0]).Cross(p[2]-p[0])) / 2;
+    });
+
+    public static EarthMap Grade(SurfaceMesh natural, SurfaceMesh design, double step, Polygon2d? limit = null) =>
+        Calculate(natural, design, limit, 0, step);
+
+    /// <summary>Только выемка. Участки ниже дна входят в покрытие с нулевым объёмом.</summary>
+    public static EarthMap Pit(SurfaceMesh source, Polygon2d limit, double bottom, double step,
+        double margin = 0, double slope = 0, bool footprintOnly = false)
+    {
+        if (!double.IsFinite(margin) || margin < 0 || !double.IsFinite(slope) || slope < 0)
+            throw new ArgumentOutOfRangeException(nameof(margin));
+        if (!limit.IsValid() || limit.IsEmpty) throw new ArgumentException(nameof(limit));
+        var floor = new Polygon2d(limit.Outer, limit.Holes, true);
+        if (margin > 0)
+            floor = new(Offset(floor.Outer, margin), floor.Holes.Select(h => Offset(h, margin)).ToArray(), true);
+        if (!floor.IsValid() || floor.IsEmpty) throw new ArgumentException(nameof(margin));
+        return Calculate(source, null, floor, bottom, step, slope, footprintOnly);
+    }
+
+    static Vec2d Normal(Vec2d a, Vec2d b) => new Vec2d(b.Y-a.Y, a.X-b.X).Normalized();
+
+    // Пересечение параллельно сдвинутых смежных прямых. Смена топологии требует другого контура.
+    static Vec2d[] Offset(Vec2d[] ring, double distance)
+    {
+        int n = ring.Length;
+        var result = new Vec2d[n];
+        for (int i = 0; i < n; i++)
+        {
+            var a = Normal(ring[(i+n-1)%n], ring[i]);
+            var b = Normal(ring[i], ring[(i+1)%n]);
+            result[i] = ring[i] + (a+b)*(distance/(1+a.Dot(b)));
+            if (!result[i].IsFinite) throw new ArgumentException("margin");
+        }
+        for (int i = 0; i < n; i++)
+        {
+            int j = (i+1)%n;
+            if ((result[j]-result[i]).Dot(ring[j]-ring[i]) <= 0) throw new ArgumentException("margin");
+        }
+        if (!new Polygon2d(result).IsValid()) throw new ArgumentException("margin");
+        return result;
+    }
+
+    static IEnumerable<PitFace> Faces(Polygon2d floor, double reach)
+    {
+        if (reach <= 0) yield break;
+        foreach (var ring in floor.Holes.Prepend(floor.Outer))
+        {
+            // В выпуклом внутреннем дворе откос заканчивается на биссектрисе ближайших стенок.
+            bool courtyard = ring != floor.Outer && PolygonOps2d.IsConvex(ring);
+            var top = courtyard ? null : Offset(ring, reach);
+            for (int i = 0; i < ring.Length; i++)
+            {
+                int j = (i+1)%ring.Length;
+                var a = ring[i]; var b = ring[j];
+                var normal = Normal(a,b);
+                Vec2d[] face;
+                if (top != null) face = [a,b,top[j],top[i]];
+                else
+                {
+                    face = Split(ring, p => reach - normal.Dot(p-a), 1);
+                    for (int k = 0; k < ring.Length && face.Length >= 3; k++)
+                    {
+                        if (k == i) continue;
+                        var c = ring[k];
+                        var inward = Normal(c, ring[(k+1)%ring.Length]);
+                        face = Split(face, p => inward.Dot(p-c) - normal.Dot(p-a), 1);
+                    }
+                }
+                if (face.Length >= 3) yield return new(face,a,normal);
+            }
+        }
+    }
+
+    static EarthMap Calculate(SurfaceMesh source, SurfaceMesh? target, Polygon2d? limit, double bottom, double step, double slope = 0, bool footprintOnly = false)
+    {
+        if (!(step > 0 && double.IsFinite(step))) throw new ArgumentOutOfRangeException(nameof(step));
+        if (!double.IsFinite(bottom)) throw new ArgumentOutOfRangeException(nameof(bottom));
+        if (limit != null && (!limit.IsValid() || limit.IsEmpty)) throw new ArgumentException(nameof(limit));
+
+        var index = new SpatialIndex2d<Triangle2d>();
+        if (target != null)
+        {
+            foreach (var t in target.Triangles) index.Insert(Bounds2d.FromPoints(Ring(t)), t);
+            index.Build();
+        }
+
+        var windows = new SpatialIndex2d<Vec2d[]>();
+        if (limit != null)
+        {
+            var pieces = PolygonOps2d.TriangulateEarClip(limit.Outer);
+            foreach (var hole in limit.Holes)
+                pieces = pieces.SelectMany(p => PolygonClip2d.SubtractFromConvex(p, hole, MinArea)).ToList();
+            foreach (var piece in pieces) windows.Insert(Bounds2d.FromPoints(piece), piece);
+            windows.Build();
+        }
+
+        double reach = slope == 0 ? 0 : slope * Math.Max(0, source.Triangles
+            .Select(t => Math.Max(t.Za, Math.Max(t.Zb,t.Zc))).DefaultIfEmpty(bottom).Max() - bottom);
+        var faces = new SpatialIndex2d<PitFace>();
+        double envelope = 0;
+        if (reach > 0)
+            foreach (var face in Faces(limit!, reach))
+            {
+                faces.Insert(Bounds2d.FromPoints(face.Ring),face);
+                envelope += Math.Abs(PolygonOps2d.SignedArea(face.Ring));
+            }
+        faces.Build();
+        var sides = new List<(Vec2d[] Ring, Func<Vec2d,double> Height)>[source.Triangles.Count];
+        var parts = new List<(Vec2d[] Ring, Func<Vec2d,double> Height)>[source.Triangles.Count];
+        Parallel.For(0, parts.Length, i =>
+        {
+            var a = source.Triangles[i];
+            var ring = Ring(a);
+            var bounds = Bounds2d.FromPoints(ring);
+            var list = parts[i] = [];
+            var side = sides[i] = [];
+            if (reach > 0)
+                foreach (var face in faces.Query(bounds))
+                {
+                    var piece = PolygonClip2d.ClipRingByConvex(ring,face.Ring);
+                    if (piece.Length < 3) continue;
+                    double Depth(Vec2d p)
+                    {
+                        double h = bottom + face.Normal.Dot(p-face.Origin)/slope - Z(a,p);
+                        return Math.Abs(h) < 1e-9 ? 0 : h;
+                    }
+                    side.Add((piece,Depth));
+                }
+            if (limit != null && !limit.Bounds.Intersects(bounds)) return;
+            void Add(Vec2d[] polygon, Triangle2d? b)
+            {
+                if (polygon.Length < 3) return;
+                double Height(Vec2d p)
+                {
+                    double h = (b == null ? bottom : Z(b,p)) - Z(a,p);
+                    return Math.Abs(h) < 1e-10 ? 0 : h;
+                }
+                if (limit == null) list.Add((polygon, Height));
+                else foreach (var window in windows.Query(Bounds2d.FromPoints(polygon)))
+                {
+                    var piece = PolygonClip2d.ClipRingByConvex(polygon, window);
+                    if (piece.Length >= 3) list.Add((piece, Height));
+                }
+            }
+            if (target == null) Add(ring, null);
+            else foreach (var b in index.Query(bounds)) Add(PolygonClip2d.ClipRingByConvex(ring, Ring(b)), b);
+        });
+
+        var total = new EarthVolume();
+        var patches = new List<EarthPatch>();
+        var depths = new List<(Vec2d[] Ring, Func<Vec2d,double> Height)>();
+        double maxDepth = 0;
+        var cells = new Dictionary<Vec2d, EarthVolume>();
+        var marks = new Dictionary<Vec2d,double>();
+        foreach (var (polygon, height) in parts.SelectMany(x => x))
+        {
+            bool cut = polygon.Any(p => height(p) < 0);
+            bool fill = polygon.Any(p => height(p) > 0);
+            if (cut && fill)
+            {
+                Accumulate(Split(polygon, height, -1), height, -1);
+                Accumulate(Split(polygon, height, 1), height, target == null ? 0 : 1);
+            }
+            else Accumulate(polygon, height, cut ? -1 : fill && target != null ? 1 : 0);
+        }
+
+        double baseArea = total.Area, baseCut = total.Cut;
+        var crest = new List<(Vec2d A, Vec2d B)>();
+        foreach (var (polygon,height) in sides.SelectMany(x => x))
+        {
+            envelope -= Math.Abs(PolygonOps2d.SignedArea(polygon));
+            if (!polygon.Any(p => height(p) < 0)) continue;
+            var cut = Split(polygon,height,-1);
+            for (int i = 0; i < cut.Length; i++)
+            {
+                var a = cut[i]; var b = cut[(i+1)%cut.Length];
+                if (height(a) == 0 && height(b) == 0 && a.DistanceTo(b) > 1e-8)
+                    crest.Add((a,b));
+            }
+            Accumulate(cut,height,-1);
+        }
+
+        // Полосы ограничены изолиниями глубины на каждой плоской грани.
+        var bands = new List<EarthPatch>();
+        foreach (var (polygon,height) in depths)
+        {
+            var rest = polygon;
+            for (int level = 1; level <= 5 && rest.Length >= 3; level++)
+            {
+                double Difference(Vec2d p) => height(p) + maxDepth * level / 5;
+                if (level == 5 || rest.All(p => Difference(p) >= 0))
+                {
+                    bands.Add(new(rest,-level));
+                    break;
+                }
+                if (!rest.Any(p => Difference(p) > 0)) continue;
+                bands.Add(new(Split(rest,Difference,1),-level));
+                rest = Split(rest,Difference,-1);
+            }
+        }
+
+        // Для площадки без границы работ непокрытая часть — симметрическая разность сеток.
+        double missing = limit != null ? limit.Area - baseArea : Area(source) + Area(target!) - 2 * total.Area;
+        return new(total, Math.Max(0, missing), step,
+            cells.OrderByDescending(c => c.Key.Y).ThenBy(c => c.Key.X)
+                .Select(c => new EarthCell(c.Key.X,c.Key.Y,c.Value)).ToArray(), patches, marks)
+        {
+            MaxDepth = maxDepth, DepthBands = bands,
+            Floor = target == null ? limit : null, Crest = crest,
+            SlopeCut = total.Cut - baseCut, IncompleteSlopes = envelope > 1e-6
+        };
+
+        void Accumulate(Vec2d[] ring, Func<Vec2d,double> height, int sign)
+        {
+            var v = Integrate(ring, height, sign);
+            if (v.Area <= MinArea) return;
+            total += v;
+            patches.Add(new(ring, sign));
+            if (footprintOnly) return;
+            if (target == null && sign < 0)
+            {
+                depths.Add((ring,height));
+                maxDepth = Math.Max(maxDepth,-ring.Min(height));
+            }
+            var box = Bounds2d.FromPoints(ring);
+            double x0 = Math.Floor(box.MinX / step), y0 = Math.Floor(box.MinY / step);
+            double nx = Math.Ceiling(box.MaxX / step) - x0, ny = Math.Ceiling(box.MaxY / step) - y0;
+            if (!(nx * ny <= 250000)) throw new ArgumentOutOfRangeException(nameof(step));
+            for (int i = 0; i < nx; i++)
+            for (int j = 0; j < ny; j++)
+            {
+                double x = (x0+i)*step, y = (y0+j)*step, u = (x0+i+1)*step, w = (y0+j+1)*step;
+                Vec2d[] square = [new(x,y),new(u,y),new(u,w),new(x,w)];
+                var clipped = PolygonClip2d.ClipRingByConvex(ring, square);
+                var part = Integrate(clipped, height, sign);
+                if (part.Area <= MinArea) continue;
+                cells[square[0]] = cells.GetValueOrDefault(square[0]) + part;
+                if (cells.Count > 250000) throw new ArgumentOutOfRangeException(nameof(step));
+                foreach (var node in square)
+                    if (clipped.Any(p => p.DistanceSquaredTo(node) < 1e-16))
+                        marks[node] = sign == 0 ? 0 : height(node);
+            }
+        }
+    }
+
+    static double Z(Triangle2d t, Vec2d p)
+    {
+        var ab = new Vec2d(t.B.X-t.A.X,t.B.Y-t.A.Y);
+        var ac = new Vec2d(t.C.X-t.A.X,t.C.Y-t.A.Y);
+        var ap = p - new Vec2d(t.A.X,t.A.Y);
+        return t.Za + ((t.Zb-t.Za)*ap.Cross(ac) + (t.Zc-t.Za)*ab.Cross(ap)) / ab.Cross(ac);
+    }
+
+    static Vec2d[] Split(Vec2d[] ring, Func<Vec2d,double> height, int sign)
+    {
+        var result = new List<Vec2d>();
+        var a = ring[^1];
+        foreach (var b in ring)
+        {
+            double ha = height(a), hb = height(b);
+            if (ha * hb < 0) result.Add(a + (b-a)*(ha/(ha-hb)));
+            if (hb * sign >= 0) result.Add(b);
+            a = b;
+        }
+        return result.ToArray();
+    }
+
+    static EarthVolume Integrate(Vec2d[] ring, Func<Vec2d,double> height, int sign)
+    {
+        double area = 0, volume = 0;
+        for (int i = 2; i < ring.Length; i++)
+        {
+            var a = ring[0]; var b = ring[i-1]; var c = ring[i];
+            double s = Math.Abs((b-a).Cross(c-a)) / 2;
+            area += s;
+            volume += s * (height(a)+height(b)+height(c)) / 3;
+        }
+        return new(area, sign < 0 ? Math.Max(0,-volume) : 0, sign > 0 ? Math.Max(0,volume) : 0);
+    }
+}

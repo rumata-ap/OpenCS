@@ -7,7 +7,7 @@ using Xunit;
 
 namespace OpenCS.Tests;
 
-/// <summary>Проверка миграции v109 → v110, CRUD всех 11 таблиц ground_* и явного каскадного удаления.</summary>
+/// <summary>Проверка миграции v109 → v110, CRUD всех 12 таблиц ground_* и явного каскадного удаления.</summary>
 public sealed class GroundDatabaseTests : IDisposable
 {
     readonly string _dir = Path.Combine(Path.GetTempPath(), $"opencs_ground_db_{Guid.NewGuid():N}");
@@ -20,6 +20,7 @@ public sealed class GroundDatabaseTests : IDisposable
         "ground_bore_layers",
         "ground_sections",
         "ground_structures",
+        "ground_pits",
         "ground_planning_vertices",
         "ground_foundations",
         "ground_foundation_loads",
@@ -57,18 +58,42 @@ public sealed class GroundDatabaseTests : IDisposable
     }
 
     [Fact]
-    public void NewDatabase_HasSchemaVersion114AndAll11GroundTables()
+    public void NewDatabase_HasSchemaVersion115AndAll12GroundTables()
     {
         var dbPath = PathOf("fresh.ocs");
         using (var db = new DatabaseService(dbPath))
         {
-            Assert.Equal(114, DatabaseService.SchemaVersion);
+            Assert.Equal(115, DatabaseService.SchemaVersion);
             db.LoadAll();
             Assert.Empty(db.GroundSites);
         }
 
         foreach (var t in GroundTables)
             Assert.True(TableExists(dbPath, t), $"Отсутствует таблица {t}");
+    }
+
+    [Fact]
+    public void Pits_ReopenUpdateAndCascade()
+    {
+        var path = PathOf("pits.ocs");
+        GroundPit pit;
+        int site;
+        using (var db = new DatabaseService(path))
+        {
+            site = db.InsertGroundSite(new GroundSite { Num = 1 });
+            int structure = db.InsertGroundStructure(new GroundStructure { SiteId = site, Num = 1 });
+            pit = new(0, structure, "ФОК", true, 160.5, 1.2, 0.75, 5);
+            pit = pit with { Id = db.SaveGroundPit(pit) };
+        }
+        using var reopened = new DatabaseService(path);
+        Assert.Equal(pit, Assert.Single(reopened.GetGroundPits(site)));
+        reopened.SaveGroundPit(pit with { Design = false });
+        Assert.False(Assert.Single(reopened.GetGroundPits(site)).Design);
+        reopened.DeleteGroundPit(pit.Id);
+        Assert.Empty(reopened.GetGroundPits(site));
+        reopened.SaveGroundPit(pit with { Id = 0 });
+        reopened.DeleteGroundStructure(pit.StructureId);
+        Assert.Equal(0, TableCount(path, "ground_pits"));
     }
 
     [Fact]
@@ -105,7 +130,7 @@ public sealed class GroundDatabaseTests : IDisposable
     }
 
     [Fact]
-    public void MigrateFromV109_CreatesAll11GroundTablesPreservingExistingData()
+    public void MigrateFromV109_CreatesAll12GroundTablesPreservingExistingData()
     {
         var dbPath = PathOf("v109.ocs");
         using (var db = new DatabaseService(dbPath))
