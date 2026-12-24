@@ -10782,6 +10782,15 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="EarthUnchecked">Overlap check unavailable for: {0}.</system:String>
     <system:String x:Key="EarthLegend">Blue — floor, magenta — crest. Darker indicates deeper cuts. Maximum {0:N2} m.</system:String>
     <system:String x:Key="EarthSlopeVolume">   •   Including slopes {0:N2} m³</system:String>
+    <system:String x:Key="EarthUnion">Combined excavations</system:String>
+    <system:String x:Key="EarthUnionHint">Select at least two pits with the same source surface. The deepest cut governs at overlaps.</system:String>
+    <system:String x:Key="GroundPitSelect">Select one or more pit floors at the foundation base level. Clear selection to use the foundation margin.</system:String>
+    <system:String x:Key="GroundPitInvalid">Check selected pits, structure boundaries and offsets.</system:String>
+    <system:String x:Key="GroundPitLevel">All selected pit floors must be at the foundation base level for unloading.</system:String>
+    <system:String x:Key="GroundPitCoverage">The combined pit floor does not cover the entire foundation. Check boundaries and holes.</system:String>
+    <system:String x:Key="GroundPitKind">Pit selection is available for settlement and subgrade field calculations.</system:String>
+    <system:String x:Key="GroundPitSummary">Sp = {0:F2} mm · Hc = {1:F3} m · ix = {2:G5} · iy = {3:G5} · Ee/E = {4} · Pits — {5}</system:String>
+    <system:String x:Key="GroundPitModel">Unloading uses the combined floor at foundation level without slopes. SP 22 Table 5.8 applies at the rectangle centre and the Boussinesq integral for complex shapes.</system:String>
     <system:String x:Key="EarthPitHint">Offset from structure to floor. m is horizontal run per unit rise, 0 for vertical walls. Separate from grading.</system:String>
     <system:String x:Key="EarthLimitHint">Uncovered area is the part of the boundary missing either surface. Holes are excluded.</system:String>
     <system:String x:Key="EarthSiteHint">Uncovered area is where only one surface is confirmed.</system:String>

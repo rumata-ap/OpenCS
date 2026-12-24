@@ -1,3 +1,4 @@
+using CSgeometry;
 using CSground.Calculations.Subgrade;
 using CSground.Domain;
 using CSground.Formats.Sld;
@@ -27,6 +28,8 @@ public sealed record GroundReport(Sp22Options Options, Resistance? Resistance, S
     public FieldCell? FieldBoundary { get; init; }
     /// <summary>Полная подошва до ограничения области давления при частичном контакте.</summary>
     public FieldCell? Footprint { get; init; }
+    /// <summary>Названия котлованов на момент расчёта.</summary>
+    public string[]? PitNames { get; init; }
 }
 
 /// <summary>Расчёты площадки по единому снимку нагрузок, геологии и планировки.</summary>
@@ -53,19 +56,19 @@ public static class ShallowCalculation
 
     public static GroundReport Run(GroundCalcKind kind, GroundFoundation f, GroundStructure structure,
         SiteLoadField site, IReadOnlyList<GroundIge> soils, Func<double, double, VirtualBorehole> geology,
-        IReadOnlyList<GroundPlanningVertex> vertices, Sp22Options options) =>
-        Evaluate(kind, f, structure, site, soils, geology, vertices, options, null, default).Report!;
+        IReadOnlyList<GroundPlanningVertex> vertices, Sp22Options options, Vec2d[][]? floors = null) =>
+        Evaluate(kind, f, structure, site, soils, geology, vertices, options, null, default, floors).Report!;
 
     /// <summary>Рассчитывает только заданную вертикаль без построения сетки и определения крена.</summary>
     public static GroundVertical Probe(GroundFoundation f, SiteLoadField site,
         Func<double, double, VirtualBorehole> geology, IReadOnlyList<GroundPlanningVertex> vertices,
-        Sp22Options options, Point2d point, CancellationToken token = default) =>
-        Evaluate(GroundCalcKind.Sp22Settlement, f, new(), site, [], geology, vertices, options, point, token).Probe!;
+        Sp22Options options, Point2d point, CancellationToken token = default, Vec2d[][]? floors = null) =>
+        Evaluate(GroundCalcKind.Sp22Settlement, f, new(), site, [], geology, vertices, options, point, token, floors).Probe!;
 
     static (GroundReport? Report, GroundVertical? Probe) Evaluate(GroundCalcKind kind, GroundFoundation f,
         GroundStructure structure, SiteLoadField site, IReadOnlyList<GroundIge> soils,
         Func<double, double, VirtualBorehole> geology, IReadOnlyList<GroundPlanningVertex> vertices,
-        Sp22Options options, Point2d? point, CancellationToken token)
+        Sp22Options options, Point2d? point, CancellationToken token, Vec2d[][]? floors)
     {
         token.ThrowIfCancellationRequested();
         var field = site.Foundations.Single(t => t.FoundationId == f.Id);
@@ -129,6 +132,33 @@ public static class ShallowCalculation
             return (new(options, r, [], 0, 0, null, null, [], warnings.ToArray()), null);
         }
 
+        Point2d[][]? plan = null;
+        double pitWidth = 0, pitLength = 0;
+        if (options.PitIds is { Length: > 0 })
+        {
+            if (floors == null) throw new GroundInputException("GroundPitInvalid");
+            static Vec2d[] ConvertRing(Point2d[] r) => r.Select(t => new Vec2d(t.X,t.Y)).ToArray();
+            var footprint = new Polygon2d(ConvertRing(ring), holes.Select(ConvertRing).ToArray(), true);
+            var triangles = Earthworks.FloorUnion([new(footprint, fl)]);
+            double covered = triangles.Sum(t => floors.Sum(part =>
+                Math.Abs(PolygonOps2d.SignedArea(PolygonClip2d.ClipRingByConvex(t,part)))));
+            if (Math.Abs(covered - shape.Area) > 1e-8 * Math.Max(1,shape.Area))
+                throw new GroundInputException("GroundPitCoverage");
+            plan = floors.Select(part => part.Select(v => new Point2d(v.X,v.Y)).ToArray()).ToArray();
+            // Для прямоугольника произвольного поворота на центральной вертикали сохраняем таблицу 5.8.
+            var vertices2d = floors.SelectMany(part => part).ToArray();
+            var axis = (floors[0][1] - floors[0][0]).Normalized();
+            var offsets = vertices2d.Select(v => v-new Vec2d(x,y)).ToArray();
+            double u = offsets.Max(v => Math.Abs(axis.Dot(v)));
+            double vMax = offsets.Max(v => Math.Abs(axis.Cross(v)));
+            double area = floors.Sum(part => Math.Abs(PolygonOps2d.SignedArea(part)));
+            if (Math.Abs(4*u*vMax-area) <= 1e-8*area)
+            {
+                pitWidth = 2*Math.Min(u,vMax);
+                pitLength = 2*Math.Max(u,vMax);
+            }
+            warnings.Add("GroundPitModel");
+        }
         var own = new BoussinesqStressField(field.Patches);
         var nearby = new BoussinesqStressField(site.AllPatches.Where(t => t.FoundationId != f.Id));
         double pa = a / 2 + options.PitMargin, pb = b / 2 + options.PitMargin;
@@ -137,9 +167,16 @@ public static class ShallowCalculation
         List<StressRow> Vertical(Point2d t, bool uniform = false, VirtualBorehole? sample = null)
         {
             bool central = t == center;
-            double Pit(double z) => central && z <= 6 * Math.Min(2 * pa, 2 * pb)
-                ? Sp22Tables.Alpha(z / Math.Min(pa, pb), Math.Max(pa / pb, pb / pa))
-                : BoussinesqStressField.Integral(pit, t.X, t.Y, z);
+            double Pit(double z)
+            {
+                if (plan == null)
+                    return central && z <= 6 * Math.Min(2 * pa, 2 * pb)
+                        ? Sp22Tables.Alpha(z / Math.Min(pa, pb), Math.Max(pa / pb, pb / pa))
+                        : BoussinesqStressField.Integral(pit, t.X, t.Y, z);
+                if (central && pitWidth > 0 && z <= 6 * pitWidth)
+                    return Sp22Tables.Alpha(2*z/pitWidth, pitLength/pitWidth);
+                return Math.Clamp(plan.Sum(part => BoussinesqStressField.Integral(part,t.X,t.Y,z)),0,1);
+            }
             double Stress(double z)
             {
                 token.ThrowIfCancellationRequested();

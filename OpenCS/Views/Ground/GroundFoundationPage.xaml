@@ -264,6 +264,23 @@
                      <ComboBoxItem Content="{DynamicResource GroundCalcFormulaShashkin}"/>
                   </ComboBox>
                </WrapPanel>
+               <DockPanel x:Name="PitPanel" Visibility="Collapsed" Margin="4">
+                  <TextBlock Text="{DynamicResource GroundPitSelect}" Width="300" TextWrapping="Wrap" Margin="0,0,8,0"/>
+                  <ListBox x:Name="CalcPits" SelectionMode="Multiple" MaxHeight="80" SelectionChanged="PitSelectionChanged">
+                      <ListBox.ItemContainerStyle>
+                          <Style TargetType="ListBoxItem">
+                              <Setter Property="ContentTemplate">
+                                  <Setter.Value>
+                                      <DataTemplate>
+                                          <CheckBox Content="{Binding}" IsHitTestVisible="False" Focusable="False"
+                                                    IsChecked="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}, Mode=OneWay}"/>
+                                      </DataTemplate>
+                                  </Setter.Value>
+                              </Setter>
+                          </Style>
+                      </ListBox.ItemContainerStyle>
+                  </ListBox>
+               </DockPanel>
                <StackPanel x:Name="PasternakPanel" Visibility="Collapsed">
                   <TextBlock Text="{DynamicResource GroundCalcBedHint}" TextWrapping="Wrap" Margin="4"/>
                   <WrapPanel Margin="4">

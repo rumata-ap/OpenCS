@@ -10782,6 +10782,15 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="EarthUnchecked">Не удалось проверить пересечения: {0}.</system:String>
     <system:String x:Key="EarthLegend">Синий — дно, малиновый — бровка. Темнее — глубже. Максимум {0:N2} м.</system:String>
     <system:String x:Key="EarthSlopeVolume">   •   В том числе откосы {0:N2} м³</system:String>
+    <system:String x:Key="EarthUnion">Объединение котлованов</system:String>
+    <system:String x:Key="EarthUnionHint">Выберите два или более котлована от одной поверхности. В пересечениях учитывается наибольшая глубина выемки.</system:String>
+    <system:String x:Key="GroundPitSelect">Выберите одно или несколько днищ на отметке подошвы. Без выбора действует отступ от фундамента.</system:String>
+    <system:String x:Key="GroundPitInvalid">Проверьте выбранные котлованы, контуры сооружений и отступы.</system:String>
+    <system:String x:Key="GroundPitLevel">Для расчёта разгрузки отметки всех выбранных днищ должны совпадать с подошвой фундамента.</system:String>
+    <system:String x:Key="GroundPitCoverage">Объединённое дно котлованов не покрывает подошву целиком. Проверьте контуры и отверстия.</system:String>
+    <system:String x:Key="GroundPitKind">Выбор котлованов доступен для расчёта осадки и поля постели.</system:String>
+    <system:String x:Key="GroundPitSummary">Sp = {0:F2} мм · Hc = {1:F3} м · ix = {2:G5} · iy = {3:G5} · Ee/E = {4} · Котлованы — {5}</system:String>
+    <system:String x:Key="GroundPitModel">Для σzy использовано объединённое дно на отметке подошвы без откосов. В центре прямоугольника применяется таблица 5.8 СП 22, для сложного контура — интеграл Буссинеска.</system:String>
     <system:String x:Key="EarthPitHint">Отступ от сооружения до дна. m — по горизонтали на 1 м высоты, 0 — вертикальная стенка. Объём отдельно от планировки.</system:String>
     <system:String x:Key="EarthLimitHint">Вне покрытия показана часть контура без одной или обеих поверхностей. Отверстия исключены.</system:String>
     <system:String x:Key="EarthSiteHint">Вне покрытия показана площадь, где подтверждена только одна поверхность.</system:String>

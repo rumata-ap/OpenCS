@@ -40,6 +40,63 @@ public class GroundPasternakTests
     static GroundFoundation Square() => new() { Id = 1, Fl = 0, B = 2, L = 2, X = 0, Y = 0 };
 
     [Fact]
+    public void OverlappingFloors_LShapeIntegratesOnlyExposedExtension()
+    {
+        var b = MakeBundle([Square()], new() { [1] = [new() { N = 900, InFoot = true }] });
+        b.Structures.Add(new() { Id = 2, SiteId = 1, Name = "B" });
+        b.PlanningByStructure[2] = [];
+        void Rectangle(int id, int x0, int y0, int x1, int y1)
+        {
+            foreach (var (x,y) in new[] { (x0,y0),(x1,y0),(x1,y1),(x0,y1) })
+                b.PlanningByStructure[id].Add(new() { StructureId = id, X = x, Y = y, Z = 3 });
+            b.Pits.Add(new(id,id,id.ToString(),false,0,0,0,1));
+        }
+        Rectangle(1,-2,-2,2,2);
+        Rectangle(2,1,0,4,2);
+        var (_,r) = GroundCalculationService.Calculate(b,1,GroundCalcKind.Sp22Settlement,
+            new() { PitIds = [1,2] });
+        foreach (var row in r.Layers)
+        {
+            double square = CSground.Calculations.Subgrade.BoussinesqStressField.Integral(
+                [new(-2,-2),new(2,-2),new(2,2),new(-2,2)],0,0,row.Z);
+            double extension = CSground.Calculations.Subgrade.BoussinesqStressField.Integral(
+                [new(2,0),new(4,0),new(4,2),new(2,2)],0,0,row.Z);
+            Assert.Equal(54 * (square+extension),row.SigmaY,7);
+        }
+    }
+
+    [Fact]
+    public void SelectedPitUnion_UsesActualPlanForSettlementFieldAndProbe()
+    {
+        var b = MakeBundle([Square()], new() { [1] = [new() { N = 900, InFoot = true }] });
+        foreach (var (x,y) in new[] { (-2,-2),(2,-2),(2,2),(-2,2) })
+            b.PlanningByStructure[1].Add(new() { StructureId = 1, X = x, Y = y, Z = 3 });
+        b.Pits.Add(new(7,1,"A",false,0,0,1,2));
+        b.Pits.Add(new(8,1,"B",false,0,0,0,1));
+        var options = new Sp22Options(Grid:3) { PitIds = [7,8] };
+        var (saved,r) = GroundCalculationService.Calculate(b,1,GroundCalcKind.SubgradeField,options);
+        var single = GroundCalculationService.Calculate(b,1,GroundCalcKind.Sp22Settlement,
+            options with { PitIds = [7] }).Report;
+        Assert.Equal(single.Layers,r.Layers);
+        Assert.Equal(54 * Sp22Tables.Alpha(r.Layers[0].Z/2,1),r.Layers[0].SigmaY,7);
+        var equivalent = GroundCalculationService.Calculate(b,1,GroundCalcKind.Sp22Settlement,new(PitMargin:1)).Report;
+        Assert.Equal(equivalent.Layers,r.Layers);
+        saved.Id = 42;
+        b.CalcResults.Add(saved);
+        Assert.Equal(r.Layers,GroundCalculationService.Probe(b,b,42,new(0,0)).Rows);
+        b.Pits.Add(new(9,1,"C",false,1,0,0,2));
+        Assert.Equal(saved.InputSnapshotJson,GroundCalculationService.Snapshot(b,options));
+        b.Pits[0] = b.Pits[0] with { Bottom = -1 };
+        Assert.NotEqual(saved.InputSnapshotJson,GroundCalculationService.Snapshot(b,options));
+        Assert.Equal("GroundPitLevel",Assert.Throws<GroundInputException>(() =>
+            GroundCalculationService.Calculate(b,1,GroundCalcKind.Sp22Settlement,options)).Message);
+        b.Pits.RemoveAt(0);
+        foreach (var v in b.PlanningByStructure[1]) v.X += 2;
+        Assert.Equal("GroundPitCoverage",Assert.Throws<GroundInputException>(() =>
+            GroundCalculationService.Calculate(b,1,GroundCalcKind.Sp22Settlement,options with { PitIds = [8] })).Message);
+    }
+
+    [Fact]
     public void PartialContact_Grid11_CoversPressureEdgeWithoutChangingSamples()
     {
         var bundle = MakeBundle([Square()], new() { [1] = [new() { N = 900, My = 450, InFoot = true }] });

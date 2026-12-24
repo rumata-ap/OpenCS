@@ -17,10 +17,21 @@ public partial class GroundFoundationPage
 {
     GroundReport? report;
 
+    void PitSelectionChanged(object sender, SelectionChangedEventArgs e) => UpdatePitPanel();
+
+    void UpdatePitPanel()
+    {
+        if (CalcPits == null) return;
+        bool enabled = CalcPits.HasItems && CalcKindBox.SelectedIndex is 1 or 2;
+        PitPanel.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
+        PitBox.IsEnabled = !enabled || CalcPits.SelectedItems.Count == 0;
+    }
+
     void KindChanged(object sender, SelectionChangedEventArgs e)
     {
         if (PasternakPanel == null) return;
         PasternakPanel.Visibility = CalcKindBox.SelectedIndex == 3 ? Visibility.Visible : Visibility.Collapsed;
+        UpdatePitPanel();
         MethodBox.IsEnabled = CalcKindBox.SelectedIndex == 2;
         TabStrength.IsEnabled = CalcKindBox.SelectedIndex == 0;
     }
@@ -59,6 +70,10 @@ public partial class GroundFoundationPage
                 kind = GroundCalcKind.SubgradeField;
                 settings = settings with { Method = 1, ReactionsFrom = saved.Id };
             }
+            if (kind is GroundCalcKind.Sp22Settlement or GroundCalcKind.SubgradeField &&
+                CalcPits.SelectedItems.Count > 0 && PitPanel.Visibility == Visibility.Visible)
+                settings = settings with { PitMargin = 0,
+                    PitIds = CalcPits.SelectedItems.Cast<ListBoxItem>().Select(i => (int)i.Tag).Order().ToArray() };
             if (kind == GroundCalcKind.Pasternak)
             {
                 double? Read(TextBox box) => string.IsNullOrWhiteSpace(box.Text) ? null :
@@ -129,6 +144,8 @@ public partial class GroundFoundationPage
             ExportCalc.IsEnabled = true;
             MethodBox.SelectedIndex = data.Options.Method - 1;
             TabStrength.IsChecked = data.Options.TabulatedStrength;
+            foreach (ListBoxItem item in CalcPits.Items)
+                item.IsSelected = data.Options.PitIds?.Contains((int)item.Tag) == true;
             PitBox.Text = data.Options.PitMargin.ToString(CultureInfo.CurrentCulture);
             EeBox.Text = data.Options.EeRatio.ToString(CultureInfo.CurrentCulture);
             SettlementModelBox.SelectedIndex = data.Options.SettlementModel == SettlementModel.FedorovskyBezvolev ? 1 : 0;

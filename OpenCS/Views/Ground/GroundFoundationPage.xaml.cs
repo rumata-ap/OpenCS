@@ -53,6 +53,11 @@ public partial class GroundFoundationPage : UserControl
         _vm = vm;
         _siteId = siteId;
         _foundationId = foundationId;
+        var structures = vm.GroundDb.GetGroundStructures(siteId).ToDictionary(s => s.Id);
+        foreach (var pit in vm.GroundDb.GetGroundPits(siteId))
+            CalcPits.Items.Add(new ListBoxItem { Tag = pit.Id,
+                Content = $"{pit.Name} · {structures[pit.StructureId].Name} · {pit.Bottom:G}" });
+        UpdatePitPanel();
         LoadsGrid.ItemsSource = _loadRows;
         PilesGrid.ItemsSource = _piles;
         RefreshPileEnumChoices();

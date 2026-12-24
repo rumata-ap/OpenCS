@@ -30,17 +30,46 @@ public static class GroundCalculationService
             b.LoadsByFoundation,
             b.PilesByFoundation
         });
+        if (options.PitIds is { Length: > 0 } ids)
+            data = JsonSerializer.SerializeToUtf8Bytes(new
+            {
+                Base = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(data)),
+                Pits = b.Pits.Where(p => ids.Contains(p.Id)).OrderBy(p => p.Id)
+                    .Select(p => new { p.Id, p.StructureId, p.Name, p.Bottom, p.Margin })
+            });
         return JsonSerializer.Serialize(new
         {
-            Version = 4,
+            Version = options.PitIds is { Length: > 0 } ? 5 : 4,
             options,
             Hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(data))
         });
     }
 
+    static CSgeometry.Vec2d[][]? Floors(GroundSiteBundle b, GroundFoundation f, Sp22Options options)
+    {
+        if (options.PitIds is not { Length: > 0 } ids) return null;
+        var pits = new List<Earthworks.Excavation>();
+        foreach (int id in ids.Distinct().Order())
+        {
+            var pit = b.Pits.SingleOrDefault(p => p.Id == id);
+            if (pit == null || !b.PlanningByStructure.TryGetValue(pit.StructureId, out var vertices))
+                throw new GroundInputException("GroundPitInvalid");
+            if (f.Fl is not double fl || Math.Abs(pit.Bottom-fl) > 1e-6)
+                throw new GroundInputException("GroundPitLevel");
+            var boundary = StructureVertex.Boundary(StructureVertex.Combine(vertices))
+                ?? throw new GroundInputException("GroundPitInvalid");
+            pits.Add(new(boundary, fl, pit.Margin));
+        }
+        try { return Earthworks.FloorUnion(pits); }
+        catch (ArgumentException) { throw new GroundInputException("GroundPitInvalid"); }
+    }
+
     public static (GroundCalcResult Result, GroundReport Report) Calculate(GroundSiteBundle b, int target,
         GroundCalcKind kind, Sp22Options options)
     {
+        if (options.PitIds is { Length: > 0 } &&
+            kind is not (GroundCalcKind.Sp22Settlement or GroundCalcKind.SubgradeField))
+            throw new GroundInputException("GroundPitKind");
         if (options.Method == 3) throw new GroundInputException("GroundCalcCross");
         var f = b.AllFoundations.SingleOrDefault(t => t.Id == target)
             ?? throw new GroundInputException("GroundErrFoundationNotFound");
@@ -74,8 +103,10 @@ public static class GroundCalculationService
         if (fromLayers && (mapped.Count == 0 || mapped.Any(m => m.Layers.Count == 0))) throw new GroundInputException("GroundCalcDepth");
         VirtualBorehole Column(double x, double y) => Interpolate(site, mapped, x, y);
         var profile = fromLayers ? ShallowCalculation.Run(coupled ? GroundCalcKind.SubgradeField : kind,
-            f, st, field, b.Iges, Column, b.PlanningByStructure[st.Id], options) : null;
+            f, st, field, b.Iges, Column, b.PlanningByStructure[st.Id], options, Floors(b,f,options)) : null;
         var report = coupled ? PasternakAnalysis.Run(f, field, options, profile, Column) : profile!;
+        if (options.PitIds is { Length: > 0 } ids)
+            report = report with { PitNames = b.Pits.Where(p => ids.Contains(p.Id)).Select(p => p.Name).ToArray() };
         if (options.ReactionsFrom != null) report = report with { Warnings = [.. report.Warnings, "GroundCalcReactionInfo"] };
         return (new GroundCalcResult
         {
@@ -160,7 +191,7 @@ public static class GroundCalculationService
         var mapped = BoreholeMapper.Map(current.Bores, current.Iges);
         if (mapped.Count == 0 || mapped.Any(m => m.Layers.Count == 0)) throw new GroundInputException("GroundCalcDepth");
         return ShallowCalculation.Probe(f, field, (x, y) => Interpolate(current.Site, mapped, x, y),
-            current.PlanningByStructure[f.StructureId], report.Options, point, token);
+            current.PlanningByStructure[f.StructureId], report.Options, point, token, Floors(current,f,report.Options));
     }
 
     /// <summary>Выполняет совместный итерационный расчёт Пастернака для всех активных мелкозаглублённых фундаментов площадки.</summary>
@@ -471,6 +502,8 @@ public static class GroundCalculationService
             ? string.Format(Loc.S("GroundCalcRSummary"), a.R, a.P, Status(a.MeanOk), a.Edge, Status(a.EdgeOk),
                 a.Max, Status(a.CornerOk), a.Min, Status(a.FullContact), a.Gamma1, a.Gamma2, a.K, a.Kz, a.D1, a.Db,
                 a.GammaBelow, a.GammaAbove, a.Phi, a.Cohesion, a.Mg, a.Mq, a.Mc)
+            : r.PitNames is { Length: > 0 } names
+            ? string.Format(Loc.S("GroundPitSummary"), r.Smm, r.Hc, r.TiltX, r.TiltY, r.Options.EeRatio, string.Join(", ",names))
             : string.Format(Loc.S("GroundCalcSSummary"), r.Smm, r.Hc, r.TiltX, r.TiltY, r.Options.EeRatio, r.Options.PitMargin);
         if (r.Points.Length > 0) result += Environment.NewLine + string.Format(Loc.S("GroundCalcRange"), r.Options.Method, r.Points.Length,
             r.Points.Min(p => p.C1), r.Points.Max(p => p.C1), r.Points.Min(p => p.C2), r.Points.Max(p => p.C2));

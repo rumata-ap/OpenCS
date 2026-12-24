@@ -33,6 +33,31 @@ public class EarthworksTests
             [new(0,5),new(10,5)]).Lines);
     }
 
+    [Fact]
+    public void UnionKeepsDeepestBottomAndCountsCoincidentPitsOnce()
+    {
+        var right = new Polygon2d([new(5,3),new(9,3),new(9,7),new(5,7)]);
+        Earthworks.Excavation[] pits = [new(Box,3), new(right,2), new(Box,3)];
+        var map = Earthworks.Union(Square(_ => 5), pits, 1.3);
+        Assert.Equal(24, map.Total.Area, 7);
+        Assert.Equal(64, map.Total.Cut, 7);
+        Assert.Equal(64, map.Cells.Sum(c => c.Volume.Cut), 7);
+        Assert.Equal(64, Earthworks.Union(Square(_ => 5), pits.Reverse().ToArray(), 3).Total.Cut, 7);
+        Assert.Equal(0, map.Uncovered, 7);
+    }
+
+    [Fact]
+    public void UnionSplitsCrossingSlopesAtTheirIntersection()
+    {
+        Polygon2d Rect(double x) => new([new(x,4),new(x+2,4),new(x+2,6),new(x,6)]);
+        var map = Earthworks.Union(Square(_ => 2), [new(Rect(2),0,0,1),new(Rect(6),0,0,1)], 2);
+        // При подъёме h сечение состоит из двух квадратов со стороной 2+2h.
+        // С h=1 пересечение имеет площадь (2h-2)(2h+2).
+        Assert.Equal(2*104d/3 - 16d/3, map.Total.Cut, 7);
+        Assert.Equal(60, map.Total.Area, 7);
+        Assert.Equal(map.Total.Cut-16, map.SlopeCut, 7);
+    }
+
     static SurfaceMesh Square(Func<double,double> h, bool flip = false, double x = 0)
     {
         Point2d[] p = [new(x,0), new(x+10,0), new(x+10,10), new(x,10)];

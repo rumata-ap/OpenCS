@@ -12,6 +12,7 @@
                     <ComboBoxItem Content="{DynamicResource EarthGrade}"/>
                     <ComboBoxItem Content="{DynamicResource EarthPitNatural}"/>
                     <ComboBoxItem Content="{DynamicResource EarthPitDesign}"/>
+                    <ComboBoxItem Content="{DynamicResource EarthUnion}"/>
                 </ComboBox>
             </StackPanel>
             <StackPanel Width="230" Margin="0,0,10,8">
@@ -29,7 +30,22 @@
             <Button x:Name="Compute" Content="{DynamicResource EarthRun}" Click="Run" IsDefault="True"
                     Style="{StaticResource GroundPrimaryButton}" VerticalAlignment="Bottom" Margin="0,0,0,8"/>
         </WrapPanel>
-        <WrapPanel Margin="0,0,0,8">
+        <ListBox x:Name="UnionBox" SelectionMode="Multiple" MaxHeight="96" Visibility="Collapsed"
+                 SelectionChanged="Changed" Margin="0,0,0,8">
+            <ListBox.ItemContainerStyle>
+                <Style TargetType="ListBoxItem">
+                    <Setter Property="ContentTemplate">
+                        <Setter.Value>
+                            <DataTemplate>
+                                <CheckBox Content="{Binding}" IsHitTestVisible="False" Focusable="False"
+                                          IsChecked="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}, Mode=OneWay}"/>
+                            </DataTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
+            </ListBox.ItemContainerStyle>
+        </ListBox>
+        <WrapPanel x:Name="Editor" Margin="0,0,0,8">
             <StackPanel Width="248" Margin="0,0,10,0">
                 <TextBlock Text="{DynamicResource EarthSaved}" Margin="0,0,0,4"/>
                 <ComboBox x:Name="SavedBox" Height="28" SelectionChanged="LoadPit"/>

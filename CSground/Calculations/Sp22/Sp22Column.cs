@@ -21,7 +21,12 @@ public enum SettlementModel
 public sealed record Sp22Options(int Method = 1, bool TabulatedStrength = false, double EeRatio = 5,
     double PitMargin = 0, int Grid = 11, double Step = .2, PasternakSettings? Pasternak = null,
     int? ReactionsFrom = null, SettlementModel SettlementModel = SettlementModel.Sp22,
-    SubgradeFormula BedFormula = SubgradeFormula.Pasternak);
+    SubgradeFormula BedFormula = SubgradeFormula.Pasternak)
+{
+    /// <summary>Выбранные котлованы площадки. Без выбора действует прямоугольник с отступом.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int[]? PitIds { get; init; }
+}
 
 /// <summary>Пустые C1, C2 — расчёт по слоям. Пустой E плиты — жёсткий штамп.</summary>
 public sealed record PasternakSettings(double? C1 = null, double? C2 = null, double? PlateEMPa = null,

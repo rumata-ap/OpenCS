@@ -11,6 +11,7 @@ public sealed class GroundSiteBundle
     public required GroundSite Site { get; init; }
     public List<GroundIge> Iges { get; init; } = [];
     public List<GroundBore> Bores { get; init; } = [];
+    public List<GroundPit> Pits { get; init; } = [];
     public List<GroundSection> Sections { get; init; } = [];
     public List<GroundStructure> Structures { get; init; } = [];
     public Dictionary<int, List<GroundPlanningVertex>> PlanningByStructure { get; init; } = [];
@@ -81,6 +82,7 @@ public sealed class GroundSiteBundle
             Site = site,
             Iges = db.GetGroundIges(siteId),
             Bores = db.GetGroundBores(siteId, includeLayers: true),
+            Pits = db.GetGroundPits(siteId),
             Sections = db.GetGroundSections(siteId),
             Structures = structures,
             PlanningByStructure = planning,

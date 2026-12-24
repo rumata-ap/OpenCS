@@ -43,9 +43,15 @@ public partial class EarthWindow : Window
         {
             _pits = _db.GetGroundPits(_siteId);
             SavedBox.Items.Clear();
+            UnionBox.Items.Clear();
             SavedBox.Items.Add(Loc.S("EarthNew"));
             foreach (var pit in _pits)
-                SavedBox.Items.Add($"{pit.Name} · {_structures.First(s => s.Id == pit.StructureId).Name}");
+            {
+                string label = $"{pit.Name} · {_structures.First(s => s.Id == pit.StructureId).Name}";
+                SavedBox.Items.Add(label);
+                UnionBox.Items.Add(new ListBoxItem { Tag = pit,
+                    Content = $"{label} · {pit.Bottom:G} · {Loc.S(pit.Design ? "EarthPitDesign" : "EarthPitNatural")}" });
+            }
             SavedBox.SelectedIndex = _pits.FindIndex(p => p.Id == id) + 1;
             DeleteButton.IsEnabled = SelectedId != 0;
         }
@@ -114,7 +120,11 @@ public partial class EarthWindow : Window
 
     void Changed(object sender, RoutedEventArgs e)
     {
-        if (Plot == null) return;
+        if (Plot == null || _refreshing) return;
+        bool union = ModeBox.SelectedIndex == 3;
+        Editor.Visibility = union ? Visibility.Collapsed : Visibility.Visible;
+        UnionBox.Visibility = union ? Visibility.Visible : Visibility.Collapsed;
+        LimitBox.IsEnabled = !union;
         _map = null;
         Plot.Source = null;
         Rows.ItemsSource = null;
@@ -127,10 +137,10 @@ public partial class EarthWindow : Window
             RefreshPits(0);
             NameBox.Clear();
         }
-        BottomBox.IsEnabled = NameBox.IsEnabled = MarginBox.IsEnabled = SlopeBox.IsEnabled = Pit;
+        BottomBox.IsEnabled = NameBox.IsEnabled = MarginBox.IsEnabled = SlopeBox.IsEnabled = Pit && !union;
         DepthColumn.Visibility = Pit ? Visibility.Visible : Visibility.Collapsed;
         FillLabel.Visibility = FillColumn.Visibility = Pit ? Visibility.Collapsed : Visibility.Visible;
-        Hint.Text = Loc.S(Pit ? "EarthPitHint" : LimitBox.SelectedIndex > 0 ? "EarthLimitHint" : "EarthSiteHint");
+        Hint.Text = Loc.S(union ? "EarthUnionHint" : Pit ? "EarthPitHint" : LimitBox.SelectedIndex > 0 ? "EarthLimitHint" : "EarthSiteHint");
     }
 
     static double Number(TextBox input) => double.TryParse(input.Text.Replace(',', '.'),
@@ -142,21 +152,27 @@ public partial class EarthWindow : Window
         double step = Number(StepBox), bottom = Number(BottomBox);
         int mode = ModeBox.SelectedIndex;
         double margin = Number(MarginBox), slope = Number(SlopeBox);
-        if (Pit && (!(margin >= 0 && slope >= 0) || !double.IsFinite(margin) || !double.IsFinite(slope)))
+        bool union = mode == 3;
+        var selected = UnionBox.SelectedItems.Cast<ListBoxItem>().Select(item => (GroundPit)item.Tag).OrderBy(p => p.Id).ToArray();
+        if (union && (selected.Length < 2 || selected.Any(p => p.Design != selected[0].Design)))
+        { Summary.Text = Loc.S("EarthUnionHint"); return; }
+        if (Pit && !union && (!(margin >= 0 && slope >= 0) || !double.IsFinite(margin) || !double.IsFinite(slope)))
         { Summary.Text = Loc.S("EarthBadSlope"); return; }
         if (!(step > 0 && double.IsFinite(step))) { Summary.Text = Loc.S("EarthBadStep"); return; }
         try
         {
-            _limit = LimitBox.SelectedIndex > 0 ? StructureVertex.Boundary(StructureVertex.Combine(
+            _limit = !union && LimitBox.SelectedIndex > 0 ? StructureVertex.Boundary(StructureVertex.Combine(
                 _db.GetGroundPlanningVertices(_structures[LimitBox.SelectedIndex-1].Id))) : null;
-            if ((Pit || LimitBox.SelectedIndex > 0) && _limit == null)
+            if (!union && (Pit || LimitBox.SelectedIndex > 0) && _limit == null)
             { Summary.Text = Loc.S("EarthBadLimit"); return; }
-            if (Pit && !double.IsFinite(bottom)) { Summary.Text = Loc.S("EarthBadBottom"); return; }
+            if (Pit && !union && !double.IsFinite(bottom)) { Summary.Text = Loc.S("EarthBadBottom"); return; }
             Inputs.IsEnabled = false;
             Summary.Text = Loc.S("EarthBusy");
-            var others = _pits.Where(p => Pit && p.Id != SelectedId)
+            var others = _pits.Where(p => union ? selected.Contains(p) : Pit && p.Id != SelectedId)
                 .Select(p => (Pit:p, Boundary:StructureVertex.Boundary(StructureVertex.Combine(
                     _db.GetGroundPlanningVertices(p.StructureId))))).ToArray();
+            if (union && others.Any(o => o.Boundary == null)) { Summary.Text = Loc.S("EarthBadLimit"); return; }
+            if (union) mode = selected[0].Design ? 2 : 1;
             var natural = mode == 2 && !others.Any(o => !o.Pit.Design) ? null : _db.GetSurvey(_siteId, false);
             var design = mode == 1 && !others.Any(o => o.Pit.Design) ? null : _db.GetSurvey(_siteId, true);
             var overlaps = new List<string>();
@@ -168,6 +184,8 @@ public partial class EarthWindow : Window
                 if (mode == 0) return a == null || b == null ? null : Earthworks.Grade(a,b,step,_limit);
                 var source = mode == 1 ? a : b;
                 if (source == null) return null;
+                if (union) return Earthworks.Union(source, others.Select(o => new Earthworks.Excavation(
+                    o.Boundary!, o.Pit.Bottom, o.Pit.Margin, o.Pit.Slope)).ToArray(), step);
                 var map = Earthworks.Pit(source,_limit!,bottom,step,margin,slope);
                 foreach (var (pit,boundary) in others)
                 {
@@ -189,7 +207,7 @@ public partial class EarthWindow : Window
                 v.Area,_map.Uncovered,v.Cut,v.Fill,v.Balance);
             if (Pit)
             {
-                SaveButton.IsEnabled = true;
+                SaveButton.IsEnabled = !union;
                 Summary.Text += " " + string.Format(Loc.S("EarthSlopeVolume"),_map.SlopeCut);
                 if (_map.IncompleteSlopes) Hint.Text += " " + Loc.S("EarthPartial");
                 if (overlaps.Count > 0) Hint.Text += " " + string.Format(Loc.S("EarthOverlap"),string.Join(", ",overlaps));
@@ -292,9 +310,20 @@ public partial class EarthWindow : Window
             {
                 Polygon(boundary.Outer,null,outline);
                 foreach (var hole in boundary.Holes) Polygon(hole,null,outline);
-                var crest = new Pen(Brushes.MediumVioletRed,2);
-                foreach (var (a,b) in map.Crest) dc.DrawLine(crest,Screen(a),Screen(b));
             }
+            foreach (var level in map.FloorGroups)
+            {
+                var geometry = new StreamGeometry { FillRule = FillRule.EvenOdd };
+                using (var ctx = geometry.Open())
+                    foreach (var ring in level)
+                    {
+                        ctx.BeginFigure(Screen(ring[0]),true,true);
+                        for (int i=1;i<ring.Length;i++) ctx.LineTo(Screen(ring[i]),true,false);
+                    }
+                dc.DrawGeometry(null,outline,geometry.GetOutlinedPathGeometry());
+            }
+            var crest = new Pen(Brushes.MediumVioletRed,2);
+            foreach (var (a,b) in map.Crest) dc.DrawLine(crest,Screen(a),Screen(b));
             if (Rows.SelectedItem is EarthCell selected)
             {
                 var p = Screen(new(selected.X,selected.Y+step));

@@ -21,6 +21,8 @@ public sealed record EarthMap(EarthVolume Total, double Uncovered, double Step,
     IReadOnlyDictionary<Vec2d, double> Marks)
 {
     public Polygon2d? Floor { get; init; }
+    /// <summary>Открытые части объединённого дна, сгруппированные по отметкам.</summary>
+    public Vec2d[][][] FloorGroups { get; init; } = [];
     public List<(Vec2d A, Vec2d B)> Crest { get; init; } = [];
     public double MaxDepth { get; init; }
     public IReadOnlyList<EarthPatch> DepthBands { get; init; } = [];
@@ -204,7 +206,90 @@ public static class Earthworks
         }
     }
 
-    static EarthMap Calculate(SurfaceMesh source, SurfaceMesh? target, Polygon2d? limit, double bottom, double step, double slope = 0, bool footprintOnly = false)
+    public sealed record Excavation(Polygon2d Boundary, double Bottom, double Margin = 0, double Slope = 0);
+    sealed record Plane(Vec2d[] Ring, int Owner, Func<Vec2d,double> Level, bool Side);
+
+    static List<Vec2d[]> Pieces(Polygon2d polygon)
+    {
+        var pieces = PolygonOps2d.IsConvex(polygon.Outer)
+            ? new List<Vec2d[]> { polygon.Outer } : PolygonOps2d.TriangulateEarClip(polygon.Outer);
+        foreach (var hole in polygon.Holes)
+            pieces = pieces.SelectMany(p => PolygonClip2d.SubtractFromConvex(p, hole, MinArea)).ToList();
+        return pieces;
+    }
+
+    // На каждой грани вырезаем участки, где другая грань ниже. При совпадении
+    // плоскостей приоритет имеет первый вариант. Линия равенства разрезает оба откоса.
+    static Plane[] Envelope(List<Plane> planes)
+    {
+        var index = new SpatialIndex2d<Plane>();
+        foreach (var f in planes) index.Insert(Bounds2d.FromPoints(f.Ring), f);
+        index.Build();
+        var result = new List<Plane>[planes.Count];
+        Parallel.For(0, planes.Count, i =>
+        {
+            var f = planes[i];
+            List<Vec2d[]> pieces = [f.Ring];
+            foreach (var g in index.Query(Bounds2d.FromPoints(f.Ring)))
+            {
+                if (f.Owner == g.Owner) continue;
+                var overlap = PolygonClip2d.ClipRingByConvex(f.Ring, g.Ring);
+                if (Math.Abs(PolygonOps2d.SignedArea(overlap)) <= MinArea) continue;
+                double Difference(Vec2d p) => f.Level(p) - g.Level(p);
+                if (overlap.All(p => Math.Abs(Difference(p)) < 1e-9))
+                {
+                    if (f.Owner < g.Owner) continue;
+                }
+                else overlap = Split(overlap, Difference, 1);
+                if (Math.Abs(PolygonOps2d.SignedArea(overlap)) <= MinArea) continue;
+                pieces = pieces.SelectMany(r => PolygonClip2d.SubtractFromConvex(r, overlap, MinArea)).ToList();
+                if (pieces.Count == 0) break;
+            }
+            result[i] = pieces.Select(r => f with { Ring = r }).ToList();
+        });
+        return result.SelectMany(x => x).ToArray();
+    }
+
+    static List<Plane> Planes(IReadOnlyList<Excavation> pits, SurfaceMesh? source)
+    {
+        if (pits.Count == 0) throw new ArgumentException(nameof(pits));
+        var planes = new List<Plane>();
+        for (int i = 0; i < pits.Count; i++)
+        {
+            var pit = pits[i];
+            if (!double.IsFinite(pit.Bottom)) throw new ArgumentException(nameof(pits));
+            var floor = Floor(pit.Boundary, pit.Margin, pit.Slope);
+            foreach (var piece in Pieces(floor))
+                planes.Add(new(piece, i, _ => pit.Bottom, false));
+            if (source == null) continue;
+            foreach (var face in Faces(floor, Reach(source, pit.Bottom, pit.Slope)))
+                planes.Add(new(face.Ring, i, p => pit.Bottom + face.Normal.Dot(p-face.Origin)/pit.Slope, true));
+        }
+        return planes;
+    }
+
+    /// <summary>Непересекающиеся выпуклые части объединённого дна с учётом дворов.</summary>
+    public static Vec2d[][] FloorUnion(IReadOnlyList<Excavation> pits) =>
+        Envelope(Planes(pits, null)).Select(p => p.Ring).ToArray();
+
+    /// <summary>Суммарная выемка от одной поверхности до нижней из действующих граней.</summary>
+    public static EarthMap Union(SurfaceMesh source, IReadOnlyList<Excavation> pits, double step)
+    {
+        var planes = Planes(pits, source);
+        var lower = Envelope(planes);
+        var floors = Envelope(planes.Where(p => !p.Side).ToList());
+        var map = Calculate(source, null, null, 0, step, merged: lower);
+        // Более глубокий откос может пройти через чужое дно. Покрытие дна проверяем независимо.
+        var coverage = Calculate(source, null, null, 0, step, footprintOnly: true, merged: floors);
+        return map with
+        {
+            Uncovered = coverage.Uncovered,
+            FloorGroups = lower.Where(f => !f.Side).GroupBy(f => pits[f.Owner].Bottom)
+                .Select(g => g.Select(f => f.Ring).ToArray()).ToArray()
+        };
+    }
+
+    static EarthMap Calculate(SurfaceMesh source, SurfaceMesh? target, Polygon2d? limit, double bottom, double step, double slope = 0, bool footprintOnly = false, Plane[]? merged = null)
     {
         if (!(step > 0 && double.IsFinite(step))) throw new ArgumentOutOfRangeException(nameof(step));
         if (!double.IsFinite(bottom)) throw new ArgumentOutOfRangeException(nameof(bottom));
@@ -237,6 +322,17 @@ public static class Earthworks
                 envelope += Math.Abs(PolygonOps2d.SignedArea(face.Ring));
             }
         faces.Build();
+        var unionIndex = new SpatialIndex2d<Plane>();
+        double floorArea = 0;
+        if (merged != null)
+            foreach (var plane in merged)
+            {
+                unionIndex.Insert(Bounds2d.FromPoints(plane.Ring), plane);
+                double area = Math.Abs(PolygonOps2d.SignedArea(plane.Ring));
+                if (plane.Side) envelope += area;
+                else floorArea += area;
+            }
+        unionIndex.Build();
         var sides = new List<(Vec2d[] Ring, Func<Vec2d,double> Height)>[source.Triangles.Count];
         var parts = new List<(Vec2d[] Ring, Func<Vec2d,double> Height)>[source.Triangles.Count];
         Parallel.For(0, parts.Length, i =>
@@ -246,6 +342,21 @@ public static class Earthworks
             var bounds = Bounds2d.FromPoints(ring);
             var list = parts[i] = [];
             var side = sides[i] = [];
+            if (merged != null)
+            {
+                foreach (var plane in unionIndex.Query(bounds))
+                {
+                    var piece = PolygonClip2d.ClipRingByConvex(ring,plane.Ring);
+                    if (piece.Length < 3) continue;
+                    double Depth(Vec2d p)
+                    {
+                        double h = plane.Level(p) - Z(a,p);
+                        return Math.Abs(h) < 1e-9 ? 0 : h;
+                    }
+                    (plane.Side ? side : list).Add((piece,Depth));
+                }
+                return;
+            }
             if (reach > 0)
                 foreach (var face in faces.Query(bounds))
                 {
@@ -332,7 +443,7 @@ public static class Earthworks
         }
 
         // Для площадки без границы работ непокрытая часть — симметрическая разность сеток.
-        double missing = limit != null ? limit.Area - baseArea : Area(source) + Area(target!) - 2 * total.Area;
+        double missing = merged != null ? floorArea - baseArea : limit != null ? limit.Area - baseArea : Area(source) + Area(target!) - 2 * total.Area;
         return new(total, Math.Max(0, missing), step,
             cells.OrderByDescending(c => c.Key.Y).ThenBy(c => c.Key.X)
                 .Select(c => new EarthCell(c.Key.X,c.Key.Y,c.Value)).ToArray(), patches, marks)
@@ -370,7 +481,7 @@ public static class Earthworks
                 if (cells.Count > 250000) throw new ArgumentOutOfRangeException(nameof(step));
                 foreach (var node in square)
                     if (clipped.Any(p => p.DistanceSquaredTo(node) < 1e-16))
-                        marks[node] = sign == 0 ? 0 : height(node);
+                        marks[node] = merged == null ? (sign == 0 ? 0 : height(node)) : Math.Min(marks.GetValueOrDefault(node), height(node));
             }
         }
     }
