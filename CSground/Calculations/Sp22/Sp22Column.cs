@@ -1,11 +1,21 @@
 using CSground.Calculations.Subgrade;
 using CSground.Domain;
 using CSground.Interpolation;
+using CSground.Geometry;
 
 namespace CSground.Calculations.Sp22;
 
+/// <summary>Параметры слоя, требующие проверки на расчётной вертикали. Отметки в метрах.</summary>
+public sealed record SoilInputIssue(string Foundation, Point2d Point, int IgeId, string Layer,
+    double Top, double Bottom, string[] Properties);
+
 public sealed class GroundInputException(string key) : Exception(key)
 {
+    internal VirtualLayer? FailedLayer { get; init; }
+    internal bool BoundaryOnly { get; init; }
+    internal string? FailedProperty { get; init; }
+    public IReadOnlyList<SoilInputIssue> SoilIssues { get; internal set; } = [];
+
     public ValidationIssue Issue { get; } = new(ValidationSeverity.Error, key, key);
 }
 
@@ -61,8 +71,57 @@ public sealed class Sp22Column(VirtualBorehole bore, double fl, double dl, doubl
     VirtualLayer Layer(double elevation) => bore.Layers.FirstOrDefault(l => l.AbsTop + 1e-7 >= elevation && l.AbsBot + 1e-8 < elevation)
         ?? throw new GroundInputException("GroundCalcDepth");
 
-    static double Read(VirtualLayer l, string key) =>
-        l.Props.TryGetValue(key, out var v) && double.IsFinite(v) ? v : throw new GroundInputException("GroundCalcSoil");
+    static GroundInputException Invalid(VirtualLayer layer, string key, bool boundaryOnly = false) =>
+        new("GroundCalcSoil") { FailedLayer = layer, FailedProperty = key, BoundaryOnly = boundaryOnly };
+
+    static double HalfDepth(double width) => width < 10 ? width / 2 : 4 + .1 * width;
+
+    // Неизвестную Hc не подменяем глубиной скважины. За минимумом проверяем только
+    // слой, до которого действительно дошёл расчёт, включая проверку E на границе.
+    internal IEnumerable<SoilInputIssue> Diagnose(GroundFoundation foundation, Point2d point,
+        double width, int? soil, GroundInputException? error)
+    {
+        bool resistance = soil.HasValue;
+        double h = resistance ? HalfDepth(width) : Math.Min(10, HalfDepth(width));
+        var baseLayer = bore.Layers.FirstOrDefault(l => l.AbsTop >= fl && l.AbsBot < fl);
+        foreach (var layer in bore.Layers)
+        {
+            bool above = layer.AbsTop > fl + 1e-8 && layer.AbsBot < (resistance ? dl : nl) - 1e-8;
+            bool below = layer.AbsTop > fl - h + 1e-8 && layer.AbsBot < fl - 1e-8;
+            bool failed = layer == error?.FailedLayer;
+            if (failed && error?.BoundaryOnly == false && layer.AbsBot < fl - 1e-8) below = true;
+            if (!above && !below && !failed) continue;
+            bool rock = below && !resistance && options.SettlementModel == SettlementModel.FedorovskyBezvolev &&
+                layer.AbsTop < fl - 1e-8 && layer.Props.GetValueOrDefault("E") > 100;
+            var keys = new List<string>();
+            void Require(string key)
+            {
+                if (!layer.Props.TryGetValue(key, out double value) || !double.IsFinite(value) ||
+                    value < 0 || (key is "RoII" or "E" && value == 0) || (key == "Nu" && value >= .5))
+                    keys.Add(key);
+            }
+            if (above || (below && !rock)) Require("RoII");
+            if (below && resistance)
+            {
+                if (layer == baseLayer && soil is < 1 or > 8) keys.Add("GroundTypeIdx");
+                Require("FiII");
+                Require("CII");
+            }
+            else if (below)
+            {
+                Require("E");
+                Require("Nu");
+            }
+            if (failed && error?.FailedProperty is { } key && !keys.Contains(key)) keys.Add(key);
+            if (keys.Count > 0)
+                yield return new(string.IsNullOrWhiteSpace(foundation.Name) ? $"#{foundation.Id}" : foundation.Name,
+                    point, layer.IgeId, layer.Name, layer.AbsTop, layer.AbsBot, keys.ToArray());
+            if (rock) yield break;
+        }
+    }
+
+    static double Read(VirtualLayer l, string key, bool boundaryOnly = false) =>
+        l.Props.TryGetValue(key, out var v) && double.IsFinite(v) ? v : throw Invalid(l, key, boundaryOnly);
 
     double Integral(double top, double bottom, string key)
     {
@@ -73,7 +132,7 @@ public sealed class Sp22Column(VirtualBorehole bore, double fl, double dl, doubl
             var l = Layer(top);
             double end = Math.Max(bottom, l.AbsBot);
             double value = Read(l, key);
-            if (value < 0 || key == "RoII" && value == 0) throw new GroundInputException("GroundCalcSoil");
+            if (value < 0 || key == "RoII" && value == 0) throw Invalid(l, key);
             sum += value * (top - end);
             top = end;
         }
@@ -91,7 +150,7 @@ public sealed class Sp22Column(VirtualBorehole bore, double fl, double dl, doubl
     public Resistance Check(GroundFoundation f, GroundStructure structure, double width, int soil,
         double p, double min, double edge, double max, bool lift)
     {
-        double depth = dl - fl, h = width < 10 ? width / 2 : 4 + .1 * width;
+        double depth = dl - fl, h = HalfDepth(width);
         if (depth < 0 || soil is < 1 or > 8) throw new GroundInputException("GroundCalcSoil");
         double below = Weight(fl, fl - h) / h, above = depth > 0 ? Weight(dl, fl) / depth : below;
         double phi = Integral(fl, fl - h, "FiII") / h, c = Integral(fl, fl - h, "CII") / h;
@@ -124,7 +183,7 @@ public sealed class Sp22Column(VirtualBorehole bore, double fl, double dl, doubl
         if (!(width > 0 && options.Step > 0 && options.EeRatio > 0 && nl >= fl && dl >= fl))
             throw new GroundInputException("GroundCalcGeometry");
         bool fbModel = options.SettlementModel == SettlementModel.FedorovskyBezvolev;
-        double minimum = Math.Min(10, width <= 10 ? width / 2 : 4 + .1 * width);
+        double minimum = Math.Min(10, HalfDepth(width));
         double removed = Weight(Math.Min(dl, nl), fl);
         double z = 0, prevP = stress(0), prevY = pit(0) * removed, prevG = Weight(nl, fl);
         captureBase?.Invoke(new(fl, prevG, prevP, prevY));
@@ -136,7 +195,7 @@ public sealed class Sp22Column(VirtualBorehole bore, double fl, double dl, doubl
             var l = Layer(fl - z);
             double eMpa = Read(l, "E");
             double e = eMpa * 1000, nu = Read(l, "Nu");
-            if (e <= 0 || nu < 0 || nu >= .5) throw new GroundInputException("GroundCalcSoil");
+            if (e <= 0 || nu < 0 || nu >= .5) throw Invalid(l, e <= 0 ? "E" : "Nu");
             // В модели Федоровского–Безволева (с. 279) сжимаемая толща ограничивается кровлей скалы (E > 100 МПа).
             if (fbModel && eMpa > 100 && rows.Count > 0) return rows;
 
@@ -180,7 +239,7 @@ public sealed class Sp22Column(VirtualBorehole bore, double fl, double dl, doubl
                 if (weakBottom == null)
                 {
                     var atLimit = bottom - end < 1e-8 ? Layer(fl - end) : l;
-                    if (Read(atLimit, "E") <= 7) weakBottom = fl - atLimit.AbsBot;
+                    if (Read(atLimit, "E", boundaryOnly: true) <= 7) weakBottom = fl - atLimit.AbsBot;
                 }
                 stop = weakBottom == null || end >= weakBottom || sp <= .2 * g;
             }

@@ -10313,6 +10313,15 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="GroundCalcUsage">Specify --target ID and --kind sp22_r_p, sp22_settlement, subgrade_field or pasternak.</system:String>
     <system:String x:Key="GroundCalcGeometry">Check dimensions, levels, basement, L/H, method (1–2), grid (2–201) and pit settings.</system:String>
     <system:String x:Key="GroundCalcLoad">Check site loads. A loaded shallow foundation with a single base elevation is required.</system:String>
+    <system:String x:Key="GroundSoilReview">{0} · Check missing or invalid soil properties</system:String>
+    <system:String x:Key="GroundSoilPoint">X = {0:F3} m, Y = {1:F3} m</system:String>
+    <system:String x:Key="GroundSoilInterval">{0} ({1:F3} … {2:F3} m) — {3}</system:String>
+    <system:String x:Key="GroundSoilPropRoII">unit weight γII</system:String>
+    <system:String x:Key="GroundSoilPropFiII">friction angle φII</system:String>
+    <system:String x:Key="GroundSoilPropCII">cohesion cII</system:String>
+    <system:String x:Key="GroundSoilPropNu">Poisson’s ratio ν</system:String>
+    <system:String x:Key="GroundSoilPropE">deformation modulus E</system:String>
+    <system:String x:Key="GroundSoilPropGroundTypeIdx">soil type per Table 5.4</system:String>
     <system:String x:Key="GroundCalcSoil">Check soil properties and the soil type below the base per Table 5.4 for R.</system:String>
     <system:String x:Key="GroundCalcDepth">The soil profile has gaps or does not cover the required depth. Check levels and boreholes.</system:String>
     <system:String x:Key="GroundCalcSettlement">Subgrade analysis requires positive settlement and nonnegative pressure. Check excavation and loads.</system:String>

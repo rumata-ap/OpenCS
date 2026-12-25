@@ -10313,6 +10313,15 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="GroundCalcUsage">Укажите --target ID и --kind sp22_r_p, sp22_settlement, subgrade_field или pasternak.</system:String>
     <system:String x:Key="GroundCalcGeometry">Проверьте размеры, отметки, подвал, L/H, метод (1–2), сетку (2–201) и параметры котлована.</system:String>
     <system:String x:Key="GroundCalcLoad">Проверьте поле нагрузок площадки. Требуется загруженный фундамент мелкого заложения с единой отметкой подошвы.</system:String>
+    <system:String x:Key="GroundSoilReview">{0} · Проверьте незаданные или некорректные свойства грунта</system:String>
+    <system:String x:Key="GroundSoilPoint">X = {0:F3} м, Y = {1:F3} м</system:String>
+    <system:String x:Key="GroundSoilInterval">{0} ({1:F3} … {2:F3} м) — {3}</system:String>
+    <system:String x:Key="GroundSoilPropRoII">удельный вес γII</system:String>
+    <system:String x:Key="GroundSoilPropFiII">угол трения φII</system:String>
+    <system:String x:Key="GroundSoilPropCII">сцепление cII</system:String>
+    <system:String x:Key="GroundSoilPropNu">коэффициент Пуассона ν</system:String>
+    <system:String x:Key="GroundSoilPropE">модуль деформации E</system:String>
+    <system:String x:Key="GroundSoilPropGroundTypeIdx">тип грунта по таблице 5.4</system:String>
     <system:String x:Key="GroundCalcSoil">Проверьте свойства слоёв и тип ИГЭ под подошвой по таблице 5.4 для расчёта R.</system:String>
     <system:String x:Key="GroundCalcDepth">Геологическая колонка не покрывает расчётную глубину или содержит разрыв. Проверьте отметки и скважины.</system:String>
     <system:String x:Key="GroundCalcSettlement">Для определения постели требуется положительная осадка и неотрицательное давление. Проверьте котлован и нагрузки.</system:String>

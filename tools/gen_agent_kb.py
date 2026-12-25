@@ -216,6 +216,8 @@ EXCLUDE_DIRS = {"bin", "obj", "artifacts", ".git", "tmp"}
 
 
 def _clean(p):
+    if ".worktrees" in p.relative_to(ROOT).parts:
+        return False
     parts = {x.lower() for x in p.parts}
     return not (parts & EXCLUDE_DIRS) and "_docs-publish" not in p.as_posix() \
         and "spikes" not in {x.lower() for x in p.parts}

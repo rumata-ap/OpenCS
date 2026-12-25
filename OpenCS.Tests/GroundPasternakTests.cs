@@ -310,6 +310,32 @@ public class GroundPasternakTests
         Assert.Equal("GroundCalcOverturning", ex.Issue.MessageKey);
     }
 
+    [Theory]
+    [InlineData(GroundCalcKind.Sp22Settlement, 5)]
+    [InlineData(GroundCalcKind.Sp22RP, 1)]
+    public void MissingSoil_ReportsOnlyPropertiesUsedByCalculation(GroundCalcKind kind, int count)
+    {
+        var f = Square();
+        f.Name = "F-7";
+        var b = MakeBundle([f], new() { [1] = [new() { N = 900, InFoot = true }] });
+        var soil = b.Iges.Single();
+        soil.Code = "S-12";
+        soil.GroundTypeIdx = 0;
+        soil.RoII = soil.E = soil.Nu = soil.CII = null;
+        var error = Assert.Throws<GroundInputException>(() => GroundCalculationService.Calculate(b, 1, kind, new()));
+        Assert.Equal("GroundCalcSoil", error.Message);
+        Assert.Equal(count, error.SoilIssues.Select(i => i.Point).Distinct().Count());
+        Assert.All(error.SoilIssues, i =>
+        {
+            Assert.Equal("F-7", i.Foundation);
+            Assert.Contains("S-12", i.Layer);
+            Assert.True(i.Top > i.Bottom);
+        });
+        var keys = error.SoilIssues.SelectMany(i => i.Properties).ToHashSet();
+        Assert.True(keys.SetEquals(kind == GroundCalcKind.Sp22RP
+            ? ["RoII", "CII", "GroundTypeIdx"] : ["RoII", "E", "Nu"]));
+    }
+
     static GroundSiteBundle MakeBundle(List<GroundFoundation> foundations,
         Dictionary<int, List<GroundFoundationLoad>> loads, double eMpa = 20, double depth = 50)
     {

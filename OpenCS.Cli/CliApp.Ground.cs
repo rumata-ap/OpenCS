@@ -195,7 +195,7 @@ sealed partial class CliApp
             if(call.Json) CliOutput.WriteJson(call.Out,new {result.Id,result.TargetId,Kind=code,Report=report});
             else call.Out.WriteLine(GroundCalculationService.Summary(report));
         }
-        catch(GroundInputException ex) { throw new CliException(CliExitCode.Usage,Loc.S(ex.Issue.MessageKey)); }
+        catch(GroundInputException ex) { throw new CliException(CliExitCode.Usage,GroundCalculationService.FormatError(ex)); }
     });
 
     static GroundSite RequireGroundSite(DatabaseService db, string? siteRef)

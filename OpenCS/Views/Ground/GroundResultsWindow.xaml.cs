@@ -270,7 +270,7 @@ public partial class GroundResultsWindow : Window
         }
         catch (Exception ex)
         {
-            message = (isB ? "B · " : "A · ") + (ex is GroundInputException ? Loc.S(ex.Message) : S("ProfileError"));
+            message = (isB ? "B · " : "A · ") + (ex is GroundInputException input ? GroundCalculationService.FormatError(input) : S("ProfileError"));
         }
         RefreshDepth();
     }

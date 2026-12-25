@@ -66,6 +66,46 @@ public class Sp22Tests
         Assert.Equal(expected, rows[^1].Z, 5);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Probe_MissingPropertiesRespectReachedLayers(bool failAbove)
+    {
+        var f = new GroundFoundation { Id = 1, Fl = 0, B = 2, L = 2, X = 0, Y = 0 };
+        var site = SiteLoadFieldBuilder.BuildSite(new(), [new() { Id = 1 }],
+            new Dictionary<int, List<GroundFoundation>> { [1] = [f] },
+            new Dictionary<int, List<GroundFoundationLoad>> { [1] = [new() { N = 900, InFoot = true }] },
+            new Dictionary<int, List<GroundPile>>());
+        var upper = Soil(2, 0);
+        upper.Props.Remove("E");
+        if (failAbove) upper.Props.Remove("RoII");
+        var deep = Soil(-1.1, -8);
+        deep.Props.Remove("E");
+        deep.Props.Remove("Nu");
+        var error = Assert.Throws<GroundInputException>(() => ShallowCalculation.Probe(f, site,
+            (_, _) => new() { ZTop = 2, Layers = [upper, Soil(0, -1.1), deep] }, [], new(), new(.2, .3)));
+        var issue = Assert.Single(error.SoilIssues);
+        Assert.Equal(new Point2d(.2, .3), issue.Point);
+        Assert.Equal(failAbove ? 2 : -1.1, issue.Top);
+        Assert.Equal(failAbove ? new[] { "RoII" } : ["E", "Nu"], issue.Properties);
+    }
+
+    [Fact]
+    public void Settlement_LongFoundationChecksTiltGrid()
+    {
+        var f = new GroundFoundation { Id = 1, Fl = 0, B = 2, L = 22, X = 0, Y = 0 };
+        var site = SiteLoadFieldBuilder.BuildSite(new(), [new() { Id = 1 }],
+            new Dictionary<int, List<GroundFoundation>> { [1] = [f] },
+            new Dictionary<int, List<GroundFoundationLoad>> { [1] = [new() { N = 900, InFoot = true }] },
+            new Dictionary<int, List<GroundPile>>());
+        var soil = Soil(2, -15);
+        soil.Props.Remove("Nu");
+        var error = Assert.Throws<GroundInputException>(() => ShallowCalculation.Run(
+            GroundCalcKind.Sp22Settlement, f, new(), site, [], (_, _) => new() { ZTop = 2, Layers = [soil] }, [], new()));
+        Assert.Equal(81, error.SoilIssues.Count);
+        Assert.Equal(81, error.SoilIssues.Select(i => i.Point).Distinct().Count());
+    }
+
     [Fact]
     public void UnexploredDepth_Blocks()
     {

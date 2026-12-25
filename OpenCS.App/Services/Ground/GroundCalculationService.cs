@@ -14,6 +14,28 @@ namespace OpenCS.Services.Ground;
 
 public static class GroundCalculationService
 {
+    /// <summary>Формирует общее для интерфейса и CLI сообщение с группировкой одинаковых разрезов.</summary>
+    public static string FormatError(GroundInputException error)
+    {
+        if (error.SoilIssues.Count == 0) return Loc.S(error.Issue.MessageKey);
+        string Layer(SoilInputIssue i) => string.Format(Loc.S("GroundSoilInterval"),
+            string.IsNullOrWhiteSpace(i.Layer) ? $"#{i.IgeId}" : i.Layer, i.Top, i.Bottom,
+            string.Join(", ", i.Properties.Select(k => Loc.S("GroundSoilProp" + k))));
+        var lines = new List<string>
+        {
+            string.Format(Loc.S("GroundSoilReview"), error.SoilIssues[0].Foundation)
+        };
+        var points = error.SoilIssues.GroupBy(i => i.Point);
+        foreach (var group in points.GroupBy(p => string.Join(Environment.NewLine, p.Select(Layer))))
+        {
+            lines.Add(group.Key);
+            // Центр и средняя точка сетки могут отличаться в последних разрядах координат.
+            lines.Add(string.Join(" · ", group.Select(p =>
+                string.Format(Loc.S("GroundSoilPoint"), p.Key.X, p.Key.Y)).Distinct()));
+        }
+        return string.Join(Environment.NewLine, lines);
+    }
+
     public static string Snapshot(GroundSiteBundle b, Sp22Options options)
     {
         var data = JsonSerializer.SerializeToUtf8Bytes(new

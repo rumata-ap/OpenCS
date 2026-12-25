@@ -319,7 +319,10 @@
                      <TextBlock Text="{DynamicResource GroundCalcRelax}" VerticalAlignment="Center"/><TextBox x:Name="RelaxBox" Width="42" Text="0.6" Margin="4,0,0,0"/>
                   </WrapPanel>
                </StackPanel>
-               <TextBlock x:Name="CalcMessage" TextWrapping="Wrap" Margin="4" Foreground="DarkOrange"/>
+               <TextBox x:Name="CalcMessage" TextWrapping="Wrap" Margin="4" Foreground="DarkOrange"
+                        IsReadOnly="True" Style="{x:Null}" Height="Auto" MaxHeight="160"
+                        TextAlignment="Left" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto"
+                        Background="Transparent" BorderThickness="0" Padding="0"/>
             </StackPanel>
             <DataGrid DockPanel.Dock="Top" Height="98" x:Name="CalcsGrid" SelectionMode="Single" SelectionChanged="CalcSelected" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False">
                <DataGrid.Columns>

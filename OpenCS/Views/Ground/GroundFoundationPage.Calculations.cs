@@ -113,7 +113,7 @@ public partial class GroundFoundationPage
             CalcsGrid.ScrollIntoView(CalcsGrid.SelectedItem);
             _vm.RefreshGroundTree();
         }
-        catch (GroundInputException ex) { CalcMessage.Text = Loc.S(ex.Issue.MessageKey); }
+        catch (GroundInputException ex) { CalcMessage.Text = GroundCalculationService.FormatError(ex); }
         catch (Exception ex) { CalcMessage.Text = ex.Message; }
         finally { RunGroundCalc.IsEnabled = true; FromReactions.IsEnabled = true; }
     }

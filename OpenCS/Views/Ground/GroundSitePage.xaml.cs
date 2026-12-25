@@ -498,7 +498,7 @@ public partial class GroundSitePage : UserControl
         catch (GroundInputException ex)
         {
             SitePasternakStatusText.Foreground = System.Windows.Media.Brushes.DarkOrange;
-            SitePasternakStatusText.Text = Loc.S(ex.Issue.MessageKey);
+            SitePasternakStatusText.Text = GroundCalculationService.FormatError(ex);
         }
         catch (Exception ex)
         {

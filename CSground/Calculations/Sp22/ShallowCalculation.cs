@@ -137,8 +137,18 @@ public static class ShallowCalculation
                 edge = new[] { Global(a / 2, 0), Global(-a / 2, 0), Global(0, b / 2), Global(0, -b / 2) }
                     .Max(t => patch.EvaluatePressureAt(t.X, t.Y));
             }
-            var r = Column(center, true).Check(f, structure, width, soil, s.AvgPressureQ, s.MinPressureQ,
-                edge, s.MaxPressureQ, s.HasPartialLiftOff);
+            var column = Column(center, true);
+            Resistance r;
+            try
+            {
+                r = column.Check(f, structure, width, soil, s.AvgPressureQ, s.MinPressureQ,
+                    edge, s.MaxPressureQ, s.HasPartialLiftOff);
+            }
+            catch (GroundInputException ex) when (ex.Message == "GroundCalcSoil")
+            {
+                ex.SoilIssues = column.Diagnose(f, center, width, soil, ex).ToArray();
+                throw;
+            }
             return (new(options, r, [], 0, 0, null, null, [], warnings.ToArray()), null);
         }
 
@@ -174,6 +184,19 @@ public static class ShallowCalculation
         double pa = a / 2 + options.PitMargin, pb = b / 2 + options.PitMargin;
         Point2d[] pit = [Global(-pa, -pb), Global(pa, -pb), Global(pa, pb), Global(-pa, pb)];
         bool regular = rect && field.Patches.Count == 1 && !s.HasPartialLiftOff;
+        bool rectangularTilt = rect && length / width <= 10;
+        IEnumerable<Point2d> TiltGrid()
+        {
+            for (int i = 0; i < 9; i++)
+                for (int j = 0; j < 9; j++)
+                {
+                    var t = Global(u0 + a * (i + .5) / 9, v0 + b * (j + .5) / 9);
+                    if (BoussinesqStressField.Integral(ring, t.X, t.Y, 0) > .5 &&
+                        !holes.Any(h => BoussinesqStressField.Integral(h, t.X, t.Y, 0) > .5))
+                        yield return t;
+                }
+        }
+
         List<StressRow> Vertical(Point2d t, bool uniform = false, VirtualBorehole? sample = null,
             Action<BaseStress>? captureBase = null)
         {
@@ -197,7 +220,30 @@ public static class ShallowCalculation
                     : own.At(t.X, t.Y, fl - z);
                 return local + nearby.At(t.X, t.Y, fl - z);
             }
-            return Column(t, sample: sample).Settle(width, s.AvgPressureQ, Stress, Pit, captureBase);
+            var column = Column(t, sample: sample);
+            try
+            {
+                return column.Settle(width, s.AvgPressureQ, Stress, Pit, captureBase);
+            }
+            catch (GroundInputException ex) when (ex.Message == "GroundCalcSoil")
+            {
+                var issues = column.Diagnose(f, t, width, null, ex).ToList();
+                // При остановке до расчёта крена проверяем также остальные его вертикали.
+                if (point == null && (kind == GroundCalcKind.Sp22Settlement || (rectangularTilt && (central || uniform))))
+                {
+                    IEnumerable<Point2d> tilt = rectangularTilt
+                        ? [Global(a / 4, 0), Global(-a / 4, 0), Global(0, b / 4), Global(0, -b / 4)]
+                        : TiltGrid();
+                    foreach (var other in tilt.Prepend(center).Distinct())
+                    {
+                        token.ThrowIfCancellationRequested();
+                        if (other != t)
+                            issues.AddRange(Column(other).Diagnose(f, other, width, null, null));
+                    }
+                }
+                ex.SoilIssues = issues;
+                throw;
+            }
         }
         if (point is { } p0)
         {
@@ -210,7 +256,7 @@ public static class ShallowCalculation
         BaseStress? atBase = null;
         var rows = Vertical(center, captureBase: value => atBase = value);
         double? tx = null, ty = null;
-        if (rect && length / width <= 10)
+        if (rectangularTilt)
         {
             // Отдельно определяем крен от момента и уклон осадок при центральной нагрузке.
             double Background(double u, double v) => Vertical(Global(u, v), true).Sum(r => r.SiMm) / 1000;
@@ -224,14 +270,8 @@ public static class ShallowCalculation
         else if (kind == GroundCalcKind.Sp22Settlement)
         {
             var sample = new List<(Point2d, double, double)>();
-            for (int i = 0; i < 9; i++)
-                for (int j = 0; j < 9; j++)
-                {
-                    var t = Global(u0 + a * (i + .5) / 9, v0 + b * (j + .5) / 9);
-                    if (BoussinesqStressField.Integral(ring, t.X, t.Y, 0) > .5 &&
-                        !holes.Any(h => BoussinesqStressField.Integral(h, t.X, t.Y, 0) > .5))
-                        sample.Add((t, Vertical(t).Sum(r => r.SiMm) / 1000, 1));
-                }
+            foreach (var t in TiltGrid())
+                sample.Add((t, Vertical(t).Sum(r => r.SiMm) / 1000, 1));
             (tx, ty) = FitTilt(sample);
         }
 
