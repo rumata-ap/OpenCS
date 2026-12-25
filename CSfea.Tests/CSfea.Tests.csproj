@@ -32,6 +32,7 @@
     <ProjectReference Include="..\CScore\CScore.csproj" />
     <ProjectReference Include="..\CScore.Fire\CScore.Fire.csproj" />
     <ProjectReference Include="..\OpenCS.Gmsh\OpenCS.Gmsh.csproj" />
+    <ProjectReference Include="..\CSfea.Materials\CSfea.Materials.csproj" />
   </ItemGroup>
 
   <ItemGroup>
