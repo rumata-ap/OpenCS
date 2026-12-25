@@ -6,6 +6,35 @@ public class BudarinTests
 {
     private static readonly BudarinPlasticity Model = new(30000, .2, 30, 3, 35, -75, .4, .15, .08, .00275, 2, .000001);
 
+    // Эталоны получены одномерным решением по p с исключением X, λ, q и k.
+    // Знак задаёт меридиан, а не знак нормы девиатора.
+    [Theory]
+    [InlineData(1, -82.83581500324763, 20.945750821708128, .0369109598769187, -86.89169619395462)]
+    [InlineData(-1, -84.26515354278743, 22.10064946510443, .008154579105439555, -85.90142140527493)]
+    public void CapMatchesScalarReduction(int sign, double p, double q, double k, double x)
+    {
+        double h = -100 / Math.Sqrt(3), a = sign * 30 / Math.Sqrt(6);
+        var strain = new IsotropicElasticity(30000, .2).Strain(new(h + 2 * a, h - a, h - a));
+        var step = Model.Evaluate(strain, Model.Initial);
+        Assert.True(step.Success);
+        Assert.InRange(Math.Abs(Math.Sqrt(3) * step.Effective.P - p), 0, 1e-8);
+        Assert.InRange(Math.Abs(Math.Sqrt(2 * step.Effective.J2) - q), 0, 1e-8);
+        Assert.InRange(Math.Abs(step.State.Kp - k), 0, 1e-9);
+        Assert.InRange(Math.Abs(step.State.X - x), 0, 1e-8);
+    }
+
+    [Fact]
+    public void BeyondTrialTensionBoundaryHasRegularRoot()
+    {
+        // (2.42) выполнено для предиктора. В конечной точке q>0 и активна g_shear.
+        // Здесь проверяется существование корня именно для печатной (2.50).
+        double[] trial = [6, 1, 0, -75];
+        double[] u = [4.805543541657126, .21008726106871603, 145.78524144540089, -75, 7.508449046989378e-6];
+        double[] residual = new double[5];
+        Assert.True(Model.Linearize(trial, 1, u, residual, new double[25]));
+        Assert.All(residual, value => Assert.InRange(Math.Abs(value), 0, 1e-9));
+    }
+
     [Fact]
     public void StrengthAnchorsAndCap()
     {
