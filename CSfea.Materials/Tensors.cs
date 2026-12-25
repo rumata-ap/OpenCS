@@ -41,6 +41,8 @@ public readonly record struct Stress6(double Xx, double Yy, double Zz, double Xy
 {
     public double P => (Xx + Yy + Zz) / 3;
     public Stress6 Deviator => ScaleAndShift(1, -P);
+    // Автоматическая печать record struct рекурсивно обходит свойство Deviator.
+    public override string ToString() => $"({Xx}, {Yy}, {Zz}, {Xy}, {Yz}, {Xz})";
     public double J2 => Deviator.NormSquared / 2;
     public double Q => Math.Sqrt(3 * J2);
     internal double NormSquared => Xx * Xx + Yy * Yy + Zz * Zz + 2 * (Xy * Xy + Yz * Yz + Xz * Xz);
