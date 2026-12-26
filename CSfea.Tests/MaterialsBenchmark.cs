@@ -74,6 +74,49 @@ public class MaterialsBenchmark(ITestOutputHelper output)
 
     private const int Count = 1_000_000;
 
+    [Fact]
+    public void VonMisesSeries()
+    {
+        if (Environment.GetEnvironmentVariable("CSFEA_MATERIAL_BENCH") != "1") return;
+        var model = new VonMises(200000, .3, 400, 2000);
+        var history = model.Evaluate(new(.005, 0, 0), default).State;
+        var elastic = history.Plastic;
+        var smooth = new Strain6(.005, -.001, 0, .006, .004, -.003);
+        var times = new double[7];
+        Span<double> d = stackalloc double[36];
+        foreach (bool tangent in new[] { false, true })
+        foreach (string name in new[] { "elastic", "smooth", "mixed" })
+        {
+            Strain6[] inputs = name switch
+            {
+                "elastic" => [elastic],
+                "smooth" => [smooth],
+                _ => [elastic, smooth]
+            };
+            double reference = 0;
+            // Дополнительный прогрев перед измерением первой быстрой серии.
+            for (int run = -6; run < times.Length; run++)
+            {
+                double sum = 0;
+                long start = Stopwatch.GetTimestamp();
+                for (int i = 0; i < Count; ++i)
+                {
+                    var a = model.Evaluate(inputs[i % inputs.Length], history, tangent ? d : default);
+                    if (a.Status != Status.Success) throw new InvalidOperationException();
+                    sum += a.Stress.Xx + a.State.EquivalentPlasticStrain + (tangent ? d[1] : 0);
+                }
+                if (run < 0) reference = sum;
+                else
+                {
+                    times[run] = Stopwatch.GetElapsedTime(start).TotalNanoseconds / Count;
+                    Assert.Equal(reference, sum);
+                }
+            }
+            Array.Sort(times);
+            output.WriteLine($"Mises {name} D={tangent} ns={times[3]:F2} [{times[0]:F2}, {times[^1]:F2}] sum={reference:R}");
+        }
+    }
+
     private static double Run(DruckerPrager model, Strain6[] inputs, bool tangent)
     {
         Span<double> d = stackalloc double[36];

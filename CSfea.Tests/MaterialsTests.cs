@@ -90,18 +90,19 @@ public class MaterialsTests
         CheckColumns(Model, default, default, Branch.Elastic);
         var mixed = new Strain6(-.001, -.0002, .0001, .001, -.0004, .0003);
         var history = Model.Evaluate(Compression, default).Plastic;
-        CheckColumns(new(30000, .21, .47, .1, 1), mixed, history, Branch.Smooth);
+        CheckColumns(new DruckerPrager(30000, .21, .47, .1, 1), mixed, history, Branch.Smooth);
         var associated = new DruckerPrager(30000, .21, .25, .25, 1);
         CheckColumns(associated, mixed, history, Branch.Smooth);
         associated.Evaluate(mixed, history, d);
         for (int i = 0; i < 36; ++i) Near(d[i], d[i % 6 * 6 + i / 6]);
     }
 
-    private static void CheckColumns(DruckerPrager model, Strain6 e, Strain6 history, Branch branch)
+    internal static void CheckColumns<T>(IMaterial3D<T> model, Strain6 e, T history, Branch branch) where T : unmanaged
     {
         Span<double> d = stackalloc double[36];
         d.Fill(double.NaN);
         var a = model.Evaluate(e, history, d);
+        Assert.Equal(Status.Success, a.Status);
         Assert.Equal(model.Evaluate(e, history), a);
         Assert.Equal(branch, a.Branch);
         for (int j = 0; j < 6; j++)
@@ -112,6 +113,8 @@ public class MaterialsTests
                 var delta = Strain6.Unit(j) * step;
                 var plus = model.Evaluate(e - delta * -1, history);
                 var minus = model.Evaluate(e - delta, history);
+                Assert.Equal(Status.Success, plus.Status);
+                Assert.Equal(Status.Success, minus.Status);
                 Assert.Equal(branch, plus.Branch);
                 Assert.Equal(branch, minus.Branch);
                 double norm = 1, error = 0;
