@@ -26,6 +26,9 @@ public sealed class VonMises : IMaterial3D<VonMisesState>
     /// <summary>Ненагруженная точка без пластической истории.</summary>
     public VonMisesState Initial => default;
 
+    /// <summary>Модуль упругого объёмного отклика для проекции среднего давления.</summary>
+    public double BulkModulus => elastic.K;
+
     /// <inheritdoc/>
     public MaterialTrial<VonMisesState> Evaluate(in Strain6 strain, in VonMisesState state, Span<double> tangent = default)
     {
