@@ -51,7 +51,9 @@ public partial class EquilibriumPathTests
             for (int i = 0; i < 600 && path.U[1] < 210; i++)
             {
                 double before = path.U[1];
-                var turn = path.LocateLoadTurn(s);
+                var result = path.LocateLoadTurn(s);
+                Assert.True(result.Status is TurnStatus.Found or TurnStatus.NoBracket,result.ToString());
+                var turn = result.Turn;
                 Assert.Equal(before,path.U[1]);
                 if (turn is LoadTurn t)
                 {
@@ -89,7 +91,16 @@ public partial class EquilibriumPathTests
         var model = new Scalar();
         var path = new EquilibriumPath(model,[1],[1,1],[1],0,false);
         Assert.Equal(NewtonStatus.Converged,path.Advance(.75,1).Status);
-        var turn = path.LocateLoadTurn(.5);
+        Assert.Equal(TurnStatus.NoBracket,path.LocateLoadTurn(.25).Status);
+        model.Limit = 1.1;
+        var failed = path.LocateLoadTurn(.5);
+        Assert.Equal(TurnStatus.ProbeFailed,failed.Status);
+        Assert.Equal(NewtonStatus.InvalidResidual,failed.Failure);
+        Assert.Equal(1,failed.Probes);
+        model.Limit = double.PositiveInfinity;
+        var search = path.LocateLoadTurn(.5);
+        Assert.Equal(TurnStatus.Found,search.Status);
+        var turn = search.Turn;
         Assert.True(turn.HasValue);
         Assert.Equal(1,turn.Value.U[0]);
         Assert.Equal(1,model.Commits);
@@ -99,12 +110,14 @@ public partial class EquilibriumPathTests
         Assert.Equal(1,turn.Value.U[0]);
 
         var kink = new ShearPoint(0);
-        Assert.Null(new EquilibriumPath(kink,[200],[.005,1],[200],0,true).LocateLoadTurn(1.4));
+        Assert.Equal(TurnStatus.NotApplicable,new EquilibriumPath(kink,[200],[.005,1],[200],0,true).LocateLoadTurn(1.4).Status);
         Assert.Equal(0,kink.Commits);
-        Assert.Null(new EquilibriumPath(new Coupled(true),[0,1],[1,1,1],[1,1],0,true).LocateLoadTurn(.1));
+        var mechanism = new EquilibriumPath(new Coupled(true),[0,1],[1,1,1],[1,1],0,true).LocateLoadTurn(.1);
+        Assert.Equal(TurnStatus.ProbeFailed,mechanism.Status);
+        Assert.Equal(NewtonStatus.LinearFailure,mechanism.Failure);
         var asymptote = new EquilibriumPath(new Asymptote(),[1],[1,1],[1],0,false);
         Assert.Equal(NewtonStatus.Converged,asymptote.Advance(1e5,1e5).Status);
-        Assert.Null(asymptote.LocateLoadTurn(1e4));
+        Assert.Equal(TurnStatus.NoBracket,asymptote.LocateLoadTurn(1e4).Status);
         // Независимое радиальное решение. Положительные убывающие секущие
         // вблизи предельного давления, без смены направления.
         var cylinder = new CylinderReference(128);
@@ -121,7 +134,7 @@ public partial class EquilibriumPathTests
         int turns = 0;
         for (int i = 0; i < 100; i++)
         {
-            if (coupled.LocateLoadTurn(.025) is LoadTurn t)
+            if (coupled.LocateLoadTurn(.025).Turn is LoadTurn t)
             {
                 turns++;
                 Assert.InRange(Math.Abs(t.U[1]-1/Math.Sqrt(6)),0,1e-8);

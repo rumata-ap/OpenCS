@@ -169,3 +169,6 @@ PlaneBenchmark.Degeneration проверяет нулевой столбец, ц
 
 ### Первое событие Мизеса (Plasticity 41)
 VonMises.FirstYield возвращает параметр луча до возврата. EquilibriumPath.AdvanceToYield требует IYieldPathModel с линейной кинематикой. Останавливается на событии с фактическим Size, AtYield и числом проб. Следующая сфера имеет новый центр. Проверка FirstYieldSeries сохраняет events.csv при CSFEA_STUDY.
+
+### Диагностика поворота (Plasticity 42)
+LocateLoadTurn возвращает TurnSearch. Проверять Status и при ProbeFailed также Failure. NoBracket включает концевой нуль, отсутствие внутренней смены знака не исключает нескольких складок.

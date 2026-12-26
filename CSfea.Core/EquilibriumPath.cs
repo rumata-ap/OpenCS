@@ -28,6 +28,11 @@ internal interface IYieldPathModel : IPathModel
         out bool onTransition);
 }
 
+internal enum TurnStatus { NotApplicable, NoBracket, ProbeFailed, RefinementLimit, Found }
+
+internal readonly record struct TurnSearch(TurnStatus Status, int Probes,
+    LoadTurn? Turn = null, NewtonStatus? Failure = null);
+
 internal readonly record struct LoadTurn(double Size, double[] U, double Lambda,
     double Slope, double Width, int Probes);
 
@@ -133,38 +138,42 @@ internal sealed class EquilibriumPath
     /// в одном регулярном шаге. Пробы от общей базы, без фиксации.
     /// Требуется одна гладкая ветвь с изолированным поворотом внутри шага.
     /// Отсутствие скобки и неудачная проба не доказывают отсутствие экстремума.</summary>
-    public LoadTurn? LocateLoadTurn(double requested, double width = 1e-9)
+    public TurnSearch LocateLoadTurn(double requested, double width = 1e-9)
     {
-        if (model is not ISmoothPathModel) return null;
+        if (model is not ISmoothPathModel) return new(TurnStatus.NotApplicable,0);
         if (!(width > 0 && double.IsFinite(width))) throw new ArgumentOutOfRangeException(nameof(width));
         double lo = 0, hi = requested;
         int sign = 0;
         for (int probe = 1; probe <= 64; probe++)
         {
             double s = probe == 1 ? hi : lo + (hi-lo)*.5;
-            if (Step(s,s,0,16,1e-12,false).Status != NewtonStatus.Converged) return null;
+            var step = Step(s,s,0,16,1e-12,false);
+            if (step.Status != NewtonStatus.Converged)
+                return new(TurnStatus.ProbeFailed,probe,Failure:step.Status);
             if (probe == 1)
             {
                 sign = Math.Sign(predictor[n]);
-                if (sign == 0) return null;
+                if (sign == 0) return new(TurnStatus.NoBracket,probe);
             }
             // Последняя сборка корректора относится к пробной точке.
             // Строка сферы ориентирована от базы, у перемещения знак фиксирован.
             Array.Clear(rhs);
             rhs[n] = 1;
             try { Solve(); }
-            catch (InvalidOperationException) { return null; }
+            catch (InvalidOperationException) { return new(TurnStatus.ProbeFailed,probe,Failure:NewtonStatus.LinearFailure); }
             double length = Norm(solution);
-            if (!(length > 0 && double.IsFinite(length))) return null;
+            if (!(length > 0 && double.IsFinite(length)))
+                return new(TurnStatus.ProbeFailed,probe,Failure:NewtonStatus.LinearFailure);
             double slope = solution[n]/length;
-            if (probe == 1 && sign*slope >= 0) return null;
+            if (probe == 1 && sign*slope >= 0) return new(TurnStatus.NoBracket,probe);
             if (slope == 0 || (hi-lo <= width && Math.Abs(slope) <= 1e-8))
-                return new(s, (double[])trialU.Clone(), trial[n]*units[n], slope,
-                    slope == 0 ? 0 : hi-lo, probe);
+                return new(TurnStatus.Found,probe,
+                    new(s, (double[])trialU.Clone(), trial[n]*units[n], slope,
+                        slope == 0 ? 0 : hi-lo, probe));
             if (sign*slope > 0) lo = s;
             else hi = s;
         }
-        return null;
+        return new(TurnStatus.RefinementLimit,64);
     }
 
     private PathStep Step(double requested, double maximum, int maxCuts,
