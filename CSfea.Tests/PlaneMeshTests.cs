@@ -7,7 +7,8 @@ namespace CSfea.Tests;
 
 public class PlaneMeshTests(ITestOutputHelper output)
 {
-    internal static PlaneStrainMesh<VonMisesState> Ring(int nr, int nt, bool project = false, int threads = 1)
+    internal static PlaneStrainMesh<VonMisesState> Ring(int nr, int nt, bool project = false, int threads = 1,
+        double nu = .3, bool distort = false)
     {
         var nodes = new (double X, double Y)[(nr+1)*(nt+1)];
         var cells = new List<int[]>();
@@ -20,14 +21,53 @@ public class PlaneMeshTests(ITestOutputHelper output)
             {
                 int id = j*(nr+1)+i;
                 double r = 100.0 + 100.0*i/nr;
-                nodes[id] = (r*Math.Cos(theta), r*Math.Sin(theta));
+                double angle = theta;
+                if (distort && i > 0 && i < nr && j > 0 && j < nt)
+                    angle += .18*Math.Sin(3*i+2*j)*Math.PI/(2*nt);
+                nodes[id] = (r*Math.Cos(angle), r*Math.Sin(angle));
                 if (j == 0) bc[2*id+1] = 0;
                 if (j == nt) bc[2*id] = 0;
                 if (j*i != 0) cells.Add([id-nr-2,id-nr-1,id,id-1]);
                 if (i == 0 && j > 0) PlaneQ4.AddPressure(nodes, id, id-nr-1, 1, f);
             }
         }
-        return new(new VonMises(200000,.3,250,0), nodes, cells.ToArray(), f, bc, project, threads);
+        return new(new VonMises(200000,nu,250,0), nodes, cells.ToArray(), f, bc, project, threads);
+    }
+
+    [Fact]
+    public void NearlyIncompressibleRing()
+    {
+        foreach (bool distort in new[] {false,true})
+        foreach (double nu in new[] {.3,.4999,.499999})
+        foreach (bool project in new[] {false,true})
+        foreach (int n in new[] {4,8,16,32})
+        {
+            var mesh = Ring(n,2*n,project,nu:nu,distort:distort);
+            // При K/G ≈ 5·10⁵ невязка на мелкой сетке выходит на плато выше 10⁻⁹.
+            double tolerance = nu > .49999 ? 5e-8 : 1e-9;
+            Assert.True(mesh.Advance(60, tolerance:tolerance, maxCuts:0), mesh.Attempts[^1].ToString());
+            foreach (var state in mesh.States) Assert.Equal(0, state.EquivalentPlasticStrain);
+            // Ламе при 60 МПа. A = 20 МПа, B = 800000 МПа·мм², σzz = 2νA.
+            double inner = (1+nu)/200000*((1-2*nu)*2000+8000);
+            double p = 40*(1+nu)/3;
+            double du = 0;
+            for (int j = 0; j <= 2*n; j++)
+            {
+                double angle = Math.PI*j/(4*n);
+                int k = 2*j*(n+1);
+                double x = mesh.Displacements[k]/inner - Math.Cos(angle);
+                double y = mesh.Displacements[k+1]/inner - Math.Sin(angle);
+                du = Math.Max(du, Math.Sqrt(x*x+y*y));
+            }
+            double dp = mesh.Stresses.ToArray().Max(s => Math.Abs(s.P/p-1));
+            output.WriteLine($"ring {distort} {nu} {project} {n} {du:G9} {dp:G9} {mesh.Attempts[^1].Residual:G6}");
+            if (project)
+            {
+                Assert.InRange(du, 0, (distort ? .7 : .15)/(n*n));
+                Assert.InRange(dp, 0, distort ? .6/Math.Sqrt(n) : .2/(n*n));
+            }
+            else if (nu == .3) Assert.InRange(du, 0, .5/(n*n));
+        }
     }
 
     [Fact]
