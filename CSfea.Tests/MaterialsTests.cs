@@ -156,6 +156,63 @@ public class MaterialsTests
     }
 
     [Fact]
+    public void FixedPressureResolvesLastRadiusBelowApex()
+    {
+        var e = new Strain6(.0001,.0001,.0001,.002);
+        double c = Math.BitIncrement(3);
+        var d = new double[36];
+        var result = new DruckerPrager(30000,0,1,0,c).Evaluate(e,default,d);
+        Assert.Equal(Status.Success,result.Status);
+        Assert.Equal(Branch.Smooth,result.Branch);
+        Near((c-3)/Math.Sqrt(3),result.Stress.Xy,1e-30);
+        Near(-10000/Math.Sqrt(3),d[18]);
+        Assert.Equal(Status.NoTangent,new DruckerPrager(30000,0,1,0,3).Evaluate(e,default,d).Status);
+        Assert.Equal(Status.NoTangent,new DruckerPrager(30000,0,1,0,3)
+            .Evaluate(e with { Xy = 1e-21 },default,d).Status);
+        Assert.Equal(Status.NoSolution,new DruckerPrager(30000,0,1,0,Math.BitDecrement(3)).Evaluate(e,default,d).Status);
+    }
+
+    [Fact]
+    public void NonAssociatedShearReversal()
+    {
+        // Независимое пересечение прямой течения с гранью в плоскости (p, τ).
+        double p = 0, tau = 0, previous = 0, volume = 0, slip = 0;
+        double root = Math.Sqrt(3);
+        Strain6 history = default;
+        foreach (double gamma in new[] {.001,.00096,-.001,-.00096,.0015})
+        {
+            double trial = tau+15000*(gamma-previous);
+            int sign = Math.Sign(trial);
+            bool plastic = root*Math.Abs(trial)+.47*p > 1;
+            double lo = 0, hi = plastic ? Math.Abs(trial) : 0;
+            for (int i = 0; i < 60 && plastic; i++)
+            {
+                double drop = (lo+hi)/2;
+                double pressure = p-10000*.1*drop/(15000*root);
+                if (root*(Math.Abs(trial)-drop)+.47*pressure > 1) lo = drop;
+                else hi = drop;
+            }
+            tau = trial-sign*hi;
+            slip += sign*hi/15000;
+            volume += .1*hi/(15000*root);
+            p = -10000*volume;
+            var e = new Strain6(0,0,0,gamma);
+            var a = Model.Evaluate(e,history);
+            Assert.Equal(Status.Success,a.Status);
+            var branch = plastic ? Branch.Smooth : Branch.Elastic;
+            Assert.Equal(branch,a.Branch);
+            Near(p,a.Stress.P);
+            Near(tau,a.Stress.Xy);
+            Near(volume,a.Plastic.Trace,1e-15);
+            Near(slip,a.Plastic.Xy,1e-15);
+            CheckColumns(Model,e,history,branch);
+            Assert.Equal(a,Model.Evaluate(e,history));
+            history = a.Plastic;
+            previous = gamma;
+        }
+    }
+
+    [Fact]
     public void RotationAndFlowDirection()
     {
         var a = Model.Evaluate(Compression, default);

@@ -42,7 +42,7 @@ public sealed class DruckerPrager : IMaterial3D<Strain6>
         var s = trial.Deviator;
         double q = Math.Sqrt(1.5 * s.NormSquared);
         double ap = alpha * p;
-        double f = q + ap - c;
+        double f = kBeta == 0 ? q + (ap - c) : q + ap - c;
         if (!double.IsFinite(f)) return new(Status.Overflow);
         if (f <= 0)
         {
@@ -51,7 +51,9 @@ public sealed class DruckerPrager : IMaterial3D<Strain6>
         }
 
         double lambda = f / h;
-        double qEnd = q - threeG * lambda;
+        // При постоянном давлении или цилиндрической поверхности радиус известен.
+        // Разность q и 3Gλ может округлиться в нуль даже при c > αp.
+        double qEnd = kBeta == 0 || alpha == 0 ? c - ap : q - threeG * lambda;
         if (!double.IsFinite(qEnd)) return new(Status.Overflow);
         bool fixedLimit = kBeta == 0 && ap >= c;
         Stress6 stress;
