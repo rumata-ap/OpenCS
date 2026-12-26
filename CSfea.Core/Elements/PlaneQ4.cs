@@ -97,6 +97,7 @@ public sealed class PlaneQ4
                 double dp = bulk * (average - xx - yy);
                 s = new(s.Xx + dp, s.Yy + dp, s.Zz + dp, s.Xy, s.Yz, s.Xz);
             }
+            if (!s.IsFinite) { failed = q; return Status.Overflow; }
             stress[q] = s;
             double w = weights[q];
             for (int i = 0; i < 8; i += 2)

@@ -52,6 +52,7 @@ public sealed class SupernodalCholeskySolver
     /// <summary>Символический анализ по портрету. Выполнить один раз для постоянного паттерна.</summary>
     public void AnalyzePattern(CscMatrix patternA)
     {
+        sequentialWorkspace = null;
         _an = SupernodalAnalysis.Analyze(patternA, Ordering, Relaxation);
         if (_an.StoredL > Array.MaxLength)
             throw new InvalidOperationException(
@@ -74,11 +75,14 @@ public sealed class SupernodalCholeskySolver
         _factorized = true;
     }
 
-    // Возвращают наименьший переставленный столбец с неположительным ведущим элементом или int.MaxValue.
+    // Факторизация возвращает первый неположительный ведущий элемент или int.MaxValue.
+    // Карта перезаписывается по строкам панели, рабочая часть буфера очищается перед Gemm.
+    private (int[] Map, double[] Buf)? sequentialWorkspace;
+
     private int FactorizeSequential(double[] values)
     {
         var an = _an!;
-        var (map, buf) = Workspace();
+        var (map, buf) = sequentialWorkspace ??= Workspace();
         int bad = int.MaxValue;
         for (int s = 0; s < an.SupernodeCount; s++)
             bad = Math.Min(bad, FactorSupernode(s, values, map, buf, null));
@@ -164,12 +168,21 @@ public sealed class SupernodalCholeskySolver
     /// <summary>Решить A·x = b после <see cref="Factorize"/>.</summary>
     public double[] Solve(double[] b)
     {
+        var result = new double[b.Length];
+        SolveInto(b, result, new double[b.Length]);
+        return result;
+    }
+
+    /// <summary>Подстановки с повторным использованием буферов. Рабочий массив не должен совпадать с входом или выходом.</summary>
+    public void SolveInto(double[] b, double[] x, double[] y)
+    {
+        if (x.Length != b.Length || y.Length != b.Length || y == b || y == x) throw new ArgumentException();
         var an = _an;
         if (an == null || !_factorized)
             throw new InvalidOperationException("Сначала вызовите Factorize.");
         int n = an.N;
         if (b.Length != n) throw new ArgumentException("Несовместимая длина правой части.");
-        var y = new double[n];
+
         for (int i = 0; i < n; i++) y[i] = b[an.Perm[i]];
 
         var lx = _lx;
@@ -203,9 +216,9 @@ public sealed class SupernodalCholeskySolver
                 y[f + c] = yc / lx[col + c];
             }
         }
-        var x = new double[n];
+
         for (int i = 0; i < n; i++) x[an.Perm[i]] = y[i];
-        return x;
+
     }
 
     // Суперузел s: значения A, обновления от потомков, плотная факторизация панели. map и buf — рабочие (на поток).

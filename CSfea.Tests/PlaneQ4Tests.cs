@@ -1,6 +1,6 @@
 using CSfea.Core;
 using CSfea.Materials;
-using CSfea.Sparse;
+
 
 namespace CSfea.Tests;
 
@@ -53,6 +53,7 @@ public class PlaneQ4Tests
     [Fact]
     public void AllColumns()
     {
+        Check<ElasticState>(new IsotropicElasticity(30000,.2), false);
         Check<Strain6>(new DruckerPrager(30000, 0, .47, .1, 1), false);
         foreach (bool project in new[] { false, true })
             Check<VonMisesState>(new VonMises(200000, .3, 250, 2000), project);
@@ -74,7 +75,7 @@ public class PlaneQ4Tests
             }
             Force(u.Select(x => x * .6).ToArray());
             trial.CopyTo(states, 0);
-            Assert.Equal(4, states.Distinct().Count());
+            if (law is not IsotropicElasticity) Assert.Equal(4, states.Distinct().Count());
             Force(u, true);
             for (int j = 0; j < 8; j++)
             {

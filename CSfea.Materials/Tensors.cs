@@ -39,6 +39,9 @@ public readonly record struct Strain6(double Xx, double Yy, double Zz, double Xy
 /// <summary>Напряжения в МПа. Растяжение положительно, сдвиги физические.</summary>
 public readonly record struct Stress6(double Xx, double Yy, double Zz, double Xy = 0, double Yz = 0, double Xz = 0)
 {
+    public bool IsFinite => double.IsFinite(Xx) && double.IsFinite(Yy) && double.IsFinite(Zz)
+        && double.IsFinite(Xy) && double.IsFinite(Yz) && double.IsFinite(Xz);
+
     public double P => (Xx + Yy + Zz) / 3;
     public Stress6 Deviator => ScaleAndShift(1, -P);
     // Автоматическая печать record struct рекурсивно обходит свойство Deviator.

@@ -1,0 +1,231 @@
+using CSfea.Core;
+using CSfea.Materials;
+using CSfea.Sparse;
+using Xunit.Abstractions;
+
+namespace CSfea.Tests;
+
+public class PlaneMeshTests(ITestOutputHelper output)
+{
+    internal static PlaneStrainMesh<VonMisesState> Ring(int nr, int nt, bool project = false, int threads = 1)
+    {
+        var nodes = new (double X, double Y)[(nr+1)*(nt+1)];
+        var cells = new List<int[]>();
+        var bc = new Dictionary<int,double>();
+        var f = new double[2*nodes.Length];
+        for (int j = 0; j <= nt; j++)
+        {
+            double theta = Math.PI*j/(2*nt);
+            for (int i = 0; i <= nr; i++)
+            {
+                int id = j*(nr+1)+i;
+                double r = 100.0 + 100.0*i/nr;
+                nodes[id] = (r*Math.Cos(theta), r*Math.Sin(theta));
+                if (j == 0) bc[2*id+1] = 0;
+                if (j == nt) bc[2*id] = 0;
+                if (j*i != 0) cells.Add([id-nr-2,id-nr-1,id,id-1]);
+                if (i == 0 && j > 0) PlaneQ4.AddPressure(nodes, id, id-nr-1, 1, f);
+            }
+        }
+        return new(new VonMises(200000,.3,250,0), nodes, cells.ToArray(), f, bc, project, threads);
+    }
+
+    [Fact]
+    public void OpenSeesPath()
+    {
+        double[] inner = [.00950196355389647,.01900392710779281,.02850589066168915,.03800785421558549,
+            .04750981776948183,.05701178132337820,.06651374487727454,.07601570843117086,.0855176719850672,
+            .09501963553896355,.1045215990928599,.1144084770146462,.1272727339002958,.1413935591878058,
+            .1594777432133432,.1804373324116528,.2082986028963262,.2445285493425941,.297640094089247];
+        double[] outer = [.00605098177694828,.01210196355389645,.01815294533084462,.02420392710779278,
+            .03025490888474114,.03630589066168916,.04235687243863733,.04840785421558548,.05445883599253364,
+            .06050981776948182,.06656079954642999,.07280715640018386,.0805557722122003,.08892864985858476,
+            .09930038488737122,.1111055237061753,.1263823189240905,.1458635924368124,.173840723527264];
+        var mesh = Ring(8,16);
+        double error = 0;
+        for (int i = 0; i < 19; i++)
+        {
+            Assert.True(mesh.Advance(10*(i+1), maxCuts:0),mesh.Attempts[^1].ToString());
+            error = Math.Max(error, Math.Max(Math.Abs(mesh.Displacements[0]-inner[i]),
+                Math.Abs(mesh.Displacements[16]-outer[i])));
+            output.WriteLine($"{i+1} {mesh.Displacements[0]:G12} {mesh.Displacements[16]:G12} max={error:G5}");
+            Assert.InRange(error,0,1e-6);
+        }
+    }
+
+    [Fact]
+    public void Lame()
+    {
+        double previous = 1;
+        foreach (int n in new[] {4,8,16})
+        {
+            var mesh = Ring(n,2*n);
+            Assert.True(mesh.Advance(60));
+            // u=(1+ν)/E [(1−2ν)Ar+B/r], A=20, B=800000.
+            double err = Math.Abs(mesh.Displacements[0]/.0572-1);
+            output.WriteLine($"Lame {n} {mesh.Displacements[0]:G12} {err:E5}");
+            Assert.True(err < previous*.35);
+            previous = err;
+            Assert.Equal(0, mesh.States[0].EquivalentPlasticStrain);
+            Assert.InRange(Math.Abs(mesh.Stresses[0].Zz-12),0,34.0/n);
+            Assert.InRange(Math.Abs(mesh.Displacements[2*n]/.0364-1),0,.2/(n*n));
+        }
+    }
+
+    [Fact]
+    public void GeneralReducedSystem()
+    {
+        var law = new DruckerPrager(30000,0,.47,.1,1);
+        var s = law.Evaluate(new(-.001,0,0),default).Stress;
+        double[] f = [0,0,s.Xx/2,0,0,0,0,s.Yy/2];
+        var mesh = new PlaneStrainMesh<Strain6>(law, [(0,0),(1,0),(1,1),(0,1)], [[0,1,2,3]], f,
+            new Dictionary<int,double>{{0,0},{1,0},{3,0},{4,-.001},{5,0},{6,0}});
+        Assert.True(mesh.Advance(1, maxCuts:0));
+        Assert.True(mesh.LuSolves > 0);
+        Assert.Equal(-.001, mesh.Displacements[2], 11);
+        Assert.Equal(0, mesh.Displacements[7], 11);
+        Assert.Equal(-s.Xx/2,mesh.InternalForces[0],8);
+        var k = new double[64];
+        new PlaneQ4([(0,0),(1,0),(1,1),(0,1)]).Evaluate(law,mesh.Displacements,new Strain6[4],
+            new Strain6[4],new Stress6[4],new double[8],k,out _);
+        var coo = new CooMatrix(2,2);
+        int[] free = [2,7];
+        for (int i=0;i<2;i++)
+            for (int j=0;j<2;j++) coo.Add(i,j,k[8*free[i]+free[j]]);
+        var a = coo.ToDense();
+        Assert.True(Math.Abs(a[0,1]-a[1,0]) > 100);
+        double[] rhs = [1,-2];
+        var du = SparseLuSolver.SolveOnce(coo.ToCsc(),rhs);
+        var dense = DenseLinAlg.Solve(a,rhs);
+        for (int i=0;i<2;i++) Assert.Equal(dense[i],du[i],13);
+    }
+
+    // Искусственный предел допустимого приращения для проверки дробления.
+    private sealed class Limited : IMaterial3D<VonMisesState>
+    {
+        readonly VonMises law = new(200000,.3,250,2000);
+        public VonMisesState Initial => default;
+        public double Limit = double.PositiveInfinity;
+        public MaterialTrial<VonMisesState> Evaluate(in Strain6 e, in VonMisesState state, Span<double> d = default)
+        {
+            var r = law.Evaluate(e,state,d);
+            return r.State.EquivalentPlasticStrain-state.EquivalentPlasticStrain > Limit
+                ? new(Status.InvalidReturn) : r;
+        }
+    }
+
+    [Fact]
+    public void RollbackAndRetry()
+    {
+        static PlaneStrainMesh<VonMisesState> Make(Limited law) => new(law,
+            [(0,0),(1,0),(2,0),(0,1),(1,1),(2,1)], [[0,1,4,3],[1,2,5,4]], new double[12],
+            new Dictionary<int,double>{{0,0},{1,0},{2,.003},{3,0},{4,.008},{5,0},{6,0},{8,.003},{10,.008}});
+        var law = new Limited();
+        var mesh = Make(law);
+        Assert.True(mesh.Advance(1,forceScale:100));
+        var old = mesh.States.ToArray();
+        Assert.NotEqual(old[0],old[4]);
+        var u = mesh.Displacements.ToArray();
+        var stress = mesh.Stresses.ToArray();
+        var forces = mesh.InternalForces.ToArray();
+        void Unchanged()
+        {
+            Assert.Equal(1,mesh.Steps);
+            Assert.Equal(1,mesh.Factor);
+            Assert.Equal(old,mesh.States.ToArray());
+            Assert.Equal(u,mesh.Displacements.ToArray());
+            Assert.Equal(stress,mesh.Stresses.ToArray());
+            Assert.Equal(forces,mesh.InternalForces.ToArray());
+        }
+        Assert.False(mesh.Advance(2,maxIterations:1,maxCuts:0));
+        Assert.Equal(NewtonStatus.IterationLimit,mesh.Attempts[^1].Result);
+        Unchanged();
+        Assert.False(mesh.Advance(2,searches:0,maxCuts:0));
+        Assert.Equal(NewtonStatus.SearchFailed,mesh.Attempts[^1].Result);
+        Unchanged();
+        law.Limit = .0035;
+        Assert.False(mesh.Advance(2,maxCuts:0));
+        Assert.True(mesh.Attempts[^1].FailedPoint >= 0);
+        Unchanged();
+        Assert.True(mesh.Advance(2,maxCuts:1));
+        Assert.Equal(3,mesh.Steps);
+        var reference = Make(new());
+        Assert.True(reference.Advance(1,forceScale:100));
+        Assert.True(reference.Advance(2,steps:2));
+        Assert.Equal(reference.States.ToArray(),mesh.States.ToArray());
+        Assert.Equal(reference.Displacements.ToArray(),mesh.Displacements.ToArray());
+    }
+
+    [Fact]
+    public void ParallelHistory()
+    {
+        var reference = Ring(12,24);
+        Assert.True(reference.Advance(175,5),reference.Attempts[^1].ToString());
+        foreach (int threads in new[] {2,4,-1})
+        {
+            var mesh = Ring(12,24,threads:threads);
+            Assert.True(mesh.Advance(175,5));
+            Assert.Equal(reference.Displacements.ToArray(),mesh.Displacements.ToArray());
+            Assert.Equal(reference.States.ToArray(),mesh.States.ToArray());
+            Assert.Equal(reference.Attempts,mesh.Attempts);
+        }
+    }
+    [Fact]
+    public void LimitPower()
+    {
+        double exact = 500/Math.Sqrt(3)*Math.Log(2);
+        Assert.Equal(200.09435564,exact,8);
+        double previous = double.PositiveInfinity;
+        foreach (int n in new[] {4,8,16,32,64})
+        {
+            // Один сектор. Для скорости C/r средний след в каждой ячейке нулевой.
+            // Нормируем скорость так, чтобы все точки попали на поверхность Мизеса.
+            double theta = Math.PI/(4*n), c = Math.Cos(theta), s = Math.Sin(theta);
+            double power = 0;
+            var law = new VonMises(200000,.3,250,0);
+            for (int i = 0; i < n; i++)
+            {
+                double a = 100.0+100.0*i/n, b = 100.0+100.0*(i+1)/n;
+                var cell = new PlaneQ4([(a,0),(b,0),(b*c,b*s),(a*c,a*s)]);
+                double[] v = [100/a,0,100/b,0,100*c/b,100*s/b,100*c/a,100*s/a];
+                var f = new double[8];
+                var stress = new Stress6[4];
+                var state = new VonMisesState[4];
+                Assert.Equal(Status.Success,cell.Evaluate(law,v,new VonMisesState[4],state,stress,f,default,out _,true));
+                Assert.All(state,x => Assert.True(x.EquivalentPlasticStrain > 0));
+                Assert.All(stress,x => Assert.InRange(Math.Abs(x.P),0,1e-8));
+                power += v.Zip(f,(x,y) => x*y).Sum();
+            }
+            double pressure = power/(100*s);
+            output.WriteLine($"power {n} {pressure:F10}");
+            double error = Math.Abs(pressure-exact);
+            Assert.True(error < previous*.3);
+            previous = error;
+        }
+        Assert.True(previous < .02);
+    }
+
+    [Theory]
+    [InlineData(.9,.85)]
+    [InlineData(1,1)]
+    public void Patch(double x, double y)
+    {
+        (double X,double Y)[] nodes = [(0,0),(1,0),(2,0),(0,1),(x,y),(2,1),(0,2),(1,2),(2,2)];
+        int[][] cells = [[0,1,4,3],[1,2,5,4],[3,4,7,6],[4,5,8,7]];
+        var bc = new Dictionary<int,double>();
+        for (int i = 0; i < 9; i++)
+        {
+            if (i == 4) continue;
+            bc[2*i] = .003*nodes[i].X+.001*nodes[i].Y;
+            bc[2*i+1] = -.0005*nodes[i].Y;
+        }
+        var law = new VonMises(200000,.3,250,1500);
+        var mesh = new PlaneStrainMesh<VonMisesState>(law,nodes,cells,new double[18],bc);
+        Assert.True(mesh.Advance(1,forceScale:100,maxCuts:0));
+        Assert.Equal(.003*x+.001*y,mesh.Displacements[8],11);
+        Assert.Equal(-.0005*y,mesh.Displacements[9],11);
+        var expected = law.Evaluate(new(.003,-.0005,0,.001),default);
+        foreach (var stress in mesh.Stresses)
+            for (int i=0;i<6;i++) Assert.Equal(expected.Stress[i],stress[i],6);
+    }
+}

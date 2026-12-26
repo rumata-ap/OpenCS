@@ -480,38 +480,11 @@ public sealed class ShellMesh : IFeaMesh
         return r;
     }
 
-    private static double[] GatherFree(double[] v, int[] free)
-    {
-        var r = new double[free.Length];
-        for (int i = 0; i < free.Length; i++)
-            r[i] = v[free[i]];
-        return r;
-    }
-
-    private static void Scatter(double[] u, int[] free, double[] duFree, double alpha)
-    {
-        for (int i = 0; i < free.Length; i++)
-            u[free[i]] += alpha * duFree[i];
-    }
-
-    private static void SetFree(double[] u, int[] free, double[] uBak, double[] duFree, double alpha)
-    {
-        for (int i = 0; i < free.Length; i++)
-            u[free[i]] = uBak[i] + alpha * duFree[i];
-    }
-
     private static double NormAt(double[] v, int[] idx)
     {
         double s = 0.0;
         foreach (int i in idx) s += v[i] * v[i];
         return Math.Sqrt(s);
-    }
-
-    private static bool IsFinite(double[] v, int[] idx)
-    {
-        foreach (int i in idx)
-            if (!double.IsFinite(v[i])) return false;
-        return true;
     }
 
     // ---------------- ГУ-маски ----------------

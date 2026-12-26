@@ -1488,8 +1488,6 @@ public sealed partial class StructuralMesh : IFeaMesh
             for (int i = 0; i < ndof; i++) fStep[i] = fStart[i] + lam * (f[i] - fStart[i]);
             for (int t = 0; t < fixedDofs.Length; t++)
                 uSys[fixedDofs[t]] = uFixedStart[t] + lam * (uFixedArr[t] - uFixedStart[t]);
-            u = Full(uSys);
-
             double[] r = null!;
             double Evaluate(bool tangent)
             {
@@ -1673,11 +1671,5 @@ public sealed partial class StructuralMesh : IFeaMesh
         double s = 0.0;
         foreach (int i in idx) s += v[i] * v[i];
         return Math.Sqrt(s);
-    }
-
-    private static bool IsFinite(double[] v, int[] idx)
-    {
-        foreach (int i in idx) if (!double.IsFinite(v[i])) return false;
-        return true;
     }
 }
