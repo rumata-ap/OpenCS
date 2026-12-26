@@ -6,11 +6,11 @@ internal static class RadialTangent
     // n = sₜ/qₜ, dqₜ/dεⱼ = 3G nⱼ с учётом инженерных сдвигов.
     // В упругой ветви a = 1 и dλ = 0. В пластической учитываем поворот девиатора.
     internal static bool Write(Span<double> d, IsotropicElasticity elastic, in Stress6 n, double a,
-        double inverseH, double alpha = 0, double kBeta = 0)
+        double inverseH, double alpha = 0, double kBeta = 0, bool deviatoric = false)
     {
         double threeG = 3 * elastic.G;
         double g = a * elastic.G;
-        double v = elastic.K - 2 * g / 3;
+        double v = (deviatoric ? 0 : elastic.K) - 2 * g / 3;
         for (int i = 0; i < 6; i++)
         {
             double flow = (threeG * n[i] + (i < 3 ? kBeta : 0)) * inverseH;

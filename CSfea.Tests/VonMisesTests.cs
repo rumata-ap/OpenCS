@@ -12,6 +12,33 @@ public class VonMisesTests
         Assert.InRange(Math.Abs(expected - actual), 0, tolerance);
 
     [Fact]
+    public void DeviatoricSplitPreservesHistoryAndConsistentTangent()
+    {
+        var state = Steel.Initial;
+        var full = new double[36];
+        var dev = new double[36];
+        Strain6[] path = [new(.0001,0,0), Mixed, new(.0049,-.001,0,.0059,.004,-.003),
+            new(-.004,.001,-.002,-.003,.002,.005)];
+        foreach (var e in path)
+        {
+            var a = Steel.Evaluate(e, state, full);
+            var b = Steel.Deviatoric.Evaluate(e, state, dev);
+            Assert.Equal(Status.Success, a.Status);
+            Assert.Equal(a.Status, b.Status);
+            Assert.Equal(a.Branch, b.Branch);
+            Assert.Equal(a.State, b.State);
+            Near(0, b.Stress.P, 1e-12);
+            for (int i = 0; i < 6; i++)
+            {
+                Near(a.Stress[i], b.Stress[i] + (i < 3 ? Steel.BulkModulus*e.Trace : 0));
+                for (int j = 0; j < 6; j++)
+                    Near(full[6*i+j], dev[6*i+j] + (i < 3 && j < 3 ? Steel.BulkModulus : 0));
+            }
+            state = a.State;
+        }
+    }
+
+    [Fact]
     public void OpenSeesBrickHistory()
     {
         // OpenSees 3.8.0, stdBrick, J2Plasticity. Аффинные перемещения, четыре принятых шага.

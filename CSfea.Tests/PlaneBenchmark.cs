@@ -102,27 +102,53 @@ public class PlaneBenchmark(ITestOutputHelper output)
     }
 
     [Fact]
-    public void Speed()
+    public void ProjectionStudy()
     {
-        if (Environment.GetEnvironmentVariable("CSFEA_PLANE_BENCH") != "1") return;
-        var element = new PlaneQ4([(0,0),(1,0),(1,1),(0,1)]);
+        if (Environment.GetEnvironmentVariable("CSFEA_PROJECTION") is not string directory) return;
+        foreach (bool distort in new[] {false,true})
+        foreach (int n in new[] {8,16,32})
+        {
+            using var file = File.CreateText(Path.Combine(directory,$"ring-{n}-{distort}.csv"));
+            (double X, double Y)[] nodes = [];
+            double[] f = [];
+            var mesh = PlaneMeshTests.Ring(n,2*n,true,nu:.499999,distort:distort,
+                capture:(xy,load) => (nodes,f) = (xy,load));
+            Assert.True(mesh.Advance(60,tolerance:5e-8,maxCuts:0));
+            output.WriteLine($"snapshot {n} {distort} {mesh.Solves} {mesh.MaxBackwardError:E4} {mesh.Attempts[^1].Residual:E4}");
+            file.WriteLine("x,y,fx,fy,ux,uy,ix,iy");
+            for (int i = 0; i < nodes.Length; i++)
+            {
+                int j = 2*i;
+                var u = mesh.Displacements;
+                var r = mesh.InternalForces;
+                file.WriteLine(FormattableString.Invariant($"{nodes[i].X},{nodes[i].Y},{60*f[j]},{60*f[j+1]},{u[j]},{u[j+1]},{r[j]},{r[j+1]}"));
+            }
+        }
+
+        var element = new PlaneQ4([(0,0),(2,.1),(1.7,1.4),(-.2,.8)]);
+        MeasureElement(element, false, "point False");
+        MeasureElement(element, true, "point True");
+    }
+
+    private void MeasureElement(PlaneQ4 element, bool project, string label)
+    {
         var law = new VonMises(200000,.3,250,0);
-        double[] u = [0,0,.005,0,.006,.001,0,0];
-        var f = new double[8];
+        double[] v = [0,0,.005,0,.006,.001,0,0];
+        var force = new double[8];
         var k = new double[64];
-        var s = new Stress6[4];
+        var stress = new Stress6[4];
         var state = new VonMisesState[4];
         var trial = new VonMisesState[4];
         foreach (bool tangent in new[] {false,true})
         {
-            double[] times = new double[7];
-            for (int run = -12; run < 7; run++)
+            var times = new double[11];
+            for (int run = -10; run < times.Length; run++)
             {
                 const int count = 50000;
                 long bytes = GC.GetAllocatedBytesForCurrentThread();
                 long start = Stopwatch.GetTimestamp();
                 for (int i = 0; i < count; i++)
-                    if (element.Evaluate(law,u,state,trial,s,f,tangent ? k : default,out _) != Status.Success)
+                    if (element.Evaluate(law,v,state,trial,stress,force,tangent ? k : default,out _,project) != Status.Success)
                         throw new InvalidOperationException();
                 double ns = Stopwatch.GetElapsedTime(start).TotalNanoseconds/count;
                 if (run < 0) continue;
@@ -130,8 +156,15 @@ public class PlaneBenchmark(ITestOutputHelper output)
                 times[run] = ns;
             }
             Array.Sort(times);
-            output.WriteLine($"element {tangent} {times[3]:F1} [{times[0]:F1},{times[6]:F1}] {f[0]:G8}");
+            output.WriteLine($"{label} {tangent} {times[5]:F1} [{times[0]:F1},{times[^1]:F1}] {force[0]:G8}");
         }
+    }
+
+    [Fact]
+    public void Speed()
+    {
+        if (Environment.GetEnvironmentVariable("CSFEA_PLANE_BENCH") != "1") return;
+        MeasureElement(new PlaneQ4([(0,0),(1,0),(1,1),(0,1)]), false, "element");
         foreach (int threads in new[] {1,2,4,Environment.ProcessorCount})
         {
             for (int run = -10; run < 7; run++)

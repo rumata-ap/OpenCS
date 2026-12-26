@@ -8,7 +8,7 @@ namespace CSfea.Tests;
 public class PlaneMeshTests(ITestOutputHelper output)
 {
     internal static PlaneStrainMesh<VonMisesState> Ring(int nr, int nt, bool project = false, int threads = 1,
-        double nu = .3, bool distort = false)
+        double nu = .3, bool distort = false, Action<(double X, double Y)[], double[]>? capture = null)
     {
         var nodes = new (double X, double Y)[(nr+1)*(nt+1)];
         var cells = new List<int[]>();
@@ -31,6 +31,7 @@ public class PlaneMeshTests(ITestOutputHelper output)
                 if (i == 0 && j > 0) PlaneQ4.AddPressure(nodes, id, id-nr-1, 1, f);
             }
         }
+        capture?.Invoke(nodes, f);
         return new(new VonMises(200000,nu,250,0), nodes, cells.ToArray(), f, bc, project, threads);
     }
 

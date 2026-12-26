@@ -8,6 +8,22 @@ public class PlaneVariationalTests
 {
     const double E = 200000, Nu = .3, K = E / (3 * (1 - 2 * Nu)), G = E / (2 * (1 + Nu));
 
+    [Fact]
+    public void ZeroMeanModeRetainsDeviatorAtLargeBulkModulus()
+    {
+        const double nu = .499999999999, amplitude = .001;
+        var element = new PlaneQ4([(0,0),(1,0),(1,1),(0,1)]);
+        // ux = a ξη, uy = 0. Средний след равен нулю, локальный след меняет знак.
+        double[] u = [amplitude,0,-amplitude,0,amplitude,0,-amplitude,0];
+        var stress = new Stress6[4];
+        var f = new double[8];
+        Assert.Equal(Status.Success, element.Evaluate(new VonMises(E,nu,1000,0), u,
+            new VonMisesState[4], new VonMisesState[4], stress, f, default, out _, true));
+        foreach (var s in stress) Assert.InRange(Math.Abs(s.P), 0, 1e-12);
+        double work = u.Zip(f, (a,b) => a*b).Sum();
+        Assert.Equal(28.0/9 * E/(2*(1+nu)) * amplitude*amplitude, work, 12);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

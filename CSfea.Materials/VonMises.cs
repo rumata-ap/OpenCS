@@ -21,6 +21,7 @@ public sealed class VonMises : IMaterial3D<VonMisesState>
         this.yieldStress = yieldStress;
         this.hardening = hardening;
         inverseModulus = 1 / modulus;
+        Deviatoric = new DeviatoricPart(this);
     }
 
     /// <summary>Ненагруженная точка без пластической истории.</summary>
@@ -29,8 +30,24 @@ public sealed class VonMises : IMaterial3D<VonMisesState>
     /// <summary>Модуль упругого объёмного отклика для проекции среднего давления.</summary>
     public double BulkModulus => elastic.K;
 
+    /// <summary>Тот же возврат и история без среднего напряжения и объёмной касательной.
+    /// Для элементов, самостоятельно вычисляющих давление.</summary>
+    public IMaterial3D<VonMisesState> Deviatoric { get; }
+
+    private sealed class DeviatoricPart(VonMises law) : IMaterial3D<VonMisesState>
+    {
+        public VonMisesState Initial => law.Initial;
+
+        public MaterialTrial<VonMisesState> Evaluate(in Strain6 strain, in VonMisesState state,
+            Span<double> tangent = default) => law.Return(strain, state, tangent, true);
+    }
+
     /// <inheritdoc/>
     public MaterialTrial<VonMisesState> Evaluate(in Strain6 strain, in VonMisesState state, Span<double> tangent = default)
+        => Return(strain, state, tangent, false);
+
+    private MaterialTrial<VonMisesState> Return(in Strain6 strain, in VonMisesState state, Span<double> tangent,
+        bool deviatoric)
     {
         if (!tangent.IsEmpty && tangent.Length != 36) throw new ArgumentException(null, nameof(tangent));
         double r = state.EquivalentPlasticStrain;
@@ -39,7 +56,7 @@ public sealed class VonMises : IMaterial3D<VonMisesState>
 
         // Вычисляем девиатор до прибавления давления, чтобы сохранить точность при большом K/G.
         var e = strain - state.Plastic;
-        double p = elastic.K * e.Trace, g = elastic.G;
+        double p = deviatoric ? 0 : elastic.K * e.Trace, g = elastic.G;
         double xy = e.Xx - e.Yy, yz = e.Yy - e.Zz;
         double c = 2 * g / 3;
         var s = new Stress6(c * (2 * xy + yz), c * (yz - xy), -c * (xy + 2 * yz),
@@ -53,7 +70,7 @@ public sealed class VonMises : IMaterial3D<VonMisesState>
         double tolerance = 64 * 2.220446049250313e-16 * limit;
         if (f <= tolerance)
         {
-            if (!tangent.IsEmpty && !RadialTangent.Write(tangent, elastic, default, 1, 0))
+            if (!tangent.IsEmpty && !RadialTangent.Write(tangent, elastic, default, 1, 0, deviatoric:deviatoric))
                 return new(Status.Overflow);
             return new(Status.Success, Branch.Elastic, s.ScaleAndShift(1, p), state, f >= -tolerance);
         }
@@ -70,7 +87,7 @@ public sealed class VonMises : IMaterial3D<VonMisesState>
         var plastic = new Strain6(old.Xx + k * n.Xx, old.Yy + k * n.Yy, old.Zz + k * n.Zz,
             old.Xy + 2 * k * n.Xy, old.Yz + 2 * k * n.Yz, old.Xz + 2 * k * n.Xz);
         if (!plastic.IsFinite) return new(Status.Overflow);
-        if (!tangent.IsEmpty && !RadialTangent.Write(tangent, elastic, n, a, inverseModulus))
+        if (!tangent.IsEmpty && !RadialTangent.Write(tangent, elastic, n, a, inverseModulus, deviatoric:deviatoric))
             return new(Status.Overflow);
         return new(Status.Success, Branch.Smooth, s.ScaleAndShift(a, p), new(plastic, nextR));
     }

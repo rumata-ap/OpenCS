@@ -8,12 +8,12 @@ public sealed class PlaneQ4
     // В каждой точке 4 пары производных функций формы (для x и y меняются роли производных).
     private readonly double[] gradients = new double[32];
     private readonly double[] weights = new double[4];
-    private readonly double[] mean = new double[8];
+    private readonly double[] flux = new double[8];
+    private readonly double area;
 
     public PlaneQ4(ReadOnlySpan<(double X, double Y)> nodes)
     {
         if (nodes.Length != 4) throw new ArgumentException(nameof(nodes));
-        double area = 0;
         Span<double> dx = stackalloc double[4], dy = stackalloc double[4];
         // det J билинеарного отображения аффинен. Проверяем также все углы.
         for (int q = 0; q < 8; q++)
@@ -42,11 +42,16 @@ public sealed class PlaneQ4
                 int k = 8 * (q - 4) + 2 * i;
                 gradients[k] = (yy * dx[i] - yx * dy[i]) / det;
                 gradients[k + 1] = (xx * dy[i] - xy * dx[i]) / det;
-                mean[2 * i] += det * gradients[k];
-                mean[2 * i + 1] += det * gradients[k + 1];
             }
         }
-        for (int i = 0; i < 8; i++) mean[i] /= area;
+        // Интеграл grad N по границе. Противоположные узлы имеют противоположные коэффициенты.
+        for (int i = 0; i < 4; i++)
+        {
+            var next = nodes[(i+1)%4];
+            var prev = nodes[(i+3)%4];
+            flux[2*i] = (next.Y-prev.Y)/2;
+            flux[2*i+1] = (prev.X-next.X)/2;
+        }
     }
 
     /// <summary>Давление внутрь тела по ориентированному ребру (материал слева).</summary>
@@ -68,12 +73,16 @@ public sealed class PlaneQ4
         if (accepted.Overlaps(trial) || u.Overlaps(force) || u.Overlaps(k) || force.Overlaps(k)
             || u.Length != 8 || force.Length != 8 || k.Length is not (0 or 64)
             || accepted.Length != 4 || trial.Length != 4 || stress.Length != 4) throw new ArgumentException();
-        double bulk = 0, average = 0;
+        double bulk = 0, pressure = 0;
         if (projectVolume)
         {
-            if (material is not VonMises mises) throw new NotSupportedException();
+            if (material is not VonMises mises || mises.Deviatoric is not IMaterial3D<T> dev)
+                throw new NotSupportedException();
+            material = dev;
             bulk = mises.BulkModulus;
-            for (int i = 0; i < 8; i++) average += mean[i] * u[i];
+            double volume = 0;
+            for (int i = 0; i < 4; i++) volume += flux[i] * (u[i] - u[i+4]);
+            pressure = bulk * (volume / area);
         }
         force.Clear();
         k.Clear();
@@ -92,13 +101,9 @@ public sealed class PlaneQ4
             if (r.Status != Status.Success) { failed = q; return r.Status; }
             trial[q] = r.State;
             var s = r.Stress;
-            if (projectVolume)
-            {
-                double dp = bulk * (average - xx - yy);
-                s = new(s.Xx + dp, s.Yy + dp, s.Zz + dp, s.Xy, s.Yz, s.Xz);
-            }
-            if (!s.IsFinite) { failed = q; return Status.Overflow; }
-            stress[q] = s;
+            stress[q] = projectVolume
+                ? new(s.Xx + pressure, s.Yy + pressure, s.Zz + pressure, s.Xy, s.Yz, s.Xz) : s;
+            if (!stress[q].IsFinite) { failed = q; return Status.Overflow; }
             double w = weights[q];
             for (int i = 0; i < 8; i += 2)
             {
@@ -117,10 +122,17 @@ public sealed class PlaneQ4
                     k[h + 9] += m * g[j + 1] + n * g[j];
                 }
             }
-            if (projectVolume && !k.IsEmpty)
-                for (int i = 0; i < 8; i++)
-                    for (int j = 0; j < 8; j++)
-                        k[8 * i + j] += w * bulk * (mean[i] * mean[j] - g[i] * g[j]);
+        }
+        // Ранг один. Не формируем большие локальные K-члены, которые затем пришлось бы вычитать.
+        if (projectVolume)
+        {
+            for (int i = 0; i < 8; i++)
+            {
+                force[i] += pressure * flux[i];
+                if (k.IsEmpty) continue;
+                double a = bulk * (flux[i] / area);
+                for (int j = 0; j < 8; j++) k[8*i+j] += a * flux[j];
+            }
         }
         failed = -1;
         return Status.Success;
