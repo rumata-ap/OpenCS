@@ -25,6 +25,15 @@ public sealed class SparseLuSolver : ISparseSolver
     /// <summary>Число записей L и U, включая обе диагонали.</summary>
     public int FactorEntries => _factorized ? _lp[_n] + _up[_n] : 0;
 
+    // Диагностика вне горячего цикла. Максимум по U не включает промежуточные дополнения Шура.
+    internal (int LastRowStep, double MaxUpper) InspectFactors()
+    {
+        if (!_factorized || _n == 0) throw new InvalidOperationException();
+        double max = 0;
+        for (int p = 0; p < _up[_n]; p++) max = Math.Max(max, Math.Abs(_ux[p]));
+        return (_pinv[_n-1], max);
+    }
+
     /// <summary>Порог частичного выбора (1.0 = чистый partial pivoting).</summary>
     public double Tolerance { get; init; } = 1.0;
 

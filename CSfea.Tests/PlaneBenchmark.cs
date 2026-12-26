@@ -10,9 +10,9 @@ namespace CSfea.Tests;
 public class PlaneBenchmark(ITestOutputHelper output)
 {
     // Квадратная сетка с закреплённым контуром. Касательная однородной пробы ДП.
-    private static CscMatrix Grid(int n, bool plastic, bool longStride)
+    private static CscMatrix Grid(int n, bool plastic, bool longStride, bool sliding = false)
     {
-        int size = 2*(n-1)*(n-1);
+        int size = sliding ? (n+1)*(2*n+1) : 2*(n-1)*(n-1);
         var coo = new CooMatrix(size,size);
         var k = new double[64];
         var element = new PlaneQ4([(0,0),(1,0),(1,1),(0,1)]);
@@ -21,6 +21,8 @@ public class PlaneBenchmark(ITestOutputHelper output)
             new Strain6[4],new Strain6[4],new Stress6[4],new double[8],k,out _));
         int Map(int x,int y,int c)
         {
+            // На нижней грани запрещено только вертикальное перемещение.
+            if (sliding) return y == 0 ? (c == 0 ? x : -1) : (2*y-1)*(n+1)+2*x+c;
             if (x==0 || x==n || y==0 || y==n) return -1;
             int i = (y-1)*(n-1)+x-1;
             return longStride ? i+c*(size/2) : 2*i+c;
@@ -74,6 +76,132 @@ public class PlaneBenchmark(ITestOutputHelper output)
         }
         Visit(0,0,side,side);
         return map;
+    }
+
+    // K = A D. В строке h оператор D берёт ε x_h, в остальных — значение
+    // либо разность с соседом в сторону h. В обоих случаях P = A e_h.
+    private static CscMatrix Augment(CscMatrix grid, int[] map, string mode, double eps, string control)
+    {
+        int m = grid.Rows, h = mode == "slide" ? 0 : m/2;
+        var coo = new CooMatrix(m+1,m+1);
+        var load = new double[m];
+        if (mode == "slide")
+        {
+            load[h] = 1;
+            coo.Add(map[h],map[h],eps);
+        }
+        for (int j = 0; j < m; j++)
+        {
+            for (int t = grid.ColPtr[j]; t < grid.ColPtr[j+1]; t++)
+            {
+                int i = grid.RowIdx[t];
+                double value = grid.Values[t]/30000;
+                if (mode != "slide" && j == h)
+                {
+                    load[i] = value;
+                    value *= eps;
+                }
+                else if (mode == "chain")
+                    coo.Add(map[i],map[j+Math.Sign(h-j)],-value);
+                coo.Add(map[i],map[j],value);
+            }
+            double c = control switch
+            {
+                "miss" => j == h+1 ? 1 : 0,
+                "point" => j == h ? 1 : 0,
+                _ => 1/Math.Sqrt(m)
+            };
+            coo.Add(m,map[j],c);
+        }
+        for (int i = 0; i < m; i++) coo.Add(map[i],m,-load[i]);
+        coo.Add(m,m,0);
+        return coo.ToCsc();
+    }
+
+    [Fact]
+    public void Degeneration()
+    {
+        string? dir = Environment.GetEnvironmentVariable("CSFEA_STUDY");
+        using var log = dir == null ? null : File.CreateText(Path.Combine(dir,"stability.csv"));
+        log?.WriteLine("n,mode,order,control,eps,power,m,nnz,factors,pivot,growth,eta,dx,eta1,dx1,ms");
+        foreach (int n in dir == null ? new[] {6} : [8,16,24])
+        foreach (string mode in new[] {"column","chain","slide"})
+        {
+            var grid = Grid(n,true,false,mode == "slide");
+            int m = grid.Rows;
+            foreach (string order in new[] {"node","separator"})
+            {
+                int[] map = Ordering(mode == "slide" ? n+2 : n,order);
+                if (mode == "slide")
+                {
+                    // Сжать номера после удаления закреплённых компонент.
+                    var indices = Enumerable.Range(0,map.Length).Where(i => i >= 2*(n+1) || i%2 == 0);
+                    var sorted = indices.Select(i => map[i]).ToArray();
+                    var ranks = sorted.Order().ToArray();
+                    map = sorted.Select(i => Array.BinarySearch(ranks,i)).ToArray();
+                }
+                Assert.Equal(Enumerable.Range(0,m),map.Order());
+                if (mode == "column")
+                {
+                    var bad = new SparseLuSolver();
+                    Assert.Throws<InvalidOperationException>(() => bad.Factorize(Augment(grid,map,mode,0,"miss")));
+                    Assert.Throws<InvalidOperationException>(() => bad.InspectFactors());
+                }
+                var exact = new double[m+1];
+                for (int j = 0; j < m; j++) exact[map[j]] = Math.Sin(j+1);
+                exact[m] = .5;
+                foreach (string control in new[] {"point","dense"})
+                foreach (double eps in new[] {1.0,1e-4,1e-8,1e-12,0,-1e-8})
+                {
+                    var original = Augment(grid,map,mode,eps,control);
+                    var rhs = original.Multiply(exact);
+                    if (dir != null && n == 8 && order == "node" && eps == 0)
+                    {
+                        using var dump = File.CreateText(Path.Combine(dir,$"{mode}-{control}.csv"));
+                        for (int j = 0; j <= m; j++)
+                        for (int t = original.ColPtr[j]; t < original.ColPtr[j+1]; t++)
+                            dump.WriteLine(FormattableString.Invariant($"{original.RowIdx[t]},{j},{original.Values[t]}"));
+                        foreach (double value in rhs) dump.WriteLine(FormattableString.Invariant($"-1,-1,{value}"));
+                    }
+                    var lu = new SparseLuSolver();
+                    foreach (int power in dir == null ? new[] {0,-10,-40} : [10,0,-10,-20,-40])
+                    {
+                        var a = new CscMatrix(m+1,m+1,original.ColPtr,original.RowIdx,original.Values.ToArray());
+                        var b = rhs.ToArray();
+                        b[m] = Math.ScaleB(b[m],power);
+                        for (int t = 0; t < a.Nnz; t++)
+                            if (a.RowIdx[t] == m) a.Values[t] = Math.ScaleB(a.Values[t],power);
+                        lu.Factorize(a);
+                        long start = Stopwatch.GetTimestamp();
+                        lu.Factorize(a);
+                        double ms = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+                        var (pivot,upper) = lu.InspectFactors();
+                        double growth = upper/a.Values.Max(Math.Abs);
+                        var x = lu.Solve(b);
+                        var r = new double[m+1];
+                        var w = new double[m+1];
+                        double Error() => x.Select((v,i) => Math.Abs(v-exact[i])).Max();
+                        double eta = original.BackwardError(rhs,x,r,w), dx = Error();
+                        if (mode == "column" && eps == 0 && control == "point")
+                            Assert.Equal(map[m/2],pivot);
+                        // Одно уточнение с теми же факторами, невязка в double.
+                        r[m] = Math.ScaleB(r[m],power);
+                        lu.SolveInto(r,w);
+                        for (int i = 0; i <= m; i++) x[i] += w[i];
+                        double eta1 = original.BackwardError(rhs,x,r,w), dx1 = Error();
+                        log?.WriteLine(FormattableString.Invariant(
+                            $"{n},{mode},{order},{control},{eps},{power},{m},{a.Nnz},{lu.FactorEntries},{pivot},{growth},{eta},{dx},{eta1},{dx1},{ms}"));
+                        if (power == 0)
+                        {
+                            Assert.InRange(eta,0,1e-10);
+                            Assert.InRange(dx,0,1e-8);
+                        }
+                        Assert.InRange(eta1,0,1e-10);
+                        Assert.InRange(dx1,0,1e-8);
+                    }
+                }
+            }
+        }
     }
 
     [Fact]
