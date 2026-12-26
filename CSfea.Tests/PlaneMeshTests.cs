@@ -72,6 +72,32 @@ public class PlaneMeshTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void ProjectedPlasticPathMatchesUncondensedSystem()
+    {
+        // Независимая реализация Q1/P0, блочный Ньютон с неизвестным p/G, SuperLU.
+        // Источник и воспроизведение — Plasticity 28, cross.csv. Та же дискретизация.
+        var mesh = Ring(8,16,project:true,distort:true);
+        (double load, double inner, double outer, double mean, double xy)[] path =
+        [
+            (190, .302665387057059, .176195706082778, 31.0573059418, -142.7189031033),
+            (198, .390804097301206, .221878157339950, 24.5774534241, -142.7167900215),
+            (199.5, .431112871047168, .242473391778111, 23.3300868036, -142.7056988043),
+            (200, .548087299751207, .302051531315747, 22.9363117077, -142.6915724036)
+        ];
+        foreach (var (load, inner, outer, mean, xy) in path)
+        {
+            Assert.True(mesh.Advance(load, load == 190 ? 40 : 4, maxCuts:0), mesh.Attempts[^1].ToString());
+            // Слой 2, сектор 7 (с нуля), точка (+,−).
+            var s = mesh.Stresses[4*(7*8+2)+1];
+            double du = Math.Max(Math.Abs(mesh.Displacements[0]-inner), Math.Abs(mesh.Displacements[16]-outer));
+            double ds = Math.Max(Math.Abs(s.P-mean), Math.Abs(s.Xy-xy));
+            output.WriteLine($"cross {load} {du:E6} {ds:E6}");
+            Assert.InRange(du, 0, 1e-8);
+            Assert.InRange(ds, 0, 1e-5);
+        }
+    }
+
+    [Fact]
     public void OpenSeesPath()
     {
         double[] inner = [.00950196355389647,.01900392710779281,.02850589066168915,.03800785421558549,
