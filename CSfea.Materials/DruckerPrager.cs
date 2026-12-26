@@ -42,7 +42,7 @@ public sealed class DruckerPrager : IMaterial3D<Strain6>
         var s = trial.Deviator;
         double q = Math.Sqrt(1.5 * s.NormSquared);
         double ap = alpha * p;
-        double f = kBeta == 0 ? q + (ap - c) : q + ap - c;
+        double f = kBeta == 0 || ap > c/2 ? q + (ap - c) : q + ap - c;
         if (!double.IsFinite(f)) return new(Status.Overflow);
         if (f <= 0)
         {
@@ -54,6 +54,18 @@ public sealed class DruckerPrager : IMaterial3D<Strain6>
         // При постоянном давлении или цилиндрической поверхности радиус известен.
         // Разность q и 3Gλ может округлиться в нуль даже при c > αp.
         double qEnd = kBeta == 0 || alpha == 0 ? c - ap : q - threeG * lambda;
+        if (alpha > 0 && kBeta > 0 && Math.Abs(qEnd) < q/16)
+        {
+            // У вершины вычитание q−3Gλ теряет даже знак. Вычисляем
+            // [3G(c−αp)+αKβq]/h с компенсацией округления произведений и разности.
+            double gap = c-ap, part = gap-c;
+            double gapError = (c-(gap-part)) + (-ap-part) - Math.FusedMultiplyAdd(alpha,p,-ap);
+            double coupling = alpha*kBeta, term = coupling*q;
+            double correction = Math.FusedMultiplyAdd(coupling,q,-term)
+                + Math.FusedMultiplyAdd(alpha,kBeta,-coupling)*q + threeG*gapError;
+            double numerator = Math.FusedMultiplyAdd(threeG,gap,term)+correction;
+            if (double.IsFinite(numerator) && double.IsNormal(term)) qEnd = numerator/h;
+        }
         if (!double.IsFinite(qEnd)) return new(Status.Overflow);
         bool fixedLimit = kBeta == 0 && ap >= c;
         Stress6 stress;

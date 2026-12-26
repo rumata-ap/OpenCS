@@ -156,6 +156,32 @@ public class MaterialsTests
     }
 
     [Fact]
+    public void DilatantApexResolvesBothSides()
+    {
+        // G=3, K=2, p=3, q=9, Kβ=1. Граница c=2 представима точно.
+        var e = new Strain6(.5,.5,.5,1,1,1);
+        var d = new double[36];
+        foreach (double c in new[] {Math.BitIncrement(2),2,Math.BitDecrement(2)})
+        {
+            var law = new DruckerPrager(6,0,1,.5,c);
+            var r = law.Evaluate(e,default,d);
+            Assert.Equal(Status.Success,r.Status);
+            Assert.Equal(c > 2 ? Branch.Smooth : Branch.Apex,r.Branch);
+            Assert.Equal(c == 2,r.OnTransition);
+            Near(.3*Math.Max(c-2,0),r.Stress.Xy,1e-30);
+            Near(c > 2 ? -.6 : 0,d[18],1e-14);
+            Near(.5*r.Lambda,r.Plastic.Trace,1e-15);
+            Assert.Equal(r,law.Evaluate(e,default));
+        }
+        // При αp=c любой разрешимый ненулевой сдвиг даёт f=q и q_end=q/10.
+        var tiny = new DruckerPrager(6,0,1,.5,3)
+            .Evaluate(new(.5,.5,.5,1e-20,1e-20,1e-20),default,d);
+        Assert.Equal(Branch.Smooth,tiny.Branch);
+        Near(3e-21,tiny.Stress.Xy,1e-35);
+        Near(-.6,d[18],1e-14);
+    }
+
+    [Fact]
     public void FixedPressureResolvesLastRadiusBelowApex()
     {
         var e = new Strain6(.0001,.0001,.0001,.002);
