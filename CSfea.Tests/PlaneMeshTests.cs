@@ -100,6 +100,47 @@ public class PlaneMeshTests(ITestOutputHelper output)
         for (int i=0;i<2;i++) Assert.Equal(dense[i],du[i],13);
     }
 
+    [Theory]
+    [InlineData(1e-190)]
+    [InlineData(1e190)]
+    public void ForceNormSurvivesSquaringRange(double load)
+    {
+        // Единичный квадрат, свободна только u₂. При ν=0 K₂₂=(E+G)/3=1.
+        var mesh = new PlaneStrainMesh<ElasticState>(new IsotropicElasticity(2,0),
+            [(0,0),(1,0),(1,1),(0,1)],[[0,1,2,3]],[0,0,load,0,0,0,0,0],
+            new Dictionary<int,double>{{0,0},{1,0},{3,0},{4,0},{5,0},{6,0},{7,0}});
+        Assert.True(mesh.Advance(1,forceScale:Math.Abs(load),maxCuts:0));
+        Assert.Equal(1,mesh.Displacements[2]/load,12);
+    }
+
+    // Заниженная касательная приводит первую пробу за предел допустимой деформации.
+    private sealed class HalfTangent : IMaterial3D<ElasticState>
+    {
+        readonly IsotropicElasticity law = new(2,0);
+        public ElasticState Initial => default;
+        public int Rejected;
+        public MaterialTrial<ElasticState> Evaluate(in Strain6 e, in ElasticState state, Span<double> d = default)
+        {
+            if (e.Xx > .001) { Rejected++; return new(Status.InvalidReturn); }
+            var result = law.Evaluate(e,state,d);
+            for (int i=0;i<d.Length;i++) d[i] *= .5;
+            return result;
+        }
+    }
+
+    [Fact]
+    public void AcceptedAttemptDoesNotReportRejectedProbe()
+    {
+        var law = new HalfTangent();
+        var mesh = new PlaneStrainMesh<ElasticState>(law,
+            [(0,0),(1,0),(1,1),(0,1)],[[0,1,2,3]],[0,0,.001,0,0,0,0,0],
+            new Dictionary<int,double>{{0,0},{1,0},{3,0},{4,0},{5,0},{6,0},{7,0}});
+        Assert.True(mesh.Advance(1,maxCuts:0));
+        Assert.True(law.Rejected>0);
+        Assert.Equal(Status.Success,Assert.Single(mesh.Attempts).MaterialStatus);
+        Assert.Equal(-1,mesh.Attempts[0].FailedPoint);
+    }
+
     // Искусственный предел допустимого приращения для проверки дробления.
     private sealed class Limited : IMaterial3D<VonMisesState>
     {

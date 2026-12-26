@@ -159,6 +159,8 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
 
     private double Evaluate(bool tangent)
     {
+        failed = -1;
+        status = Status.Success;
         long start = Stopwatch.GetTimestamp();
         Assemblies++;
         withTangent = tangent;
@@ -181,14 +183,31 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
             }
         foreach (double value in trialForces)
             if (!double.IsFinite(value)) return double.PositiveInfinity;
-        double sum = 0;
         for (int i = 0; i < free.Length; i++)
         {
             int d = free[i];
-            double r = residual[i] = target * load[d] - trialForces[d];
-            sum += r*r;
+            residual[i] = target * load[d] - trialForces[d];
         }
-        return Math.Sqrt(sum) / scale;
+        return ForceNorm(residual) / scale;
+    }
+
+    // Быстрый путь для обычных масштабов. При выходе суммы квадратов за
+    // нормальный диапазон повторяем с нормировкой на максимальную компоненту.
+    private static double ForceNorm(double[] values)
+    {
+        double sum = 0;
+        foreach (double x in values) sum += x*x;
+        if (sum >= 2.2250738585072014e-308 && double.IsFinite(sum)) return Math.Sqrt(sum);
+        double max = 0;
+        foreach (double x in values) max = Math.Max(max, Math.Abs(x));
+        if (max == 0 || !double.IsFinite(max)) return max;
+        sum = 0;
+        foreach (double x in values)
+        {
+            double y = x/max;
+            sum += y*y;
+        }
+        return max*Math.Sqrt(sum);
     }
 
     private double[] Solve()
@@ -242,22 +261,19 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
         bool Try(double end, int depth)
         {
             target = end;
-            double sum = 0;
             for (int i = 0; i < candidate.Length; i++)
             {
                 candidate[i] = prescribed[i]*end;
                 if (!double.IsFinite(candidate[i])) throw new ArgumentOutOfRangeException(nameof(factor));
             }
-            foreach (int i in free)
+            for (int i = 0; i < free.Length; i++)
             {
-                candidate[i] = u[i];
-                double f = end*load[i];
-                sum += f*f;
+                int d = free[i];
+                candidate[d] = u[d];
+                residual[i] = end*load[d];
             }
-            scale = Math.Max(Math.Sqrt(sum), forceScale);
+            scale = Math.Max(ForceNorm(residual), forceScale);
             if (!double.IsFinite(scale)) throw new ArgumentOutOfRangeException(nameof(factor));
-            failed = -1;
-            status = Status.Success;
             var result = NewtonStep.Run(candidate, free, backup, Evaluate, Solve, tolerance,
                 maxIterations, true, searches, Record, workResidual: material is VonMises ? residual : null);
             attempts.Add(new(end, depth, result, iterations, norm, failed, status));

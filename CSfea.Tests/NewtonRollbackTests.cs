@@ -4,6 +4,52 @@ namespace CSfea.Tests;
 
 public class NewtonRollbackTests
 {
+    [Fact]
+    public void ConvexSearchRejectsEnergyIncrease()
+    {
+        // s = −Π′, Π выпукла. В нуле касательная 1, поправка Ньютона 1.
+        // При α=1 работа уменьшилась по модулю вдвое, но Π(1)−Π(0)=0.4776.
+        double[] u = [0], r = [0];
+        double Evaluate(bool tangent)
+        {
+            double x = u[0];
+            r[0] = x <= .01 ? 1-x : x < .02 ? .99-149*(x-.01) : -.5;
+            return Math.Abs(r[0]);
+        }
+        var result = NewtonStep.Run(u,[0],new double[1],Evaluate,()=>[1],1e-10,2,
+            true,15,(_,_,_)=>{},workResidual:r);
+        Assert.Equal(NewtonStatus.IterationLimit,result);
+        Assert.Equal(1.0/64,u[0]);
+    }
+
+    [Fact]
+    public void ConvexSearchCertifiesOvershootAndRestoresFullCandidate()
+    {
+        double[] u = [0], r = [0];
+        int probes = 0;
+        double Evaluate(bool tangent)
+        {
+            if (!tangent) probes++;
+            return Math.Abs(r[0] = 1-u[0]-.1*u[0]*u[0]);
+        }
+        var result = NewtonStep.Run(u,[0],new double[1],Evaluate,()=>[1],1e-10,2,
+            true,2,(_,_,_)=>{},workResidual:r);
+        Assert.Equal(NewtonStatus.IterationLimit,result);
+        Assert.Equal(2,probes);
+        Assert.Equal(1,u[0]);
+        Assert.Equal(-.1,r[0],14);
+    }
+
+    [Fact]
+    public void ConvexSearchRejectsNonDescent()
+    {
+        double[] u = [0], r = [1];
+        var result = NewtonStep.Run(u,[0],new double[1],_=>1,()=>[-1],1e-10,2,
+            true,15,(_,_,_)=>{},workResidual:r);
+        Assert.Equal(NewtonStatus.LinearFailure,result);
+        Assert.Equal(0,u[0]);
+    }
+
     // Неверный знак жёсткости намеренно задаёт направление роста невязки.
     private sealed class Probe : SpringModelBase
     {

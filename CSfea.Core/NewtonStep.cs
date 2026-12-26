@@ -40,7 +40,10 @@ internal static class NewtonStep
             double first = double.NaN, last = double.NaN, alpha = 1;
             // Для выпуклого потенциала производная вдоль поправки равна −r·du.
             // На изломе поверхности направление может не уменьшать евклидову норму r.
-            double work = workResidual == null ? 0 : Math.Abs(Dense.Dot(workResidual, du));
+            double work = workResidual == null ? 0 : Dense.Dot(workResidual, du);
+            if (search && workResidual != null && (!(work > 0) || !double.IsFinite(work)))
+                return NewtonStatus.LinearFailure;
+            double previousSlope = double.NaN, previousNorm = double.NaN;
             bool accepted = false;
             for (int ls = 0; ls < (search ? searches : 1); ls++, alpha *= .5)
             {
@@ -48,8 +51,35 @@ internal static class NewtonStep
                 if (!search) { accepted = true; break; }
                 last = evaluate(false);
                 if (ls == 0) first = last;
-                if (double.IsFinite(last) && (last < tolerance || (workResidual == null ? last < norm
-                    : Math.Abs(Dense.Dot(workResidual, du)) < work))) { accepted = true; break; }
+                if (!double.IsFinite(last))
+                {
+                    previousSlope = double.NaN;
+                    continue;
+                }
+                if (last < tolerance) { accepted = true; break; }
+                if (workResidual == null)
+                {
+                    if (last < norm) { accepted = true; break; }
+                    continue;
+                }
+
+                // s(t) = r(u+t·du)·du не возрастает. Нижняя сумма интеграла s
+                // на [0,2α] равна α(s(α)+s(2α)). При смене знака одной |s| мало.
+                double slope = Dense.Dot(workResidual, du);
+                if (double.IsFinite(slope) && slope < work && slope >= 0)
+                {
+                    if (previousSlope < 0 && slope > -previousSlope)
+                    {
+                        alpha *= 2;
+                        last = previousNorm;
+                        // Следующая evaluate(true) заново собирает силы и историю до проверки.
+                        for (int i = 0; i < free.Length; i++) u[free[i]] = backup[i] + alpha * du[i];
+                    }
+                    accepted = true;
+                    break;
+                }
+                previousSlope = slope;
+                previousNorm = last;
             }
             trace?.Add(new(step, it, norm, accepted ? alpha : 0, accepted, first, last,
                 Dense.Norm(du) / Math.Max(Dense.Norm(backup), 1e-300), null));

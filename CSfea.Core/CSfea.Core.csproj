@@ -8,6 +8,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="CSfea.Tests" />
     <ProjectReference Include="..\CSfea.Materials\CSfea.Materials.csproj" />
     <ProjectReference Include="..\CSfea.Sparse\CSfea.Sparse.csproj" />
   </ItemGroup>
