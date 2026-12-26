@@ -38,6 +38,143 @@ public class PlaneBenchmark(ITestOutputHelper output)
         return coo.ToCsc();
     }
 
+    // Старый номер → новый. Разделитель прямоугольника исключаем последним.
+    private static int[] Ordering(int n, string order)
+    {
+        int side = n-1, nodes = side*side, next = 0;
+        var map = new int[2*nodes];
+        void Visit(int x, int y, int w, int h)
+        {
+            if (w*h == 0) return;
+            if (order == "separator" && Math.Max(w,h) > 3)
+            {
+                if (w >= h)
+                {
+                    Visit(x,y,w/2,h);
+                    Visit(x+w/2+1,y,w-w/2-1,h);
+                    x += w/2;
+                    w = 1;
+                }
+                else
+                {
+                    Visit(x,y,w,h/2);
+                    Visit(x,y+h/2+1,w,h-h/2-1);
+                    y += h/2;
+                    h = 1;
+                }
+            }
+            for (int j = y; j < y+h; j++)
+            for (int i = x; i < x+w; i++)
+            {
+                int k = 2*(j*side+i);
+                map[k] = order == "field" ? next : 2*next;
+                map[k+1] = order == "field" ? nodes+next : 2*next+1;
+                next++;
+            }
+        }
+        Visit(0,0,side,side);
+        return map;
+    }
+
+    [Fact]
+    public void BorderSeries()
+    {
+        if (Environment.GetEnvironmentVariable("CSFEA_STUDY") is not string dir) return;
+        using var file = File.CreateText(Path.Combine(dir,"border.csv"));
+        file.WriteLine("n,order,mode,threads,run,dof,entries,factors,buildUs,factorMs,solveUs,bytes,eta,dx");
+        foreach (int n in new[] {8,16,24,32})
+        foreach (string order in new[] {"node","field","separator"})
+        {
+            if (order == "field" && n > 16) continue;
+            var grid = Grid(n,true,false);
+            int m = grid.Rows;
+            int[] map = Ordering(n,order);
+            Assert.Equal(Enumerable.Range(0,m),map.Order());
+            var coo = new CooMatrix(m,m);
+            for (int j = 0; j < m; j++)
+            for (int p = grid.ColPtr[j]; p < grid.ColPtr[j+1]; p++)
+                coo.Add(map[grid.RowIdx[p]],map[j],grid.Values[p]);
+            var k = coo.ToCsc();
+            foreach (string mode in new[] {"K","control","arc","scaled","parallel","smallControl","smallArc"})
+            {
+                bool bare = mode == "K", parallel = mode == "parallel";
+                int dim = bare ? m : m+1, center = map[m/2];
+                bool control = mode is "control" or "smallControl";
+                double weight = mode == "scaled" ? 1e4 : mode is "smallControl" or "smallArc" ? 1.0/1024 : 1;
+                var row = new double[m];
+                var exact = new double[dim];
+                for (int j = 0; j < m; j++)
+                {
+                    row[map[j]] = control ? (map[j] == center ? weight : 0) :
+                        weight/Math.Sqrt(2*m);
+                    exact[map[j]] = Math.Sin(j+1);
+                }
+                if (!bare) exact[m] = .5;
+                int[] ptr = new int[dim+1], rows = new int[k.Nnz+(bare ? 0 : 2*m+1)];
+                for (int j = 0; j < m; j++)
+                {
+                    ptr[j+1] = k.ColPtr[j+1] + (bare ? 0 : j+1);
+                    Array.Copy(k.RowIdx,k.ColPtr[j],rows,ptr[j],k.ColPtr[j+1]-k.ColPtr[j]);
+                    if (!bare) rows[ptr[j+1]-1] = m;
+                }
+                ptr[dim] = rows.Length;
+                if (!bare) for (int i = 0; i <= m; i++) rows[ptr[m]+i] = i;
+                var a = new CscMatrix(dim,dim,ptr,rows,new double[rows.Length]);
+                var options = new ParallelOptions { MaxDegreeOfParallelism = 4 };
+                Action<int> column = j =>
+                {
+                    for (int p = k.ColPtr[j]; p < k.ColPtr[j+1]; p++)
+                        a.Values[p+(bare ? 0 : j)] = k.Values[p]/30000;
+                    if (bare) return;
+                    a.Values[ptr[j+1]-1] = row[j];
+                    a.Values[ptr[m]+j] = j == center ? -1 : 0;
+                };
+                void Assemble()
+                {
+                    if (parallel) Parallel.For(0,m,options,column);
+                    else for (int j = 0; j < m; j++) column(j);
+                    if (!bare) a.Values[^1] = control ? 0 : weight/Math.Sqrt(2);
+                }
+                Assemble();
+                // Правая часть по исходной нумерации, независимо от сборки каймы.
+                var b = new double[dim];
+                var f = grid.Multiply(Enumerable.Range(1,m).Select(i => Math.Sin(i)).ToArray());
+                for (int i = 0; i < m; i++) b[map[i]] = f[i]/30000;
+                if (!bare)
+                {
+                    b[center] -= .5;
+                    b[m] = control ? weight*exact[center] :
+                        weight*(exact.Take(m).Sum()/Math.Sqrt(2*m)+.5/Math.Sqrt(2));
+                }
+                var lu = new SparseLuSolver();
+                var x = new double[dim];
+                var r = new double[dim];
+                var w = new double[dim];
+                for (int run = -4; run < 7; run++)
+                {
+                    long bytes = GC.GetTotalAllocatedBytes(true);
+                    long start = Stopwatch.GetTimestamp();
+                    for (int i = 0; i < 8; i++) Assemble();
+                    double build = Stopwatch.GetElapsedTime(start).TotalMicroseconds/8;
+                    start = Stopwatch.GetTimestamp();
+                    lu.Factorize(a);
+                    double factor = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+                    start = Stopwatch.GetTimestamp();
+                    for (int i = 0; i < 8; i++) lu.SolveInto(b,x);
+                    double solve = Stopwatch.GetElapsedTime(start).TotalMicroseconds/8;
+                    bytes = GC.GetTotalAllocatedBytes(true)-bytes;
+                    double error = a.BackwardError(b,x,r,w);
+                    double dx = 0;
+                    for (int i = 0; i < dim; i++) dx = Math.Max(dx,Math.Abs(x[i]-exact[i]));
+                    Assert.InRange(error,0,1e-10);
+                    Assert.InRange(dx,0,1e-8);
+                    if (run >= 0) file.WriteLine(FormattableString.Invariant(
+                        $"{n},{order},{mode},{(parallel ? 4 : 1)},{run},{dim},{a.Nnz},{lu.FactorEntries},{build},{factor},{solve},{bytes},{error},{dx}"));
+                }
+            }
+        }
+    }
+
     [Fact]
     public void SparseSeries()
     {
