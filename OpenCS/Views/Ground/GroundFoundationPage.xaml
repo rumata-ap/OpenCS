@@ -273,8 +273,18 @@
                      <ComboBoxItem Content="{DynamicResource GroundCalcFormulaShashkin}"/>
                   </ComboBox>
                </WrapPanel>
+               <StackPanel Margin="4">
+                  <WrapPanel>
+                     <TextBlock Text="{DynamicResource GeoTitle}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                     <ComboBox x:Name="Variants" MinWidth="210" SelectionChanged="VariantChanged"/>
+                  </WrapPanel>
+                  <CheckBox x:Name="Contact" Margin="0,4" Visibility="Collapsed">
+                     <TextBlock Text="{DynamicResource GeoContact}" TextWrapping="Wrap"/>
+                  </CheckBox>
+                  <TextBlock x:Name="VariantNote" TextWrapping="Wrap"/>
+               </StackPanel>
                <DockPanel x:Name="PitPanel" Visibility="Collapsed" Margin="4">
-                  <TextBlock Text="{DynamicResource GroundPitSelect}" Width="300" TextWrapping="Wrap" Margin="0,0,8,0"/>
+                  <TextBlock x:Name="PitHint" Text="{DynamicResource GroundPitSelect}" Width="300" TextWrapping="Wrap" Margin="0,0,8,0"/>
                   <ListBox x:Name="CalcPits" SelectionMode="Multiple" MaxHeight="80" SelectionChanged="PitSelectionChanged">
                       <ListBox.ItemContainerStyle>
                           <Style TargetType="ListBoxItem">

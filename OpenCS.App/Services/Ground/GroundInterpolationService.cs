@@ -37,11 +37,13 @@ public sealed class GroundInterpolationService(DatabaseService db)
     }
 
     /// <summary>Строит профиль геологического разреза вдоль произвольной ломаной линии.</summary>
-    public SectionProfile BuildSection(int siteId, IReadOnlyList<Point2d> linePoints, double stepM)
+    public SectionProfile BuildSection(int siteId, IReadOnlyList<Point2d> linePoints, double stepM,
+        Guid? variantId = null, bool excavated = false)
     {
-        var bundle = GroundSiteBundle.LoadGeology(db, siteId);
+        var bundle = variantId == null ? GroundSiteBundle.LoadGeology(db, siteId) : GroundSiteBundle.Load(db, siteId)!;
+        var model = variantId == null ? null : bundle.Design(bundle.Variants.Single(v => v.Id == variantId));
         var (mapped, settings) = bundle.Geology();
-        return SectionBuilder.BuildPolyline(mapped, linePoints, stepM, settings);
+        return SectionBuilder.BuildPolyline(mapped, linePoints, stepM, settings, design: model, excavated: excavated);
     }
 
     /// <summary>Разбирает JSON-массив точек [[x, y], ...] линии разреза.</summary>

@@ -346,6 +346,7 @@ namespace OpenCS.Utilites
 
         public void DeleteGroundIge(int igeId)
         {
+            if (UsedByGeology(ige: igeId)) throw new InvalidOperationException(Loc.S("GeoInUse"));
             using var cmd = _connection.CreateCommand();
             cmd.CommandText = "DELETE FROM ground_iges WHERE id = $id";
             cmd.Parameters.AddWithValue("$id", igeId);
@@ -604,6 +605,48 @@ namespace OpenCS.Utilites
 
         #region ground_structures and ground_planning_vertices
 
+        /// <summary>Ссылки из вариантов проверяются до удаления, поскольку SQLite может повторно выдать номер.</summary>
+        public bool UsedByGeology(int? ige = null, int? pit = null, int? foundation = null, int? structure = null)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = """
+                SELECT EXISTS (
+                    SELECT 1 FROM ground_sites s, json_each(s.geology_variants) v, json_each(v.value,'$.Works') w
+                    WHERE json_extract(w.value,'$.MaterialId')=$ige OR json_extract(w.value,'$.TargetId')=$ige
+                       OR json_extract(w.value,'$.PitId')=$pit OR json_extract(w.value,'$.FoundationId')=$foundation
+                       OR json_extract(w.value,'$.StructureId')=$structure
+                       OR json_extract(w.value,'$.PitId') IN (SELECT id FROM ground_pits WHERE structure_id=$structure)
+                       OR json_extract(w.value,'$.FoundationId') IN (SELECT id FROM ground_foundations WHERE structure_id=$structure))
+                """;
+            cmd.Parameters.AddWithValue("$ige", (object?)ige ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("$pit", (object?)pit ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("$foundation", (object?)foundation ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("$structure", (object?)structure ?? DBNull.Value);
+            return Convert.ToBoolean(cmd.ExecuteScalar());
+        }
+
+        public List<GeologyVariant> GetGeologyVariants(int siteId)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "SELECT geology_variants FROM ground_sites WHERE id=$id";
+            cmd.Parameters.AddWithValue("$id", siteId);
+            return JsonSerializer.Deserialize<List<GeologyVariant>>((string?)cmd.ExecuteScalar() ?? "[]")
+                ?? throw new JsonException();
+        }
+
+        public void SaveGeologyVariants(int siteId, IReadOnlyList<GeologyVariant> variants)
+        {
+            if (variants.Any(v => v.Id == Guid.Empty || string.IsNullOrWhiteSpace(v.Name)) ||
+                variants.Select(v => v.Id).Distinct().Count() != variants.Count ||
+                variants.Select(v => v.Name.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count() != variants.Count)
+                throw new ArgumentException(nameof(variants));
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "UPDATE ground_sites SET geology_variants=$data WHERE id=$id";
+            cmd.Parameters.AddWithValue("$id", siteId);
+            cmd.Parameters.AddWithValue("$data", JsonSerializer.Serialize(variants));
+            if (cmd.ExecuteNonQuery() != 1) throw new InvalidOperationException(nameof(siteId));
+        }
+
         public List<GroundPit> GetGroundPits(int siteId)
         {
             using var cmd = _connection.CreateCommand();
@@ -648,6 +691,7 @@ namespace OpenCS.Utilites
 
         public void DeleteGroundPit(int id)
         {
+            if (UsedByGeology(pit: id)) throw new InvalidOperationException(Loc.S("GeoInUse"));
             using var cmd = _connection.CreateCommand();
             cmd.CommandText = "DELETE FROM ground_pits WHERE id=$id";
             cmd.Parameters.AddWithValue("$id", id);
@@ -725,6 +769,7 @@ namespace OpenCS.Utilites
 
         public void DeleteGroundStructure(int structureId)
         {
+            if (UsedByGeology(structure: structureId)) throw new InvalidOperationException(Loc.S("GeoInUse"));
             using var tx = _connection.BeginTransaction();
             ExecNonQuery("""
                 DELETE FROM ground_piles WHERE foundation_id IN (
@@ -915,6 +960,7 @@ namespace OpenCS.Utilites
 
         public void DeleteGroundFoundation(int foundationId)
         {
+            if (UsedByGeology(foundation: foundationId)) throw new InvalidOperationException(Loc.S("GeoInUse"));
             using var tx = _connection.BeginTransaction();
             ExecNonQuery("DELETE FROM ground_piles WHERE foundation_id = $id", foundationId, tx);
             ExecNonQuery("DELETE FROM ground_foundation_loads WHERE foundation_id = $id", foundationId, tx);

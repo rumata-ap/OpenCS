@@ -12,7 +12,7 @@ public static class SectionBuilder
         IReadOnlyList<Point2d> linePoints,
         double stepM,
         InterpolationSettings? settings = null,
-        double maxBoreOffsetM = 15.0)
+        double maxBoreOffsetM = 15.0, DesignGeology? design = null, bool excavated = false)
     {
         settings ??= new InterpolationSettings();
         var safeStep = Math.Max(0.1, stepM);
@@ -26,9 +26,27 @@ public static class SectionBuilder
 
         void AddStation(double dist, Point2d pt)
         {
+            double? replacementBase = null;
             var vb = interpolate(pt.X, pt.Y);
+            if (design != null)
+            {
+                var state = design.Evaluate(vb);
+                if (state.Replacement != null) replacementBase = state.Excavated.ZTop;
+                vb = excavated ? state.Excavated : state.Final;
+                // Только графическое представление. Бетон не попадает в расчётный набор ИГЭ.
+                if (!excavated && state.Preparation is { } pad && state.PreparationTop is double fl)
+                {
+                    vb.Layers.Insert(0, new VirtualLayer { IgeId = -pad.FoundationId!.Value,
+                        Name = pad.Grade!, Color = "#A4ACB5", AbsTop = fl, AbsBot = vb.ZTop,
+                        DepthFrom = 0, DepthTo = fl - vb.ZTop });
+                    vb.ZTop = fl;
+                    vb.Layers = vb.Layers.Select(l => new VirtualLayer { IgeId = l.IgeId, Name = l.Name,
+                        Color = l.Color, AbsTop = l.AbsTop, AbsBot = l.AbsBot, Props = l.Props,
+                        DepthFrom = fl-l.AbsTop, DepthTo = fl-l.AbsBot }).ToList();
+                }
+            }
             vb.Id = $"d={dist:F1}м";
-            stations.Add(new SectionStation(Math.Round(dist, 3), pt.X, pt.Y, vb));
+            stations.Add(new SectionStation(design == null ? Math.Round(dist, 3) : dist, pt.X, pt.Y, vb) { ReplacementBase = replacementBase });
         }
 
         AddStation(0.0, prev);
@@ -44,7 +62,13 @@ public static class SectionBuilder
 
             var ux = dx / segLen;
             var uy = dy / segLen;
-            for (var pos = safeStep; pos < segLen - 1e-6; pos += safeStep)
+            var positions = new SortedSet<double>();
+            for (var pos = safeStep; pos < segLen - 1e-6; pos += safeStep) positions.Add(pos);
+            if (design != null)
+                foreach (var crossing in design.Crossings(prev, nxt))
+                    foreach (double offset in new[] { -1e-5, 1e-5 })
+                        if (crossing + offset > 0 && crossing + offset < segLen) positions.Add(crossing + offset);
+            foreach (var pos in positions)
             {
                 AddStation(cumDist + pos, new Point2d(prev.X + ux * pos, prev.Y + uy * pos));
             }

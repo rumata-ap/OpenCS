@@ -62,12 +62,53 @@ public static class GroundCalculationService
                 Pits = b.Pits.Where(p => ids.Contains(p.Id)).OrderBy(p => p.Id)
                     .Select(p => new { p.Id, p.StructureId, p.Name, p.Bottom, p.Margin })
             });
+        if (options.VariantId is Guid id)
+        {
+            var variant = b.Variants.SingleOrDefault(v => v.Id == id);
+            var used = variant?.Works.Select(w => w.PitId).ToHashSet();
+            data = JsonSerializer.SerializeToUtf8Bytes(new
+            {
+                Base = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(data)),
+                Variant = variant, Pits = b.Pits.Where(p => used?.Contains(p.Id) == true).OrderBy(p => p.Id),
+                Natural = b.NaturalSurvey?.Triangles, Design = b.DesignSurvey?.Triangles
+            });
+        }
         return JsonSerializer.Serialize(new
         {
-            Version = 6,
+            Version = options.VariantId == null ? 6 : 7,
             options,
             Hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(data))
         });
+    }
+
+    // Расчёт на контакте под подготовкой разрешён только при явном задании давления на этом уровне.
+    static SiteLoadField ContactField(GroundSiteBundle b, SiteLoadField field, Sp22Options options, GroundCalcKind kind)
+    {
+        if (options.VariantId == null && !options.ContactAtPreparation) return field;
+        var variant = b.Variants.SingleOrDefault(v => v.Id == options.VariantId)
+            ?? throw new GroundInputException("GeoMissing");
+        if (kind == GroundCalcKind.Pasternak && (options.Pasternak?.C1 != null || options.Pasternak?.C2 != null))
+            throw new GroundInputException("GeoManual");
+        var pads = variant.Works.Where(w => w.Kind == GroundWorkKind.Preparation).ToArray();
+        if (pads.Length == 0 && !options.ContactAtPreparation) return field;
+        if (!options.ContactAtPreparation ||
+            kind is not (GroundCalcKind.Sp22Settlement or GroundCalcKind.SubgradeField) ||
+            options.ReactionsFrom.HasValue || pads.GroupBy(w => w.FoundationId).Any(g => g.Count() > 1))
+            throw new GroundInputException("GeoContactRequired");
+        var offsets = pads.ToDictionary(w => w.FoundationId!.Value, w => w.Thickness!.Value);
+        ContactPressurePatch Shift(ContactPressurePatch patch) =>
+            patch with { BaseElevationZ = patch.BaseElevationZ - offsets.GetValueOrDefault(patch.FoundationId) };
+        var all = field.AllPatches.Select(Shift).ToArray();
+        return field with
+        {
+            AllPatches = all,
+            Summary = LoadFieldSummary.FromPatches(all, field.Summary.FootprintArea),
+            Foundations = field.Foundations.Select(f => f with
+            {
+                Patches = f.Patches.Select(Shift).ToArray(),
+                Summary = f.Summary with { BaseElevationZ = f.Summary.BaseElevationZ - offsets.GetValueOrDefault(f.FoundationId) }
+            }).ToArray()
+        };
     }
 
     static CSgeometry.Vec2d[][]? Floors(GroundSiteBundle b, GroundFoundation f, Sp22Options options)
@@ -79,11 +120,17 @@ public static class GroundCalculationService
             var pit = b.Pits.SingleOrDefault(p => p.Id == id);
             if (pit == null || !b.PlanningByStructure.TryGetValue(pit.StructureId, out var vertices))
                 throw new GroundInputException("GroundPitInvalid");
-            if (f.Fl is not double fl || Math.Abs(pit.Bottom-fl) > 1e-6)
+            var variant = b.Variants.FirstOrDefault(v => v.Id == options.VariantId);
+            var margins = variant?.Works.Where(w => w.PitId == id && w.Kind == GroundWorkKind.Excavation)
+                .Select(w => w.Margin).ToArray();
+            double pad = variant?.Works.FirstOrDefault(w => w.FoundationId == f.Id &&
+                w.Kind == GroundWorkKind.Preparation)?.Thickness ?? 0;
+            if (f.Fl is not double fl || (margins is { Length: > 0 }
+                ? pit.Bottom > fl - pad + 1e-6 : Math.Abs(pit.Bottom - (fl - pad)) > 1e-6))
                 throw new GroundInputException("GroundPitLevel");
             var boundary = StructureVertex.Boundary(StructureVertex.Combine(vertices))
                 ?? throw new GroundInputException("GroundPitInvalid");
-            pits.Add(new(boundary, fl, pit.Margin));
+            pits.Add(new(boundary, fl - pad, pit.Margin + (margins?.DefaultIfEmpty().Max() ?? 0)));
         }
         try { return Earthworks.FloorUnion(pits); }
         catch (ArgumentException) { throw new GroundInputException("GroundPitInvalid"); }
@@ -102,7 +149,9 @@ public static class GroundCalculationService
         var site = b.Site;
         var (mapped, settings) = b.Geology();
         bool coupled = kind == GroundCalcKind.Pasternak;
-        var field = ResolveLoads(b, f, kind, options);
+        var Column = b.Columns(options.VariantId, mapped, settings);
+        var field = ContactField(b, ResolveLoads(b, f, kind, options), options, kind);
+        string suffix = options.VariantId is Guid variantId ? " · " + b.Variants.Single(v => v.Id == variantId).Name : "";
         if (coupled)
         {
             var pSettings = options.Pasternak ?? new();
@@ -117,7 +166,7 @@ public static class GroundCalculationService
                     SiteId = site.Id,
                     TargetId = f.Id,
                     CalcKind = kind,
-                    Name = $"{f.Name} · {Loc.S(Key(kind))}",
+                    Name = $"{f.Name} · {Loc.S(Key(kind))}" + suffix,
                     InputSnapshotJson = Snapshot(b, iterReport.Options),
                     ResultJson = JsonSerializer.Serialize(iterReport)
                 }, iterReport);
@@ -126,7 +175,6 @@ public static class GroundCalculationService
         bool fromLayers = !coupled || options.Pasternak is not { C1: not null } and not { C2: not null } ||
             field.AllPatches.Any(p => p.FoundationId != target && Math.Abs(p.BaseElevationZ - (f.Fl ?? 0)) >= 1e-5);
         if (fromLayers && (mapped.Count == 0 || mapped.Any(m => m.Layers.Count == 0))) throw new GroundInputException("GroundCalcDepth");
-        var Column = settings.Prepare(mapped);
         var profile = fromLayers ? ShallowCalculation.Run(coupled ? GroundCalcKind.SubgradeField : kind,
             f, st, field, b.Iges, Column, b.PlanningByStructure[st.Id], options, Floors(b,f,options)) : null;
         var report = coupled ? PasternakAnalysis.Run(f, field, options, profile, Column) : profile!;
@@ -138,7 +186,7 @@ public static class GroundCalculationService
             SiteId = site.Id,
             TargetId = f.Id,
             CalcKind = kind,
-            Name = $"{f.Name} · {Loc.S(Key(kind))}",
+            Name = $"{f.Name} · {Loc.S(Key(kind))}" + suffix,
             InputSnapshotJson = Snapshot(b, options),
             ResultJson = JsonSerializer.Serialize(report)
         }, report);
@@ -155,7 +203,7 @@ public static class GroundCalculationService
             if (saved == null || kind is not (GroundCalcKind.Sp22Settlement or GroundCalcKind.SubgradeField))
                 throw new GroundInputException("GroundCalcReactionSource");
             var data = JsonSerializer.Deserialize<GroundReport>(saved.ResultJson);
-            if (data?.Coupled == null || data.Options == null || Snapshot(b, data.Options) != saved.InputSnapshotJson)
+            if (data?.Coupled == null || data.Options == null || data.Options.VariantId != options.VariantId || Snapshot(b, data.Options) != saved.InputSnapshotJson)
                 throw new GroundInputException("GroundCalcStale");
             field = ReplaceReactions(field, f, data.Coupled);
         }
@@ -208,10 +256,11 @@ public static class GroundCalculationService
         if (ProbeRestriction(saved.CalcKind, report) is { } reason) throw new GroundInputException(reason);
         var f = current.AllFoundations.SingleOrDefault(t => t.Id == saved.TargetId)
             ?? throw new GroundInputException("GroundErrFoundationNotFound");
-        var field = ResolveLoads(current, f, saved.CalcKind, report.Options);
         var (mapped, settings) = current.Geology();
+        var interpolate = current.Columns(report.Options.VariantId, mapped, settings);
+        var field = ContactField(current, ResolveLoads(current, f, saved.CalcKind, report.Options),
+            report.Options, saved.CalcKind);
         if (mapped.Count == 0 || mapped.Any(m => m.Layers.Count == 0)) throw new GroundInputException("GroundCalcDepth");
-        var interpolate = settings.Prepare(mapped);
         return ShallowCalculation.Probe(f, field, interpolate,
             current.PlanningByStructure[f.StructureId], report.Options, point, token, Floors(current,f,report.Options));
     }
@@ -223,6 +272,7 @@ public static class GroundCalculationService
         var pSettings = (options.Pasternak ?? new()) with { IterateReactions = true, CoupledNeighbors = true };
         var opts = options with { Method = pSettings.BedMode == 4 ? 1 : 2, Pasternak = pSettings };
         var field = GroundLoadFieldService.BuildSiteField(b);
+        _ = ContactField(b, field, opts, GroundCalcKind.Pasternak);
         var reports = PasternakSiteSolver.Solve(b, field, opts, targetFoundationId: null);
         var byId = b.AllFoundations.ToDictionary(f => f.Id);
         var output = new List<(GroundCalcResult, GroundReport)>(reports.Count);
@@ -234,7 +284,8 @@ public static class GroundCalculationService
                 SiteId = b.Site.Id,
                 TargetId = fid,
                 CalcKind = GroundCalcKind.Pasternak,
-                Name = $"{f.Name} · {Loc.S(Key(GroundCalcKind.Pasternak))}",
+                Name = $"{f.Name} · {Loc.S(Key(GroundCalcKind.Pasternak))}" +
+                    (opts.VariantId is Guid id ? " · " + b.Variants.Single(v => v.Id == id).Name : ""),
                 InputSnapshotJson = Snapshot(b, report.Options),
                 ResultJson = JsonSerializer.Serialize(report)
             };

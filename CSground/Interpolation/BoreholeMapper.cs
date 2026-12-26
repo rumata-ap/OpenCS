@@ -52,7 +52,7 @@ public static class BoreholeMapper
         return result;
     }
 
-    static Dictionary<string, double> BuildLayerProps(GroundIge? ige, string? propsJson)
+    internal static Dictionary<string, double> BuildLayerProps(GroundIge? ige, string? propsJson)
     {
         var props = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
         if (ige is not null)

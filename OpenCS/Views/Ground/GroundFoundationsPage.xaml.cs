@@ -96,6 +96,11 @@ public partial class GroundFoundationsPage : UserControl
     void Delete_Click(object sender, RoutedEventArgs e)
     {
         if (FoundGrid.SelectedItem is not FoundationRow row) return;
+        if (_vm.GroundDb.UsedByGeology(foundation: row.Model.Id))
+        {
+            MessageBox.Show(Loc.S("GeoInUse"));
+            return;
+        }
         _vm.GroundDb.DeleteGroundFoundation(row.Model.Id);
         _vm.MarkDirty();
         _vm.RefreshGroundTree();

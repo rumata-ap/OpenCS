@@ -336,6 +336,96 @@ public class GroundPasternakTests
             ? ["RoII", "CII", "GroundTypeIdx"] : ["RoII", "E", "Nu"]));
     }
 
+    [Fact]
+    public void DesignVariant_SettlementUsesOriginalWeightAndNewStiffness()
+    {
+        var b = MakeBundle([Square()], new() { [1] = [new() { N = 900, InFoot = true }] });
+        b.Iges.Add(new() { Id = 2, E = 40, Nu = .25, RoII = 21 });
+        var id = Guid.NewGuid();
+        var replacement = new GroundWork(GroundWorkKind.Replace, FoundationId: 1, Bottom: -.55, Top: -.1, MaterialId: 2);
+        b.Variants.Add(new(id, "А", [replacement, new(GroundWorkKind.Preparation, FoundationId: 1, Thickness: .1, Grade: "B7.5")]));
+        var options = new Sp22Options { VariantId = id };
+        Assert.Equal("GeoContactRequired", Assert.Throws<GroundInputException>(() =>
+            GroundCalculationService.Calculate(b, 1, GroundCalcKind.Sp22Settlement, options)).Message);
+        options = options with { ContactAtPreparation = true };
+        var (saved,r) = GroundCalculationService.Calculate(b, 1, GroundCalcKind.Sp22Settlement, options);
+        Assert.Equal(-.1, r.AtBase!.Fl, 7);
+        Assert.Equal(3.1*18, r.AtBase.SigmaY, 7);
+        Assert.Equal(40000, r.Layers[0].E);
+        Assert.Equal(3.3*18, r.Layers[0].SigmaG, 7);
+        Assert.Equal(.45, r.Layers.TakeWhile(x => x.E == 40000).Sum(x => x.H), 7);
+        Assert.Equal(0, b.AllFoundations.Single().Fl);
+        saved.Id = 1;
+        b.CalcResults.Add(saved);
+        Assert.Equal(r.Layers, GroundCalculationService.Probe(b,b,1,new(0,0)).Rows);
+        b.Variants.Add(new(Guid.NewGuid(),"Б",[replacement]));
+        Assert.Equal(saved.InputSnapshotJson, GroundCalculationService.Snapshot(b,options));
+        b.Variants[0] = b.Variants[0] with { Works = [replacement] };
+        Assert.NotEqual(saved.InputSnapshotJson, GroundCalculationService.Snapshot(b,options));
+    }
+
+    [Fact]
+    public void DesignVariant_PreparationKeepsPlanningElevationInFieldAndProbe()
+    {
+        var f = Square();
+        f.D1 = 2;
+        var b = MakeBundle([f], new() { [1] = [new() { N = 900, InFoot = true }] });
+        var id = Guid.NewGuid();
+        b.Variants.Add(new(id, "A", [new(GroundWorkKind.Preparation, FoundationId: 1, Thickness: .1, Grade: "B7.5")]));
+        var options = new Sp22Options(Grid: 3) { VariantId = id, ContactAtPreparation = true };
+        var (saved, report) = GroundCalculationService.Calculate(b, 1, GroundCalcKind.SubgradeField, options);
+        Assert.Equal(2.1 * 18, report.AtBase!.SigmaY, 7);
+        saved.Id = 1;
+        b.CalcResults.Add(saved);
+        Assert.Equal(report.Layers, GroundCalculationService.Probe(b, b, 1, new(0, 0)).Rows);
+    }
+
+    [Fact]
+    public void DesignVariant_ResistanceNeedsOverburdenUpToPlanningLevel()
+    {
+        var b = MakeBundle([Square()], new() { [1] = [new() { N = 900, InFoot = true }] });
+        var id = Guid.NewGuid();
+        b.Variants.Add(new(id, "A", [new(GroundWorkKind.Replace, FoundationId: 1,
+            Top: 0, Bottom: -.45, MaterialId: 1)]));
+        Assert.Equal("GeoOverburden", Assert.Throws<GroundInputException>(() =>
+            GroundCalculationService.Calculate(b, 1, GroundCalcKind.Sp22RP, new Sp22Options { VariantId = id })).Message);
+    }
+
+    [Theory]
+    [InlineData(GroundCalcKind.Sp22Settlement)]
+    [InlineData(GroundCalcKind.Sp22RP)]
+    [InlineData(GroundCalcKind.SubgradeField)]
+    public void DesignVariant_RejectsGapAtEdgeMidpoint(GroundCalcKind kind)
+    {
+        var b = MakeBundle([Square()], new() { [1] = [new() { N = 900, InFoot = true }] });
+        var id = Guid.NewGuid();
+        b.Variants.Add(new(id, "A", [new(GroundWorkKind.Excavation, Bottom: -.2,
+            Outline: [new(.9,-.1), new(1.1,-.1), new(1.1,.1), new(.9,.1)])]));
+        Assert.Equal("GeoContactGap", Assert.Throws<GroundInputException>(() =>
+            GroundCalculationService.Calculate(b, 1, kind, new Sp22Options { VariantId = id })).Message);
+    }
+
+    [Fact]
+    public void DesignVariant_PitBelowBaseRequiresExplicitExcavationAndFill()
+    {
+        var b = MakeBundle([Square()], new() { [1] = [new() { N = 900, InFoot = true }] });
+        foreach (var (x,y) in new[] { (-2,-2),(2,-2),(2,2),(-2,2) })
+            b.PlanningByStructure[1].Add(new() { StructureId = 1, X = x, Y = y, Z = 3 });
+        b.Pits.Add(new(7,1,"A",false,-.5,0,0,1));
+        var id = Guid.NewGuid();
+        var cut = new GroundWork(GroundWorkKind.Excavation, PitId:7);
+        var fill = new GroundWork(GroundWorkKind.Fill, PitId:7, Top:0, MaterialId:1);
+        var options = new Sp22Options { VariantId = id, PitIds = [7] };
+        b.Variants.Add(new(id,"A",[cut]));
+        Assert.Equal("GeoContactGap", Assert.Throws<GroundInputException>(() =>
+            GroundCalculationService.Calculate(b,1,GroundCalcKind.Sp22Settlement,options)).Message);
+        b.Variants[0] = new(id,"A",[cut,fill]);
+        var (_,r) = GroundCalculationService.Calculate(b,1,GroundCalcKind.Sp22Settlement,options);
+        Assert.Equal(54,r.AtBase!.SigmaY,7);
+        Assert.Equal("GroundPitLevel", Assert.Throws<GroundInputException>(() =>
+            GroundCalculationService.Calculate(b,1,GroundCalcKind.Sp22Settlement,options with { VariantId=null })).Message);
+    }
+
     static GroundSiteBundle MakeBundle(List<GroundFoundation> foundations,
         Dictionary<int, List<GroundFoundationLoad>> loads, double eMpa = 20, double depth = 50)
     {

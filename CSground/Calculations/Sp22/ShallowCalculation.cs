@@ -104,16 +104,20 @@ public static class ShallowCalculation
         }
         var red = Surface(GroundPlanningKind.Red); var black = Surface(GroundPlanningKind.Black);
         var warnings = new List<string>();
+        if (options.VariantId.HasValue) warnings.Add("GeoCalcNote");
+        if (options.ContactAtPreparation) warnings.Add("GeoContactNote");
         if (site.Diagnostics.Count > 0) warnings.Add("GroundCalcReview");
         if (!rect) warnings.Add("GroundCalcBounds");
         if (kind == GroundCalcKind.Sp22RP && field.SourceKind == LoadFieldSourceKind.SldMeshElements) warnings.Add("GroundCalcMesh");
         double Design(Point2d t, double natural, VirtualBorehole sample) => sample.Surface.Design ?? red.TrySampleElevation(t.X, t.Y) ??
-            (f.D1 is double depth ? fl + depth : f.Dl ?? natural);
+            (f.D1 is double depth ? f.Fl.Value + depth : f.Dl ?? natural);
         double Natural(Point2d t, VirtualBorehole bore) =>
-            bore.Surface.Natural ?? black.TrySampleElevation(t.X, t.Y) ?? f.Nl ?? bore.ZTop;
+            bore.Surface.Natural ?? black.TrySampleElevation(t.X, t.Y) ?? f.Nl ?? bore.NaturalColumn?.ZTop ?? bore.ZTop;
         Sp22Column Column(Point2d t, bool resistance = false, VirtualBorehole? sample = null)
         {
             var bore = sample ?? geology(t.X, t.Y);
+            if (bore.NaturalColumn != null && bore.ZTop < fl - 1e-6)
+                throw new GroundInputException("GeoContactGap");
             double nl = Natural(t, bore);
             double dl = Design(t, nl, bore);
             if (resistance && f.Kind == GroundFoundationKind.Raft)
@@ -122,10 +126,32 @@ public static class ShallowCalculation
                     var corner = geology(p.X, p.Y);
                     return Design(p, Natural(p, corner), corner);
                 }));
+            if (resistance && bore.NaturalColumn != null && dl > bore.ZTop + 1e-7)
+                throw new GroundInputException("GeoOverburden");
             return new(bore, fl, dl, nl, options);
         }
 
         Point2d center = new(x, y);
+        // Контрольные вертикали дополняют расчётные точки, но не гарантируют сплошное покрытие.
+        if (options.VariantId.HasValue && point == null)
+        {
+            foreach (var loop in holes.Prepend(ring))
+            for (int i = 0; i < loop.Length; i++)
+            {
+                token.ThrowIfCancellationRequested();
+                var p = loop[i];
+                var q = loop[(i + 1) % loop.Length];
+                _ = Column(p);
+                _ = Column(new((p.X + q.X) / 2, (p.Y + q.Y) / 2));
+            }
+            if (rect)
+                for (int i = 1; i < 8; i++)
+                for (int j = 1; j < 8; j++)
+                {
+                    token.ThrowIfCancellationRequested();
+                    _ = Column(Global(u0 + a * i / 8, v0 + b * j / 8));
+                }
+        }
         if (kind == GroundCalcKind.Sp22RP)
         {
             var l = geology(x, y).Layers.FirstOrDefault(t => t.AbsTop >= fl && t.AbsBot < fl);

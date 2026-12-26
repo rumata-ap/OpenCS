@@ -13,11 +13,20 @@
             <Button Style="{StaticResource GroundButton}" Content="{StaticResource CmdIcon_Refresh}" ToolTip="{DynamicResource GroundRebuild}" Click="Rebuild_Click"/>
             <Button Style="{StaticResource GroundButton}" Content="{StaticResource GroundIconSave}" ToolTip="{DynamicResource GroundSave}" Click="Save_Click"/>
             <Separator/>
-            <Button Style="{StaticResource GroundButton}" Content="{StaticResource GroundIconExportCsv}" ToolTip="{DynamicResource GroundExportCsv}" Click="ExportCsv_Click"/>
-            <Button Style="{StaticResource GroundButton}" Content="{StaticResource GroundIconExportDxf}" ToolTip="{DynamicResource GroundExportDxf}" Click="ExportDxf_Click"/>
+            <Button x:Name="ExportCsv" Style="{StaticResource GroundButton}" Content="{StaticResource GroundIconExportCsv}" ToolTip="{DynamicResource GroundExportCsv}" Click="ExportCsv_Click"/>
+            <Button x:Name="ExportDxf" Style="{StaticResource GroundButton}" Content="{StaticResource GroundIconExportDxf}" ToolTip="{DynamicResource GroundExportDxf}" Click="ExportDxf_Click"/>
          </ToolBar>
       </ToolBarTray>
 
+      <StackPanel DockPanel.Dock="Top" Margin="4">
+         <WrapPanel>
+            <TextBlock Text="{DynamicResource GeoTitle}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+            <ComboBox x:Name="Variants" Width="220" SelectionChanged="StateChanged"/>
+            <CheckBox x:Name="CutOnly" Content="{DynamicResource GeoCut}" Margin="12,0" VerticalAlignment="Center"
+                      Checked="StateChanged" Unchecked="StateChanged"/>
+         </WrapPanel>
+         <TextBlock x:Name="SectionError" Foreground="Firebrick" TextWrapping="Wrap"/>
+      </StackPanel>
       <Grid>
          <Grid.RowDefinitions>
             <RowDefinition Height="130" MinHeight="80"/>

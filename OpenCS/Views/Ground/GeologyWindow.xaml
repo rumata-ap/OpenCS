@@ -1,0 +1,86 @@
+<Window x:Class="OpenCS.Views.Ground.GeologyWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="{DynamicResource GeoTitle}" WindowStartupLocation="CenterOwner"
+        Width="1060" Height="685" MinWidth="830" MinHeight="480" Background="White">
+    <Window.Resources>
+        <Style TargetType="Button" BasedOn="{StaticResource GroundSecondaryButton}">
+            <Setter Property="Margin" Value="0,0,6,6"/>
+        </Style>
+    </Window.Resources>
+    <DockPanel Margin="18">
+        <StackPanel DockPanel.Dock="Bottom">
+            <TextBlock Name="Error" TextWrapping="Wrap" Margin="0,6" Foreground="Firebrick"/>
+            <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
+                <Button Content="{DynamicResource GeoCancel}" IsCancel="True"/>
+                <Button Content="{DynamicResource GroundSave}" Click="Save"/>
+            </StackPanel>
+        </StackPanel>
+        <TextBlock DockPanel.Dock="Top" Text="{DynamicResource GeoIntro}" TextWrapping="Wrap" Margin="0,0,0,14"/>
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="215"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <DockPanel Margin="0,0,15,0">
+                <TextBlock DockPanel.Dock="Top" Text="{DynamicResource GeoVariants}" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                <WrapPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                    <Button Content="{DynamicResource GeoNew}" Click="New"/>
+                    <Button Content="{DynamicResource GeoCopy}" Click="CopyVariant"/>
+                    <Button Content="{DynamicResource GroundDelete}" Click="RemoveVariant"/>
+                </WrapPanel>
+                <ListBox Name="Variants" SelectionChanged="SelectVariant"/>
+            </DockPanel>
+            <DockPanel Grid.Column="1" Name="Details">
+                <TextBlock DockPanel.Dock="Top" Text="{DynamicResource GroundLblName}" Margin="0,0,0,6"/>
+                <TextBox DockPanel.Dock="Top" Name="TitleBox" TextChanged="Rename" Margin="0,0,0,10" Height="30" TextAlignment="Left" Padding="5,2"/>
+                <WrapPanel DockPanel.Dock="Top">
+                    <Button Content="{DynamicResource GeoAdd}" Click="AddWork"/>
+                    <Button Content="{DynamicResource GeoEdit}" Click="EditWork"/>
+                    <Button Content="{DynamicResource GroundDelete}" Click="RemoveWork"/>
+                    <Button Content="↑" ToolTip="{DynamicResource GeoUp}" Click="Up"/>
+                    <Button Content="↓" ToolTip="{DynamicResource GeoDown}" Click="Down"/>
+                </WrapPanel>
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*" MinHeight="64"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="1.2*" MinHeight="75"/>
+                    </Grid.RowDefinitions>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="3*"/>
+                            <ColumnDefinition Width="2*"/>
+                        </Grid.ColumnDefinitions>
+                        <DockPanel Grid.Column="1" Margin="8,0,0,0">
+                            <TextBlock DockPanel.Dock="Bottom" Text="{DynamicResource GeoPlan}" TextWrapping="Wrap"/>
+                            <Canvas Name="Plan" Background="#F3F7FA" ClipToBounds="True" Cursor="Cross"
+                                    SizeChanged="PlanChanged" MouseLeftButtonDown="PickPoint"/>
+                        </DockPanel>
+                        <ListBox SelectionChanged="WorkChanged" Name="Works" ScrollViewer.HorizontalScrollBarVisibility="Disabled" MouseDoubleClick="EditWork" HorizontalContentAlignment="Stretch"/>
+                    </Grid>
+                    <StackPanel Grid.Row="1" Margin="0,12,0,4">
+                        <WrapPanel Margin="0,6,0,0">
+                            <ComboBox Name="Places" MaxWidth="220" MinWidth="110" SelectionChanged="Locate" Margin="0,0,8,6"/>
+                            <TextBlock Text="{DynamicResource GroundColX}" Margin="0,4"/>
+                            <TextBox Name="CoordX" Width="116" Margin="4,0,10,6" TextChanged="ResetPreview"/>
+                            <TextBlock Text="{DynamicResource GroundColY}" Margin="0,4"/>
+                            <TextBox Name="CoordY" Width="116" Margin="4,0,10,6" TextChanged="ResetPreview"/>
+                            <Button Content="{DynamicResource GeoCheck}" Click="Preview"/>
+                        </WrapPanel>
+                    </StackPanel>
+                    <TabControl Grid.Row="2">
+                        <TabItem Header="{DynamicResource GeoPreview}">
+                            <TextBox Height="Auto" VerticalAlignment="Stretch" VerticalContentAlignment="Top" Name="Output" TextAlignment="Left" HorizontalContentAlignment="Stretch" IsReadOnly="True" TextWrapping="Wrap" Padding="8"
+                        Background="#F3F7FA" VerticalScrollBarVisibility="Auto"/>
+                        </TabItem>
+                        <TabItem Header="{DynamicResource GeoCompare}">
+                            <TextBox Name="Comparison" TextAlignment="Left" HorizontalContentAlignment="Stretch" Height="Auto" VerticalAlignment="Stretch" VerticalContentAlignment="Top"
+                                     IsReadOnly="True" TextWrapping="Wrap" Padding="8" VerticalScrollBarVisibility="Auto"/>
+                        </TabItem>
+                    </TabControl>
+                </Grid>
+            </DockPanel>
+        </Grid>
+    </DockPanel>
+</Window>

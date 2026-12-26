@@ -724,6 +724,11 @@ namespace OpenCS
                });
                AddItem("GroundDelete", () =>
                {
+                  if (vm.GroundDb.UsedByGeology(foundation: fn.Foundation.Id))
+                  {
+                     MessageBox.Show(OpenCS.Utilites.Loc.S("GeoInUse"));
+                     return;
+                  }
                   vm.GroundDb.DeleteGroundFoundation(fn.Foundation.Id);
                   vm.MarkDirty();
                   vm.RefreshGroundTree();

@@ -57,6 +57,7 @@ public partial class GroundFoundationPage : UserControl
         foreach (var pit in vm.GroundDb.GetGroundPits(siteId))
             CalcPits.Items.Add(new ListBoxItem { Tag = pit.Id,
                 Content = $"{pit.Name} · {structures[pit.StructureId].Name} · {pit.Bottom:G}" });
+        GeologyWindow.Populate(Variants, vm.GroundDb.GetGeologyVariants(siteId));
         UpdatePitPanel();
         LoadsGrid.ItemsSource = _loadRows;
         PilesGrid.ItemsSource = _piles;

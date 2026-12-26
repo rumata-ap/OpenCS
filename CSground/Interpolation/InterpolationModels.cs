@@ -133,6 +133,9 @@ public sealed class VirtualBorehole
     public double? Wl { get; set; }
     public GroundInterpStrategy Strategy { get; set; } = GroundInterpStrategy.S2;
     public List<VirtualLayer> Layers { get; set; } = [];
+    /// <summary>Исходная колонка для начальных напряжений и разгрузки.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public VirtualBorehole? NaturalColumn { get; init; }
     public Geometry.TerrainSample Surface { get; set; }
 
     /// <summary>Сохраняет абсолютные границы ниже рельефа и пересчитывает глубины от поверхности.</summary>
@@ -168,7 +171,11 @@ public sealed record SectionStation(
     double Distance,
     double X,
     double Y,
-    VirtualBorehole Borehole);
+    VirtualBorehole Borehole)
+{
+    /// <summary>Отметка низа замены на проектном разрезе, м.</summary>
+    public double? ReplacementBase { get; init; }
+}
 
 /// <summary>Реальная скважина, спроецированная на линию геологического разреза.</summary>
 public sealed record SectionProjectedBore(

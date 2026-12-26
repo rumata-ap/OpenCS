@@ -18,6 +18,18 @@ public partial class GroundFoundationPage
     GroundReport? report;
     double? stressElevation;
 
+    void VariantChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (Contact == null) return;
+        Contact.IsChecked = false;
+        var id = (Variants.SelectedItem as ComboBoxItem)?.Tag as Guid?;
+        Contact.Visibility = id != null && _vm.GroundDb.GetGeologyVariants(_siteId)
+            .Any(v => v.Id == id && v.Works.Any(w => w.Kind == GroundWorkKind.Preparation))
+            ? Visibility.Visible : Visibility.Collapsed;
+        VariantNote.Text = id == null ? "" : Loc.S("GeoCalcNote");
+        PitHint.SetResourceReference(TextBlock.TextProperty, id == null ? "GroundPitSelect" : "GeoPitSelect");
+    }
+
     void PitSelectionChanged(object sender, SelectionChangedEventArgs e) => UpdatePitPanel();
 
     void UpdatePitPanel()
@@ -65,7 +77,12 @@ public partial class GroundFoundationPage
             var bFormula = BedFormulaBox.SelectedIndex == 1 ? SubgradeFormula.Shashkin : SubgradeFormula.Pasternak;
             var settings = new Sp22Options(MethodBox.SelectedIndex + 1, TabStrength.IsChecked == true,
                 ParseOpt(EeBox.Text) ?? -1, ParseOpt(PitBox.Text) ?? -1,
-                SettlementModel: sModel, BedFormula: bFormula);
+                SettlementModel: sModel, BedFormula: bFormula)
+            {
+                VariantId = (Variants.SelectedItem as ComboBoxItem)?.Tag as Guid?,
+                ContactAtPreparation = Contact.IsChecked == true
+            };
+            if (Variants.SelectedIndex < 0) throw new GroundInputException("GeoMissing");
             if (sender == FromReactions && CalcsGrid.SelectedItem is GroundCalcResult saved)
             {
                 kind = GroundCalcKind.SubgradeField;
@@ -148,6 +165,9 @@ public partial class GroundFoundationPage
             report = data;
             CalcSummary.Text = GroundCalculationService.Summary(data);
             ExportCalc.IsEnabled = true;
+            Variants.SelectedItem = Variants.Items.Cast<ComboBoxItem>().FirstOrDefault(i =>
+                (i.Tag as Guid?) == data.Options.VariantId);
+            Contact.IsChecked = data.Options.ContactAtPreparation;
             MethodBox.SelectedIndex = data.Options.Method - 1;
             TabStrength.IsChecked = data.Options.TabulatedStrength;
             foreach (ListBoxItem item in CalcPits.Items)

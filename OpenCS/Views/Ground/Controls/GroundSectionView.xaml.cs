@@ -168,6 +168,21 @@ public partial class GroundSectionView : UserControl
             LegendPanel.Children.Add(new TextBlock { Text = Loc.S(key), Foreground = brush,
                 FontWeight = FontWeights.SemiBold, Margin = new Thickness(0,0,14,2) });
         }
+        for (int i = 1; i < stations.Count; i++)
+        {
+            var a = stations[i-1];
+            var b = stations[i];
+            if (a.ReplacementBase is not double za || b.ReplacementBase is not double zb) continue;
+            SecCanvas.Children.Add(new Line
+            {
+                X1 = X(a.Distance), X2 = X(b.Distance), Y1 = Y(za), Y2 = Y(zb),
+                Stroke = Brushes.DarkCyan, StrokeThickness = 2.5,
+                ToolTip = $"{Loc.S("GeoBaseLine")}   {za:F3} … {zb:F3}"
+            });
+        }
+        if (stations.Any(s => s.ReplacementBase.HasValue))
+            LegendPanel.Children.Add(new TextBlock { Text = Loc.S("GeoBaseLine"), Foreground = Brushes.DarkCyan,
+                FontWeight = FontWeights.SemiBold, Margin = new Thickness(0,0,14,2) });
         DrawTerrain(_natural, Brushes.Black, "SiteNatural");
         DrawTerrain(_design, Brushes.Crimson, "SiteDesign");
 

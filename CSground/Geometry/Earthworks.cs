@@ -63,7 +63,21 @@ public static class Earthworks
         double margin = 0, double slope = 0, bool footprintOnly = false)
         => Calculate(source, null, Floor(limit, margin, slope), bottom, step, slope, footprintOnly);
 
-    static Polygon2d Floor(Polygon2d limit, double margin, double slope)
+    /// <summary>Отметка границы выемки по тем же граням, что и на картограмме.</summary>
+    internal static Func<Vec2d, double?> CutSurface(Polygon2d floor, double bottom, double slope, SurfaceMesh? source)
+    {
+        if (slope == 0) return p => floor.Covers(p) ? bottom : null;
+        if (source == null) throw new ArgumentException(nameof(source));
+        var faces = Faces(floor, Reach(source, bottom, slope)).ToArray();
+        return p =>
+        {
+            if (floor.Covers(p)) return bottom;
+            var face = faces.FirstOrDefault(f => Predicates2d.LocateInRing(f.Ring, p) != Location2d.Exterior);
+            return face == null ? null : bottom + face.Normal.Dot(p - face.Origin) / slope;
+        };
+    }
+
+    internal static Polygon2d Floor(Polygon2d limit, double margin, double slope)
     {
         if (!double.IsFinite(margin) || margin < 0 || !double.IsFinite(slope) || slope < 0)
             throw new ArgumentOutOfRangeException(nameof(margin));

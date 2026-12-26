@@ -58,18 +58,46 @@ public sealed class GroundDatabaseTests : IDisposable
     }
 
     [Fact]
-    public void NewDatabase_HasSchemaVersion116AndAll12GroundTables()
+    public void NewDatabase_HasSchemaVersion117AndAll12GroundTables()
     {
         var dbPath = PathOf("fresh.ocs");
         using (var db = new DatabaseService(dbPath))
         {
-            Assert.Equal(116, DatabaseService.SchemaVersion);
+            Assert.Equal(117, DatabaseService.SchemaVersion);
             db.LoadAll();
             Assert.Empty(db.GroundSites);
         }
 
         foreach (var t in GroundTables)
             Assert.True(TableExists(dbPath, t), $"Отсутствует таблица {t}");
+    }
+
+    [Fact]
+    public void GeologyVariants_ReopenAndSurviveSiteUpdates()
+    {
+        var path = PathOf("variants.ocs");
+        var id = Guid.NewGuid();
+        int site;
+        using (var db = new DatabaseService(path))
+        {
+            site = db.InsertGroundSite(new GroundSite { Num = 1 });
+            Assert.Empty(db.GetGeologyVariants(site));
+            db.SaveGeologyVariants(site,[new(id,"ФОК",[new(GroundWorkKind.Replace,
+                Outline:[new(0,0),new(2,0),new(0,2)], Top:162, Bottom:161.55, MaterialId:2, Compaction:.95)])]);
+            db.UpdateGroundSite(db.GetGroundSite(site)!);
+        }
+        using var reopened = new DatabaseService(path);
+        var variant = Assert.Single(reopened.GetGeologyVariants(site));
+        Assert.Equal(id,variant.Id);
+        var work = Assert.Single(variant.Works);
+        Assert.True(reopened.UsedByGeology(ige: 2));
+        Assert.False(reopened.UsedByGeology(ige: 1));
+        Assert.Throws<InvalidOperationException>(() => reopened.DeleteGroundIge(2));
+        Assert.Equal(161.55,work.Bottom);
+        Assert.Equal(.95,work.Compaction);
+        Assert.Equal(2,work.Outline![1].X);
+        reopened.SaveGeologyVariants(site,[]);
+        Assert.Empty(reopened.GetGeologyVariants(site));
     }
 
     [Fact]

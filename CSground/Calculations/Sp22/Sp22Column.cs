@@ -36,6 +36,12 @@ public sealed record Sp22Options(int Method = 1, bool TabulatedStrength = false,
     /// <summary>Выбранные котлованы площадки. Без выбора действует прямоугольник с отступом.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public int[]? PitIds { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? VariantId { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ContactAtPreparation { get; init; }
 }
 
 /// <summary>Пустые C1, C2 — расчёт по слоям. Пустой E плиты — жёсткий штамп.</summary>
@@ -84,6 +90,8 @@ public sealed class Sp22Column(VirtualBorehole bore, double fl, double dl, doubl
         bool resistance = soil.HasValue;
         double h = resistance ? HalfDepth(width) : Math.Min(10, HalfDepth(width));
         var baseLayer = bore.Layers.FirstOrDefault(l => l.AbsTop >= fl && l.AbsBot < fl);
+        if (error?.FailedLayer is { } original && !bore.Layers.Contains(original) && error.FailedProperty is string property)
+            yield return new(foundation.Name, point, original.IgeId, original.Name, original.AbsTop, original.AbsBot, [property]);
         foreach (var layer in bore.Layers)
         {
             bool above = layer.AbsTop > fl + 1e-8 && layer.AbsBot < (resistance ? dl : nl) - 1e-8;
@@ -184,8 +192,9 @@ public sealed class Sp22Column(VirtualBorehole bore, double fl, double dl, doubl
             throw new GroundInputException("GroundCalcGeometry");
         bool fbModel = options.SettlementModel == SettlementModel.FedorovskyBezvolev;
         double minimum = Math.Min(10, HalfDepth(width));
-        double removed = Weight(Math.Min(dl, nl), fl);
-        double z = 0, prevP = stress(0), prevY = pit(0) * removed, prevG = Weight(nl, fl);
+        var original = bore.NaturalColumn is { } source ? new Sp22Column(source, fl, dl, nl, options) : this;
+        double removed = original.Weight(Math.Min(dl, nl), fl);
+        double z = 0, prevP = stress(0), prevY = pit(0) * removed, prevG = original.Weight(nl, fl);
         captureBase?.Invoke(new(fl, prevG, prevP, prevY));
         double pRef = Math.Max(1e-6, Math.Max(p, prevP));
         var rows = new List<StressRow>();
@@ -204,7 +213,7 @@ public sealed class Sp22Column(VirtualBorehole bore, double fl, double dl, doubl
             if (z < minimum) end = Math.Min(end, minimum);
             if (bottom - end < 1e-8) end = bottom;
             if (end <= z || rows.Count >= 100000) throw new GroundInputException("GroundCalcDepth");
-            double g = Weight(nl, fl - end), sp = stress(end);
+            double g = original.Weight(nl, fl - end), sp = stress(end);
             bool stop = false;
             if (fbModel)
             {
@@ -216,9 +225,9 @@ public sealed class Sp22Column(VirtualBorehole bore, double fl, double dl, doubl
                         for (int i = 0; i < 18; i++)
                         {
                             double mid = (low + high) / 2;
-                            if (stress(mid) > .1 * Weight(nl, fl - mid)) low = mid; else high = mid;
+                            if (stress(mid) > .1 * original.Weight(nl, fl - mid)) low = mid; else high = mid;
                         }
-                        end = high; g = Weight(nl, fl - end); sp = stress(end);
+                        end = high; g = original.Weight(nl, fl - end); sp = stress(end);
                     }
                     stop = true;
                 }
@@ -232,9 +241,9 @@ public sealed class Sp22Column(VirtualBorehole bore, double fl, double dl, doubl
                     for (int i = 0; i < 18; i++)
                     {
                         double mid = (low + high) / 2;
-                        if (stress(mid) > criterion * Weight(nl, fl - mid)) low = mid; else high = mid;
+                        if (stress(mid) > criterion * original.Weight(nl, fl - mid)) low = mid; else high = mid;
                     }
-                    end = high; g = Weight(nl, fl - end); sp = stress(end);
+                    end = high; g = original.Weight(nl, fl - end); sp = stress(end);
                 }
                 if (weakBottom == null)
                 {

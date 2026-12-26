@@ -280,7 +280,7 @@ public static class PasternakSiteSolver
         if (needGeology && (mapped.Count == 0 || mapped.Any(m => m.Layers.Count == 0)))
             throw new GroundInputException("GroundCalcDepth");
 
-        var Geology = interpolation.Prepare(mapped);
+        var Geology = b.Columns(options.VariantId, mapped, interpolation);
 
         var structuresById = b.Structures.ToDictionary(s => s.Id);
         var foundationsById = b.AllFoundations.ToDictionary(f => f.Id);
@@ -712,6 +712,7 @@ public static class PasternakSiteSolver
             };
 
             var warnings = new List<string>();
+            if (options.VariantId.HasValue) warnings.Add("GeoCalcNote");
             if (!settings.AllowLiftOff) warnings.Add("GroundCalcBilateral");
             if (!isWinklerCross && st.HasOtherLevelNeighbors) warnings.Add("GroundCalcLevel");
             if (!isWinklerCross && st.HasSameLevelNeighbors) warnings.Add("GroundCalcAdjacent");

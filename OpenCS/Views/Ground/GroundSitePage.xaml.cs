@@ -189,6 +189,12 @@ public partial class GroundSitePage : UserControl
         });
     }
 
+    void Geology_Click(object sender, RoutedEventArgs e)
+    {
+        var editor = new GeologyWindow(_vm.GroundDb, _siteId) { Owner = Window.GetWindow(this) };
+        if (editor.ShowDialog() == true) _vm.MarkDirty();
+    }
+
     void Earth_Click(object sender, RoutedEventArgs e)
     {
         var window = new EarthWindow(_vm.GroundDb, _siteId) { Owner = Window.GetWindow(this) };

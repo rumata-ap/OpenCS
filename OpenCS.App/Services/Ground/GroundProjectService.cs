@@ -52,6 +52,11 @@ public sealed class GroundProjectService(DatabaseService db)
     /// <summary>Удаляет ИГЭ, только если на него нет ссылок из слоёв скважин.</summary>
     public bool TryDeleteIge(int igeId, out string? errorKey)
     {
+        if (Db.UsedByGeology(ige: igeId))
+        {
+            errorKey = "GeoInUse";
+            return false;
+        }
         if (Db.CountBoreLayersUsingIge(igeId) > 0)
         {
             errorKey = "GroundErrIgeInUse";

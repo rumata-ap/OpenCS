@@ -33,6 +33,7 @@ public partial class GroundSectionPage : UserControl
         _siteId = siteId;
         _sectionId = sectionId;
         PointsGrid.ItemsSource = _points;
+        GeologyWindow.Populate(Variants, vm.GroundDb.GetGeologyVariants(siteId));
         Load();
         _vm.PropertyChanged += OnVmPropertyChanged;
         Unloaded += (_, _) => _vm.PropertyChanged -= OnVmPropertyChanged;
@@ -58,10 +59,20 @@ public partial class GroundSectionPage : UserControl
         RebuildPreview();
     }
 
+    void StateChanged(object sender, RoutedEventArgs e)
+    {
+        if (_section != null) RebuildPreview();
+    }
+
     void RebuildPreview()
     {
         try
         {
+            var id = (Variants.SelectedItem as ComboBoxItem)?.Tag as Guid?;
+            CutOnly.IsEnabled = id.HasValue;
+            ExportCsv.IsEnabled = ExportDxf.IsEnabled = !id.HasValue;
+            SectionError.Foreground = System.Windows.Media.Brushes.SlateGray;
+            SectionError.Text = id.HasValue ? Loc.S("GeoExport") : "";
             var step = Math.Max(0.1, double.TryParse(StepBox.Text.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var s) ? s : 2.0);
             var pts = _points.Select(p => new Point2d(p.X, p.Y)).ToList();
             if (pts.Count < 2)
@@ -69,7 +80,7 @@ public partial class GroundSectionPage : UserControl
                 SecView.SetProfile(null);
                 return;
             }
-            var profile = new GroundInterpolationService(_vm.GroundDb).BuildSection(_siteId, pts, step);
+            var profile = new GroundInterpolationService(_vm.GroundDb).BuildSection(_siteId, pts, step, id, CutOnly.IsChecked == true);
             SurfaceMesh? Mesh(bool design) =>
                 _vm.GroundDb.GetSurvey(_siteId, design) is { } survey
                     ? SurveyTerrainBuilder.Build(survey).Mesh : null;
@@ -78,7 +89,7 @@ public partial class GroundSectionPage : UserControl
             var pits = new List<GroundSectionView.PitOverlay>();
             var db = _vm.GroundDb;
             var saved = db.GetGroundPits(_siteId);
-            if (saved.Count > 0)
+            if (id == null && saved.Count > 0)
             {
                 var names = db.GetGroundStructures(_siteId).ToDictionary(s => s.Id, s => s.Name);
                 var vertices = db.GetGroundPlanningVerticesBySite(_siteId).ToLookup(v => v.StructureId);
@@ -107,7 +118,10 @@ public partial class GroundSectionPage : UserControl
         catch (Exception ex)
         {
             SecView.SetProfile(null);
-            _vm.LogService.Error(ex.Message);
+            SectionError.Foreground = System.Windows.Media.Brushes.Firebrick;
+            SectionError.Text = ex is CSground.Calculations.Sp22.GroundInputException input
+                ? GroundCalculationService.FormatError(input) : ex.Message;
+            _vm.LogService.Error(SectionError.Text);
         }
     }
 

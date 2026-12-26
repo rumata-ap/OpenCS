@@ -7,6 +7,89 @@ namespace CSground.Tests;
 
 public class InterpolationTests
 {
+    static readonly Point2d[] Boundary = [new(-1,-1),new(1,-1),new(1,1),new(-1,1)];
+
+    static DesignGeology Design(params GroundWork[] operations) =>
+        new(new(Guid.NewGuid(),"A",operations), [new() { Id=1 },new() { Id=2 },new() { Id=3, E=30 }],
+            [],new Dictionary<int,List<GroundPlanningVertex>>(),[],new(null,null));
+
+    static VirtualBorehole Original(double x = 0)
+    {
+        var bore = new VirtualBorehole { ZTop=10, Wl=8.5, X=x };
+        foreach (var (id,z,h) in new[] { (1,10,1),(2,9,1),(1,8,2),(2,6,6) })
+            bore.Layers.Add(new() { IgeId=id, Name=id.ToString(), Color="", AbsTop=z, AbsBot=z-h,
+                DepthFrom=10-z, DepthTo=10-z+h });
+        return bore;
+    }
+
+    [Theory]
+    [InlineData(9.5,9)]
+    [InlineData(8.5,8.5)]
+    [InlineData(8,6)]
+    [InlineData(7,6)]
+    public void Design_FirstTargetBelowTopPreservesRepeatedIntervals(double top, double bottom)
+    {
+        var source = Original();
+        var model = Design(new GroundWork(GroundWorkKind.ReplaceToLayer, Outline:Boundary, Top:top, MaterialId:3, TargetId:2));
+        var state = model.Evaluate(source);
+        Assert.Equal(10,source.ZTop);
+        Assert.Equal(4,source.Layers.Count);
+        Assert.Equal(bottom,state.Excavated.ZTop);
+        Assert.Equal(2,state.Excavated.Layers[0].IgeId);
+        Assert.Equal(top,state.Final.ZTop);
+        Assert.Equal(8.5,state.Final.Wl);
+        Assert.Equal(top > bottom ? 3 : 2,state.Final.Layers[0].IgeId);
+        Assert.All(state.Final.Layers,l => Assert.Equal(top-l.AbsBot,l.DepthTo,9));
+        Assert.Equal(10,model.Evaluate(Original(1.1)).Final.ZTop);
+    }
+
+    [Fact]
+    public void Design_SkipsThinLensAboveReplacementTop()
+    {
+        var source = new VirtualBorehole { ZTop=162.496 };
+        double top = source.ZTop;
+        foreach (var (id,bottom) in new[] { (1,162.096),(3,162.056),(2,161.696),(3,160.396) })
+        {
+            source.Layers.Add(new() { IgeId=id, Name="", Color="", AbsTop=top, AbsBot=bottom,
+                DepthFrom=source.ZTop-top, DepthTo=source.ZTop-bottom });
+            top = bottom;
+        }
+        var result = Design(new GroundWork(GroundWorkKind.ReplaceToLayer, Outline:Boundary,
+            Top:162, MaterialId:1, TargetId:3)).Evaluate(source);
+        Assert.Equal(.304,result.Final.Layers[0].Thickness,8);
+        Assert.Equal(161.696,result.Excavated.ZTop,8);
+        Assert.Equal(3,result.Excavated.Layers[0].IgeId);
+    }
+
+    [Fact]
+    public void Design_DoesNotGuessMissingTargetOrSurfaceOrFillGap()
+    {
+        var replace = new GroundWork(GroundWorkKind.ReplaceToLayer, Outline:Boundary, Top:8, MaterialId:3, TargetId:3);
+        void Error(string key, params GroundWork[] operations) => Assert.Equal(key,
+            Assert.Throws<CSground.Calculations.Sp22.GroundInputException>(() => Design(operations).Evaluate(Original())).Message);
+        Error("GeoTarget", replace);
+        Error("GeoCoverage",new GroundWork(GroundWorkKind.Fill,Outline:Boundary,MaterialId:3));
+        Error("GeoGap", replace with { TargetId=2 },new(GroundWorkKind.Excavation, Outline:Boundary, Bottom:5));
+        Error("GeoConflict",replace with { TargetId=2 },replace with { TargetId=2 });
+    }
+
+    [Fact]
+    public void Design_DeepestCutThenOrderedFillsAndNarrowSection()
+    {
+        var model = Design(new(GroundWorkKind.Fill, Outline:Boundary, Top:9, MaterialId:3),
+            new(GroundWorkKind.Excavation, Outline:Boundary, Bottom:7),
+            new(GroundWorkKind.Excavation, Outline:Boundary, Bottom:8),
+            new(GroundWorkKind.Backfill, Outline:Boundary, Top:11, MaterialId:1));
+        var state = model.Evaluate(Original());
+        Assert.Equal(7,state.Excavated.ZTop);
+        Assert.Equal(new[]{1,3,1,2},state.Final.Layers.Select(l => l.IgeId));
+        Assert.Equal(30,state.Final.Layers[1].Props["E"]);
+        var mapped = BoreholeMapper.Map([new() { ZTop=10, Layers=[new() { IgeId=1,DepthTo=10 }] }],[new() { Id=1 }]);
+        var profile = SectionBuilder.BuildPolyline(mapped,[new(-3,0),new(3,0)],10,design:model);
+        Assert.Equal(6,profile.Stations.Count);
+        Assert.Equal(2,profile.Stations.Count(s => s.Borehole.ZTop == 11));
+    }
+
     [Theory]
     [InlineData(GroundInterpStrategy.S2Boundary, GroundInterpStrategy.S2)]
     [InlineData(GroundInterpStrategy.S3Boundary, GroundInterpStrategy.S3)]

@@ -2,6 +2,12 @@ namespace OpenCS.Utilites
 {
     public partial class DatabaseService
     {
+        void MigrateV117()
+        {
+            if (!ColumnExists("ground_sites", "geology_variants"))
+                MigExec("ALTER TABLE ground_sites ADD COLUMN geology_variants TEXT NOT NULL DEFAULT '[]'");
+        }
+
         void MigrateV116()
         {
             if (!ColumnExists("ground_sites", "use_terrain"))

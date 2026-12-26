@@ -25,6 +25,29 @@ public sealed class GroundSiteBundle
             new(Site.InterpStrategy, Site.IdwPower, Site.S3Dz, terrain));
     }
 
+    public DesignGeology Design(GeologyVariant variant)
+    {
+        try { return new(variant, Iges, Pits, PlanningByStructure, AllFoundations, Terrain); }
+        catch (ArgumentException) { throw new CSground.Calculations.Sp22.GroundInputException("GeoInvalid"); }
+    }
+
+    public Func<double, double, VirtualBorehole> Columns(Guid? variantId)
+    {
+        var (bores, settings) = Geology();
+        return Columns(variantId, bores, settings);
+    }
+
+    internal Func<double, double, VirtualBorehole> Columns(Guid? variantId,
+        IReadOnlyList<InterpolationBorehole> bores, InterpolationSettings settings)
+    {
+        var interpolate = settings.Prepare(bores);
+        if (variantId == null) return interpolate;
+        var model = Design(Variants.SingleOrDefault(v => v.Id == variantId)
+            ?? throw new CSground.Calculations.Sp22.GroundInputException("GeoMissing"));
+        return (x,y) => model.Evaluate(interpolate(x,y)).Final;
+    }
+
+    public List<GeologyVariant> Variants { get; init; } = [];
     public List<GroundPit> Pits { get; init; } = [];
     public List<GroundSection> Sections { get; init; } = [];
     public List<GroundStructure> Structures { get; init; } = [];
@@ -111,6 +134,7 @@ public sealed class GroundSiteBundle
             DesignSurvey = ReadSurface(db, siteId, true),
             Iges = db.GetGroundIges(siteId),
             Bores = db.GetGroundBores(siteId, includeLayers: true),
+            Variants = db.GetGeologyVariants(siteId),
             Pits = db.GetGroundPits(siteId),
             Sections = db.GetGroundSections(siteId),
             Structures = structures,
