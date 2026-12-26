@@ -6,6 +6,7 @@ public readonly record struct VonMisesState(Strain6 Plastic, double EquivalentPl
 /// <summary>Ассоциированная пластичность Мизеса с линейным изотропным упрочнением.</summary>
 public sealed class VonMises : IMaterial3D<VonMisesState>
 {
+    private const double RelativeBand = 64 * 2.220446049250313e-16;
     private readonly IsotropicElasticity elastic;
     private readonly double yieldStress, hardening, inverseModulus;
 
@@ -52,6 +53,43 @@ public sealed class VonMises : IMaterial3D<VonMisesState>
         in Strain6 direction, Span<double> tangent)
         => direction.IsFinite ? Return(strain, state, tangent, false, direction) : new(Status.InvalidInput);
 
+    private Stress6 Deviator(in Strain6 e)
+    {
+        double g = elastic.G;
+        double xy = e.Xx - e.Yy, yz = e.Yy - e.Zz;
+        double c = 2 * g / 3;
+        return new Stress6(c * (2 * xy + yz), c * (yz - xy), -c * (xy + 2 * yz),
+            g * e.Xy, g * e.Yz, g * e.Xz);
+    }
+
+    /// <summary>Первый положительный выход на поверхность вдоль луча полных деформаций
+    /// при неизменной истории. Стартовый нуль пропускается. +∞ означает отсутствие
+    /// разрешимого выхода (разгрузка в пределах полосы округления пропускается),
+    /// NaN — недопустимую базу или арифметическую ошибку.</summary>
+    public double FirstYield(in Strain6 strain, in VonMisesState state, in Strain6 direction)
+    {
+        double r = state.EquivalentPlasticStrain, limit = yieldStress + hardening*r;
+        var s = Deviator(strain - state.Plastic);
+        var d = Deviator(direction);
+        double q = Math.Sqrt(1.5*s.NormSquared), speed = Math.Sqrt(1.5*d.NormSquared);
+        double gap = limit-q, tol = RelativeBand * limit;
+        if (!(r >= 0 && double.IsFinite(r) && double.IsFinite(gap) && gap >= -tol &&
+              double.IsFinite(speed))) return double.NaN;
+        if (speed == 0) return d == default ? double.PositiveInfinity : double.NaN;
+
+        // В координате z = t·speed/limit имеем z² + 2bz − c = 0.
+        // Нормируем до свёртки, при b>0 рационализуем разность.
+        var v = d.ScaleAndShift(1/speed,0);
+        var u = s.ScaleAndShift(1/limit,0);
+        double b = 1.5*(u.Xx*v.Xx + u.Yy*v.Yy + u.Zz*v.Zz +
+            2*(u.Xy*v.Xy + u.Yz*v.Yz + u.Xz*v.Xz));
+        // Глубина разгрузки 1−√(1−b²) должна превышать полосу перехода.
+        if (gap <= tol && b >= -Math.Sqrt(RelativeBand*(2-RelativeBand))) return double.PositiveInfinity;
+        double c = gap <= tol ? 0 : gap/limit*(1+q/limit);
+        double root = Math.Sqrt(b*b+c);
+        return (b > 0 ? c/(root+b) : root-b)*limit/speed;
+    }
+
     private MaterialTrial<VonMisesState> Return(in Strain6 strain, in VonMisesState state, Span<double> tangent,
         bool deviatoric, Strain6 direction = default)
     {
@@ -62,18 +100,15 @@ public sealed class VonMises : IMaterial3D<VonMisesState>
 
         // Вычисляем девиатор до прибавления давления, чтобы сохранить точность при большом K/G.
         var e = strain - state.Plastic;
-        double p = deviatoric ? 0 : elastic.K * e.Trace, g = elastic.G;
-        double xy = e.Xx - e.Yy, yz = e.Yy - e.Zz;
-        double c = 2 * g / 3;
-        var s = new Stress6(c * (2 * xy + yz), c * (yz - xy), -c * (xy + 2 * yz),
-            g * e.Xy, g * e.Yz, g * e.Xz);
+        double p = deviatoric ? 0 : elastic.K * e.Trace;
+        var s = Deviator(e);
         double q = Math.Sqrt(1.5 * s.NormSquared);
         double limit = yieldStress + hardening * r;
         double f = q - limit;
         if (!double.IsFinite(p) || !double.IsFinite(f)) return new(Status.Overflow);
         // Повтор принятой точки на поверхности не должен накапливать округление.
         // В пределах 64 машинных эпсилон выбираем производную со стороны разгрузки.
-        double tolerance = 64 * 2.220446049250313e-16 * limit;
+        double tolerance = RelativeBand * limit;
         if (f <= tolerance)
         {
             if (!tangent.IsEmpty)

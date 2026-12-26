@@ -12,6 +12,43 @@ public class VonMisesTests
         Assert.InRange(Math.Abs(expected - actual), 0, tolerance);
 
     [Fact]
+    public void FirstYieldAgainstStrainInvariant()
+    {
+        var state = Steel.Evaluate(Mixed,default).State;
+        var origin = Mixed - (Mixed-state.Plastic)*.35;
+        double limit = Y+H*state.EquivalentPlasticStrain;
+        foreach (var direction in new[] { Mixed, Mixed * -1, new Strain6(1,-2,3,-4,5,-6) })
+        {
+            // Независимая бисекция по разностям главных координатных компонент.
+            double lo = 0, hi = 2;
+            for (int i = 0; i < 60; i++)
+            {
+                double mid = (lo+hi)/2;
+                var e = origin-state.Plastic-direction*(-mid);
+                static double Sq(double x) => x*x;
+                double q = E/(2+2*Nu)*Math.Sqrt(2*(Sq(e.Xx-e.Yy)+Sq(e.Yy-e.Zz)+Sq(e.Zz-e.Xx))
+                    +3*(Sq(e.Xy)+Sq(e.Yz)+Sq(e.Xz)));
+                if (q < limit) lo = mid;
+                else hi = mid;
+            }
+            double hit = Steel.FirstYield(origin,state,direction);
+            Near(hi,hit,hi*1e-13);
+            Assert.True(Steel.Evaluate(origin-direction*(-hit),state).OnTransition);
+        }
+        Assert.Equal(double.PositiveInfinity,Steel.FirstYield(origin,state,new(1,1,1)));
+        Assert.True(double.IsNaN(Steel.FirstYield(Mixed,default,Mixed)));
+        double y = Y/Math.Sqrt(3)*2.6/E;
+        var start = new Strain6(0,0,0,y);
+        foreach (double a in new[] {0,1e-9,1e-5,1.0})
+        {
+            var d = new Strain6(0,0,0,-a,1);
+            double hit = Steel.FirstYield(start,default,d);
+            if (a < 1e-7) Assert.Equal(double.PositiveInfinity,hit);
+            else Near(2*y*a/(1+a*a),hit,1e-17);
+        }
+    }
+
+    [Fact]
     public void DirectedMixedPathMatchesOneSidedDifferences()
     {
         var v = new Strain6(.6,-.5,.1,.7,-.2,.3);

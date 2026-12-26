@@ -166,3 +166,6 @@ PlaneBenchmark.Degeneration проверяет нулевой столбец, ц
 
 ### Неассоциированный сдвиг (Plasticity 38)
 При β=0 считать f=q+(αp−c), на гладкой ветви q_end=c−αp. Иначе при малом радиусе потеря разрядов может дать ложный InvalidReturn. При α=0 радиус равен c независимо от β. MaterialsTests.NonAssociatedShearReversal проверяет реверсы и все столбцы по независимому скалярному пересечению и разностям от замороженной истории.
+
+### Первое событие Мизеса (Plasticity 41)
+VonMises.FirstYield возвращает параметр луча до возврата. EquilibriumPath.AdvanceToYield требует IYieldPathModel с линейной кинематикой. Останавливается на событии с фактическим Size, AtYield и числом проб. Следующая сфера имеет новый центр. Проверка FirstYieldSeries сохраняет events.csv при CSFEA_STUDY.

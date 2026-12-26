@@ -19,11 +19,21 @@ internal interface IPathModel
 /// Для истории с переключением ветвей такой гарантии в общем случае нет.</summary>
 internal interface ISmoothPathModel : IPathModel { }
 
+/// <summary>Линейная кинематика. Минимальный положительный параметр луча
+/// из принятой базы (+∞ при отсутствии). При проверке хорды подтвердить
+/// выход наружу первой точки в последней пробе. Буферы пробы не менять.</summary>
+internal interface IYieldPathModel : IPathModel
+{
+    double FirstYield(ReadOnlySpan<double> origin, ReadOnlySpan<double> direction,
+        out bool onTransition);
+}
+
 internal readonly record struct LoadTurn(double Size, double[] U, double Lambda,
     double Slope, double Width, int Probes);
 
 internal readonly record struct PathStep(NewtonStatus Status, double Size, double NextSize,
-    int Cuts, int Iterations, double ForceError, double ConstraintError, double DirectionCosine);
+    int Cuts, int Iterations, double ForceError, double ConstraintError, double DirectionCosine,
+    bool AtYield = false, int Probes = 0);
 
 /// <summary>Пропорциональная нагрузка λP. Начало в принятом равновесии (0,0).
 /// Размер шага безразмерный. У дуги начальное направление задаёт знак
@@ -111,6 +121,14 @@ internal sealed class EquilibriumPath
         int maxIterations = 12, double tolerance = 1e-10)
         => Step(requested, maximum, maxCuts, maxIterations, tolerance, true);
 
+    /// <summary>Остановиться на первом выходе либо на запрошенном шаге.
+    /// Требуется локально однозначная ветвь без скрытых выходов и возвратов.
+    /// При криволинейном пути уточняем длину по равновесной хорде от той же базы.</summary>
+    public PathStep AdvanceToYield(double requested, double maximum, int maxCuts = 8,
+        int maxIterations = 12, double tolerance = 1e-10)
+        => Step(requested, maximum, maxCuts, maxIterations, tolerance, true,
+            model as IYieldPathModel ?? throw new InvalidOperationException());
+
     /// <summary>Ищет внутреннюю смену знака производной нормированной нагрузки
     /// в одном регулярном шаге. Пробы от общей базы, без фиксации.
     /// Требуется одна гладкая ветвь с изолированным поворотом внутри шага.
@@ -150,11 +168,13 @@ internal sealed class EquilibriumPath
     }
 
     private PathStep Step(double requested, double maximum, int maxCuts,
-        int maxIterations, double tolerance, bool commit)
+        int maxIterations, double tolerance, bool commit, IYieldPathModel? events = null)
     {
         if (!(requested > 0 && requested <= maximum && double.IsFinite(maximum)) ||
             maxCuts < 0 || maxIterations < 1 || !(tolerance > 0 && tolerance < 1))
             throw new ArgumentOutOfRangeException();
+        int probes = 0;
+        bool atYield = false;
         iterations = 0;
         size = requested;
         x.CopyTo(trial, 0);
@@ -179,8 +199,14 @@ internal sealed class EquilibriumPath
                 return Result(NewtonStatus.SearchFailed, 0, double.NaN);
         }
 
-        for (int cuts = 0; ; cuts++)
+        double estimate = events?.FirstYield(u,trialU,out _) ?? double.PositiveInfinity;
+        if (!(estimate > 0)) return Result(NewtonStatus.InvalidResidual,0,double.NaN);
+        double cap = requested;
+        size = Math.Min(cap,estimate);
+        int refinements = 0;
+        for (int cuts = 0; ; )
         {
+            probes++;
             for (int i = 0; i <= n; i++)
                 trial[i] = x[i] + size * predictor[i];
             var status = NewtonStep.Run(trial, free, backup, evaluate, solve, tolerance,
@@ -195,6 +221,22 @@ internal sealed class EquilibriumPath
                 if (double.IsFinite(cosine) && (!arc || cosine >= .8))
                 {
                     if (!commit) return Result(status, cuts, cosine);
+                    if (events != null)
+                    {
+                        // Физическая хорда на единицу размера. До Commit не вызываем Trial снова.
+                        for (int i = 0; i < n; i++) backup[i] = (trialU[i]-u[i])/size;
+                        double hit = events.FirstYield(u,backup.AsSpan(0,n),out bool transition);
+                        if (!(hit > 0)) return Result(NewtonStatus.InvalidResidual,cuts,cosine);
+                        atYield = transition && double.IsFinite(hit);
+                        if (!atYield && (hit <= size || size < cap))
+                        {
+                            double next = Math.Min(cap,hit);
+                            if (++refinements > 32 || next == size)
+                                return Result(NewtonStatus.SearchFailed,cuts,cosine);
+                            size = next;
+                            continue;
+                        }
+                    }
                     model.Commit();
                     trial.CopyTo(x, 0);
                     trialU.CopyTo(u, 0);
@@ -204,7 +246,9 @@ internal sealed class EquilibriumPath
                 status = NewtonStatus.SearchFailed;
             }
             if (cuts == maxCuts || size * .5 == 0) return Result(status, cuts, cosine);
-            size *= .5;
+            cuts++;
+            refinements = 0;
+            cap = size *= .5;
         }
 
         PathStep Result(NewtonStatus status, int cuts, double cosine)
@@ -212,7 +256,7 @@ internal sealed class EquilibriumPath
             double factor = status != NewtonStatus.Converged || iterations >= 7 || (arc && cosine < .92) ? .5 :
                 iterations <= 4 && cuts == 0 ? 1.25 : 1;
             return new(status, size, Math.Min(size * factor, maximum), cuts, iterations,
-                forceError, constraintError, cosine);
+                forceError, constraintError, cosine, atYield, probes);
         }
     }
 

@@ -4,7 +4,7 @@ using CSfea.Sparse;
 
 namespace CSfea.Tests;
 
-public class EquilibriumPathTests
+public partial class EquilibriumPathTests
 {
     // Два стержня, свободная вершина (x,w), w вниз. Длины в мм, силы в Н.
     private sealed class Truss : ISmoothPathModel
@@ -471,9 +471,15 @@ public class EquilibriumPathTests
         }
     }
 
-    private sealed class ShearPoint(double h = 2000) : IPathModel
+    private sealed class ShearPoint(double h = 2000, double yield = 400) : IYieldPathModel
     {
-        private readonly VonMises law = new(200000,.3,400,h);
+        private readonly VonMises law = new(200000,.3,yield,h);
+        public double FirstYield(ReadOnlySpan<double> origin, ReadOnlySpan<double> direction,
+            out bool onTransition)
+        {
+            onTransition = transition && (strain.Xy-State.Plastic.Xy)*direction[0] > 0;
+            return law.FirstYield(new(0,0,0,origin[0]),State,new(0,0,0,direction[0]));
+        }
         private VonMisesState candidate;
         private Strain6 strain;
         private bool transition;
