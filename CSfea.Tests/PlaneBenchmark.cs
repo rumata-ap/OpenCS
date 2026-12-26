@@ -118,6 +118,119 @@ public class PlaneBenchmark(ITestOutputHelper output)
         return coo.ToCsc();
     }
 
+    // A — полная касательная ДП. На пути x_h=b t, x_ост=z λ,
+    // λ=2t−t²+ε b/a (t²−t). В t=1 имеем K=A diag(1,…,ε,…,1).
+    [Fact]
+    public void ChordSeries()
+    {
+        string? dir = Environment.GetEnvironmentVariable("CSFEA_STUDY");
+        using var log = dir == null ? null : File.CreateText(Path.Combine(dir,"chord.csv"));
+        log?.WriteLine("n,a,b,eps,d,rhs,power,nnz,factors,bytes,ms,eta,dx,eta1,dx1,retry,finalEta,finalDx");
+        foreach (int n in dir == null ? new[] {6} : [8,16,24])
+        {
+            var grid = Grid(n,true,false);
+            int m = grid.Rows, h = m/2;
+            var z = Enumerable.Range(0,m).Select(i => i == h ? 0 : Math.Cos(i)/Math.Sqrt(m)).ToArray();
+            double norm2 = 1+Dense.Dot(z,z);
+            double[] levels = dir == null ? [1,1e-5] : [1,1e-4,1e-8,1e-12];
+            foreach (double a in levels)
+            foreach (double b in levels)
+            foreach (double eps in new[] {0,1e-12})
+            {
+                double d = 1/Math.Sqrt(norm2+b*b);
+                var p = z.ToArray();
+                p[h] = a;
+                var load = grid.Multiply(p);
+                var coo = new CooMatrix(m+1,m+1);
+                for (int j = 0; j < m; j++)
+                {
+                    for (int t = grid.ColPtr[j]; t < grid.ColPtr[j+1]; t++)
+                        coo.Add(grid.RowIdx[t],j,grid.Values[t]/30000*(j == h ? eps : 1));
+                    coo.Add(j,m,-load[j]/30000);
+                    coo.Add(m,j,d*(j == h ? b : z[j]));
+                }
+                coo.Add(m,m,d);
+                var original = coo.ToCsc();
+                var tangent = new double[m+1];
+                tangent[h] = 1/(d*(b+norm2*eps/a));
+                tangent[m] = eps/a*tangent[h];
+                for (int i = 0; i < m; i++)
+                    if (i != h) tangent[i] = tangent[m]*z[i];
+                var unit = new double[m+1];
+                unit[m] = 1;
+                var wave = Enumerable.Range(1,m+1).Select(i => Math.Sin(i)).ToArray();
+                var loads = new[] { ("tangent",unit,tangent), ("wave",original.Multiply(wave),wave) };
+                if (dir != null && n == 8 && eps == 0 && (a == 1 || a == 1e-12) && (b == 1 || b == 1e-12))
+                {
+                    using var dump = File.CreateText(Path.Combine(dir,FormattableString.Invariant($"B-{a}-{b}.csv")));
+                    for (int j = 0; j <= m; j++)
+                    for (int t = original.ColPtr[j]; t < original.ColPtr[j+1]; t++)
+                        dump.WriteLine(FormattableString.Invariant($"{original.RowIdx[t]},{j},{original.Values[t]}"));
+                    foreach (double v in loads[1].Item2) dump.WriteLine(FormattableString.Invariant($"-1,-1,{v}"));
+                }
+                var baseline = new SparseLuSolver();
+                baseline.Factorize(original);
+                foreach (int power in new[] {0,-10,-40})
+                {
+                    var matrix = new CscMatrix(m+1,m+1,original.ColPtr,original.RowIdx,original.Values.ToArray());
+                    for (int j = 0; j <= m; j++)
+                    {
+                        int t = matrix.ColPtr[j+1]-1;
+                        Assert.Equal(m,matrix.RowIdx[t]);
+                        matrix.Values[t] = Math.ScaleB(matrix.Values[t],power);
+                    }
+                    long start = GC.GetAllocatedBytesForCurrentThread();
+                    var lu = new SparseLuSolver();
+                    lu.Factorize(matrix);
+                    long bytes = GC.GetAllocatedBytesForCurrentThread()-start;
+                    var times = new double[3];
+                    for (int j = 0; j < times.Length; j++)
+                    {
+                        long tick = Stopwatch.GetTimestamp();
+                        lu.Factorize(matrix);
+                        times[j] = Stopwatch.GetElapsedTime(tick).TotalMilliseconds;
+                    }
+                    Array.Sort(times);
+                    foreach (var (name,rhs,exact) in loads)
+                    {
+                        var r = new double[m+1];
+                        var w = new double[m+1];
+                        var scaled = rhs.ToArray();
+                        scaled[m] = Math.ScaleB(rhs[m],power);
+                        var x = lu.Solve(scaled);
+                        double Error() => x.Select((v,i) => Math.Abs(v-exact[i])).Max()/exact.Max(Math.Abs);
+                        double eta = original.BackwardError(rhs,x,r,w), dx = Error();
+                        if (dir != null && n == 8 && eps == 0 && power == 0 && name == "wave" &&
+                            (a == 1 || a == 1e-12) && (b == 1 || b == 1e-12))
+                        {
+                            using var solution = File.CreateText(Path.Combine(dir,FormattableString.Invariant($"x-{a}-{b}.csv")));
+                            foreach (double value in x) solution.WriteLine(FormattableString.Invariant($"{value}"));
+                        }
+                        r[m] = Math.ScaleB(r[m],power);
+                        lu.SolveInto(r,w);
+                        for (int i = 0; i <= m; i++) x[i] += w[i];
+                        double eta1 = original.BackwardError(rhs,x,r,w), dx1 = Error();
+                        bool retry = !(eta <= 1e-10 || eta1 <= 1e-10);
+                        double finalEta = eta <= 1e-10 ? eta : eta1, finalDx = eta <= 1e-10 ? dx : dx1;
+                        if (retry)
+                        {
+                            baseline.SolveInto(rhs,x);
+                            finalEta = original.BackwardError(rhs,x,r,w);
+                            finalDx = Error();
+                        }
+                        log?.WriteLine(FormattableString.Invariant(
+                            $"{n},{a},{b},{eps},{d},{name},{power},{matrix.Nnz},{lu.FactorEntries},{bytes},{times[1]},{eta},{dx},{eta1},{dx1},{retry},{finalEta},{finalDx}"));
+                        if (a == 1 && b == 1)
+                        {
+                            Assert.InRange(finalEta,0,1e-10);
+                            Assert.InRange(finalDx,0,1e-8);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     [Fact]
     public void Degeneration()
     {

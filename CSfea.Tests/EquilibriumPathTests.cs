@@ -253,6 +253,7 @@ public partial class EquilibriumPathTests
     // x=y−y³, λ=y−2x. Выбранная компонента x меняет направление после складки λ.
     private sealed class Coupled(bool mechanism = false) : ISmoothPathModel
     {
+        public bool TwoModes;
         public CscMatrix Tangent { get; } = new(2, 2, [0,2,4], [0,1,0,1], new double[4]);
         public void Commit() { }
         public bool Trial(ReadOnlySpan<double> u, Span<double> forces, bool tangent)
@@ -266,9 +267,30 @@ public partial class EquilibriumPathTests
                 Tangent.Values[1] = -2;
                 Tangent.Values[2] = mechanism ? 0 : 3*y*y-1;
                 Tangent.Values[3] = 1;
+                if (TwoModes) Array.Clear(Tangent.Values);
             }
             return true;
         }
+    }
+
+    [Fact]
+    public void TwoNullModesRollback()
+    {
+        var model = new Coupled();
+        var path = new EquilibriumPath(model,[0,1],[1,1,1],[1,1],0,true);
+        var clean = new EquilibriumPath(new Coupled(),[0,1],[1,1,1],[1,1],0,true);
+        Assert.Equal(NewtonStatus.Converged,path.Advance(.1,.1).Status);
+        clean.Advance(.1,.1);
+        var u = path.U.ToArray();
+        double lambda = path.Lambda;
+        model.TwoModes = true;
+        Assert.Equal(NewtonStatus.LinearFailure,path.Advance(.1,.1).Status);
+        Assert.Equal(u,path.U.ToArray());
+        Assert.Equal(lambda,path.Lambda);
+        model.TwoModes = false;
+        Assert.Equal(clean.Advance(.1,.1),path.Advance(.1,.1));
+        Assert.Equal(clean.U.ToArray(),path.U.ToArray());
+        Assert.Equal(clean.Lambda,path.Lambda);
     }
 
     [Theory]
