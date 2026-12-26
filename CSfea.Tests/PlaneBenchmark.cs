@@ -60,7 +60,7 @@ public class PlaneBenchmark(ITestOutputHelper output)
         }
         foreach (int threads in new[] {1,2,4,Environment.ProcessorCount})
         {
-            for (int run = -2; run < 7; run++)
+            for (int run = -10; run < 7; run++)
             {
                 var m = PlaneMeshTests.Ring(16,32,threads:threads);
                 long bytes = GC.GetTotalAllocatedBytes(true);
