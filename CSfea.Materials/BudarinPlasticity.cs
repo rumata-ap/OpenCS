@@ -8,13 +8,14 @@ public readonly record struct BudarinResult(bool Success, Stress6 Effective, Bud
 
 /// <summary>
 /// Исследовательский корректор Бударина (2025, гл. 2). Только эффективные напряжения.
-/// Радиальный возврат при фиксированном угле Лоде. Особые точки требуют отдельного алгоритма.
+/// Радиальный возврат при фиксированном угле Лоде. Замыкание на оси описано в Evaluate.
 /// </summary>
 public sealed class BudarinPlasticity
 {
     private static readonly double S3 = Math.Sqrt(3), S6 = Math.Sqrt(6);
     private readonly IsotropicElasticity elastic;
     private readonly double rb, rt, rv, m, ecc, ch0, bg, ah, bh, ch, dh, fh, av;
+    private readonly double apex, d0, bulk, shear, eta;
     public BudarinState Initial { get; }
 
     /// <summary>МПа, безразмерные деформации, положительный параметр дилатации ψb по (2.34).</summary>
@@ -44,6 +45,11 @@ public sealed class BudarinPlasticity
         ecc = (1 + xi) / (2 - xi);
         if (!(ecc > .5 && ecc <= 1)) throw new ArgumentOutOfRangeException(nameof(r2b));
         m = 3 * (rb / rt - rt / rb) * ecc / (ecc + 1);
+        apex = S3 * rb / m;
+        d0 = m / S6;
+        bulk = 3 * elastic.K;
+        shear = 2 * elastic.G;
+        eta = S3 * av / bulk;
         ch0 = Math.Sqrt(1 - Math.Exp(-.052 * Math.Pow(rb, .642)));
         bg = 3 * Math.Pow(rb / (rt + rb), 2) * Math.Log(psiB * Math.Sqrt(2) * (m + 6) / (m + 6 * rt / rb));
         if (!double.IsFinite(bg) || !(fh < 0 && double.IsFinite(fh) && ch0 > 0 && double.IsFinite(av)))
@@ -69,7 +75,7 @@ public sealed class BudarinPlasticity
         double a = 1 - ecc * ecc, b = 2 * ecc - 1;
         // Квадрат (2e−1) по Grassl et al. (2013), (19), обеспечивает r(0)=1/e и r(π/3)=1.
         return (4 * a * cos * cos + b * b) /
-            (2 * a * cos + b * Math.Sqrt(4 * a * cos * cos + 5 * ecc * ecc - 4 * ecc));
+            (2 * a * cos + b * Math.Sqrt(b * b + 4 * a * (cos * cos - .25)));
     }
 
     /// <summary>Безразмерная функция нагружения (2.20–21) для эффективных напряжений.</summary>
@@ -119,16 +125,28 @@ public sealed class BudarinPlasticity
         return f;
     }
 
-    // (2.37–40), общий множитель c_h сокращается. Производная корня из A p²+B p+C=0.
+    // (2.37–40). h = X Rvh − C > 0, 2h² + (P − X Rvh)h = W².
     private double CapCenter(double x, out double derivative)
     {
-        double a = 4 * S3 * m, bx = -6 * S3 * rv * m;
-        double b = bx * x - 6 * rb, d = 2 * S3 * (2 * rv - 1) * m;
-        double c = (d * x + 6 * rb * rv) * x;
-        double root = Math.Sqrt(b * b - 4 * a * c);
-        double center = (-b - root) / (2 * a);
-        derivative = (bx * center + 2 * d * x + 6 * rb * rv) / root;
-        return center;
+        double a = apex - rv * x, w = x * (1 - rv);
+        double root = Math.Sqrt(a * a + 8 * w * w);
+        double h = 2 * w * w / (a + root);
+        derivative = rv - (rv * h + 2 * w * (1 - rv)) / root;
+        return rv * x - h;
+    }
+
+    private double Brittleness(double p, out double derivative)
+    {
+        double rh = -p / rb - 1 / S3;
+        double term = rh < 0 ? (bh - dh) * Math.Exp(-rh / fh) : (bh - ah) * Math.Exp(-rh / ch);
+        derivative = term / (rb * (rh < 0 ? fh : ch));
+        return (rh < 0 ? dh : ah) + term;
+    }
+
+    private double FlowVolume(double p, double ag)
+    {
+        double cg = (p - rt / S3) / rb;
+        return ag * Math.Exp(bg * cg * cg);
     }
 
     /// <summary>
@@ -155,12 +173,12 @@ public sealed class BudarinPlasticity
 
         // (2.29–35), угол фиксирован. v=∂g/∂p, d=∂g/∂q.
         double cg = (p - rt / S3) / rb;
-        double v = S3 / 6 * (m + 6 * rt * radius / rb) * Math.Exp(bg * cg * cg);
-        double dq = 3 * radius / rb, d = dq * q + m / S6;
+        double v = FlowVolume(p, S3 / 6 * (m + 6 * rt * radius / rb));
+        double dq = 3 * radius / rb, d = dq * q + d0;
         double vp = v * 2 * bg * cg / rb, vx = 0;
         if (p > rb * S3 / m + q * v * S6 / m) return false;
         // Пересечение нормали с осью p по геометрии рис. 2.7.
-        if (p - q * v / d < center)
+        if ((p - center) * d < q * v)
         {
             v = 2 * (p - center);
             vp = 2;
@@ -169,15 +187,11 @@ public sealed class BudarinPlasticity
             dq = 2;
         }
 
-        double rh = -p / rb - 1 / S3;
-        double term = rh < 0 ? (bh - dh) * Math.Exp(-rh / fh) : (bh - ah) * Math.Exp(-rh / ch);
-        double brittle = (rh < 0 ? dh : ah) + term;
-        double brittleP = term / (rb * (rh < 0 ? fh : ch));
+        double brittle = Brittleness(p, out double brittleP);
         // В печатной (2.50) β сокращается, χ=1 для ψb>0.
         double norm2 = v * v + d * d;
         double hd = Math.Sqrt(norm2) * 4 * cos * cos / brittle;
         double volume = p < center ? av * S3 : 0;
-        double bulk = 3 * elastic.K, shear = 2 * elastic.G;
         r[0] = trial[0] - p - bulk * lambda * v;
         r[1] = trial[1] - q - shear * lambda * d;
         r[2] = trial[2] - k + lambda * hd;
@@ -207,7 +221,11 @@ public sealed class BudarinPlasticity
         return true;
     }
 
-    /// <summary>Пробный шаг. На пластической оси и при переходе к g_tens возвращается отказ.</summary>
+    /// <summary>
+    /// Пробный шаг. В вершине растяжения используем сектор предельных направлений shear.
+    /// На оси гипотеза усреднения 4 cos²θ по равномерным направлениям девиатора даёт 2.9.
+    /// При неустановленной допустимости вершины возвращается отказ для дробления шага.
+    /// </summary>
     public BudarinResult Evaluate(in Strain6 strain, in BudarinState state)
     {
         BudarinResult failure = new(false, default, state, 0);
@@ -215,87 +233,157 @@ public sealed class BudarinPlasticity
             && state.X < 0 && double.IsFinite(state.X))) return failure;
         var stress = elastic.Stress(strain - state.Plastic);
         var dev = stress.Deviator;
-        double p = S3 * stress.P, q = Math.Sqrt(dev.NormSquared);
-        double cos = CosTheta(dev, q), radius = Radius(cos);
-        double f = Surface(p, q, state.Kp, state.X, radius, default);
+        double pt = S3 * stress.P, qt = Math.Sqrt(dev.NormSquared);
+        if (!double.IsFinite(pt) || !double.IsFinite(qt)) return failure;
+        double xn = state.X, kn = state.Kp;
+        double roundoff = 1e-14 * Math.Max(rb, Math.Abs(pt));
+        if (qt <= roundoff)
+        {
+            if (pt >= xn - roundoff && pt <= apex + roundoff) return new(true, stress, state, 0);
+            double p = pt < xn ? (xn + eta * pt) / (1 + eta) : apex;
+            double k = kn + 2.9 * Math.Abs(pt - p) / (bulk * Brittleness(p, out _));
+            return Finish(strain, dev, p, 0, k, Math.Min(xn, p), 0, failure);
+        }
+
+        // При cosθ ≥ 1/2 числитель r ≤ 4a+b², знаменатель ≥ a+b².
+        // Внутри этой оценки не требуются ни угол Лоде, ни упрочнение.
+        if (pt >= rv * xn && qt * (1.5 * qt / (rb * ch0) + 4 * d0) < rb * (1 - pt / apex))
+            return new(true, stress, state, 0);
+
+        // Повторно убираем след у малых девиаторов до вычисления J3.
+        if (qt < 1e-4 * Math.Abs(pt))
+        {
+            dev = dev.Deviator;
+            qt = Math.Sqrt(dev.NormSquared);
+        }
+        double cos = CosTheta(dev, qt), radius = Radius(cos);
+        double f = Surface(pt, qt, kn, xn, radius, default);
         if (!double.IsFinite(f)) return failure;
-        if (f <= 1e-10) return new(true, stress, state, 0);
-        if (q <= 1e-14 * Math.Max(rb, Math.Abs(p))) return failure;
+        if (f <= 1e-10 && pt >= xn - roundoff && pt <= apex + roundoff)
+            return new(true, stress, state, 0);
 
-        ReadOnlySpan<double> trial = stackalloc double[] { p, q, state.Kp, state.X };
-        Span<double> u = stackalloc double[5], next = stackalloc double[5];
-        trial.CopyTo(u);
-        u[4] = 0;
-        Span<double> candidate = stackalloc double[5];
-        Span<double> r = stackalloc double[5], j = stackalloc double[25];
-        if (!Assemble(trial, cos, radius, u, r, j)) return failure;
-        for (int iteration = 0; iteration <= 32; iteration++)
-        {
-            failure = failure with { Iterations = iteration };
-            double error = Error(r, u);
-            if (error <= 1e-10)
-            {
-                var result = dev.ScaleAndShift(u[1] / q, u[0] / S3);
-                var plastic = strain - elastic.Strain(result);
-                if (!plastic.IsFinite || u[2] < state.Kp || u[3] > state.X) return failure;
-                return new(true, result, new(plastic, u[2], u[3]), iteration);
-            }
-            // У f есть общий множитель c_h² при p<0 и c_h иначе после вынесения
-            // c_h из обеих скобок. Вдали от корня его производная может развернуть
-            // шаг Ньютона к Δλ<0. Решаем эквивалентное уравнение f/c_h^n=0.
-            double c = Hardening(u[2], out double dc);
-            j[22] -= (u[0] < 0 ? 2 : 1) * r[4] * dc / c;
-            if (iteration == 32 || !Solve(j, r)) return failure;
-            double step = 1;
-            for (; ; step *= .5)
-            {
-                if (step < 1.0 / 4096) return failure;
-                for (int i = 0; i < 5; i++) next[i] = u[i] - step * r[i];
-                if (Assemble(trial, cos, radius, next, candidate, j) && Error(candidate, next) < error)
-                {
-                    next.CopyTo(u);
-                    candidate.CopyTo(r);
-                    break;
-                }
-            }
-        }
-        return failure;
+        return ReturnPlastic(strain, dev, pt, qt, cos, radius, roundoff, failure);
     }
 
-    private double Error(ReadOnlySpan<double> r, ReadOnlySpan<double> u)
+    private BudarinResult ReturnPlastic(in Strain6 strain, in Stress6 dev, double pt, double qt,
+        double cos, double radius, double roundoff, in BudarinResult failure)
     {
-        double c = Hardening(u[2], out _);
-        return Math.Max(Math.Max(Math.Abs(r[2]), Math.Abs(r[4]) / (u[0] < 0 ? c * c : c)),
-            Math.Max(Math.Max(Math.Abs(r[0]), Math.Abs(r[1])), Math.Abs(r[3])) / rb);
+        double xn = failure.State.X, kn = failure.State.Kp;
+        double ag = S3 / 6 * (m + 6 * rt * radius / rb);
+        double weight = 4 * cos * cos;
+        double center = CapCenter(xn, out _);
+        if (pt > apex && pt - apex >= bulk / shear * qt * FlowVolume(apex, ag) / d0 - roundoff)
+        {
+            // v(p) ≤ v(P) + A(P−p). Только при B qt A ≤ D d0 исключён
+            // регулярный корень за предельным лучом. Иначе нужен меньший шаг.
+            // При B_g > 0 отрицательная производная максимальна по модулю
+            // на левом конце [C,P]. При B_g ≤ 0 используем v ≤ A_g.
+            double slope = bg > 0
+                ? 2 * bg * FlowVolume(center, ag) * (rt / S3 - center) / (rb * rb)
+                : -2 * bg * ag * (apex - rt / S3) / (rb * rb);
+            if (!(bulk * qt * slope <= shear * d0)) return failure;
+            double u = (pt - apex) / bulk, y = qt / shear;
+            double k = kn + weight * Math.Sqrt(u * u + y * y) / Brittleness(apex, out _);
+            return Finish(strain, dev, apex, 0, k, xn, 0, failure);
+        }
+
+        bool compression = pt < center;
+        double gap = Math.Abs(pt - center);
+        // z — изменение p сверх обязательного возврата к X или P.
+        // В самом центре объёмная поправка равна нулю, решаем по q.
+        double offset = compression ? Math.Max(0, (xn - pt) / (1 + eta)) : Math.Max(0, pt - apex);
+        double lo = 0, hi = gap == 0 ? qt : gap - offset;
+        if (!(hi > 0 && double.IsFinite(hi))) return failure;
+
+        // Знак остатка меняется от плюса к минусу. Кандидаты за q=0
+        // нужны лишь для ограничения интервала и не могут стать решением.
+        double Residual(double z, out double p, out double q, out double k, out double x)
+        {
+            double dp = gap == 0 ? 0 : offset + z;
+            double scaled = shear / bulk * dp;
+            x = xn;
+            if (gap == 0)
+            {
+                p = pt;
+                q = qt - z;
+            }
+            else if (compression)
+            {
+                p = pt + dp;
+                x = xn - eta * dp;
+                // Разделённая разность из квадратного уравнения для h.
+                // Не теряем точность вблизи C, когда X почти совпадает с Xₙ.
+                double h = rv * x - CapCenter(x, out _), hn = rv * xn - center;
+                double dhdx = ((1 - rv) * (1 - rv) * (x + xn) + rv * hn)
+                    / (2 * (h + hn) + apex - rv * x);
+                double shift = -eta * dp * (rv - dhdx);
+                double distance = Math.Max(0, gap - dp + shift);
+                q = qt * (distance / (distance + scaled));
+            }
+            else
+            {
+                p = pt - dp;
+                double distance = gap - dp;
+                double qc = qt * (distance / (distance + scaled));
+                double v = FlowVolume(p, ag);
+                double qs = dp == 0 ? qt : (qt * v - scaled * d0) / (v + scaled * 3 * radius / rb);
+                // u/y = min((p−C)/q, v/d). Оба выражения для u убывают по q.
+                q = Math.Min(qc, qs);
+            }
+
+            double u = dp / bulk, y = (qt - q) / shear;
+            k = kn + weight * Math.Sqrt(u * u + y * y) / Brittleness(p, out _);
+            double a = 1.5 / (rb * rb * Hardening(k, out _));
+            double l = d0 * radius / rb, b = (apex - p) / apex;
+            if (p < rv * x)
+            {
+                // На левом конце p−X = O(q²). Не вычитать близкие p и X.
+                double delta = compression ? Math.Max(0, pt - xn) + (1 + eta) * z : p - x;
+                double t = delta / (-x * (1 - rv));
+                b *= Math.Sqrt(t * (2 - t));
+            }
+            return q - 2 * b / (l + Math.Sqrt(l * l + 4 * a * b));
+        }
+
+        // Секущая с сохранением интервала (Illinois) и страховочной бисекцией.
+        double left = Residual(lo, out _, out _, out _, out _);
+        double right = Residual(hi, out _, out _, out _, out _);
+        if (!(left > 0 && right < 0)) return failure;
+        int previous = 0;
+        for (int i = 1; i <= 80; i++)
+        {
+            double z = lo + (hi - lo) * (left / (left - right));
+            if (i % 8 == 0 || !(lo < z && z < hi)) z = lo + .5 * (hi - lo);
+            double error = Residual(z, out double p, out double q, out double k, out double x);
+            if (!double.IsFinite(error)) return failure with { Iterations = i };
+            if (Math.Abs(error) <= 1e-13 * rb && q > 0 && q <= qt)
+                return Finish(strain, dev, p, q / qt, k, x, i, failure);
+            if (z == lo || z == hi) return failure with { Iterations = i };
+            if (error > 0)
+            {
+                lo = z;
+                left = error;
+                if (previous == 1) right *= .5;
+                previous = 1;
+            }
+            else
+            {
+                hi = z;
+                right = error;
+                if (previous == -1) left *= .5;
+                previous = -1;
+            }
+        }
+        return failure with { Iterations = 80 };
     }
 
-    // J z = r с выбором главного элемента по столбцу. Поправка Ньютона равна -z.
-    private static bool Solve(Span<double> a, Span<double> b)
+    private BudarinResult Finish(in Strain6 strain, in Stress6 dev, double p, double scale,
+        double k, double x, int iterations, in BudarinResult failure)
     {
-        for (int k = 0; k < 5; k++)
-        {
-            int pivot = k;
-            for (int i = k + 1; i < 5; i++)
-                if (Math.Abs(a[5 * i + k]) > Math.Abs(a[5 * pivot + k])) pivot = i;
-            if (a[5 * pivot + k] == 0) return false;
-            if (pivot != k)
-            {
-                for (int c = k; c < 5; c++)
-                    (a[5 * k + c], a[5 * pivot + c]) = (a[5 * pivot + c], a[5 * k + c]);
-                (b[k], b[pivot]) = (b[pivot], b[k]);
-            }
-            for (int i = k + 1; i < 5; i++)
-            {
-                double ratio = a[5 * i + k] / a[5 * k + k];
-                for (int c = k + 1; c < 5; c++) a[5 * i + c] -= ratio * a[5 * k + c];
-                b[i] -= ratio * b[k];
-            }
-        }
-        for (int i = 4; i >= 0; i--)
-        {
-            for (int c = i + 1; c < 5; c++) b[i] -= a[5 * i + c] * b[c];
-            b[i] /= a[5 * i + i];
-        }
-        return Finite(b);
+        var result = dev.ScaleAndShift(scale, p / S3);
+        var plastic = strain - elastic.Strain(result);
+        if (!plastic.IsFinite || !double.IsFinite(k) || !double.IsFinite(x)
+            || k < failure.State.Kp || x > failure.State.X) return failure with { Iterations = iterations };
+        return new(true, result, new(plastic, k, x), iterations);
     }
 }

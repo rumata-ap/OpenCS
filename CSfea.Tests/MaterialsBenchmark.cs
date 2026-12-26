@@ -8,6 +8,40 @@ namespace CSfea.Tests;
 public class MaterialsBenchmark(ITestOutputHelper output)
 {
     [Fact]
+    public void BudarinSeries()
+    {
+        if (Environment.GetEnvironmentVariable("CSFEA_MATERIAL_BENCH") != "1") return;
+        var model = new BudarinPlasticity(30000, .2, 30, 3, 35, -75, .4, .15, .08, .00275, 2, .000001);
+        const int count = 50000;
+        foreach (var (name, strain) in new (string, Strain6)[]
+        {
+            ("elastic", new(-1e-5, 0, 0)),
+            ("shear", new(-.0003, 0, 0, .0015)),
+            ("comp", new(-.0015, -.0014, -.0014))
+        })
+        {
+            var times = new double[7];
+            var expected = model.Evaluate(strain, model.Initial);
+            Assert.True(expected.Success);
+            for (int run = -1; run < times.Length; run++)
+            {
+                double sum = 0;
+                long start = Stopwatch.GetTimestamp();
+                for (int i = 0; i < count; i++)
+                {
+                    var step = model.Evaluate(strain, model.Initial);
+                    if (!step.Success) throw new InvalidOperationException();
+                    sum += step.Effective.Xx;
+                }
+                if (run >= 0) times[run] = Stopwatch.GetElapsedTime(start).TotalNanoseconds / count;
+                Assert.InRange(Math.Abs(sum / count - expected.Effective.Xx), 0, 1e-8);
+            }
+            Array.Sort(times);
+            output.WriteLine($"Budarin {name} ns={times[3]:F2} [{times[0]:F2}, {times[^1]:F2}] iterations={expected.Iterations}");
+        }
+    }
+
+    [Fact]
     public void EvaluateSeries()
     {
         if (Environment.GetEnvironmentVariable("CSFEA_MATERIAL_BENCH") != "1") return;

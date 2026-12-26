@@ -5,6 +5,143 @@ namespace CSfea.Tests;
 public class BudarinTests
 {
     private static readonly BudarinPlasticity Model = new(30000, .2, 30, 3, 35, -75, .4, .15, .08, .00275, 2, .000001);
+    private static readonly IsotropicElasticity Elastic = new(30000, .2);
+
+    private static Strain6 Trial(double p, double signedQ)
+    {
+        double h = p / Math.Sqrt(3), a = signedQ / Math.Sqrt(6);
+        return Elastic.Strain(new(h + 2 * a, h - a, h - a));
+    }
+
+    // Обратные задачи и независимые скалярные решения из заметки 09.
+    [Theory]
+    [InlineData(6, 1, 4.805543541657, .210087261069, 145.7852414454)]
+    [InlineData(6, -1, 4.914362898262, .246970733305, 34.3008415496)]
+    [InlineData(6.607330852974, 1, 5.089468320253, .000034555129, 186.6660248988)]
+    [InlineData(6.607430852973505, 1, 5.089514966270, 0, 186.6728040595)]
+    [InlineData(6.607530852974, 1, 5.089514966270, 0, 186.6772989271)]
+    [InlineData(6, 0, 5.089514966270, 0, 49.077383699929)]
+    [InlineData(-80, 0, -77.046349259880, 0, .003329599095, 0, -77.046349259880)]
+    [InlineData(-54.235508854592, 40.993390041886, -54.235181983650, 30.993463600786, 1.041834456545, 1, -75.000226462831)]
+    [InlineData(-54.234508854592, 40.993390041886, -54.234508854592, 30.993390041886, 1.041835276674, 1)]
+    [InlineData(-54.233827534300, 40.993390038349, -54.234094753362, 30.993390038349, 1.041835591910, 1)]
+    [InlineData(-54.233663004411, 40.993390036434, -54.233994753362, 30.993390036434, 1.041835668038, 1)]
+    [InlineData(-54.233562992694, 40.993390034107, -54.233894753362, 30.993390034107, 1.041835744164, 1)]
+    public void Transition(double pt, double qt, double p, double q, double k, double kn = 0, double x = -75)
+    {
+        var strain = Trial(pt, qt);
+        var step = Model.Evaluate(strain, Model.Initial with { Kp = kn });
+        Assert.True(step.Success, step.ToString());
+        Assert.InRange(Math.Abs(Math.Sqrt(3) * step.Effective.P - p), 0, 1e-8);
+        Assert.InRange(Math.Abs(Math.Sqrt(2 * step.Effective.J2) - q), 0, 1e-8);
+        Assert.InRange(Math.Abs(step.State.Kp - k), 0, 1e-9 * Math.Max(1, k));
+        Assert.InRange(Math.Abs(step.State.X - x), 0, 1e-8);
+        Assert.InRange(Math.Abs(Model.Yield(step.Effective, step.State.Kp, step.State.X)), 0, 1e-8);
+        var recovered = Elastic.Stress(strain - step.State.Plastic);
+        for (int i = 0; i < 6; i++)
+            Assert.InRange(Math.Abs(recovered[i] - step.Effective[i]), 0, 1e-9);
+        Assert.Equal(step.State, Model.Evaluate(strain, step.State).State);
+    }
+
+    [Fact]
+    public void HydrostaticCompressionThenShear()
+    {
+        var cap = Model.Evaluate(Trial(-80, 0), Model.Initial);
+        Assert.True(cap.Success);
+        var unloaded = Model.Evaluate(cap.State.Plastic, cap.State);
+        Assert.True(unloaded.Success);
+        Assert.Equal(cap.State, unloaded.State);
+        const double q = 4.138483724392163;
+        var gamma = Strain6.Unit(3) * (q / (Math.Sqrt(2) * Elastic.G));
+        var before = Model.Evaluate(cap.State.Plastic - gamma * -.99999, cap.State);
+        var after = Model.Evaluate(cap.State.Plastic - gamma * -1.00001, cap.State);
+        Assert.True(before.Success && after.Success);
+        Assert.Equal(cap.State, before.State);
+        Assert.True(after.State.Kp > cap.State.Kp);
+        Assert.Equal(cap.State.X, after.State.X);
+    }
+
+    [Fact]
+    public void MeridianSweep()
+    {
+        // Сетка независимых проб. При qₜ ≤ 25 обе вершины меридианов
+        // удовлетворяют достаточной оценке единственности возврата в P.
+        foreach (double kn in new[] { 0, .35, 1 })
+        foreach (double q in new[] { -25, -5, -.01, .01, 5, 25, 50 })
+        for (int p = -160; p <= 40; p++)
+        {
+            var old = Model.Initial with { Kp = kn };
+            var strain = Trial(p, q);
+            var result = Model.Evaluate(strain, old);
+            Assert.True(result.Success, $"p={p}, q={q}, k={kn}, iterations={result.Iterations}");
+            var next = result.State;
+            Assert.True(next.Kp >= kn && next.X <= old.X);
+            double f = Model.Yield(result.Effective, next.Kp, next.X);
+            if (next != old) Assert.InRange(Math.Abs(f), 0, 1e-8);
+            else Assert.True(f <= 1e-10);
+            var repeat = Model.Evaluate(strain, next);
+            Assert.True(repeat.Success && repeat.State == next, $"repeat p={p}, q={q}, k={kn}, f={f}");
+        }
+    }
+
+    [Fact]
+    public void ScalarReturnSatisfiesFiveEquationsAtIntermediateAngles()
+    {
+        double[] trial = new double[4], u = new double[5], residual = new double[5], jacobian = new double[25];
+        int checkedPoints = 0;
+        for (int angle = 1; angle < 12; angle++)
+        for (int pt = -120; pt <= 12; pt += 3)
+        foreach (double qt in new[] { 1, 15, 45 })
+        {
+            double theta = Math.PI * angle / 36;
+            double Principal(int i) => pt / Math.Sqrt(3) + qt * Math.Sqrt(2.0 / 3)
+                * Math.Cos(theta + i * 2 * Math.PI / 3);
+            var strain = Elastic.Strain(new(Principal(0), Principal(1), Principal(2)));
+            var result = Model.Evaluate(strain, Model.Initial);
+            Assert.True(result.Success, $"p={pt}, q={qt}, angle={angle}");
+            double q = Math.Sqrt(2 * result.Effective.J2);
+            if (q < 1e-8 || result.State == Model.Initial) continue;
+            trial[0] = pt;
+            trial[1] = qt;
+            trial[3] = -75;
+            u[0] = Math.Sqrt(3) * result.Effective.P;
+            u[1] = q;
+            u[2] = result.State.Kp;
+            u[3] = result.State.X;
+            u[4] = 0;
+            Assert.True(Model.Linearize(trial, Math.Cos(theta), u, residual, jacobian));
+            // Вторая строка линейна по λ при фиксированных p,q,k,X.
+            u[4] = -residual[1] / jacobian[9];
+            Assert.True(Model.Linearize(trial, Math.Cos(theta), u, residual, jacobian));
+            for (int i = 0; i < 5; i++)
+                Assert.InRange(Math.Abs(residual[i]), 0, i == 2 ? 1e-9 * Math.Max(1, u[2]) : 1e-8);
+            checkedPoints++;
+        }
+        Assert.True(checkedPoints > 500);
+    }
+
+    [Fact]
+    public void CompetingRegularRootsDoNotCommitApex()
+    {
+        var model = new BudarinPlasticity(30000, .2, 30, 3, 35, -75, .4, .01, .08, .00275, 2, .000001);
+        var result = model.Evaluate(Trial(144.73811579164197, 100), model.Initial);
+        Assert.False(result.Success);
+        Assert.Equal(model.Initial, result.State);
+    }
+
+    [Theory]
+    [InlineData(1, .004592550475)]
+    [InlineData(-1, .001148137619)]
+    public void NearAxisPreservesDirectionalLimit(int sign, double limit)
+    {
+        foreach (double q in new[] { 1e-4, 1e-7, 1e-10 })
+        {
+            var result = Model.Evaluate(Trial(-80, sign * q), Model.Initial);
+            Assert.True(result.Success);
+            Assert.InRange(Math.Abs(result.State.Kp - limit), 0, 1e-9);
+            Assert.InRange(Math.Sqrt(2 * result.Effective.J2) / q, .934, .937);
+        }
+    }
 
     // Эталоны получены одномерным решением по p с исключением X, λ, q и k.
     // Знак задаёт меридиан, а не знак нормы девиатора.
@@ -101,7 +238,7 @@ public class BudarinTests
             state = step.State;
         }
         Assert.True(state.Kp > 0);
-        foreach (var e in new Strain6[] { new(.001, .001, .001), new(-.003, -.003, -.003), new(double.NaN, 0, 0) })
+        foreach (var e in new Strain6[] { new(double.MaxValue, 0, 0), new(double.NaN, 0, 0) })
         {
             var rejected = Model.Evaluate(e - state.Plastic * -1, state);
             Assert.False(rejected.Success);
@@ -113,17 +250,20 @@ public class BudarinTests
     [Fact]
     public void NoHeapAllocationAndParallelRepeatability()
     {
-        Strain6 input = new(-.0015, -.0014, -.0014);
-        var expected = Model.Evaluate(input, Model.Initial);
-        Assert.True(expected.Success);
-        Parallel.For(0, 256, _ => Assert.Equal(expected, Model.Evaluate(input, Model.Initial)));
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        int iterations = 0;
-        for (int i = 0; i < 1000; i++)
-            iterations += Model.Evaluate(input, Model.Initial).Iterations;
-        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-        Assert.Equal(0, allocated);
-        Assert.Equal(expected.Iterations * 1000, iterations);
+        Strain6[] inputs = [new(-.0015, -.0014, -.0014), Trial(6, 1), Trial(7, 1), Trial(-80, 0), Trial(6, 0)];
+        foreach (var input in inputs)
+        {
+            var expected = Model.Evaluate(input, Model.Initial);
+            Assert.True(expected.Success);
+            Parallel.For(0, 256, _ => Assert.Equal(expected, Model.Evaluate(input, Model.Initial)));
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            int iterations = 0;
+            for (int i = 0; i < 1000; i++)
+                iterations += Model.Evaluate(input, Model.Initial).Iterations;
+            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            Assert.Equal(0, allocated);
+            Assert.Equal(expected.Iterations * 1000, iterations);
+        }
     }
 
     [Fact]
