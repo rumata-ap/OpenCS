@@ -41,12 +41,14 @@ public class NonlinearConvergenceTests
                           ok[^1].Converged);
 
         var mesh1 = new ShellMesh(nodes, elements, lam);
-        var (_, bad) = mesh1.SolveNonlinear(f, fixedDofs, nSteps: 4, tol: 1e-8, maxIter: 1);
+        var (reverted, bad) = mesh1.SolveNonlinear(f, fixedDofs, nSteps: 4, tol: 1e-8, maxIter: 1);
         TestHarness.Check("фон Карман, maxIter=1: AllConverged = false", !bad.AllConverged());
         TestHarness.Check("фон Карман, maxIter=1: первый несошедшийся шаг = 1",
                           bad.FirstFailedStep() == 1, $"FirstFailedStep={bad.FirstFailedStep()}");
         TestHarness.Check("фон Карман, maxIter=1: ни одной записи Converged", bad.All(r => !r.Converged));
 
+        Assert.All(reverted, value => Assert.Equal(0, value));
+        Assert.Single(bad);
         var meshCr = new ShellMesh(nodes, elements, lam);
         var (_, badCr) = ShellCorotational.SolveNonlinearCR(meshCr, Load(meshCr), fixedDofs,
             nSteps: 2, tol: 1e-8, maxIter: 1);

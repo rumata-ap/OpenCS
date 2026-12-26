@@ -32,7 +32,7 @@
 | Точка входа | Что важно для пластичности |
 |---|---|
 | [IShellSectionResponse](../../CSfea.Core/Sections/IShellSectionResponse.cs) | Усилия и касательные жёсткости оболочечного сечения, Commit и Reset. Интерфейс не идентифицирует отдельную точку Гаусса. |
-| [StructuralMesh.SolveNonlinear](../../CSfea.Core/Mesh/StructuralMesh.cs) | Есть шаги Ньютона и поиск длины шага. После исчерпания итераций возможен CommitStep без сходимости. CommitStep обходит уникальные сечения. Учитывать при переиспользовании. |
+| [StructuralMesh.SolveNonlinear](../../CSfea.Core/Mesh/StructuralMesh.cs) | Есть шаги Ньютона и поиск длины шага. Общий NewtonStep с ShellMesh останавливается при отказе и возвращает последние принятые перемещения без CommitStep. generalTangent=true выбирает полную сборку и LU. CommitStep обходит уникальные сечения. Учитывать при переиспользовании. |
 | [ElastoplasticSpring](../../CSfea.Core/Bc/SpringModels.cs) | Пример истории одномерной пружины. У нескольких точек одного материала история должна быть раздельной. |
 | [SparseLuSolver](../../CSfea.Sparse/SparseLuSolver.cs) | В основной ветке StructuralMesh касательная симметризуется до Холецкого. Для неассоциированного течения проверить всю цепочку сборки. LU после симметризации не восстановит потерянную часть. |
 

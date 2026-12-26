@@ -13,7 +13,7 @@ public sealed record NewtonSolveTimings(int Solves, int FIntCalls, double Tangen
 
 /// <summary>
 /// Шаг Ньютона последнего <see cref="StructuralMesh.SolveNonlinear"/> (диагностика): невязка до шага, принятый α line
-/// search и признак принятия (false — убывания не нашлось, шаг сделан с наименьшим α), невязка первой (α = 1) и последней
+/// search и признак принятия (false — убывания не нашлось, шаг отклонён), невязка первой (α = 1) и последней
 /// пробы, ‖Δu‖/‖u‖ полного шага по свободным DOF; <paramref name="Stop"/> — причина выхода из итераций без шага
 /// (система не решена, приращение не конечно), иначе null.
 /// </summary>
@@ -1398,14 +1398,14 @@ public sealed partial class StructuralMesh : IFeaMesh
     /// Шаговый Ньютон с backtracking line search. Нагрузка шага s: F₀ + (s/nSteps)·(F − F₀),
     /// где F₀ — нагрузка начального состояния <paramref name="u0"/> (по умолчанию 0); предписанные
     /// смещения — так же. История — <see cref="ShellMesh.NewtonRecord"/> с признаком сходимости
-    /// (сводка — <see cref="NonlinearConvergence"/>); несошедшийся шаг не прерывает расчёт. Система шага — симметризованная
-    /// K_T, многопоточный суперузловой Холецкий; с нелинейными пружинами — точная K_T и LU.
+    /// (сводка — <see cref="NonlinearConvergence"/>); при отказе возвращается последнее принятое состояние. Система шага — симметризованная
+    /// K_T, многопоточный суперузловой Холецкий; при generalTangent или нелинейных пружинах — точная K_T и LU.
     /// </summary>
     public (double[] U, List<ShellMesh.NewtonRecord> History) SolveNonlinear(
         double[] f, BoundaryConditions bc,
         int nSteps = 10, double tol = 1e-6, int maxIter = 25,
         bool lineSearch = true, int maxLsSteps = 15, bool corotational = true,
-        double[]? u0 = null, double[]? f0 = null, bool verbose = false)
+        double[]? u0 = null, double[]? f0 = null, bool verbose = false, bool generalTangent = false)
     {
         int ndof = NDof;
         var fixedDofs = SysFixed(bc.FixedDofs);   // индексы в пространстве решения
@@ -1447,12 +1447,6 @@ public sealed partial class StructuralMesh : IFeaMesh
 
         double[] Residual(double[] fStep) => SysVector(Dense.SubV(fStep, FIntTotal(u)));
 
-        void SetFree(double[] uBak, double[] du, double alpha)
-        {
-            for (int i = 0; i < free.Length; i++) uSys[free[i]] = uBak[i] + alpha * du[i];
-            u = Full(uSys);
-        }
-
         // Шаг Ньютона: симметризованная K_T по постоянному портрету и многопоточный Холецкий (не SPD — LU для небольших
         // систем, см. SolveNotSpd). Кососимметричная часть точной ∂F/∂u CR отбрасывается — сходимость линейная вместо
         // квадратичной, зато решение многопоточное и без LU.
@@ -1483,8 +1477,12 @@ public sealed partial class StructuralMesh : IFeaMesh
 
         double fNorm = Math.Max(NormAt(SysVector(f), free), 1.0);
 
+        if (nSteps < 1) throw new ArgumentOutOfRangeException(nameof(nSteps));
+        var previous = new double[uSys.Length];
+        var backup = new double[free.Length];
         for (int step = 1; step <= nSteps; step++)
         {
+            uSys.CopyTo(previous, 0);
             double lam = (double)step / nSteps;
             var fStep = new double[ndof];
             for (int i = 0; i < ndof; i++) fStep[i] = fStart[i] + lam * (f[i] - fStart[i]);
@@ -1492,55 +1490,33 @@ public sealed partial class StructuralMesh : IFeaMesh
                 uSys[fixedDofs[t]] = uFixedStart[t] + lam * (uFixedArr[t] - uFixedStart[t]);
             u = Full(uSys);
 
-            bool converged = false;
-            for (int it = 1; it <= maxIter; it++)
+            double[] r = null!;
+            double Evaluate(bool tangent)
             {
-                var r = Residual(fStep);
-                double resid = NormAt(r, free) / fNorm;
-                bool ok = resid < tol;
-                history.Add(new ShellMesh.NewtonRecord(step, it, resid, ok));
-                if (verbose)
-                    Console.WriteLine($"  step {step}/{nSteps}  iter {it,2}  ||r||/||F||={resid:e3}");
-                if (ok) { converged = true; break; }
-                if (it == maxIter) break;
-
-                double[] duFree;
-                nSolves++;
-                try { duFree = bc.HasNonlinearSprings ? SolveTangentLu(u, r) : SolveTangentCholesky(u, r); }
-                catch (InvalidOperationException ex)
-                {
-                    trace.Add(new NewtonStepTrace(step, it, resid, 0.0, false, double.NaN, double.NaN, double.NaN, ex.Message));
-                    break;
-                }
-                if (!duFree.All(double.IsFinite))
-                {
-                    trace.Add(new NewtonStepTrace(step, it, resid, 0.0, false, double.NaN, double.NaN, double.NaN, "приращение не конечно"));
-                    break;
-                }
-
-                var uBak = free.Select(i => uSys[i]).ToArray();
-                double stepNorm = Dense.Norm(duFree) / Math.Max(Dense.Norm(uBak), 1e-300);
-                double alpha = 1.0;
-                bool accepted = false;
-                double firstTrial = double.NaN, lastTrial = double.NaN;
-                if (lineSearch)
-                {
-                    for (int ls = 0; ls < maxLsSteps; ls++)
-                    {
-                        SetFree(uBak, duFree, alpha);
-                        var rTrial = Residual(fStep);
-                        lastTrial = IsFinite(rTrial, free) ? NormAt(rTrial, free) / fNorm : double.PositiveInfinity;
-                        if (ls == 0) firstTrial = lastTrial;
-                        if (lastTrial < resid) { accepted = true; break; }
-                        alpha *= 0.5;
-                    }
-                }
-                trace.Add(new NewtonStepTrace(step, it, resid, alpha, accepted, firstTrial, lastTrial, stepNorm, null));
-                if (accepted) continue;
-                SetFree(uBak, duFree, alpha);
+                u = Full(uSys);
+                r = Residual(fStep);
+                return NormAt(r, free) / fNorm;
             }
-            if (verbose && !converged)
-                Console.WriteLine($"  step {step}: не сошёлся за {maxIter} итераций");
+
+            double[] Solve()
+            {
+                nSolves++;
+                return generalTangent || bc.HasNonlinearSprings
+                    ? SolveTangentLu(u, r) : SolveTangentCholesky(u, r);
+            }
+
+            var status = NewtonStep.Run(uSys, free, backup, Evaluate, Solve, tol, maxIter,
+                lineSearch, maxLsSteps, (it, resid, ok) =>
+                {
+                    history.Add(new(step, it, resid, ok));
+                    if (verbose) Console.WriteLine($"  step {step}/{nSteps}  iter {it,2}  ||r||/||F||={resid:e3}");
+                }, step, trace);
+            if (status != NewtonStatus.Converged)
+            {
+                if (verbose) Console.WriteLine($"  step {step}: {status}");
+                u = Full(previous);
+                break;
+            }
             bc.CommitStep(u);
             CommitStep(u);
         }

@@ -273,65 +273,50 @@ public sealed class ShellMesh : IFeaMesh
 
         double fNorm = Math.Max(NormAt(f, free), 1.0);
 
+        if (nSteps < 1) throw new ArgumentOutOfRangeException(nameof(nSteps));
+        var previous = new double[u.Length];
+        var backup = new double[free.Length];
         for (int step = 1; step <= nSteps; step++)
         {
+            u.CopyTo(previous, 0);
             double lam = (double)step / nSteps;
             var fStep = Dense.ScaleV(f, lam);
             for (int t = 0; t < fixedDofs.Length; t++)
                 u[fixedDofs[t]] = lam * uFixedArr[t];
 
-            bool converged = false;
-            for (int it = 1; it <= maxIter; it++)
+            double[] r = null!;
+            double Evaluate(bool tangent)
             {
                 var fInt = AssembleFInternal(u);
                 AddSpringForces(fInt, u, bc, kSpringLinCsc);
-                var r = Dense.SubV(fStep, fInt);
-                double resid = NormAt(r, free) / fNorm;
-                bool ok = resid < tol;
-                history.Add(new NewtonRecord(step, it, resid, ok));
-                if (verbose)
-                    Console.WriteLine($"  step {step}/{nSteps}  iter {it,2}  ||r||/||F||={resid:e3}");
-                if (ok) { converged = true; break; }
+                r = Dense.SubV(fStep, fInt);
+                return NormAt(r, free) / fNorm;
+            }
 
-                CooMatrix kt = useFullTangent ? AssembleKTangent(u) : CombineLinAndKg(kLin!, u);
+            double[] Solve()
+            {
+                var kt = useFullTangent ? AssembleKTangent(u) : CombineLinAndKg(kLin!, u);
                 if (hasSprings)
                 {
                     if (kSpringLinCoo.Count > 0) AppendInto(kt, kSpringLinCoo);
                     if (bc.HasNonlinearSprings) AppendInto(kt, bc.AssembleKSpringTangent(u));
                 }
-                // Решаем K_T[free,free]·du = r[free] (приращения на закреплённых = 0).
                 var reduced = DirichletReducer.Reduce(kt, r, fixedDofs, null);
-                var duFree = SparseLuSolver.SolveOnce(reduced.Kff, reduced.Fmod);
-
-                if (!lineSearch)
-                {
-                    Scatter(u, free, duFree, 1.0);
-                    continue;
-                }
-
-                double alpha = 1.0;
-                double baseNorm = resid;
-                var uBak = GatherFree(u, free);
-                bool accepted = false;
-                for (int ls = 0; ls < maxLsSteps; ls++)
-                {
-                    SetFree(u, free, uBak, duFree, alpha);
-                    var fIntTrial = AssembleFInternal(u);
-                    AddSpringForces(fIntTrial, u, bc, kSpringLinCsc);
-                    var rTrial = Dense.SubV(fStep, fIntTrial);
-                    double newNorm = NormAt(rTrial, free) / fNorm;
-                    if (IsFinite(rTrial, free) && newNorm < baseNorm)
-                    {
-                        accepted = true;
-                        break;
-                    }
-                    alpha *= 0.5;
-                }
-                if (!accepted)
-                    SetFree(u, free, uBak, duFree, alpha);
+                return SparseLuSolver.SolveOnce(reduced.Kff, reduced.Fmod);
             }
-            if (verbose && !converged)
-                Console.WriteLine($"  step {step}: не сошёлся за {maxIter} итераций");
+
+            var status = NewtonStep.Run(u, free, backup, Evaluate, Solve, tol, maxIter,
+                lineSearch, maxLsSteps, (it, resid, ok) =>
+                {
+                    history.Add(new(step, it, resid, ok));
+                    if (verbose) Console.WriteLine($"  step {step}/{nSteps}  iter {it,2}  ||r||/||F||={resid:e3}");
+                });
+            if (status != NewtonStatus.Converged)
+            {
+                if (verbose) Console.WriteLine($"  step {step}: {status}");
+                u = previous;
+                break;
+            }
             bc.CommitStep(u);
             CommitStep(u);
         }
