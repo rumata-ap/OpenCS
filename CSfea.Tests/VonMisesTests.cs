@@ -12,6 +12,45 @@ public class VonMisesTests
         Assert.InRange(Math.Abs(expected - actual), 0, tolerance);
 
     [Fact]
+    public void DirectedMixedPathMatchesOneSidedDifferences()
+    {
+        var v = new Strain6(.6,-.5,.1,.7,-.2,.3);
+        foreach (var law in new[] { Steel, new VonMises(E,Nu,Y,0) })
+        {
+            var accepted = law.Evaluate(Mixed,default);
+            Assert.Equal(Branch.Smooth,accepted.Branch);
+            var state = accepted.State;
+            var basis = law.Evaluate(Mixed,state);
+            Assert.True(basis.OnTransition);
+            Assert.Equal(state,basis.State);
+            // Сдвиги (γxy,γyz) пропорциональны (6,4), поэтому (2,−3) касается поверхности.
+            foreach (var direction in new[] {v,v * -1,new Strain6(0,0,0,2,-3),new Strain6(1,1,1)})
+            {
+                var d = new double[36];
+                Assert.Equal(basis,law.EvaluateDirected(Mixed,state,direction,d));
+                int passes = 0;
+                foreach (double h in new[] {1e-7,1e-8,1e-9,1e-10,1e-11})
+                {
+                    var probe = law.Evaluate(Mixed-direction*(-h),state);
+                    Assert.Equal(Status.Success,probe.Status);
+                    double error = 0;
+                    for (int i = 0; i < 6; i++)
+                    {
+                        double product = 0;
+                        for (int j = 0; j < 6; j++) product += d[6*i+j]*direction[j];
+                        double fd = (probe.Stress[i]-basis.Stress[i])/h;
+                        error = Math.Max(error,Math.Abs(fd-product));
+                    }
+                    if (error <= 2e-6*E) passes++;
+                }
+                Assert.True(passes >= 2, $"v={direction}, passes={passes}");
+                Assert.Equal(accepted.State,state);
+                Assert.Equal(basis,law.Evaluate(Mixed,state));
+            }
+        }
+    }
+
+    [Fact]
     public void DeviatoricSplitPreservesHistoryAndConsistentTangent()
     {
         var state = Steel.Initial;
