@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using CSfea.Core;
 using CSfea.Materials;
+using CSfea.Sparse;
 using Xunit.Abstractions;
 
 namespace CSfea.Tests;
@@ -8,6 +9,79 @@ namespace CSfea.Tests;
 /// <summary>Воспроизводимые серии Release. Время не является критерием прохождения.</summary>
 public class PlaneBenchmark(ITestOutputHelper output)
 {
+    // Квадратная сетка с закреплённым контуром. Касательная однородной пробы ДП.
+    private static CscMatrix Grid(int n, bool plastic, bool longStride)
+    {
+        int size = 2*(n-1)*(n-1);
+        var coo = new CooMatrix(size,size);
+        var k = new double[64];
+        var element = new PlaneQ4([(0,0),(1,0),(1,1),(0,1)]);
+        Assert.Equal(Status.Success,element.Evaluate(new DruckerPrager(30000,0,.47,.1,1),
+            plastic ? new double[] {0,0,-.001,0,-.001,0,0,0} : new double[8],
+            new Strain6[4],new Strain6[4],new Stress6[4],new double[8],k,out _));
+        int Map(int x,int y,int c)
+        {
+            if (x==0 || x==n || y==0 || y==n) return -1;
+            int i = (y-1)*(n-1)+x-1;
+            return longStride ? i+c*(size/2) : 2*i+c;
+        }
+        var map = new int[8];
+        for (int y=0;y<n;y++)
+            for (int x=0;x<n;x++)
+            {
+                for (int i=0;i<8;i++)
+                    map[i] = Map(x+(i is >=2 and <6 ? 1:0),y+i/4,i%2);
+                for (int i=0;i<8;i++)
+                    for (int j=0;j<8;j++)
+                        if (map[i]>=0 && map[j]>=0) coo.Add(map[i],map[j],k[8*i+j]);
+            }
+        return coo.ToCsc();
+    }
+
+    [Fact]
+    public void SparseSeries()
+    {
+        if (Environment.GetEnvironmentVariable("CSFEA_SPARSE_BENCH") != "1") return;
+        foreach (int n in new[] {8,16,24,32})
+        foreach (string mode in new[] {"cold","reuse","field","spdLU","chol1","chol4"})
+        {
+            bool chol = mode.StartsWith("chol",StringComparison.Ordinal);
+            if (mode=="field" && n>16) continue;
+            var a = Grid(n,!chol && mode!="spdLU",mode=="field");
+            var sn = new SupernodalCholeskySolver {MaxDegreeOfParallelism=mode=="chol4"?4:1};
+            var lu = new SparseLuSolver();
+            var b = a.Multiply(Enumerable.Range(0,a.Rows).Select(i=>Math.Sin(i+1)).ToArray());
+            var x = new double[a.Rows];
+            var w = new double[a.Rows];
+            var r = new double[a.Rows];
+            long start = Stopwatch.GetTimestamp();
+            if (chol) sn.AnalyzePattern(a);
+            double symbolic = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+            for (int run=-5;run<7;run++)
+            {
+                long bytes = GC.GetTotalAllocatedBytes(true);
+                start = Stopwatch.GetTimestamp();
+                if (chol) sn.Factorize(a);
+                else
+                {
+                    if (mode=="cold") lu = new();
+                    lu.Factorize(a);
+                }
+                double factor = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+                start = Stopwatch.GetTimestamp();
+                for (int i=0;i<16;i++)
+                    if (chol) sn.SolveInto(b,x,w);
+                    else lu.SolveInto(b,x);
+                double solve = Stopwatch.GetElapsedTime(start).TotalMicroseconds/16;
+                bytes = GC.GetTotalAllocatedBytes(true)-bytes;
+                double error = a.BackwardError(b,x,r,w);
+                Assert.InRange(error,0,1e-11);
+                if (run>=0) output.WriteLine(FormattableString.Invariant(
+                    $"sparse {n} {mode} {a.Rows} {a.Nnz} {(chol?sn.Analysis!.StoredL:lu.FactorEntries)} {symbolic:F5} {factor:F5} {solve:F4} {bytes} {error:E4} {Dense.MaxAbs(r):E4}"));
+            }
+        }
+    }
+
     [Fact]
     public void Refinement()
     {

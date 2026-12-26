@@ -18,6 +18,12 @@ public sealed class SparseLuSolver : ISparseSolver
     private double[] _ux = Array.Empty<double>();
     private int[] _pinv = Array.Empty<int>();
     private bool _factorized;
+    private double[] _x = [];
+    private int[] _xi = [], _stack = [];
+    private bool[] _marked = [];
+
+    /// <summary>Число записей L и U, включая обе диагонали.</summary>
+    public int FactorEntries => _factorized ? _lp[_n] + _up[_n] : 0;
 
     /// <summary>Порог частичного выбора (1.0 = чистый partial pivoting).</summary>
     public double Tolerance { get; init; } = 1.0;
@@ -32,6 +38,8 @@ public sealed class SparseLuSolver : ISparseSolver
 
     public void Factorize(CscMatrix a)
     {
+        _factorized = false;
+        if (!(Tolerance > 0 && Tolerance <= 1)) throw new ArgumentOutOfRangeException(nameof(Tolerance));
         if (a.Rows != a.Cols)
             throw new ArgumentException("LU определён только для квадратной матрицы.");
         int n = a.Cols;
@@ -40,20 +48,27 @@ public sealed class SparseLuSolver : ISparseSolver
         int[] ai = a.RowIdx;
         double[] ax = a.Values;
 
-        int cap = Math.Max(a.Nnz, n) + n;
-        var li = new int[cap];
-        var lx = new double[cap];
-        var ui = new int[cap];
-        var ux = new double[cap];
-        var lp = new int[n + 1];
-        var up = new int[n + 1];
-        var pinv = new int[n];
-        for (int i = 0; i < n; i++) pinv[i] = -1;
-
-        var x = new double[n];
-        var xi = new int[n];
-        var pstack = new int[n];
-        var marked = new bool[n];
+        // Портрет факторов зависит от численного выбора строк. Сохраняем только ёмкости.
+        if (_lp.Length != n + 1)
+        {
+            _lp = new int[n + 1];
+            _up = new int[n + 1];
+            _pinv = new int[n];
+            _x = new double[n];
+            _xi = new int[n];
+            _stack = new int[n];
+            _marked = new bool[n];
+        }
+        int cap = checked(Math.Max(a.Nnz, n) + n);
+        if (_li.Length < cap) { _li = new int[cap]; _lx = new double[cap]; }
+        if (_ui.Length < cap) { _ui = new int[cap]; _ux = new double[cap]; }
+        var (li,lx,ui,ux) = (_li,_lx,_ui,_ux);
+        var (lp,up,pinv) = (_lp,_up,_pinv);
+        Array.Fill(pinv, -1);
+        var (x,xi,pstack,marked) = (_x,_xi,_stack,_marked);
+        // После отказа в x может остаться значение вне портрета следующего столбца.
+        Array.Clear(x);
+        Array.Clear(marked);
 
         int lnz = 0, unz = 0;
         for (int k = 0; k < n; k++)
@@ -72,6 +87,7 @@ public sealed class SparseLuSolver : ISparseSolver
             for (int p = top; p < n; p++)
             {
                 int i = xi[p];
+                if (!double.IsFinite(x[i])) throw new InvalidOperationException("LU: переполнение.");
                 if (pinv[i] < 0)
                 {
                     double t = Math.Abs(x[i]);
@@ -85,7 +101,7 @@ public sealed class SparseLuSolver : ISparseSolver
             }
             if (ipiv == -1 || amax <= 0.0)
                 throw new InvalidOperationException("Разреженная матрица вырождена (LU).");
-            if (pinv[col] < 0 && Math.Abs(x[col]) >= amax * Tolerance)
+            if (pinv[col] < 0 && x[col] != 0 && Math.Abs(x[col]) >= amax * Tolerance)
                 ipiv = col;
 
             double pivot = x[ipiv];
@@ -100,7 +116,9 @@ public sealed class SparseLuSolver : ISparseSolver
                 if (pinv[i] < 0)
                 {
                     li[lnz] = i;
-                    lx[lnz++] = x[i] / pivot;
+                    double entry = x[i] / pivot;
+                    if (!double.IsFinite(entry)) throw new InvalidOperationException("LU: переполнение.");
+                    lx[lnz++] = entry;
                 }
                 x[i] = 0.0;
             }
@@ -110,20 +128,26 @@ public sealed class SparseLuSolver : ISparseSolver
         // Перенумерация строк L в перестановочное пространство.
         for (int p = 0; p < lnz; p++) li[p] = pinv[li[p]];
 
-        _lp = lp; _li = li; _lx = lx;
-        _up = up; _ui = ui; _ux = ux;
-        _pinv = pinv;
+        _li = li; _lx = lx;
+        _ui = ui; _ux = ux;
         _factorized = true;
     }
 
     public double[] Solve(double[] b)
     {
+        var x = new double[b.Length];
+        SolveInto(b, x);
+        return x;
+    }
+
+    /// <summary>Решение для очередной правой части без выделений. Векторы должны различаться.</summary>
+    public void SolveInto(double[] b, double[] x)
+    {
         if (!_factorized)
             throw new InvalidOperationException("Сначала вызовите Factorize.");
-        if (b.Length != _n)
+        if (b.Length != _n || x.Length != _n || x == b)
             throw new ArgumentException("Несовместимая длина правой части.");
         int n = _n;
-        var x = new double[n];
         // x = P·b  (x[pinv[k]] = b[k])
         for (int k = 0; k < n; k++) x[_pinv[k]] = b[k];
         // L·y = x  (L — единичная нижняя, диагональ первой в столбце)
@@ -141,7 +165,6 @@ public sealed class SparseLuSolver : ISparseSolver
             for (int p = _up[j]; p < _up[j + 1] - 1; p++)
                 x[_ui[p]] -= _ux[p] * xj;
         }
-        return x;
     }
 
     public void Dispose() { }
@@ -154,7 +177,7 @@ public sealed class SparseLuSolver : ISparseSolver
     {
         int top = Reach(lp, li, pinv, marked, ap, ai, col, xi, pstack, n);
         for (int p = top; p < n; p++) x[xi[p]] = 0.0;
-        for (int p = ap[col]; p < ap[col + 1]; p++) x[ai[p]] = ax[p];
+        for (int p = ap[col]; p < ap[col + 1]; p++) x[ai[p]] += ax[p];
         for (int px = top; px < n; px++)
         {
             int j = xi[px];

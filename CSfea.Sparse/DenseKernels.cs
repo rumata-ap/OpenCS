@@ -71,14 +71,19 @@ internal static class DenseKernels
                 int kc = Math.Min(Kc, kk - l0);
                 Pack(b, bOff + (long)l0 * ldb + t0, ldb, nc, kc, Nr, pb);
                 if (po != null && blocks - first > 1)
-                    Parallel.For(first, blocks, po, blk =>
-                        RowBlock(blk * Mc, Math.Min(Mc, p - blk * Mc), t0, nc, l0, kc, a, aOff, lda, pb, c, cOff, ldc, lowerOnly, rowShift));
+                    ParallelRows(first, blocks, po, p, t0, nc, l0, kc, a, aOff, lda, pb, c, cOff, ldc, lowerOnly, rowShift);
                 else
                     for (int blk = first; blk < blocks; blk++)
                         RowBlock(blk * Mc, Math.Min(Mc, p - blk * Mc), t0, nc, l0, kc, a, aOff, lda, pb, c, cOff, ldc, lowerOnly, rowShift);
             }
         }
     }
+
+    // В последовательном цикле не создаём замыканий.
+    private static void ParallelRows(int first, int blocks, ParallelOptions po, int p, int t0, int nc, int l0, int kc,
+        double[] a, long aOff, int lda, double[] pb, double[] c, long cOff, int ldc, bool lowerOnly, int rowShift) =>
+        Parallel.For(first, blocks, po, blk =>
+            RowBlock(blk * Mc, Math.Min(Mc, p - blk * Mc), t0, nc, l0, kc, a, aOff, lda, pb, c, cOff, ldc, lowerOnly, rowShift));
 
     // Блок строк [i0, i0+mc) против упакованной панели B: упаковка A в буфер потока и микроядра.
     private static void RowBlock(int i0, int mc, int t0, int nc, int l0, int kc,
@@ -256,7 +261,7 @@ internal static class DenseKernels
                     if (s != 0.0) AxpySub(j2 - cc, s, x, colL + cc, x, colC + cc);
                 }
                 double d = x[colC + cc];
-                if (d <= 0.0)
+                if (d <= 0.0 || !double.IsFinite(d))
                 {
                     if (firstBad < 0) firstBad = cc;
                     d = Math.Abs(d) < 1e-300 ? 1e-300 : Math.Abs(d);
@@ -272,7 +277,7 @@ internal static class DenseKernels
             {
                 int chunks = (below + RowChunk - 1) / RowChunk;
                 if (po != null && po.MaxDegreeOfParallelism > 1 && chunks > 1 && (long)below * jb * jb >= ParallelWork)
-                    Parallel.For(0, chunks, po, ch => TrsmRows(x, off, m, j, jb, j2 + ch * RowChunk, Math.Min(m, j2 + (ch + 1) * RowChunk)));
+                    ParallelTrsm(chunks, po, x, off, m, j, jb, j2);
                 else
                     TrsmRows(x, off, m, j, jb, j2, m);
             }
@@ -285,6 +290,9 @@ internal static class DenseKernels
         }
         return firstBad;
     }
+
+    private static void ParallelTrsm(int chunks, ParallelOptions po, double[] x, long off, int m, int j, int jb, int j2) =>
+        Parallel.For(0, chunks, po, ch => TrsmRows(x, off, m, j, jb, j2 + ch * RowChunk, Math.Min(m, j2 + (ch + 1) * RowChunk)));
 
     // Строки [r0, r1) столбцов панели [j, j+jb): x(:, c) = (x(:, c) − Σ_{l<c} x(:, l)·L(c, l)) / L(c, c).
     private static void TrsmRows(double[] x, long off, int m, int j, int jb, int r0, int r1)

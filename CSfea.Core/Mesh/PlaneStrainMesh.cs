@@ -20,7 +20,10 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
     private readonly double[] load, prescribed, residual, backup;
     private readonly CscMatrix matrix;
     private readonly SupernodalCholeskySolver? chol;
-    private readonly double[]? correction, work;
+    private SparseLuSolver? lu;
+    private readonly double[] correction, work, linearResidual;
+    /// <summary>Максимальная покомпонентная обратная ошибка, включая отвергнутые решения.</summary>
+    public double MaxBackwardError { get; private set; }
     private readonly ParallelOptions parallel;
     private readonly Action<int> assembleElement;
     private bool withTangent;
@@ -77,6 +80,9 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
         forces = new double[n];
         trialForces = new double[n];
         residual = new double[m];
+        correction = new double[m];
+        work = new double[m];
+        linearResidual = new double[m];
         backup = new double[m];
         states = new T[4*count];
         Array.Fill(states, material.Initial);
@@ -131,8 +137,6 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
             int workers = threads == -1 ? Environment.ProcessorCount : threads;
             chol = new() { MaxDegreeOfParallelism = m <= 2048 ? 1 : workers };
             chol.AnalyzePattern(matrix);
-            correction = new double[m];
-            work = new double[m];
         }
     }
 
@@ -190,6 +194,7 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
     private double[] Solve()
     {
         long start = Stopwatch.GetTimestamp();
+        long startFactor = start;
         Solves++;
         try
         {
@@ -199,17 +204,27 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
                 if (chol.LastFactorizationSpd)
                 {
                     factorTicks += Stopwatch.GetTimestamp() - start;
-                    chol.SolveInto(residual, correction!, work!);
-                    return correction!;
+                    chol.SolveInto(residual, correction, work);
+                    if (Accurate()) return correction;
+                    startFactor = Stopwatch.GetTimestamp();
                 }
             }
             LuSolves++;
-            using var lu = new SparseLuSolver();
+            lu ??= new SparseLuSolver();
             lu.Factorize(matrix);
-            factorTicks += Stopwatch.GetTimestamp() - start;
-            return lu.Solve(residual);
+            factorTicks += Stopwatch.GetTimestamp() - startFactor;
+            lu.SolveInto(residual, correction);
+            if (!Accurate()) throw new InvalidOperationException("LU: велика обратная ошибка.");
+            return correction;
         }
         finally { solveTicks += Stopwatch.GetTimestamp() - start; }
+
+        bool Accurate()
+        {
+            double error = matrix.BackwardError(residual, correction, linearResidual, work);
+            MaxBackwardError = Math.Max(MaxBackwardError, error);
+            return error <= 1e-10;
+        }
     }
 
     /// <summary>Дойти до множителя (возможна разгрузка). При отказе сохраняются все сошедшиеся подшаги.

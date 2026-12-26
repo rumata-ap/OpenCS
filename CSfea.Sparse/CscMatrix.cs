@@ -50,6 +50,35 @@ public sealed class CscMatrix
         return y;
     }
 
+    /// <summary>Покомпонентная обратная ошибка max |b−Ax|/(|b|+|A||x|).
+    /// Два рабочих вектора длины Rows. На выходе residual содержит b−Ax.</summary>
+    public double BackwardError(double[] b, double[] x, double[] residual, double[] scale)
+    {
+        if (b.Length != Rows || x.Length != Cols || residual.Length != Rows || scale.Length != Rows ||
+            residual == scale || residual == b || residual == x || scale == b || scale == x ||
+            residual == Values || scale == Values) throw new ArgumentException();
+        for (int i = 0; i < Rows; i++)
+        {
+            residual[i] = b[i];
+            scale[i] = Math.Abs(b[i]);
+        }
+        for (int j = 0; j < Cols; j++)
+            for (int p = ColPtr[j]; p < ColPtr[j+1]; p++)
+            {
+                int i = RowIdx[p];
+                double term = Values[p] * x[j];
+                residual[i] -= term;
+                scale[i] += Math.Abs(term);
+            }
+        double error = 0;
+        for (int i = 0; i < Rows; i++)
+        {
+            if (!double.IsFinite(scale[i]) || !double.IsFinite(residual[i])) return double.PositiveInfinity;
+            if (scale[i] > 0) error = Math.Max(error, Math.Abs(residual[i]) / scale[i]);
+        }
+        return error;
+    }
+
     /// <summary>Конвертация CSC → CSR.</summary>
     public CsrMatrix ToCsr()
     {

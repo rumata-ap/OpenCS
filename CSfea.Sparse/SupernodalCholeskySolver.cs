@@ -34,7 +34,7 @@ public sealed class SupernodalCholeskySolver
     public int MaxDegreeOfParallelism { get; init; } = Environment.ProcessorCount;
 
     /// <summary>Последняя факторизация прошла как SPD (положительные ведущие элементы).</summary>
-    public bool LastFactorizationSpd => FirstNonPositivePivot < 0;
+    public bool LastFactorizationSpd => _factorized && FirstNonPositivePivot < 0;
 
     /// <summary>
     /// Неизвестная (в нумерации исходной матрицы) с первым по порядку исключения неположительным ведущим элементом
@@ -52,27 +52,29 @@ public sealed class SupernodalCholeskySolver
     /// <summary>Символический анализ по портрету. Выполнить один раз для постоянного паттерна.</summary>
     public void AnalyzePattern(CscMatrix patternA)
     {
-        sequentialWorkspace = null;
-        _an = SupernodalAnalysis.Analyze(patternA, Ordering, Relaxation);
-        if (_an.StoredL > Array.MaxLength)
-            throw new InvalidOperationException(
-                $"Множитель L не помещается в один массив: {_an.StoredL:E3} чисел ({_an.StoredL * 8 / 1073741824.0:0.0} ГБ).");
-        _lx = new double[_an.StoredL];
         _factorized = false;
+        _an = null;
+        sequentialWorkspace = null;
+        var analysis = SupernodalAnalysis.Analyze(patternA, Ordering, Relaxation);
+        if (analysis.StoredL > Array.MaxLength)
+            throw new InvalidOperationException(
+                $"Множитель L не помещается в один массив: {analysis.StoredL:E3} чисел ({analysis.StoredL * 8 / 1073741824.0:0.0} ГБ).");
+        _lx = new double[analysis.StoredL];
+        _an = analysis;
     }
 
     /// <summary>Численная факторизация. a — тот же паттерн (и порядок элементов), что в <see cref="AnalyzePattern"/>.</summary>
     public void Factorize(CscMatrix a)
     {
-        var an = _an ?? throw new InvalidOperationException("Сначала вызовите AnalyzePattern.");
-        if (a.Cols != an.N) throw new ArgumentException("Размер матрицы не совпадает с анализом.");
-        int threads = Math.Max(1, Math.Min(MaxDegreeOfParallelism, Environment.ProcessorCount));
         _factorized = false;
+        var an = _an ?? throw new InvalidOperationException("Сначала вызовите AnalyzePattern.");
+        if (a.Cols != an.N || a.Rows != an.N) throw new ArgumentException("Размер матрицы не совпадает с анализом.");
+        int threads = Math.Max(1, Math.Min(MaxDegreeOfParallelism, Environment.ProcessorCount));
         int bad = threads == 1 || an.SupernodeCount < 2
             ? FactorizeSequential(a.Values)
             : FactorizeParallel(a.Values, threads);
         FirstNonPositivePivot = bad == int.MaxValue ? -1 : an.Perm[bad];
-        _factorized = true;
+        _factorized = bad == int.MaxValue;
     }
 
     // Факторизация возвращает первый неположительный ведущий элемент или int.MaxValue.
@@ -252,7 +254,7 @@ public sealed class SupernodalCholeskySolver
             // столбцов. Разбиение фиксировано (не зависит от числа потоков), порядок потомков в элементе — тот же.
             int chunks = (k + ColumnChunk - 1) / ColumnChunk;
             if (po != null && po.MaxDegreeOfParallelism > 1)
-                Parallel.For(0, chunks, po, ch => UpdateColumns(s, f + ch * ColumnChunk, Math.Min(l, f + (ch + 1) * ColumnChunk), map));
+                UpdateParallel(s,f,l,map,chunks,po);
             else
                 for (int ch = 0; ch < chunks; ch++)
                     UpdateColumns(s, f + ch * ColumnChunk, Math.Min(l, f + (ch + 1) * ColumnChunk), map);
@@ -278,6 +280,10 @@ public sealed class SupernodalCholeskySolver
         int local = DenseKernels.FactorPanel(lx, off, m, k, po: po);
         return local < 0 ? int.MaxValue : f + local;
     }
+
+    // Замыкание создаётся только для крупного суперузла при параллельной обработке.
+    private void UpdateParallel(int s, int f, int l, int[] map, int chunks, ParallelOptions po) =>
+        Parallel.For(0, chunks, po, ch => UpdateColumns(s, f + ch * ColumnChunk, Math.Min(l, f + (ch + 1) * ColumnChunk), map));
 
     // Обновления от всех потомков суперузла s, только для его глобальных столбцов [c0, c1).
     private void UpdateColumns(int s, int c0, int c1, int[] map)
