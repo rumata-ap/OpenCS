@@ -284,17 +284,125 @@ public class EquilibriumPathTests
         }
     }
 
-    private sealed class ShearPoint : IPathModel
+    [Theory]
+    [InlineData(0,200)]
+    [InlineData(2000,200)]
+    [InlineData(2000,1000)]
+    public void DirectedYieldAndReverse(double h, double t)
     {
-        private readonly VonMises law = new(200000,.3,400,2000);
+        const double g = 200000/2.6, unit = .005;
+        double ty = 400/Math.Sqrt(3), gp = g*h/(3*g+h);
+        foreach (bool arc in new[] {true,false})
+        foreach (double factor in new[] {1,1024})
+        {
+            var model = new ShearPoint(h);
+            var path = new EquilibriumPath(model,[t*factor],[unit,1/factor],[t],0,arc);
+            double gamma = 0, tau = 0, r = 0;
+            void Segment(double dg, double slope)
+            {
+                double dt = slope*dg;
+                double s = arc ? double.Hypot(dg/unit,dt/t) : Math.Abs(dg/unit);
+                var a = path.Advance(s,s,0);
+                Assert.True(a.Status == NewtonStatus.Converged,a.ToString());
+                gamma += dg;
+                tau += dt;
+                r += Math.Abs(dg-dt/g)/Math.Sqrt(3);
+                Assert.InRange(Math.Abs(path.U[0]-gamma),0,1e-14);
+                Assert.InRange(Math.Abs(path.Lambda*t*factor-tau),0,1e-8);
+                Assert.InRange(Math.Abs(model.State.EquivalentPlasticStrain-r),0,1e-14);
+                Assert.InRange(Math.Abs(model.State.Plastic.Xy-(gamma-tau/g)),0,1e-14);
+                Assert.InRange(path.MaxBackwardError,0,1e-10);
+            }
+            Segment(ty/g-.00001,g);
+            Segment(.00001,g);
+            Segment(.001,gp);
+            Segment(.0005,gp);
+            path.Reverse();
+            Segment(-tau/g,g);
+            Segment(-(400+h*r)/Math.Sqrt(3)/g,g);
+            Segment(-.001,gp);
+            Assert.Equal(7,model.Commits);
+        }
+    }
+
+    [Fact]
+    public void ShearSeries()
+    {
+        if (Environment.GetEnvironmentVariable("CSFEA_STUDY") is not string dir) return;
+        using var file = File.CreateText(Path.Combine(dir,"shear.csv"));
+        file.WriteLine("H,T,offset,radius,maxCuts,first,gamma0,r0,K0,status,force,constraint,cos,cuts,it,eta,commits,gamma,tau,r");
+        const double g = 200000/2.6;
+        double ty = 400/Math.Sqrt(3);
+        foreach (int h in new[] {0,2000})
+        foreach (int t in new[] {200,1000})
+        foreach (double offset in new[] {0,-.0001,.0001})
+        foreach (double s in new[] {.1,.01,.001,.0001,.00001,.000001})
+        foreach (int cuts in new[] {0,8})
+        {
+            var model = new ShearPoint(h);
+            var path = new EquilibriumPath(model,[t],[.005,1],[t],0,true);
+            var first = path.Advance(double.Hypot(ty/g/.005,ty/t)+offset,2,0);
+            double gamma = path.U[0], r = model.State.EquivalentPlasticStrain;
+            model.Trial(path.U,new double[1],true);
+            double k = model.Tangent.Values[0];
+            var state = model.State;
+            var a = path.Advance(s,s,cuts);
+            Assert.Equal(NewtonStatus.Converged,first.Status);
+            if (a.Status != NewtonStatus.Converged)
+            {
+                Assert.True(offset < 0);
+                Assert.Equal(1,model.Commits);
+                Assert.Equal(state,model.State);
+                Assert.Equal(gamma,path.U[0]);
+            }
+            else
+            {
+                // Отрезок до излома длины b, далее единичный луч v.
+                // Для второго пересечения |b e + z v|² = s².
+                double me = g*.005/t, mp = me*h/(3*g+h);
+                double le = double.Hypot(1,me), lp = double.Hypot(1,mp);
+                double b = Math.Max(0,(ty/g-gamma)/.005)*le;
+                double dot = b*(1+me*mp)/(le*lp);
+                double z = Math.Sqrt(dot*dot+Math.Max(0,a.Size*a.Size-b*b))-dot;
+                double expected = gamma+.005*(Math.Min(b,a.Size)/le+z/lp);
+                double rp = Math.Max(0,(Math.Sqrt(3)*g*expected-400)/(3*g+h));
+                Assert.InRange(Math.Abs(path.U[0]-expected),0,2e-12);
+                Assert.InRange(Math.Abs(model.State.EquivalentPlasticStrain-rp),0,2e-12);
+                Assert.InRange(Math.Abs(path.Lambda*t-g*(expected-Math.Sqrt(3)*rp)),0,3e-7);
+                Assert.Equal(2,model.Commits);
+            }
+            file.WriteLine(FormattableString.Invariant(
+                $"{h},{t},{offset},{s},{cuts},{first.Status},{gamma},{r},{k},{a.Status},{a.ForceError},{a.ConstraintError},{a.DirectionCosine},{a.Cuts},{a.Iterations},{path.MaxBackwardError},{model.Commits},{path.U[0]},{path.Lambda*t},{model.State.EquivalentPlasticStrain}"));
+        }
+    }
+
+    private sealed class ShearPoint(double h = 2000) : IPathModel
+    {
+        private readonly VonMises law = new(200000,.3,400,h);
         private VonMisesState candidate;
+        private Strain6 strain;
+        private bool transition;
+
+        public bool Redirect(ReadOnlySpan<double> direction)
+        {
+            if (!transition) return false;
+            Span<double> d = stackalloc double[36];
+            var result = law.EvaluateDirected(strain, State, new Strain6(0,0,0,direction[0]), d);
+            Assert.Equal(Status.Success,result.Status);
+            bool changed = d[21] != Tangent.Values[0];
+            Tangent.Values[0] = d[21];
+            return changed;
+        }
         public VonMisesState State { get; private set; }
         public CscMatrix Tangent { get; } = new(1,1,[0,1],[0],[0d]);
-        public void Commit() => State = candidate;
+        public int Commits;
+        public void Commit() { State = candidate; Commits++; }
         public bool Trial(ReadOnlySpan<double> u, Span<double> forces, bool tangent)
         {
             Span<double> d = stackalloc double[36];
-            var result = law.Evaluate(new Strain6(0,0,0,u[0]), State, tangent ? d : default);
+            strain = new Strain6(0,0,0,u[0]);
+            var result = law.Evaluate(strain, State, tangent ? d : default);
+            transition = result.OnTransition;
             if (result.Status != Status.Success) return false;
             candidate = result.State;
             forces[0] = result.Stress.Xy;

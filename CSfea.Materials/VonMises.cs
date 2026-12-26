@@ -46,8 +46,14 @@ public sealed class VonMises : IMaterial3D<VonMisesState>
     public MaterialTrial<VonMisesState> Evaluate(in Strain6 strain, in VonMisesState state, Span<double> tangent = default)
         => Return(strain, state, tangent, false);
 
+    /// <summary>На границе текучести выбирает касательную по направлению приращения
+    /// полной деформации. Напряжение и история те же, что у обычной пробы.</summary>
+    public MaterialTrial<VonMisesState> EvaluateDirected(in Strain6 strain, in VonMisesState state,
+        in Strain6 direction, Span<double> tangent)
+        => direction.IsFinite ? Return(strain, state, tangent, false, direction) : new(Status.InvalidInput);
+
     private MaterialTrial<VonMisesState> Return(in Strain6 strain, in VonMisesState state, Span<double> tangent,
-        bool deviatoric)
+        bool deviatoric, Strain6 direction = default)
     {
         if (!tangent.IsEmpty && tangent.Length != 36) throw new ArgumentException(null, nameof(tangent));
         double r = state.EquivalentPlasticStrain;
@@ -70,8 +76,16 @@ public sealed class VonMises : IMaterial3D<VonMisesState>
         double tolerance = 64 * 2.220446049250313e-16 * limit;
         if (f <= tolerance)
         {
-            if (!tangent.IsEmpty && !RadialTangent.Write(tangent, elastic, default, 1, 0, deviatoric:deviatoric))
-                return new(Status.Overflow);
+            if (!tangent.IsEmpty)
+            {
+                // На выходе наружу берём предел пластической матрицы при dr → 0+.
+                double work = f >= -tolerance ? s.Work(direction) : 0;
+                if (!double.IsFinite(work)) return new(Status.Overflow);
+                bool loading = work > 0;
+                if (!RadialTangent.Write(tangent, elastic, loading ? s.ScaleAndShift(1/q,0) : default,
+                    1, loading ? inverseModulus : 0, deviatoric:deviatoric))
+                    return new(Status.Overflow);
+            }
             return new(Status.Success, Branch.Elastic, s.ScaleAndShift(1, p), state, f >= -tolerance);
         }
 

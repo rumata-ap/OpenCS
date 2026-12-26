@@ -9,6 +9,10 @@ internal interface IPathModel
     CscMatrix Tangent { get; }
     bool Trial(ReadOnlySpan<double> u, Span<double> forces, bool tangent);
     void Commit();
+
+    /// <summary>Уточнить касательную принятой точки по физическому направлению.
+    /// Возвращает true при смене активного набора относительно последней сборки.</summary>
+    bool Redirect(ReadOnlySpan<double> direction) => false;
 }
 
 internal readonly record struct PathStep(NewtonStatus Status, double Size, double NextSize,
@@ -88,6 +92,12 @@ internal sealed class EquilibriumPath
         border = new(m, m, ptr, rows, new double[rows.Length]);
     }
 
+    /// <summary>Развернуть ориентацию без изменения принятой истории.</summary>
+    public void Reverse()
+    {
+        for (int i = 0; i <= n; i++) chord[i] = -chord[i];
+    }
+
     /// <summary>Одна принятая точка или отказ без изменения принятого состояния.
     /// При отказе корректора повторяем от той же базы с половиной шага.</summary>
     public PathStep Advance(double requested, double maximum, int maxCuts = 8,
@@ -105,12 +115,20 @@ internal sealed class EquilibriumPath
         // [K −P ; cᵀ] t = [0 ; 1]. Даже в простой складке K может быть вырождена.
         Array.Clear(rhs);
         rhs[n] = 1;
-        try { Solve(); }
-        catch (InvalidOperationException) { return Result(NewtonStatus.LinearFailure, 0, double.NaN); }
-        double length = Norm(solution);
-        if (!(length > 0 && double.IsFinite(length)))
-            return Result(NewtonStatus.LinearFailure, 0, double.NaN);
-        for (int i = 0; i <= n; i++) predictor[i] = arc ? solution[i] / length : solution[i];
+        double length;
+        for (int pass = 0; ; pass++)
+        {
+            try { Solve(); }
+            catch (InvalidOperationException) { return Result(NewtonStatus.LinearFailure, 0, double.NaN); }
+            length = Norm(solution);
+            if (!(length > 0 && double.IsFinite(length)))
+                return Result(NewtonStatus.LinearFailure, 0, double.NaN);
+            for (int i = 0; i <= n; i++) predictor[i] = arc ? solution[i] / length : solution[i];
+            for (int i = 0; i < n; i++) trialU[i] = predictor[i] * units[i];
+            if (!model.Redirect(trialU)) break;
+            if (pass >= 7 || !CopyTangent())
+                return Result(NewtonStatus.SearchFailed, 0, double.NaN);
+        }
 
         for (int cuts = 0; ; cuts++)
         {
@@ -172,17 +190,7 @@ internal sealed class EquilibriumPath
         constraintError = Math.Abs(rhs[n]) / size;
         if (tangent)
         {
-            var k = model.Tangent;
-            for (int j = 0; j < n; j++)
-            {
-                for (int p = k.ColPtr[j]; p < k.ColPtr[j+1]; p++)
-                {
-                    border.Values[p+j] = k.Values[p] * units[j] / forceUnits[k.RowIdx[p]];
-                    if (!double.IsFinite(border.Values[p+j])) return double.NaN;
-                }
-                border.Values[border.ColPtr[n]+j] = -load[j] * units[n] / forceUnits[j];
-                if (!double.IsFinite(border.Values[border.ColPtr[n]+j])) return double.NaN;
-            }
+            if (!CopyTangent()) return double.NaN;
             if (arc && distance > 0)
             {
                 for (int i = 0; i <= n; i++) residual[i] /= distance;
@@ -191,6 +199,22 @@ internal sealed class EquilibriumPath
             else SetRow(chord);
         }
         return Math.Max(forceError, constraintError);
+    }
+
+    private bool CopyTangent()
+    {
+        var k = model.Tangent;
+        for (int j = 0; j < n; j++)
+        {
+            for (int p = k.ColPtr[j]; p < k.ColPtr[j+1]; p++)
+            {
+                border.Values[p+j] = k.Values[p] * units[j] / forceUnits[k.RowIdx[p]];
+                if (!double.IsFinite(border.Values[p+j])) return false;
+            }
+            border.Values[border.ColPtr[n]+j] = -load[j] * units[n] / forceUnits[j];
+            if (!double.IsFinite(border.Values[border.ColPtr[n]+j])) return false;
+        }
+        return true;
     }
 
     private static double Norm(double[] v)
