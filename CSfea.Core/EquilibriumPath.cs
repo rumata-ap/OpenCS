@@ -15,6 +15,13 @@ internal interface IPathModel
     bool Redirect(ReadOnlySpan<double> direction) => false;
 }
 
+/// <summary>Модель гарантирует гладкость ветви на исследуемом участке.
+/// Для истории с переключением ветвей такой гарантии в общем случае нет.</summary>
+internal interface ISmoothPathModel : IPathModel { }
+
+internal readonly record struct LoadTurn(double Size, double[] U, double Lambda,
+    double Slope, double Width, int Probes);
+
 internal readonly record struct PathStep(NewtonStatus Status, double Size, double NextSize,
     int Cuts, int Iterations, double ForceError, double ConstraintError, double DirectionCosine);
 
@@ -102,6 +109,48 @@ internal sealed class EquilibriumPath
     /// При отказе корректора повторяем от той же базы с половиной шага.</summary>
     public PathStep Advance(double requested, double maximum, int maxCuts = 8,
         int maxIterations = 12, double tolerance = 1e-10)
+        => Step(requested, maximum, maxCuts, maxIterations, tolerance, true);
+
+    /// <summary>Ищет внутреннюю смену знака производной нормированной нагрузки
+    /// в одном регулярном шаге. Пробы от общей базы, без фиксации.
+    /// Требуется одна гладкая ветвь с изолированным поворотом внутри шага.
+    /// Отсутствие скобки и неудачная проба не доказывают отсутствие экстремума.</summary>
+    public LoadTurn? LocateLoadTurn(double requested, double width = 1e-9)
+    {
+        if (model is not ISmoothPathModel) return null;
+        if (!(width > 0 && double.IsFinite(width))) throw new ArgumentOutOfRangeException(nameof(width));
+        double lo = 0, hi = requested;
+        int sign = 0;
+        for (int probe = 1; probe <= 64; probe++)
+        {
+            double s = probe == 1 ? hi : lo + (hi-lo)*.5;
+            if (Step(s,s,0,16,1e-12,false).Status != NewtonStatus.Converged) return null;
+            if (probe == 1)
+            {
+                sign = Math.Sign(predictor[n]);
+                if (sign == 0) return null;
+            }
+            // Последняя сборка корректора относится к пробной точке.
+            // Строка сферы ориентирована от базы, у перемещения знак фиксирован.
+            Array.Clear(rhs);
+            rhs[n] = 1;
+            try { Solve(); }
+            catch (InvalidOperationException) { return null; }
+            double length = Norm(solution);
+            if (!(length > 0 && double.IsFinite(length))) return null;
+            double slope = solution[n]/length;
+            if (probe == 1 && sign*slope >= 0) return null;
+            if (slope == 0 || (hi-lo <= width && Math.Abs(slope) <= 1e-8))
+                return new(s, (double[])trialU.Clone(), trial[n]*units[n], slope,
+                    slope == 0 ? 0 : hi-lo, probe);
+            if (sign*slope > 0) lo = s;
+            else hi = s;
+        }
+        return null;
+    }
+
+    private PathStep Step(double requested, double maximum, int maxCuts,
+        int maxIterations, double tolerance, bool commit)
     {
         if (!(requested > 0 && requested <= maximum && double.IsFinite(maximum)) ||
             maxCuts < 0 || maxIterations < 1 || !(tolerance > 0 && tolerance < 1))
@@ -109,7 +158,7 @@ internal sealed class EquilibriumPath
         iterations = 0;
         size = requested;
         x.CopyTo(trial, 0);
-        if (!double.IsFinite(Evaluate(true)) || forceError >= tolerance)
+        if (!double.IsFinite(Evaluate(true)) || forceError >= (commit ? tolerance : 1e-10))
             return Result(NewtonStatus.InvalidResidual, 0, double.NaN);
 
         // [K −P ; cᵀ] t = [0 ; 1]. Даже в простой складке K может быть вырождена.
@@ -145,6 +194,7 @@ internal sealed class EquilibriumPath
                 cosine = Dense.Dot(residual, predictor) / (arc ? 1 : length);
                 if (double.IsFinite(cosine) && (!arc || cosine >= .8))
                 {
+                    if (!commit) return Result(status, cuts, cosine);
                     model.Commit();
                     trial.CopyTo(x, 0);
                     trialU.CopyTo(u, 0);

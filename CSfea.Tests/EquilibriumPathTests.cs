@@ -7,7 +7,7 @@ namespace CSfea.Tests;
 public class EquilibriumPathTests
 {
     // Два стержня, свободная вершина (x,w), w вниз. Длины в мм, силы в Н.
-    private sealed class Truss : IPathModel
+    private sealed class Truss : ISmoothPathModel
     {
         public CscMatrix Tangent { get; } = new(2, 2, [0,2,4], [0,1,0,1], new double[4]);
         public void Commit() { }
@@ -35,6 +35,101 @@ public class EquilibriumPathTests
             }
             return true;
         }
+    }
+
+    [Fact]
+    public void LocateBothTurnsWithoutCommitting()
+    {
+        var dir = Environment.GetEnvironmentVariable("CSFEA_STUDY");
+        using var file = dir == null ? null : File.CreateText(Path.Combine(dir,"turns.csv"));
+        file?.WriteLine("size,w,P,dw,dP,slope,width,probes,eta");
+        double y = Math.Sqrt(Math.Pow(1e6*Math.Sqrt(1010000),2.0/3)-1e6);
+        foreach (double s in new[] {.08,.04,.02,.01})
+        {
+            var path = new EquilibriumPath(new Truss(),[0,10000],[100,100,1],[1e4,1e4],1,true);
+            int found = 0;
+            for (int i = 0; i < 600 && path.U[1] < 210; i++)
+            {
+                double before = path.U[1];
+                var turn = path.LocateLoadTurn(s);
+                Assert.Equal(before,path.U[1]);
+                if (turn is LoadTurn t)
+                {
+                    double w = 100 + (found++ == 0 ? -y : y);
+                    double dw = t.U[1]-w, dp = t.Lambda*1e4-Exact(w);
+                    Assert.InRange(Math.Abs(dw),0,2e-7);
+                    Assert.InRange(Math.Abs(dp),0,2e-8);
+                    Assert.InRange(Math.Abs(t.Slope),0,1e-8);
+                    Assert.InRange(t.Width,0,1e-9);
+                    file?.WriteLine(FormattableString.Invariant(
+                        $"{s},{t.U[1]},{t.Lambda*1e4},{dw},{dp},{t.Slope},{t.Width},{t.Probes},{path.MaxBackwardError}"));
+                }
+                Assert.Equal(NewtonStatus.Converged,path.Advance(s,s,0).Status);
+            }
+            Assert.Equal(2,found);
+        }
+    }
+
+    private sealed class Asymptote : ISmoothPathModel
+    {
+        public CscMatrix Tangent { get; } = new(1,1,[0,1],[0],[0d]);
+        public void Commit() { }
+        public bool Trial(ReadOnlySpan<double> u, Span<double> forces, bool tangent)
+        {
+            double a = 1/(1+u[0]);
+            forces[0] = 1-a;
+            if (tangent) Tangent.Values[0] = a*a;
+            return true;
+        }
+    }
+
+    [Fact]
+    public void TurnControlsAndHistory()
+    {
+        var model = new Scalar();
+        var path = new EquilibriumPath(model,[1],[1,1],[1],0,false);
+        Assert.Equal(NewtonStatus.Converged,path.Advance(.75,1).Status);
+        var turn = path.LocateLoadTurn(.5);
+        Assert.True(turn.HasValue);
+        Assert.Equal(1,turn.Value.U[0]);
+        Assert.Equal(1,model.Commits);
+        Assert.Equal(.75,model.History);
+        Assert.Equal(NewtonStatus.Converged,path.Advance(.125,1).Status);
+        Assert.Equal(.875,model.History);
+        Assert.Equal(1,turn.Value.U[0]);
+
+        var kink = new ShearPoint(0);
+        Assert.Null(new EquilibriumPath(kink,[200],[.005,1],[200],0,true).LocateLoadTurn(1.4));
+        Assert.Equal(0,kink.Commits);
+        Assert.Null(new EquilibriumPath(new Coupled(true),[0,1],[1,1,1],[1,1],0,true).LocateLoadTurn(.1));
+        var asymptote = new EquilibriumPath(new Asymptote(),[1],[1,1],[1],0,false);
+        Assert.Equal(NewtonStatus.Converged,asymptote.Advance(1e5,1e5).Status);
+        Assert.Null(asymptote.LocateLoadTurn(1e4));
+        // Независимое радиальное решение. Положительные убывающие секущие
+        // вблизи предельного давления, без смены направления.
+        var cylinder = new CylinderReference(128);
+        double previous = double.PositiveInfinity;
+        foreach (double gap in new[] {.1,.01,.001,.0001,.00001})
+        {
+            double p = cylinder.Pressure, u = cylinder.At(0).U;
+            cylinder.Advance(CylinderReference.Limit-gap,2,.5);
+            double slope = (cylinder.Pressure-p)/(cylinder.At(0).U-u);
+            Assert.True(slope > 0 && slope < previous);
+            previous = slope;
+        }
+        var coupled = new EquilibriumPath(new Coupled(),[0,1],[1,1,1],[1,1],0,true);
+        int turns = 0;
+        for (int i = 0; i < 100; i++)
+        {
+            if (coupled.LocateLoadTurn(.025) is LoadTurn t)
+            {
+                turns++;
+                Assert.InRange(Math.Abs(t.U[1]-1/Math.Sqrt(6)),0,1e-8);
+            }
+            Assert.Equal(NewtonStatus.Converged,coupled.Advance(.025,.025,tolerance:1e-12).Status);
+        }
+        Assert.Equal(1,turns);
+        Assert.True(coupled.U[0] < 0);
     }
 
     private static double Exact(double w)
@@ -103,7 +198,7 @@ public class EquilibriumPathTests
         Assert.True(c.U[1] > a.U[1]+10);
     }
 
-    private sealed class Scalar(double slope = 2) : IPathModel
+    private sealed class Scalar(double slope = 2) : ISmoothPathModel
     {
         public CscMatrix Tangent { get; } = new(1, 1, [0,1], [0], [0.0]);
         public int Commits;
@@ -143,7 +238,7 @@ public class EquilibriumPathTests
     }
 
     // x=y−y³, λ=y−2x. Выбранная компонента x меняет направление после складки λ.
-    private sealed class Coupled(bool mechanism = false) : IPathModel
+    private sealed class Coupled(bool mechanism = false) : ISmoothPathModel
     {
         public CscMatrix Tangent { get; } = new(2, 2, [0,2,4], [0,1,0,1], new double[4]);
         public void Commit() { }
