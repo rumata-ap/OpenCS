@@ -1,0 +1,369 @@
+using CSfea.Core;
+using CSfea.Materials;
+using CSfea.Sparse;
+
+namespace CSfea.Tests;
+
+public class EquilibriumPathTests
+{
+    // Два стержня, свободная вершина (x,w), w вниз. Длины в мм, силы в Н.
+    private sealed class Truss : IPathModel
+    {
+        public CscMatrix Tangent { get; } = new(2, 2, [0,2,4], [0,1,0,1], new double[4]);
+        public void Commit() { }
+
+        public bool Trial(ReadOnlySpan<double> u, Span<double> forces, bool tangent)
+        {
+            double l0 = Math.Sqrt(1010000);
+            forces.Clear();
+            var k = Tangent.Values;
+            if (tangent) Array.Clear(k);
+            for (int sign = -1; sign <= 1; sign += 2)
+            {
+                double x = u[0] + sign*1000, y = u[1]-100;
+                double length = Math.Sqrt(x*x + y*y);
+                double nx = x/length, ny = y/length;
+                double axial = 2e7 * ((length-l0)/l0);
+                forces[0] += axial*nx;
+                forces[1] += axial*ny;
+                if (!tangent) continue;
+                double g = axial/length, b = 2e7/l0 - g;
+                k[0] += g + b*nx*nx;
+                k[1] += b*nx*ny;
+                k[2] += b*nx*ny;
+                k[3] += g + b*ny*ny;
+            }
+            return true;
+        }
+    }
+
+    private static double Exact(double w)
+    {
+        double y = 100-w;
+        return 4e7*y*(1/Math.Sqrt(1e6+y*y) - 1/Math.Sqrt(1010000));
+    }
+
+    [Theory]
+    [InlineData(false, .01)]
+    [InlineData(true, .08)]
+    [InlineData(true, .04)]
+    [InlineData(true, .02)]
+    [InlineData(true, .01)]
+    public void BothFolds(bool arc, double size)
+    {
+        var path = new EquilibriumPath(new Truss(), [0,10000], [100,100,1], [1e4,1e4], 1, arc);
+        var dir = Environment.GetEnvironmentVariable("CSFEA_PATH");
+        using var file = dir == null ? null : File.CreateText(Path.Combine(dir,
+            (arc ? "arc" : "disp") + (int)Math.Round(size*100) + ".csv"));
+        file?.WriteLine("w,P,force,constraint,iterations,cuts,cosine");
+        double lastW = 0, lastP = 0, peak = 0, trough = 0;
+        int reversals = 0, slope = 1;
+        for (int i = 0; i < 1000 && (arc ? lastW < 220 : i < 220); i++)
+        {
+            var step = path.Advance(size, size, maxCuts: 0);
+            Assert.True(step.Status == NewtonStatus.Converged, $"{i} {step} {path.MaxBackwardError}");
+            double w = path.U[1], p = path.Lambda*1e4;
+            Assert.InRange(Math.Abs(path.U[0]), 0, 1e-12);
+            Assert.True(w > lastW);
+            Assert.InRange(Math.Abs(p - Exact(w)), 0, 1.01e-6);
+            double dw = (w-lastW)/100, dp = (p-lastP)/1e4;
+            Assert.InRange(Math.Abs((arc ? Math.Sqrt(dw*dw+dp*dp) : dw)/size-1), 0, 1.01e-10);
+            if (Math.Sign(dp) != slope) { slope = Math.Sign(dp); reversals++; }
+            if (w < 100) peak = Math.Max(peak, p);
+            trough = Math.Min(trough, p);
+            lastW = w;
+            lastP = p;
+            file?.WriteLine(FormattableString.Invariant(
+                $"{w:R},{p:R},{step.ForceError:R},{step.ConstraintError:R},{step.Iterations},{step.Cuts},{step.DirectionCosine:R}"));
+        }
+        Assert.True(lastW > 219.99);
+        Assert.Equal(2, reversals);
+        double wc = 100-Math.Sqrt(Math.Pow(1e6*Math.Sqrt(1010000), 2.0/3)-1e6);
+        Assert.InRange(Exact(wc)-peak, -1e-6, 4e4*size*size);
+        Assert.InRange(Exact(wc)+trough, -1e-6, 4e4*size*size);
+        Assert.True(path.MaxBackwardError <= 1e-10);
+    }
+
+    [Fact]
+    public void RescalingReferenceAndMetric()
+    {
+        EquilibriumPath Create(double factor, double weight) =>
+            new(new Truss(), [0,1e4*factor], [100,100,weight/factor], [1e4,1e4], 1, true);
+        var a = Create(1,1);
+        var b = Create(1e6,1);
+        var c = Create(1,4);
+        for (int i = 0; i < 220; i++)
+        {
+            foreach (var path in new[] {a,b,c})
+                Assert.Equal(NewtonStatus.Converged, path.Advance(.02,.02).Status);
+            Assert.InRange(Math.Abs(a.U[1]-b.U[1]), 0, 1e-8);
+            Assert.InRange(Math.Abs(a.Lambda-1e6*b.Lambda), 0, 1e-10);
+            Assert.InRange(Math.Abs(c.Lambda*1e4-Exact(c.U[1])), 0, 1.01e-6);
+        }
+        Assert.True(c.U[1] > a.U[1]+10);
+    }
+
+    private sealed class Scalar(double slope = 2) : IPathModel
+    {
+        public CscMatrix Tangent { get; } = new(1, 1, [0,1], [0], [0.0]);
+        public int Commits;
+        public double Accepted, History, Limit = double.PositiveInfinity;
+        private double candidate, history;
+        public bool Trial(ReadOnlySpan<double> u, Span<double> forces, bool tangent)
+        {
+            candidate = u[0];
+            history = History + Math.Abs(candidate-Accepted);
+            forces[0] = candidate*(slope-candidate);
+            if (tangent) Tangent.Values[0] = slope-2*candidate;
+            return candidate <= Limit;
+        }
+        public void Commit() { Commits++; Accepted = candidate; History = history; }
+    }
+
+    [Fact]
+    public void SingularTangentAtAcceptedPointAndRollback()
+    {
+        var model = new Scalar();
+        var path = new EquilibriumPath(model, [1], [1,1], [1], 0, false);
+        Assert.Equal(NewtonStatus.Converged, path.Advance(1,1).Status);
+        Assert.Equal(0, model.Tangent.Values[0]);
+        model.Limit = 1.3;
+        Assert.Equal(NewtonStatus.InvalidResidual, path.Advance(1,1,maxCuts:1).Status);
+        Assert.Equal(1, model.Commits);
+        Assert.Equal(1, path.U[0]);
+        Assert.Equal(1, path.Lambda);
+        Assert.Equal(1, model.History);
+        var result = path.Advance(1,1);
+        Assert.Equal(NewtonStatus.Converged, result.Status);
+        Assert.Equal(2, result.Cuts);
+        Assert.Equal(2, model.Commits);
+        Assert.Equal(1.25, model.History);
+        Assert.Equal(.9375, path.Lambda);
+        Assert.True(path.Advance(.025,1).NextSize > .025);
+    }
+
+    // x=y−y³, λ=y−2x. Выбранная компонента x меняет направление после складки λ.
+    private sealed class Coupled(bool mechanism = false) : IPathModel
+    {
+        public CscMatrix Tangent { get; } = new(2, 2, [0,2,4], [0,1,0,1], new double[4]);
+        public void Commit() { }
+        public bool Trial(ReadOnlySpan<double> u, Span<double> forces, bool tangent)
+        {
+            double x = u[0], y = u[1];
+            forces[0] = mechanism ? 0 : x-y+y*y*y;
+            forces[1] = y-2*x;
+            if (tangent)
+            {
+                Tangent.Values[0] = mechanism ? 0 : 1;
+                Tangent.Values[1] = -2;
+                Tangent.Values[2] = mechanism ? 0 : 3*y*y-1;
+                Tangent.Values[3] = 1;
+            }
+            return true;
+        }
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public void FollowsTurningDisplacement(int sign)
+    {
+        var path = new EquilibriumPath(new Coupled(), [0,1], [1,1,1], [1,1], 0, true, sign);
+        double previous = 0;
+        for (int i = 0; i < 100; i++)
+        {
+            var step = path.Advance(.025,.025, maxCuts:0);
+            Assert.True(step.Status == NewtonStatus.Converged, $"{i} {step} {path.MaxBackwardError}");
+            double x = path.U[0], y = path.U[1];
+            Assert.True(sign*y > previous);
+            Assert.InRange(Math.Abs(x-y+y*y*y), 0, 1e-10);
+            Assert.InRange(Math.Abs(path.Lambda-y+2*x), 0, 1.01e-10);
+            previous = sign*y;
+        }
+        Assert.True(previous > 1);
+        Assert.True(sign*path.U[0] < 0);
+    }
+
+    [Fact]
+    public void UnrestrainedModeIsNotAFold()
+    {
+        var path = new EquilibriumPath(new Coupled(true), [0,1], [1,1,1], [1,1], 0, true);
+        Assert.Equal(NewtonStatus.LinearFailure, path.Advance(.01,.01).Status);
+        Assert.Equal(0, path.Lambda);
+    }
+
+    [Fact]
+    public void ArcCutRetainsOrientationAndHistory()
+    {
+        var model = new Scalar();
+        var path = new EquilibriumPath(model, [1], [1,1], [1], 0, true);
+        var clean = new EquilibriumPath(new Scalar(), [1], [1,1], [1], 0, true);
+        double size = .05;
+        for (int i = 0; i < 20; i++)
+        {
+            var step = path.Advance(size,.12);
+            Assert.Equal(NewtonStatus.Converged, step.Status);
+            Assert.Equal(step, clean.Advance(size,.12));
+            size = step.NextSize;
+        }
+        Assert.True(model.Accepted > 1);
+        model.Limit = model.Accepted+.02;
+        Assert.Equal(NewtonStatus.InvalidResidual, path.Advance(.3,.3,maxCuts:0).Status);
+        Assert.Equal(20, model.Commits);
+        var result = path.Advance(.3,.3);
+        Assert.Equal(NewtonStatus.Converged, result.Status);
+        Assert.True(result.Cuts > 0);
+        Assert.Equal(NewtonStatus.Converged, clean.Advance(result.Size,.3).Status);
+        Assert.Equal(clean.Lambda, path.Lambda);
+        Assert.Equal(clean.U[0], model.History);
+        Assert.Equal(21, model.Commits);
+    }
+
+    [Fact]
+    public void ArcPassesThroughParabolaVertex()
+    {
+        var path = new EquilibriumPath(new Scalar(), [1], [1,1], [1], 0, true);
+        // Парабола λ=2u−u². Хорда до вершины имеет длину √2.
+        var first = path.Advance(Math.Sqrt(2),2,maxCuts:0);
+        Assert.Equal(NewtonStatus.Converged, first.Status);
+        Assert.InRange(Math.Abs(path.U[0]-1), 0, 1e-10);
+        Assert.Equal(NewtonStatus.Converged, path.Advance(.1,.1).Status);
+        Assert.True(path.Lambda < 1 && path.U[0] > 1);
+    }
+
+    [Fact]
+    public void RejectsDistantIntersectionAndRetries()
+    {
+        var model = new Scalar();
+        var path = new EquilibriumPath(model, [1], [1,1], [1], 0, true);
+        var rejected = path.Advance(1.75,2,maxCuts:0);
+        Assert.True(rejected.Status == NewtonStatus.SearchFailed && rejected.DirectionCosine < .8,
+            rejected.ToString());
+        Assert.Equal(0, model.Commits);
+        var step = path.Advance(1.75,2);
+        Assert.Equal(NewtonStatus.Converged, step.Status);
+        Assert.Equal(1, step.Cuts);
+        Assert.Equal(1, model.Commits);
+        Assert.True(model.Accepted < 1);
+    }
+
+    [Fact]
+    public void TrussSeries()
+    {
+        var dir = Environment.GetEnvironmentVariable("CSFEA_PATH");
+        if (dir == null) return;
+        using var log = File.CreateText(Path.Combine(dir,"timing.csv"));
+        log.WriteLine("arc,series,steps,iterations,nsPerStep,bytes,maxBackwardError");
+        foreach (bool arc in new[] {false,true})
+        for (int series = -4; series < 7; series++)
+        {
+            var path = new EquilibriumPath(new Truss(), [0,10000], [100,100,1], [1e4,1e4], 1, arc);
+            double size = arc ? .002 : .001;
+            int steps = 0, iterations = 0;
+            long bytes = GC.GetAllocatedBytesForCurrentThread();
+            long start = System.Diagnostics.Stopwatch.GetTimestamp();
+            while (path.U[1] < 220 && steps < 5000)
+            {
+                var step = path.Advance(size,size,maxCuts:0);
+                if (step.Status != NewtonStatus.Converged) throw new InvalidOperationException(step.ToString());
+                iterations += step.Iterations;
+                steps++;
+                if (steps == 10)
+                {
+                    bytes = GC.GetAllocatedBytesForCurrentThread();
+                    start = System.Diagnostics.Stopwatch.GetTimestamp();
+                    iterations = 0;
+                }
+            }
+            double ns = System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalNanoseconds/(steps-10);
+            bytes = GC.GetAllocatedBytesForCurrentThread()-bytes;
+            Assert.True(path.U[1] >= 220);
+            if (series >= 0)
+                log.WriteLine(FormattableString.Invariant(
+                    $"{arc},{series},{steps-10},{iterations},{ns:R},{bytes},{path.MaxBackwardError:R}"));
+        }
+    }
+
+    private sealed class ShearPoint : IPathModel
+    {
+        private readonly VonMises law = new(200000,.3,400,2000);
+        private VonMisesState candidate;
+        public VonMisesState State { get; private set; }
+        public CscMatrix Tangent { get; } = new(1,1,[0,1],[0],[0d]);
+        public void Commit() => State = candidate;
+        public bool Trial(ReadOnlySpan<double> u, Span<double> forces, bool tangent)
+        {
+            Span<double> d = stackalloc double[36];
+            var result = law.Evaluate(new Strain6(0,0,0,u[0]), State, tangent ? d : default);
+            if (result.Status != Status.Success) return false;
+            candidate = result.State;
+            forces[0] = result.Stress.Xy;
+            if (tangent) Tangent.Values[0] = d[21];
+            return true;
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void PlasticTrialCannotLeakIntoHistory(bool arc)
+    {
+        var model = new ShearPoint();
+        var path = new EquilibriumPath(model, [1000], [.005,1], [1000], 0, arc);
+        Assert.Equal(NewtonStatus.IterationLimit, path.Advance(2,2,maxIterations:1,maxCuts:0).Status);
+        Assert.Equal(default, model.State);
+        const double g = 200000/2.6;
+        for (int i = 0; i < 10; i++)
+        {
+            var step = path.Advance(.25,.25,maxCuts:0);
+            Assert.True(step.Status == NewtonStatus.Converged, step.ToString());
+            double gamma = path.U[0];
+            double r = Math.Max(0,(Math.Sqrt(3)*g*gamma-400)/(3*g+2000));
+            Assert.InRange(Math.Abs(model.State.EquivalentPlasticStrain-r),0,1e-14);
+            Assert.InRange(Math.Abs(1000*path.Lambda-g*(gamma-Math.Sqrt(3)*r)),0,1.01e-7);
+        }
+        Assert.True(model.State.EquivalentPlasticStrain > 0);
+    }
+
+    [Fact]
+    public void ArcLeavesExactlySingularOrigin()
+    {
+        var path = new EquilibriumPath(new Scalar(0), [1], [1,1], [1], 0, true);
+        Assert.Equal(NewtonStatus.Converged, path.Advance(.1,.1).Status);
+        Assert.True(path.U[0] > 0);
+        Assert.InRange(Math.Abs(path.Lambda + path.U[0]*path.U[0]), 0, 1e-10);
+    }
+
+    [Fact]
+    public void TrussTangentAwayFromSymmetryAndAtFolds()
+    {
+        var model = new Truss();
+        double[] f = new double[2], fp = new double[2], fm = new double[2];
+        double wc = 42.36074651689875;
+        foreach (double w in new[] {wc, 100, 200-wc})
+        {
+            model.Trial([0,w],f,true);
+            var k = model.Tangent.Values;
+            Assert.True(k[0] > 39000);
+            Assert.Equal(0,k[1]);
+            Assert.Equal(0,k[2]);
+            if (w == 100) Assert.True(k[3] < 0);
+            else Assert.InRange(Math.Abs(k[3]),0,1e-10);
+
+            // На оси смешанные производные тождественно нулевые.
+            double[] u = [13,w+7];
+            model.Trial(u,f,true);
+            const double h = .01;
+            for (int j = 0; j < 2; j++)
+            {
+                u[j] += h;
+                model.Trial(u,fp,false);
+                u[j] -= 2*h;
+                model.Trial(u,fm,false);
+                u[j] += h;
+                for (int i = 0; i < 2; i++)
+                    Assert.InRange(Math.Abs(k[2*j+i]-(fp[i]-fm[i])/(2*h)),0,5e-6);
+            }
+        }
+    }
+}

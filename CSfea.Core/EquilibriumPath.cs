@@ -1,0 +1,223 @@
+using CSfea.Sparse;
+
+namespace CSfea.Core;
+
+/// <summary>Свободные координаты. Каждая проба пересчитывает силы и временную историю
+/// из принятой. Портрет полной CSC постоянен. Commit фиксирует последнюю пробу.</summary>
+internal interface IPathModel
+{
+    CscMatrix Tangent { get; }
+    bool Trial(ReadOnlySpan<double> u, Span<double> forces, bool tangent);
+    void Commit();
+}
+
+internal readonly record struct PathStep(NewtonStatus Status, double Size, double NextSize,
+    int Cuts, int Iterations, double ForceError, double ConstraintError, double DirectionCosine);
+
+/// <summary>Пропорциональная нагрузка λP. Начало в принятом равновесии (0,0).
+/// Размер шага безразмерный. У дуги начальное направление задаёт знак
+/// приращения выбранной координаты, затем ориентацию задаёт предыдущая хорда.</summary>
+internal sealed class EquilibriumPath
+{
+    private readonly IPathModel model;
+    private readonly int n, control;
+    private readonly bool arc;
+    private readonly double[] units, forceUnits, load, u, forces, trialU;
+    private readonly double[] x, trial, chord, predictor, rhs, solution, backup, residual, scale;
+    private readonly int[] free;
+    private readonly CscMatrix border;
+    private readonly SparseLuSolver lu = new();
+    private readonly Action<int, double, bool> record;
+    private readonly Func<bool, double> evaluate;
+    private readonly Func<double[]> solve;
+    private double size, forceError, constraintError;
+    private int iterations;
+
+    public ReadOnlySpan<double> U => u;
+    public double Lambda => x[n] * units[n];
+    public double MaxBackwardError { get; private set; }
+
+    /// <summary>Масштабы координат включают λ последним. Масштабы сил задаются построчно.</summary>
+    public EquilibriumPath(IPathModel model, double[] referenceLoad, double[] coordinateUnits,
+        double[] forceUnits, int control, bool arc, int direction = 1)
+    {
+        this.model = model;
+        this.arc = arc;
+        this.control = control;
+        n = referenceLoad.Length;
+        var k = model.Tangent;
+        if (k.Rows != n || k.Cols != n || coordinateUnits.Length != n + 1 || forceUnits.Length != n ||
+            control < 0 || control >= n || direction is not (1 or -1) ||
+            coordinateUnits.Any(InvalidUnit) || forceUnits.Any(InvalidUnit) ||
+            !referenceLoad.All(double.IsFinite) || referenceLoad.All(v => v == 0))
+            throw new ArgumentException();
+        static bool InvalidUnit(double v) => !(v > 0 && double.IsFinite(v));
+
+        units = (double[])coordinateUnits.Clone();
+        this.forceUnits = (double[])forceUnits.Clone();
+        load = (double[])referenceLoad.Clone();
+        u = new double[n];
+        forces = new double[n];
+        trialU = new double[n];
+        int m = n + 1;
+        x = new double[m];
+        trial = new double[m];
+        chord = new double[m];
+        chord[control] = direction;
+        predictor = new double[m];
+        rhs = new double[m];
+        solution = new double[m];
+        backup = new double[m];
+        residual = new double[m];
+        scale = new double[m];
+        free = Enumerable.Range(0, m).ToArray();
+        record = Record;
+        evaluate = Evaluate;
+        solve = Solve;
+
+        // Последняя строка и столбец присутствуют и при нулевых значениях.
+        int[] ptr = new int[m + 1], rows = new int[checked(k.Nnz + 2*n + 1)];
+        for (int j = 0; j < n; j++)
+        {
+            ptr[j+1] = k.ColPtr[j+1] + j + 1;
+            Array.Copy(k.RowIdx, k.ColPtr[j], rows, ptr[j], k.ColPtr[j+1] - k.ColPtr[j]);
+            rows[ptr[j+1]-1] = n;
+        }
+        ptr[m] = rows.Length;
+        free.CopyTo(rows, ptr[n]);
+        border = new(m, m, ptr, rows, new double[rows.Length]);
+    }
+
+    /// <summary>Одна принятая точка или отказ без изменения принятого состояния.
+    /// При отказе корректора повторяем от той же базы с половиной шага.</summary>
+    public PathStep Advance(double requested, double maximum, int maxCuts = 8,
+        int maxIterations = 12, double tolerance = 1e-10)
+    {
+        if (!(requested > 0 && requested <= maximum && double.IsFinite(maximum)) ||
+            maxCuts < 0 || maxIterations < 1 || !(tolerance > 0 && tolerance < 1))
+            throw new ArgumentOutOfRangeException();
+        iterations = 0;
+        size = requested;
+        x.CopyTo(trial, 0);
+        if (!double.IsFinite(Evaluate(true)) || forceError >= tolerance)
+            return Result(NewtonStatus.InvalidResidual, 0, double.NaN);
+
+        // [K −P ; cᵀ] t = [0 ; 1]. Даже в простой складке K может быть вырождена.
+        Array.Clear(rhs);
+        rhs[n] = 1;
+        try { Solve(); }
+        catch (InvalidOperationException) { return Result(NewtonStatus.LinearFailure, 0, double.NaN); }
+        double length = Norm(solution);
+        if (!(length > 0 && double.IsFinite(length)))
+            return Result(NewtonStatus.LinearFailure, 0, double.NaN);
+        for (int i = 0; i <= n; i++) predictor[i] = arc ? solution[i] / length : solution[i];
+
+        for (int cuts = 0; ; cuts++)
+        {
+            for (int i = 0; i <= n; i++)
+                trial[i] = x[i] + size * predictor[i];
+            var status = NewtonStep.Run(trial, free, backup, evaluate, solve, tolerance,
+                maxIterations, true, 12, record);
+            double cosine = double.NaN;
+            if (status == NewtonStatus.Converged)
+            {
+                for (int i = 0; i <= n; i++) residual[i] = trial[i] - x[i];
+                double norm = Norm(residual);
+                for (int i = 0; i <= n; i++) residual[i] /= norm;
+                cosine = Dense.Dot(residual, predictor) / (arc ? 1 : length);
+                if (double.IsFinite(cosine) && (!arc || cosine >= .8))
+                {
+                    model.Commit();
+                    trial.CopyTo(x, 0);
+                    trialU.CopyTo(u, 0);
+                    if (arc) residual.CopyTo(chord, 0);
+                    return Result(status, cuts, cosine);
+                }
+                status = NewtonStatus.SearchFailed;
+            }
+            if (cuts == maxCuts || size * .5 == 0) return Result(status, cuts, cosine);
+            size *= .5;
+        }
+
+        PathStep Result(NewtonStatus status, int cuts, double cosine)
+        {
+            double factor = status != NewtonStatus.Converged || iterations >= 7 || (arc && cosine < .92) ? .5 :
+                iterations <= 4 && cuts == 0 ? 1.25 : 1;
+            return new(status, size, Math.Min(size * factor, maximum), cuts, iterations,
+                forceError, constraintError, cosine);
+        }
+    }
+
+    private void Record(int iteration, double norm, bool converged) => iterations = iteration;
+
+    private double Evaluate(bool tangent)
+    {
+        forceError = constraintError = double.NaN;
+        for (int i = 0; i < n; i++)
+        {
+            trialU[i] = trial[i] * units[i];
+            if (!double.IsFinite(trialU[i])) return double.NaN;
+        }
+        double lambda = trial[n] * units[n];
+        if (!double.IsFinite(lambda) || !model.Trial(trialU, forces, tangent)) return double.NaN;
+        forceError = 0;
+        for (int i = 0; i < n; i++)
+        {
+            rhs[i] = (lambda * load[i] - forces[i]) / forceUnits[i];
+            forceError = Math.Max(forceError, Math.Abs(rhs[i]));
+        }
+        for (int i = 0; i <= n; i++) residual[i] = trial[i] - x[i];
+        double distance = arc ? Norm(residual) : chord[control] * residual[control];
+        rhs[n] = size - distance;
+        constraintError = Math.Abs(rhs[n]) / size;
+        if (tangent)
+        {
+            var k = model.Tangent;
+            for (int j = 0; j < n; j++)
+            {
+                for (int p = k.ColPtr[j]; p < k.ColPtr[j+1]; p++)
+                {
+                    border.Values[p+j] = k.Values[p] * units[j] / forceUnits[k.RowIdx[p]];
+                    if (!double.IsFinite(border.Values[p+j])) return double.NaN;
+                }
+                border.Values[border.ColPtr[n]+j] = -load[j] * units[n] / forceUnits[j];
+                if (!double.IsFinite(border.Values[border.ColPtr[n]+j])) return double.NaN;
+            }
+            if (arc && distance > 0)
+            {
+                for (int i = 0; i <= n; i++) residual[i] /= distance;
+                SetRow(residual);
+            }
+            else SetRow(chord);
+        }
+        return Math.Max(forceError, constraintError);
+    }
+
+    private static double Norm(double[] v)
+    {
+        double sum = Dense.Dot(v,v);
+        if (double.IsNormal(sum)) return Math.Sqrt(sum);
+        double norm = 0;
+        foreach (double value in v) norm = double.Hypot(norm, value);
+        return norm;
+    }
+
+    private void SetRow(double[] row)
+    {
+        for (int j = 0; j <= n; j++) border.Values[border.ColPtr[j+1]-1] = row[j];
+    }
+
+    private double[] Solve()
+    {
+        lu.Factorize(border);
+        lu.SolveInto(rhs, solution);
+        // В строке управления одно неизвестное. После исключения возможна
+        // потеря всех знаков крошечной поправки к уже заданной координате.
+        // Восстанавливаем её точно и проверяем ВСЕ строки, включая равновесие.
+        if (!arc) solution[control] = chord[control] * rhs[n];
+        double error = border.BackwardError(rhs, solution, residual, scale);
+        MaxBackwardError = Math.Max(MaxBackwardError, error);
+        if (!(error <= 1e-10)) throw new InvalidOperationException("Велика обратная ошибка.");
+        return solution;
+    }
+}
