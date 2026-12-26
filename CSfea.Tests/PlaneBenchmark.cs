@@ -148,4 +148,26 @@ public class PlaneBenchmark(ITestOutputHelper output)
             }
         }
     }
+
+    [Fact]
+    public void CylinderComparison()
+    {
+        if (Environment.GetEnvironmentVariable("CSFEA_RING") is not string directory) return;
+        using var file = File.CreateText(Path.Combine(directory,"ring.csv"));
+        file.WriteLine("project,n,nt,mult,p,ua,ub,cuts");
+        foreach (bool project in new[] {false,true})
+        foreach (var (n,nt,mult) in new[] {(32,64,1),(32,64,2),(32,64,4),(32,64,8),
+            (32,32,1),(32,128,1),(16,64,1),(64,64,1),
+            (16,64,4),(64,64,4),(32,32,4),(32,128,4)})
+        {
+            var mesh = PlaneMeshTests.Ring(n,nt,project);
+            foreach (double p in new[] {190.0,198,199.5,200})
+            {
+                Assert.True(mesh.Advance(p,(p==190 ? 40 : 4)*mult,maxCuts:0));
+                file.WriteLine(FormattableString.Invariant(
+                    $"{project},{n},{nt},{mult},{p},{mesh.Displacements[0]},{mesh.Displacements[2*n]},{mesh.Attempts.Count-mesh.Steps}"));
+
+            }
+        }
+    }
 }
