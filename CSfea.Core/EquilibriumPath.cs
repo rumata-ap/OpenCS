@@ -60,6 +60,7 @@ internal sealed class EquilibriumPath
     private int iterations;
 
     public ReadOnlySpan<double> U => u;
+    internal ReadOnlySpan<double> Normalized => x;
     public double Lambda => x[n] * units[n];
     public double MaxBackwardError { get; private set; }
 
@@ -141,6 +142,71 @@ internal sealed class EquilibriumPath
         => Step(requested, maximum, maxCuts, maxIterations, tolerance, true,
             model as IYieldPathModel ?? throw new InvalidOperationException());
 
+    /// <summary>После события пройти до следующего выхода или исходной сферы.
+    /// Центр — копия нормированных координат до первого шага. Требуется
+    /// монотонный рост расстояния на локальной ветви. Фиксируем одну точку.</summary>
+    internal PathStep ContinueToSphere(ReadOnlySpan<double> center, double radius,
+        out int calls, out bool reached)
+    {
+        if (!arc || model is not IYieldPathModel events) throw new InvalidOperationException();
+        if (center.Length != x.Length || !(radius > 0 && double.IsFinite(radius)))
+            throw new ArgumentOutOfRangeException();
+        double Distance(double[] point, ReadOnlySpan<double> origin)
+        {
+            double distance = 0;
+            for (int i = 0; i <= n; i++) distance = double.Hypot(distance,point[i]-origin[i]);
+            return distance;
+        }
+        double initial = Distance(x,center);
+        if (!(initial < radius && double.IsFinite(radius+initial)))
+            throw new ArgumentOutOfRangeException(nameof(center));
+        var bracket = new Crossing(radius+initial);
+        double local = radius-initial;
+        PathStep step = default;
+        calls = 0;
+        reached = false;
+        while (calls < 64)
+        {
+            calls++;
+            step = Step(local,radius+initial,0,16,1e-10,false,events);
+            if (step.Status != NewtonStatus.Converged) return step;
+            double gap = Distance(trial,center)-radius;
+            if (!double.IsFinite(gap)) break;
+            reached = Math.Abs(gap) <= radius*1e-11;
+            if (reached || (step.AtYield && gap < 0))
+            {
+                Accept();
+                return step;
+            }
+            local = bracket.Next(step.Size,gap,radius+initial);
+            if (local == step.Size) break;
+        }
+        return step with { Status = NewtonStatus.SearchFailed, AtYield = false };
+    }
+
+    // До обнаружения верхней границы используем оценку по хорде.
+    // Затем секущая двух последних проб с возвратом к делению пополам.
+    private struct Crossing(double maximum)
+    {
+        private double lo, hi, previous, value;
+
+        public double Next(double s, double gap, double estimate)
+        {
+            if (gap > 0) hi = s;
+            else if (gap < 0) lo = s;
+            else return s;
+            double next = Math.Min(estimate,maximum);
+            if (hi > 0)
+            {
+                if (previous > 0) next = s-gap/(gap-value)*(s-previous);
+                if (!(next > lo && next < hi)) next = lo+(hi-lo)*.5;
+            }
+            previous = s;
+            value = gap;
+            return next;
+        }
+    }
+
     /// <summary>Ищет внутреннюю смену знака производной нормированной нагрузки
     /// в одном регулярном шаге. Пробы от общей базы, без фиксации.
     /// Требуется одна гладкая ветвь с изолированным поворотом внутри шага.
@@ -220,6 +286,7 @@ internal sealed class EquilibriumPath
         double cap = requested;
         size = Math.Min(cap,estimate);
         int refinements = 0;
+        var crossing = new Crossing(cap);
         for (int cuts = 0; ; )
         {
             probes++;
@@ -236,7 +303,6 @@ internal sealed class EquilibriumPath
                 cosine = Dense.Dot(residual, predictor) / (arc ? 1 : length);
                 if (double.IsFinite(cosine) && (!arc || cosine >= .8))
                 {
-                    if (!commit) return Result(status, cuts, cosine);
                     if (events != null)
                     {
                         // Физическая хорда на единицу размера. До Commit не вызываем Trial снова.
@@ -246,17 +312,14 @@ internal sealed class EquilibriumPath
                         atYield = transition && double.IsFinite(hit);
                         if (!atYield && (hit <= size || size < cap))
                         {
-                            double next = Math.Min(cap,hit);
-                            if (++refinements > 32 || next == size)
+                            double next = crossing.Next(size,size/hit-1,hit);
+                            if (++refinements > 32 || next == size || !(next > 0))
                                 return Result(NewtonStatus.SearchFailed,cuts,cosine);
                             size = next;
                             continue;
                         }
                     }
-                    model.Commit();
-                    trial.CopyTo(x, 0);
-                    trialU.CopyTo(u, 0);
-                    if (arc) residual.CopyTo(chord, 0);
+                    if (commit) Accept();
                     return Result(status, cuts, cosine);
                 }
                 status = NewtonStatus.SearchFailed;
@@ -265,6 +328,7 @@ internal sealed class EquilibriumPath
             cuts++;
             refinements = 0;
             cap = size *= .5;
+            crossing = new Crossing(cap);
         }
 
         PathStep Result(NewtonStatus status, int cuts, double cosine)
@@ -274,6 +338,14 @@ internal sealed class EquilibriumPath
             return new(status, size, Math.Min(size * factor, maximum), cuts, iterations,
                 forceError, constraintError, cosine, atYield, probes);
         }
+    }
+
+    private void Accept()
+    {
+        model.Commit();
+        trial.CopyTo(x, 0);
+        trialU.CopyTo(u, 0);
+        if (arc) residual.CopyTo(chord, 0);
     }
 
     private void Record(int iteration, double norm, bool converged) => iterations = iteration;
