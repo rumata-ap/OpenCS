@@ -87,6 +87,55 @@ public class PlaneMeshTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void DilatantFields()
+    {
+        var dir = Environment.GetEnvironmentVariable("CSFEA_STUDY");
+        using var log = dir == null ? null : File.CreateText(Path.Combine(dir,"ring-fields.csv"));
+        log?.WriteLine("nr,nt,steps,local,p,u,r,sr,st,sz,mean,epv");
+        var law = new DruckerPrager(30000,.23,.47,.1,1);
+        foreach (var (n,nt,steps,local) in new (int,int,int,int)[] {
+            (4,8,16,4),(8,16,16,4),(16,32,16,4),(32,64,16,4),
+            (8,64,16,4),(16,64,16,4),(16,32,8,4),(16,32,32,4),
+            (16,32,16,1),(16,32,16,16) })
+        {
+            if (log == null && (nt != 32 || steps != 16 || local != 4)) continue;
+            var mesh = RingWith(law.Subdivide(local),n,nt);
+            for (int step = 1; step <= steps; step++)
+            {
+                double p = .55*step/steps;
+                Assert.True(mesh.Advance(p,maxCuts:0,retrySecant:true),mesh.Attempts[^1].ToString());
+                if (step == steps)
+                {
+                    // Непрерывное решение по движущемуся фронту, исследование 54.
+                    Assert.InRange(Math.Abs(mesh.Displacements[0]/.003718419925319-1),0,
+                        n switch { 4 => .022, 8 => .008, 16 => .0016, _ => .0003 });
+                    Assert.InRange(mesh.States[0].Plastic.Trace,0.5e-6,1.6e-6);
+                    if (n == 16 && nt == 32)
+                    {
+                        Assert.InRange(Math.Abs(mesh.Stresses[0].P-.02915872054),0,.035);
+                        Assert.InRange(Math.Abs(mesh.Stresses[0].Zz-.01923074749),0,.026);
+                        Assert.InRange(Math.Abs(mesh.States[0].Plastic.Trace-1.326435923e-6),0,6.5e-8);
+                    }
+                }
+                if (log == null) continue;
+                // Первый сектор, билинейное отображение обеих точек у начального луча.
+                double h = Math.PI/(2*nt), t = (1-1/Math.Sqrt(3))/2;
+                double x = 1-t+t*Math.Cos(h), y = t*Math.Sin(h), d = x*x+y*y;
+                for (int i = 0; i < n; i++)
+                for (int j = 0; j < 2; j++)
+                {
+                    int index = 4*i+j;
+                    double r = (100+100*(i+(j == 0 ? t : 1-t))/n)*Math.Sqrt(d);
+                    var s = mesh.Stresses[index];
+                    double sr = (x*x*s.Xx+2*x*y*s.Xy+y*y*s.Yy)/d;
+                    log.WriteLine(FormattableString.Invariant(
+                        $"{n},{nt},{steps},{local},{p},{mesh.Displacements[0]},{r},{sr},{s.Xx+s.Yy-sr},{s.Zz},{s.P},{mesh.States[index].Plastic.Trace}"));
+                }
+            }
+        }
+    }
+
+    [Fact]
     public void NearlyIncompressibleRing()
     {
         foreach (bool distort in new[] {false,true})
