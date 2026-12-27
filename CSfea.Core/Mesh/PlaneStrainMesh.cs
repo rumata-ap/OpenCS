@@ -4,7 +4,7 @@ using CSfea.Sparse;
 
 namespace CSfea.Core;
 
-/// <summary>Диагностика попытки. Номер точки равен 4e+q, −1 означает отсутствие локального отказа.</summary>
+/// <summary>Диагностика попытки. Номер точки равен e·число точек элемента + q, −1 означает отсутствие локального отказа.</summary>
 public readonly record struct PlaneAttempt(double Target, int Depth, NewtonStatus Result, int Iterations,
     double Residual, int FailedPoint, Status MaterialStatus);
 
@@ -13,7 +13,8 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
 {
     private readonly IMaterial3D<T> material;
     private readonly bool projectVolume;
-    private readonly PlaneQ4[] elements;
+    private readonly PlaneElement[] elements;
+    private readonly int width, points;
     private readonly int[][] dofs, colors;
     private readonly int[] free, slots, failures;
     private readonly Status[] statuses;
@@ -54,7 +55,8 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
     public double FactorSeconds => (double)factorTicks / Stopwatch.Frequency;
     public double SolveSeconds => (double)solveTicks / Stopwatch.Frequency;
 
-    /// <summary>Две степени свободы на узел. Ключи prescribed — закреплённые степени, значения при множителе 1.</summary>
+    /// <summary>Однородная сетка Q4, T6 или T15. Порядок узлов треугольника см. <see cref="PlaneTriangle"/>.
+    /// Проекция объёма доступна только на Q4. Две степени свободы на узел. Ключи prescribed — закреплённые степени, значения при множителе 1.</summary>
     public PlaneStrainMesh(IMaterial3D<T> material, (double X, double Y)[] nodes, int[][] cells,
         double[] load, IReadOnlyDictionary<int,double> prescribed, bool projectVolume = false, int threads = -1)
     {
@@ -87,24 +89,28 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
         work = new double[m];
         linearResidual = new double[m];
         backup = new double[m];
-        states = new T[4*count];
+        width = 2*cells[0].Length;
+        points = width switch { 8 => 4, 12 => 3, 30 => 12, _ => throw new ArgumentException(nameof(cells)) };
+        if (width != 8 && projectVolume) throw new NotSupportedException();
+        states = new T[checked(points*count)];
         Array.Fill(states, material.Initial);
-        trial = new T[4*count];
-        stresses = new Stress6[4*count];
-        trialStresses = new Stress6[4*count];
+        trial = new T[points*count];
+        stresses = new Stress6[points*count];
+        trialStresses = new Stress6[points*count];
         failures = new int[count];
         statuses = new Status[count];
-        elements = new PlaneQ4[count];
+        elements = new PlaneElement[count];
         dofs = new int[count][];
-        var pattern = new CooMatrix(m,m,64*count);
+        var pattern = new CooMatrix(m,m,checked(width*width*count));
         var groups = new List<List<int>>();
         var used = new HashSet<int>[nodes.Length];
         for (int i = 0; i < nodes.Length; i++) used[i] = new();
         for (int e = 0; e < count; e++)
         {
             int[] cell = cells[e];
-            if (cell.Length != 4 || cell.Any(i => (uint)i >= nodes.Length)) throw new ArgumentException(nameof(cells));
-            elements[e] = new(Array.ConvertAll(cell, i => nodes[i]));
+            if (2*cell.Length != width || cell.Any(i => (uint)i >= nodes.Length)) throw new ArgumentException(nameof(cells));
+            var coordinates = Array.ConvertAll(cell, i => nodes[i]);
+            elements[e] = width == 8 ? new PlaneQ4(coordinates) : new PlaneTriangle(coordinates);
             var map = dofs[e] = cell.SelectMany(i => new[] {2*i, 2*i+1}).ToArray();
             foreach (int i in map)
                 foreach (int j in map)
@@ -117,20 +123,20 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
         }
         colors = groups.Select(g => g.ToArray()).ToArray();
         matrix = pattern.ToCsc();
-        slots = new int[count*64];
+        slots = new int[checked(count*width*width)];
         Array.Fill(slots, -1);
         for (int e = 0; e < count; e++)
-            for (int j = 0; j < 8; j++)
+            for (int j = 0; j < width; j++)
             {
                 int col = index[dofs[e][j]];
                 if (col < 0) continue;
-                for (int i = 0; i < 8; i++)
+                for (int i = 0; i < width; i++)
                 {
                     int row = index[dofs[e][i]];
                     if (row < 0) continue;
                     int p = matrix.ColPtr[col];
                     while (matrix.RowIdx[p] != row) p++;
-                    slots[64*e+8*i+j] = p;
+                    slots[width*width*e+width*i+j] = p;
                 }
             }
         // Только для заведомо симметричной линеаризации. Неизвестный закон идёт через полную LU.
@@ -145,18 +151,18 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
 
     private void AssembleElement(int e)
     {
-        Span<double> v = stackalloc double[8], f = stackalloc double[8], k = stackalloc double[64];
+        Span<double> v = stackalloc double[width], f = stackalloc double[width], k = stackalloc double[width*width];
         var map = dofs[e];
-        for (int i = 0; i < 8; i++) v[i] = candidate[map[i]];
-        statuses[e] = elements[e].Evaluate(material, v, states.AsSpan(4*e,4), trial.AsSpan(4*e,4),
-            trialStresses.AsSpan(4*e,4), f, withTangent ? k : default, out failures[e], projectVolume,
-            restarting ? active.AsSpan(4*e,4) : default);
+        for (int i = 0; i < width; i++) v[i] = candidate[map[i]];
+        statuses[e] = elements[e].Evaluate(material, v, states.AsSpan(points*e,points), trial.AsSpan(points*e,points),
+            trialStresses.AsSpan(points*e,points), f, withTangent ? k : default, out failures[e], projectVolume,
+            restarting ? active.AsSpan(points*e,points) : default);
         if (statuses[e] != Status.Success) return;
-        for (int i = 0; i < 8; i++) trialForces[map[i]] += f[i];
+        for (int i = 0; i < width; i++) trialForces[map[i]] += f[i];
         if (!withTangent) return;
-        for (int i = 0; i < 64; i++)
+        for (int i = 0; i < width*width; i++)
         {
-            int p = slots[64*e+i];
+            int p = slots[width*width*e+i];
             if (p >= 0) matrix.Values[p] += k[i];
         }
     }
@@ -181,7 +187,7 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
         for (int e = 0; e < elements.Length; e++)
             if (statuses[e] != Status.Success)
             {
-                failed = 4*e + failures[e];
+                failed = points*e + failures[e];
                 status = statuses[e];
                 return false;
             }
@@ -226,11 +232,11 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
         // На неподвижных опорах компоненты направления нулевые.
         for (int i = 0; i < free.Length; i++) candidate[free[i]] = direction[i];
         bool changed = false;
-        Span<double> v = stackalloc double[8];
+        Span<double> v = stackalloc double[width];
         for (int e = 0; e < elements.Length; e++)
         {
-            for (int i = 0; i < 8; i++) v[i] = candidate[dofs[e][i]];
-            changed |= elements[e].Redirect(law,states.AsSpan(4*e,4),v,active.AsSpan(4*e,4));
+            for (int i = 0; i < width; i++) v[i] = candidate[dofs[e][i]];
+            changed |= elements[e].Redirect(law,states.AsSpan(points*e,points),v,active.AsSpan(points*e,points));
         }
         u.CopyTo(candidate,0);
         return changed;
@@ -374,12 +380,13 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
         var units = Enumerable.Repeat(displacementUnit,free.Length+1).ToArray();
         if (areaWeighted)
         {
+            if (width != 8) throw new NotSupportedException();
             if (!arc) throw new ArgumentException(nameof(areaWeighted));
             var weights = new double[u.Length/2];
             Span<double> local = stackalloc double[4];
             for (int e = 0; e < elements.Length; e++)
             {
-                elements[e].NodalAreas(local);
+                ((PlaneQ4)elements[e]).NodalAreas(local);
                 for (int i = 0; i < 4; i++) weights[dofs[e][2*i]/2] += local[i];
             }
             double total = weights.Sum();

@@ -50,4 +50,272 @@ public class PlaneTriangleTests
                 Assert.Equal(0,r.Points.Sum(q => q.W*r.Shape(i,q.X,q.Y).N),14);
         }
     }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(4)]
+    public void RankWorkAndTangent(int p)
+    {
+        var r = Rule(p);
+        var nodes = r.Nodes.Select(n => (X:(2.0*n.B+.3*n.C)/p,Y:1.5*n.C/p)).ToArray();
+        var e = new PlaneTriangle(nodes);
+        int n = 2*nodes.Length, m = r.Points.Length;
+        var k = new double[n*n];
+        var law = new VonMises(200000,.3,250,1500);
+        var states = new VonMisesState[m];
+        var stress = new Stress6[m];
+        double[] Eval(double[] v, double[] matrix)
+        {
+            var f = new double[n];
+            Assert.Equal(Status.Success,e.Evaluate(law,v,new VonMisesState[m],states,stress,f,matrix,out _));
+            return f;
+        }
+        Eval(new double[n],k);
+        foreach (var v in new[] { nodes.SelectMany(t => new[]{-t.Y,t.X}).ToArray(),
+            nodes.SelectMany(_ => new[]{1d,0}).ToArray(),nodes.SelectMany(_ => new[]{0d,1}).ToArray() })
+            for (int i = 0; i < n; i++)
+                Assert.True(Math.Abs(v.Select((x,j)=>x*k[i*n+j]).Sum()) < 1e-8);
+        // Положительность после закрепления A и вертикали B.
+        var free = Enumerable.Range(2,n-2).Where(i=>i!=2*p+1).ToArray();
+        foreach (int i in free)
+        foreach (int j in free.Where(j=>j<=i))
+        {
+            double a = k[n*i+j];
+            foreach (int h in free.Where(h=>h<j)) a -= k[n*i+h]*k[n*j+h];
+            if (i == j) Assert.True(a > 1e-4);
+            k[n*i+j] = i == j ? Math.Sqrt(a) : a/k[n*j+j];
+        }
+        var u = nodes.SelectMany(t=>new[]{.003*t.X+.004*t.Y,-.001*t.X-.0005*t.Y}).ToArray();
+        var force = Eval(u,k);
+        var s = law.Evaluate(new(.003,-.0005,0,.003),default).Stress;
+        foreach (var t in stress)
+            for (int j = 0; j < 6; j++) Assert.Equal(s[j],t[j],8);
+        Assert.Equal(1.5*(.003*s.Xx-.0005*s.Yy+.003*s.Xy),u.Zip(force,(a,b)=>a*b).Sum(),10);
+        var d = Enumerable.Range(0,n).Select(i=>Math.Sin(i+1)).ToArray();
+        const double h0 = 1e-8;
+        var plus = Eval(u.Zip(d,(a,b)=>a+h0*b).ToArray(),[]);
+        var minus = Eval(u.Zip(d,(a,b)=>a-h0*b).ToArray(),[]);
+        for (int i = 0; i < n; i++)
+            Assert.True(Math.Abs((plus[i]-minus[i])/(2*h0)-d.Select((v,j)=>v*k[n*i+j]).Sum()) < .002);
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(4)]
+    public void CurvedEdge(int p)
+    {
+        var edge = Enumerable.Range(0,p+1).ToArray();
+        var nodes = edge.Select(i=>(X:(double)i/p,Y:Math.Pow((double)i/p,2))).ToArray();
+        var f = new double[2*nodes.Length];
+        PlaneTriangle.AddPressure(nodes,edge,1,f);
+        for (int a = 0; a <= p; a++)
+        {
+            Assert.Equal(-2d/(a+2),edge.Sum(i=>Math.Pow(nodes[i].X,a)*f[2*i]),12);
+            Assert.Equal(1d/(a+1),edge.Sum(i=>Math.Pow(nodes[i].X,a)*f[2*i+1]),12);
+        }
+        Array.Reverse(edge);
+        PlaneTriangle.AddPressure(nodes,edge,1,f);
+        Assert.All(f,x=>Assert.Equal(0,x,12));
+        var folded = Rule(p).Nodes.Select(t=>((double)t.B/p,t.C*(1.0-1.01*t.B/p)/p)).ToArray();
+        Assert.Throws<ArgumentException>(()=>new PlaneTriangle(folded));
+    }
+
+    // n × nt макроячеек, диагональ от (0,0) к (1,1). Геометрия P1, P2 либо узлы на окружностях.
+    static PlaneStrainMesh<T> Ring<T>(IMaterial3D<T> law, int p, int n, int nt, int geometry,
+        int threads, out double[] radii, Action<double[]>? capture = null) where T : unmanaged
+    {
+        int stride = 4*n+1;
+        var nodes = new (double X,double Y)[stride*(4*nt+1)];
+        var bc = new Dictionary<int,double>();
+        var cells = new List<int[]>();
+        var load = new double[2*nodes.Length];
+        (double X,double Y) Polar(int id)
+        {
+            double a = Math.PI*(id/stride)/(8*nt), r = 100+25.0*(id%stride)/n;
+            return (r*Math.Cos(a),r*Math.Sin(a));
+        }
+        for (int j = 0; j < 4*nt; j += 4)
+        for (int i = 0; i < 4*n; i += 4)
+        foreach (var (b,c) in new[]{(4,4+4*stride),(4+4*stride,4*stride)})
+        {
+            int a = j*stride+i;
+            foreach (var (_,u,v) in Rule(4).Nodes)
+            {
+                int id = a+(u*b+v*c)/4;
+                if (geometry == 4) nodes[id] = Polar(id);
+                else if (geometry == 1)
+                {
+                    var x = Polar(a);
+                    var y = Polar(a+b);
+                    var z = Polar(a+c);
+                    nodes[id] = (((4-u-v)*x.X+u*y.X+v*z.X)/4,((4-u-v)*x.Y+u*y.Y+v*z.Y)/4);
+                }
+                else
+                {
+                    double x = 0, y = 0;
+                    for (int k = 0; k < 6; k++)
+                    {
+                        var (_,l,h) = Rule(2).Nodes[k];
+                        var t = Polar(a+(l*b+h*c)/2);
+                        double w = Rule(2).Shape(k,u/4d,v/4d).N;
+                        x += w*t.X;
+                        y += w*t.Y;
+                    }
+                    nodes[id] = (x,y);
+                }
+            }
+        }
+        for (int i = 0; i < stride; i++)
+        {
+            bc[2*i+1] = 0;
+            bc[2*(4*nt*stride+i)] = 0;
+        }
+        var rs = new List<double>();
+        var rule = Rule(p);
+        for (int j = 0; j < 4*nt; j += p)
+        {
+            PlaneTriangle.AddPressure(nodes,Enumerable.Range(0,p+1).Select(k=>(j+p-k)*stride).ToArray(),1,load);
+            for (int i = 0; i < 4*n; i += p)
+            foreach (var (b,c) in new[]{(1,1+stride),(1+stride,stride)})
+            {
+                var cell = rule.Nodes.Select(t=>j*stride+i+t.B*b+t.C*c).ToArray();
+                cells.Add(cell);
+                foreach (var q in rule.Points)
+                {
+                    double x = 0, y = 0;
+                    for (int k = 0; k < cell.Length; k++)
+                    {
+                        var t = nodes[cell[k]];
+                        double w = rule.Shape(k,q.X,q.Y).N;
+                        x += w*t.X;
+                        y += w*t.Y;
+                    }
+                    rs.Add(Math.Sqrt(x*x+y*y));
+                }
+            }
+        }
+        radii = rs.ToArray();
+        capture?.Invoke(load);
+        return new(law,nodes,cells.ToArray(),load,bc,threads:threads);
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(4)]
+    public void RingHistory(int p)
+    {
+        var law = new DruckerPrager(30000,.23,.47,.1,1).Subdivide(4);
+        var mesh = Ring(law,p,3,6,2,1,out var r);
+        var clean = Ring(law,p,3,6,2,4,out _);
+        Assert.Equal(24*3*6,r.Length);
+        Assert.True(mesh.Advance(.45,4));
+        var old = mesh.States.ToArray();
+        Assert.False(mesh.Advance(.55,maxIterations:1,maxCuts:0));
+        Assert.Equal(old,mesh.States.ToArray());
+        Assert.True(mesh.Advance(.55,4,retrySecant:true));
+        Assert.True(clean.Advance(.45,4));
+        Assert.True(clean.Advance(.55,4,retrySecant:true));
+        Assert.Equal(clean.Displacements.ToArray(),mesh.Displacements.ToArray());
+        Assert.Equal(clean.States.ToArray(),mesh.States.ToArray());
+        Assert.InRange(Math.Abs(mesh.Displacements[0]/.00371841992532-1),0,.02);
+        Assert.Contains(mesh.States.ToArray(),x=>x.Plastic.Trace>0);
+        Assert.Contains(mesh.States.ToArray(),x=>x.Plastic.Trace==0);
+    }
+
+    [Fact]
+    public void TriangleStudy()
+    {
+        var dir = Environment.GetEnvironmentVariable("CSFEA_STUDY");
+        if (dir == null) return;
+        using var log = File.CreateText(Path.Combine(dir,"triangles.csv"));
+        log.AutoFlush = true;
+        log.WriteLine("p,n,nt,geometry,m,law,target,actual,u,lastPlastic,firstElastic,ms,allocated,live,steps,assemblies,status");
+        foreach (var (n,nt,g,m) in new[]{(2,4,2,1),(4,8,2,1),(4,8,1,1),(4,8,4,1),(4,8,2,2),(4,8,2,4),(4,16,2,1),(8,16,2,1)})
+        foreach (int p in new[]{2,4})
+        {
+            void Run<T>(IMaterial3D<T> law,string name,Func<T,double> plastic,
+                params (double pressure,int steps)[] path) where T : unmanaged
+            {
+                long before = GC.GetTotalMemory(true);
+                var mesh = Ring(law,p,n,nt,g,4,out var radii);
+                long start = System.Diagnostics.Stopwatch.GetTimestamp(), bytes = GC.GetTotalAllocatedBytes(true);
+                foreach (var (target,steps) in path)
+                {
+                    bool ok = mesh.Advance(target,m*steps,maxCuts:4,directional:name == "DP");
+                    double ms = System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+                    long allocated = GC.GetTotalAllocatedBytes(true)-bytes;
+                    long live = GC.GetTotalMemory(true)-before;
+                    double last = 0, first = double.PositiveInfinity;
+                    for (int i = 0; i < radii.Length; i++)
+                        if (plastic(mesh.States[i]) > 1e-14) last = Math.Max(last,radii[i]);
+                        else first = Math.Min(first,radii[i]);
+                    log.WriteLine(FormattableString.Invariant(
+                        $"{p},{n},{nt},{g},{m},{name},{target},{mesh.Factor},{mesh.Displacements[0]},{last},{first},{ms},{allocated},{live},{mesh.Steps},{mesh.Assemblies},{mesh.Attempts[^1].Result}"));
+                    if (!ok) break;
+                }
+            }
+            Run(new VonMises(200000,.3,250,0),"Lame",s=>s.EquivalentPlasticStrain,(60,1));
+            Run(new VonMises(200000,.4999,250,0),"Bulk",s=>s.EquivalentPlasticStrain,(60,1));
+            Run(new DruckerPrager(30000,.23,.47,.1,1).Subdivide(4),"DP",s=>s.Plastic.Trace,(.55,16));
+            Run(new VonMises(200000,.3,250,0),"Mises",s=>s.EquivalentPlasticStrain,(190,40),(198,4),(199.5,4),(200,4));
+        }
+    }
+
+    // Независимое интегрирование всех пар векторных мономов на единичном симплексе.
+    [Theory]
+    [InlineData(2,3)]
+    [InlineData(4,12)]
+    public void ExactElasticMatrix(int p, int m)
+    {
+        var nodes = (from j in Enumerable.Range(0,p+1)
+                     from i in Enumerable.Range(0,p+1-j)
+                     select (x:(double)i/p,y:(double)j/p)).ToArray();
+        int n = 2*nodes.Length;
+        var k = new double[n*n];
+        // E=5, ν=1/4 дают λ=μ=2.
+        Assert.Equal(Status.Success,new PlaneTriangle(nodes).Evaluate(new VonMises(5,.25,1,0),
+            new double[n],new VonMisesState[m],new VonMisesState[m],new Stress6[m],new double[n],k,out _));
+        static double Fact(int a) => a == 0 ? 1 : a*Fact(a-1);
+        var basis = (from a in Enumerable.Range(0,p+1)
+                     from b in Enumerable.Range(0,p+1-a)
+                     from c in Enumerable.Range(0,2)
+                     select (a,b,c)).ToArray();
+        foreach (var (a,b,c) in basis)
+        foreach (var (d,e,h) in basis)
+        {
+            double Moment(int x,int y) => x < 0 || y < 0 ? 0 : Fact(x)*Fact(y)/Fact(x+y+2);
+            double exact = c == h
+                ? (c == 0 ? 6 : 2)*a*d*Moment(a+d-2,b+e)+(c == 0 ? 2 : 6)*b*e*Moment(a+d,b+e-2)
+                : 2*(a*e+b*d)*Moment(a+d-1,b+e-1);
+            double value = 0;
+            for (int i = 0; i < nodes.Length; i++)
+            for (int j = 0; j < nodes.Length; j++)
+                value += Math.Pow(nodes[i].x,a)*Math.Pow(nodes[i].y,b)*k[n*(2*i+c)+2*j+h]
+                    *Math.Pow(nodes[j].x,d)*Math.Pow(nodes[j].y,e);
+            Assert.InRange(Math.Abs(value-exact),0,1e-11);
+        }
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(4)]
+    public void ParallelAssembly(int p)
+    {
+        var law = new VonMises(200000,.3,250,0);
+        // Крупная сетка для включения параллельной сборки по цветам.
+        double[] load = [];
+        var left = Ring(law,p,8,32,2,1,out _,f=>load=f);
+        var right = Ring(law,p,8,32,2,4,out _);
+        Assert.True(left.Advance(60));
+        Assert.True(right.Advance(60));
+        Assert.Equal(left.InternalForces.ToArray(),right.InternalForces.ToArray());
+        Assert.Equal(left.Stresses.ToArray(),right.Stresses.ToArray());
+        Assert.InRange(Math.Abs(left.Displacements[0]/.0572-1),0,.0001);
+        // Проекции равнодействующей давления на каждую ось равны p·a.
+        double x = -60*load[2*128*33], y = -60*load[1];
+        for (int i = 0; i < 33; i++) x += left.InternalForces[2*(128*33+i)];
+        for (int i = 0; i < 33; i++) y += left.InternalForces[2*i+1];
+        Assert.Equal(-6000,x,5);
+        Assert.Equal(-6000,y,5);
+    }
 }
