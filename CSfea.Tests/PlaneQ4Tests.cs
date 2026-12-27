@@ -55,6 +55,7 @@ public class PlaneQ4Tests
     {
         Check<ElasticState>(new IsotropicElasticity(30000,.2), false);
         Check<Strain6>(new DruckerPrager(30000, 0, .47, .1, 1), false);
+        Check(new DruckerPrager(30000,.2,.47,.1,1).Subdivide(8),false);
         foreach (bool project in new[] { false, true })
             Check<VonMisesState>(new VonMises(200000, .3, 250, 2000), project);
 

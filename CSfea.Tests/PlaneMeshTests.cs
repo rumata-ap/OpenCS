@@ -9,6 +9,11 @@ public class PlaneMeshTests(ITestOutputHelper output)
 {
     internal static PlaneStrainMesh<VonMisesState> Ring(int nr, int nt, bool project = false, int threads = 1,
         double nu = .3, bool distort = false, Action<(double X, double Y)[], double[]>? capture = null)
+        => RingWith(new VonMises(200000,nu,250,0),nr,nt,project,threads,distort,capture);
+
+    private static PlaneStrainMesh<T> RingWith<T>(IMaterial3D<T> law, int nr, int nt, bool project = false,
+        int threads = 1, bool distort = false, Action<(double X, double Y)[], double[]>? capture = null)
+        where T : unmanaged
     {
         var nodes = new (double X, double Y)[(nr+1)*(nt+1)];
         var cells = new List<int[]>();
@@ -32,7 +37,53 @@ public class PlaneMeshTests(ITestOutputHelper output)
             }
         }
         capture?.Invoke(nodes, f);
-        return new(new VonMises(200000,nu,250,0), nodes, cells.ToArray(), f, bc, project, threads);
+        return new(law, nodes, cells.ToArray(), f, bc, project, threads);
+    }
+
+    [Fact]
+    public void SecantRetryHistory()
+    {
+        var law = new DruckerPrager(30000,.23,.47,.1,1).Subdivide(4);
+        var clean = RingWith(law,8,16);
+        var retry = RingWith(law,8,16);
+        Assert.True(clean.Advance(.55*7/8,7,maxCuts:0));
+        Assert.True(clean.Advance(.55,maxCuts:0,retrySecant:true));
+        Assert.True(retry.Advance(.55*7/8,7,maxCuts:0));
+        var before = retry.States.ToArray();
+        Assert.False(retry.Advance(.55,maxCuts:0));
+        Assert.Equal(NewtonStatus.SearchFailed,retry.Attempts[^1].Result);
+        Assert.Equal(before,retry.States.ToArray());
+        Assert.True(retry.Advance(.55,maxCuts:0,retrySecant:true));
+        Assert.Equal(clean.Displacements.ToArray(),retry.Displacements.ToArray());
+        Assert.Equal(clean.States.ToArray(),retry.States.ToArray());
+    }
+
+    [Fact]
+    public void DilatantRing()
+    {
+        var law = new DruckerPrager(30000,.23,.47,.1,1);
+        var dir = Environment.GetEnvironmentVariable("CSFEA_STUDY");
+        using var log = dir == null ? null : File.CreateText(Path.Combine(dir,"dilatant.csv"));
+        log?.WriteLine("nr,global,local,inner,plastic,lu,assemblies,ms,accepted,attempts");
+        foreach (int n in new[] {2,4,8})
+        foreach (int steps in new[] {2,4,8,16})
+        foreach (int local in new[] {1,4})
+        {
+            var mesh = RingWith(law.Subdivide(local),n,2*n);
+            var start = System.Diagnostics.Stopwatch.GetTimestamp();
+            Assert.True(mesh.Advance(.55,steps,maxCuts:0,retrySecant:true),mesh.Attempts[^1].ToString());
+            Assert.Equal(steps,mesh.Steps);
+            double ms = System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+            double volume = mesh.States.ToArray().Max(s => s.Plastic.Trace);
+            double u = mesh.Displacements[0];
+            Assert.True(volume > 0 && mesh.LuSolves > 0);
+            Assert.InRange(u,.0033,.0038);
+            if (n == 8 && steps == 16 && local == 4)
+                Assert.InRange(Math.Abs(u-.00369142119213),0,1e-11);
+            Assert.InRange(Math.Abs(u-mesh.Displacements[4*n*(n+1)+1]),0,1e-10);
+            log?.WriteLine(FormattableString.Invariant(
+                $"{n},{steps},{local},{u},{volume},{mesh.LuSolves},{mesh.Assemblies},{ms},{mesh.Steps},{mesh.Attempts.Count}"));
+        }
     }
 
     [Fact]

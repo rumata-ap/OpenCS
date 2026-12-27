@@ -115,6 +115,76 @@ public sealed class DruckerPrager : IMaterial3D<Strain6>
         return new(Status.Success, branch, stress, next, f, lambda, end, qEnd == 0 || fixedLimit);
     }
 
+    /// <summary>Фиксированное дробление линейного приращения полной деформации.
+    /// Ветвь относится к последнему подшагу, признак перехода — ко всему шагу.
+    /// Касательная согласована при неизменной последовательности ветвей.</summary>
+    public IMaterial3D<SubstepState> Subdivide(int count)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(count);
+        return new Substeps(this,count);
+    }
+
+    /// <summary>Принятая полная и пластическая деформации для локального дробления.</summary>
+    public readonly record struct SubstepState(Strain6 Total, Strain6 Plastic);
+
+    private sealed class Substeps(DruckerPrager law, int count) : IMaterial3D<SubstepState>
+    {
+        public SubstepState Initial => default;
+
+        public MaterialTrial<SubstepState> Evaluate(in Strain6 strain, in SubstepState state,
+            Span<double> tangent = default)
+        {
+            if (!tangent.IsEmpty && tangent.Length != 36) throw new ArgumentException(nameof(tangent));
+            if (!strain.IsFinite || !state.Total.IsFinite) return new(Status.InvalidInput);
+            if (count == 1)
+            {
+                var single = law.Evaluate(strain,state.Plastic,tangent);
+                return single.Status != Status.Success ? new(single.Status) :
+                    new(Status.Success,single.Branch,single.Stress,new(strain,single.Plastic),single.OnTransition);
+            }
+            Span<double> local = tangent.IsEmpty ? default : stackalloc double[36];
+            Span<Strain6> sensitivity = stackalloc Strain6[6];
+            sensitivity.Clear();
+            Span<double> column = stackalloc double[6];
+            var plastic = state.Plastic;
+            var delta = strain-state.Total;
+            bool transition = false;
+            for (int i = 1; ; i++)
+            {
+                double t = (double)i/count;
+                var e = i == count ? strain : state.Total-delta*(-t);
+                var a = law.Evaluate(e,plastic,local);
+                if (a.Status != Status.Success) return new(a.Status);
+                transition |= a.OnTransition;
+                plastic = a.Plastic;
+                // P = ∂εp/∂εкон. При упругом подшаге P не меняется.
+                if (!tangent.IsEmpty && (i == count || a.Branch != Branch.Elastic))
+                {
+                    for (int j = 0; j < 6; j++)
+                    {
+                        var total = Strain6.Unit(j)*t;
+                        var input = total-sensitivity[j];
+                        for (int r = 0; r < 6; r++)
+                        {
+                            double v = 0;
+                            for (int k = 0; k < 6; k++) v += local[6*r+k]*input[k];
+                            if (!double.IsFinite(v)) return new(Status.Overflow);
+                            column[r] = v;
+                            if (i == count) tangent[6*r+j] = v;
+                        }
+                        if (i != count)
+                        {
+                            var ds = new Stress6(column[0],column[1],column[2],column[3],column[4],column[5]);
+                            sensitivity[j] = total-law.elastic.Strain(ds);
+                            if (!sensitivity[j].IsFinite) return new(Status.Overflow);
+                        }
+                    }
+                }
+                if (i == count) return new(Status.Success,a.Branch,a.Stress,new(strain,plastic),transition);
+            }
+        }
+    }
+
     private static double MaxNormal(in Strain6 e) =>
         Math.Max(Math.Abs(e.Xx), Math.Max(Math.Abs(e.Yy), Math.Abs(e.Zz)));
 

@@ -12,6 +12,55 @@ public class MaterialsTests
         Assert.InRange(Math.Abs(actual - expected), 0, tol);
 
     [Fact]
+    public void ComposedTangent()
+    {
+        var law = new DruckerPrager(30000,.23,.47,.1,1);
+        Assert.Throws<ArgumentOutOfRangeException>(() => law.Subdivide(0));
+        Strain6 start = new(-.0002,0,0,.0004), end = new(-.0004,.0001,0,-.00015,.0005);
+        var state = new DruckerPrager.SubstepState(start,law.Evaluate(start,default).Plastic);
+        var dir = Environment.GetEnvironmentVariable("CSFEA_STUDY");
+        using var log = dir == null ? null : File.CreateText(Path.Combine(dir,"composition.csv"));
+        log?.WriteLine("n,xx,xy,yz,fdError,lastError");
+        foreach (int n in new[] {1,2,4,8,16,32,64,128})
+        {
+            var model = law.Subdivide(n);
+            double[] d = new double[36], last = new double[36];
+            var result = model.Evaluate(end,state,d);
+            Assert.Equal(Status.Success,result.Status);
+            Assert.Equal(result,model.Evaluate(end,state));
+            var p = state.Plastic;
+            MaterialResponse a = default;
+            for (int i = 1; i <= n; i++)
+            {
+                a = law.Evaluate(end-(end-start)*((double)(n-i)/n),p,last);
+                Assert.Equal(Status.Success,a.Status);
+                p = a.Plastic;
+            }
+            double error = 0, naive = 0;
+            for (int j = 0; j < 6; j++)
+            {
+                Near(a.Stress[j],result.Stress[j],1e-12);
+                Near(p[j],result.State.Plastic[j],1e-15);
+                var h = Strain6.Unit(j)*1e-9;
+                var plus = model.Evaluate(end-h*(-1),state);
+                var minus = model.Evaluate(end-h,state);
+                Assert.Equal(Status.Success,plus.Status);
+                Assert.Equal(Status.Success,minus.Status);
+                for (int r = 0; r < 6; r++)
+                {
+                    double fd = (plus.Stress[r]-minus.Stress[r])/2e-9;
+                    error = Math.Max(error,Math.Abs(fd-d[6*r+j]));
+                    naive = Math.Max(naive,Math.Abs(fd-last[6*r+j]));
+                }
+            }
+            log?.WriteLine(FormattableString.Invariant(
+                $"{n},{a.Stress.Xx},{a.Stress.Xy},{a.Stress.Yz},{error},{naive}"));
+            Assert.InRange(error,0,1e-3);
+            if (n >= 8) Assert.True(naive > 100);
+        }
+    }
+
+    [Fact]
     public void EngineeringShearAndElasticity()
     {
         var elastic = new IsotropicElasticity(30000, 0);

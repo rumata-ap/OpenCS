@@ -247,9 +247,11 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
     }
 
     /// <summary>Дойти до множителя (возможна разгрузка). При отказе сохраняются все сошедшиеся подшаги.
-    /// Масштаб в Н задаёт нижнюю границу знаменателя относительной невязки.</summary>
+    /// Масштаб в Н задаёт нижнюю границу знаменателя относительной невязки.
+    /// retrySecant разрешает второй старт по секущей из начала координат при
+    /// отказе поиска на первой итерации. Для монотонного пропорционального пути.</summary>
     public bool Advance(double factor, int steps = 1, double tolerance = 1e-9, int maxIterations = 30,
-        int searches = 15, int maxCuts = 6, double forceScale = 1)
+        int searches = 15, int maxCuts = 6, double forceScale = 1, bool retrySecant = false)
     {
         if (!double.IsFinite(factor) || steps < 1 || maxCuts is < 0 or > 30 ||
             !(forceScale > 0 && double.IsFinite(forceScale))) throw new ArgumentOutOfRangeException();
@@ -277,6 +279,18 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
             var result = NewtonStep.Run(candidate, free, backup, Evaluate, Solve, tolerance,
                 maxIterations, true, searches, Record, workResidual: material is VonMises ? residual : null);
             attempts.Add(new(end, depth, result, iterations, norm, failed, status));
+            // На изломе начальная касательная со стороны разгрузки может дать
+            // направление роста нормы при любом уменьшении поправки. Один
+            // повтор с прогнозом по секущей от начала пропорционального пути.
+            if (retrySecant && result == NewtonStatus.SearchFailed && iterations == 1 && searches > 0 &&
+                Factor != 0 && end != Factor &&
+                end/Factor is > 1 and <= 2)
+            {
+                foreach (int d in free) candidate[d] = u[d]*(end/Factor);
+                result = NewtonStep.Run(candidate,free,backup,Evaluate,Solve,tolerance,
+                    maxIterations,true,searches,Record);
+                attempts.Add(new(end,depth,result,iterations,norm,failed,status));
+            }
             if (result != NewtonStatus.Converged)
             {
                 double mid = Factor + (end-Factor)*.5;
