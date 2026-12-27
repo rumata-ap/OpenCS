@@ -8,7 +8,7 @@ internal interface IPathModel
 {
     CscMatrix Tangent { get; }
     bool Trial(ReadOnlySpan<double> u, Span<double> forces, bool tangent);
-    void Commit();
+    void Commit(double lambda);
 
     /// <summary>Уточнить касательную принятой точки по физическому направлению.
     /// Возвращает true при смене активного набора относительно последней сборки.</summary>
@@ -289,7 +289,8 @@ internal sealed class EquilibriumPath
                 return Result(NewtonStatus.LinearFailure, 0, double.NaN);
             for (int i = 0; i <= n; i++) predictor[i] = arc ? solution[i] / length : solution[i];
             for (int i = 0; i < n; i++) trialU[i] = predictor[i] * units[i];
-            if (!model.Redirect(trialU)) break;
+            try { if (!model.Redirect(trialU)) break; }
+            catch (InvalidOperationException) { return Result(NewtonStatus.InvalidResidual,0,double.NaN); }
             if (pass >= 7 || !CopyTangent())
                 return Result(NewtonStatus.SearchFailed, 0, double.NaN);
         }
@@ -430,7 +431,7 @@ internal sealed class EquilibriumPath
 
     private void Accept()
     {
-        model.Commit();
+        model.Commit(trial[n]*units[n]);
         acceptedForceError = forceError;
         trial.CopyTo(x, 0);
         trialU.CopyTo(u, 0);

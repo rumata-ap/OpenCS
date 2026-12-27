@@ -28,6 +28,7 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
     private readonly Action<int> assembleElement;
     private bool withTangent;
     private bool restarting;
+    private bool pathOwned;
     private bool[]? active;
     private double[] u, candidate, forces, trialForces;
     private T[] states, trial;
@@ -160,7 +161,7 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
         }
     }
 
-    private double Evaluate(bool tangent)
+    private bool Assemble(bool tangent)
     {
         failed = -1;
         status = Status.Success;
@@ -182,10 +183,16 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
             {
                 failed = 4*e + failures[e];
                 status = statuses[e];
-                return double.PositiveInfinity;
+                return false;
             }
         foreach (double value in trialForces)
-            if (!double.IsFinite(value)) return double.PositiveInfinity;
+            if (!double.IsFinite(value)) return false;
+        return true;
+    }
+
+    private double Evaluate(bool tangent)
+    {
+        if (!Assemble(tangent)) return double.PositiveInfinity;
         for (int i = 0; i < free.Length; i++)
         {
             int d = free[i];
@@ -290,6 +297,7 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
         int searches = 15, int maxCuts = 6, double forceScale = 1, bool retrySecant = false,
         bool directional = false)
     {
+        if (pathOwned) throw new InvalidOperationException();
         if (directional && (material is not IRestartMaterial<T> || prescribed.Any(x => x != 0)))
             throw new NotSupportedException();
         if (!double.IsFinite(factor) || steps < 1 || maxCuts is < 0 or > 30 ||
@@ -338,12 +346,63 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
                 double mid = Factor + (end-Factor)*.5;
                 return depth < maxCuts && mid != end && mid != Factor && Try(mid, depth+1) && Try(end, depth+1);
             }
-            (u, candidate) = (candidate, u);
-            (states, trial) = (trial, states);
-            (stresses, trialStresses) = (trialStresses, stresses);
-            (forces, trialForces) = (trialForces, forces);
-            Factor = end;
-            Steps++;
+            Commit(end);
+            return true;
+        }
+    }
+
+    private void Commit(double factor)
+    {
+        (u, candidate) = (candidate, u);
+        (states, trial) = (trial, states);
+        (stresses, trialStresses) = (trialStresses, stresses);
+        (forces, trialForces) = (trialForces, forces);
+        Factor = factor;
+        Steps++;
+    }
+
+    /// <summary>Передать новую сетку одному пути. Управляющая степень в полной нумерации.
+    /// Неподвижные опоры, пропорциональные силы, без автоматического поиска событий.</summary>
+    internal EquilibriumPath CreatePath(int control, bool arc, double displacementUnit,
+        double loadUnit, double forceUnit, int direction = 1)
+    {
+        if (pathOwned || Steps != 0) throw new InvalidOperationException();
+        if (prescribed.Any(x => x != 0)) throw new NotSupportedException();
+        int index = Array.IndexOf(free,control);
+        if (index < 0) throw new ArgumentOutOfRangeException(nameof(control));
+        var units = Enumerable.Repeat(displacementUnit,free.Length+1).ToArray();
+        units[^1] = loadUnit;
+        var path = new EquilibriumPath(new PathModel(this),free.Select(i => load[i]).ToArray(),
+            units,Enumerable.Repeat(forceUnit,free.Length).ToArray(),index,arc,direction);
+        pathOwned = true;
+        return path;
+    }
+
+    private sealed class PathModel(PlaneStrainMesh<T> mesh) : IPathModel
+    {
+        public CscMatrix Tangent => mesh.matrix;
+        public void Commit(double lambda) => mesh.Commit(lambda);
+
+        public bool Trial(ReadOnlySpan<double> point, Span<double> forces, bool tangent)
+        {
+            bool atBase = tangent && mesh.material is IRestartMaterial<T>;
+            for (int i = 0; i < mesh.free.Length; i++)
+            {
+                int d = mesh.free[i];
+                mesh.candidate[d] = point[i];
+                atBase &= point[i] == mesh.u[d];
+            }
+            mesh.restarting = atBase;
+            if (atBase) Array.Clear(mesh.active ??= new bool[mesh.states.Length]);
+            if (!mesh.Assemble(tangent)) return false;
+            for (int i = 0; i < mesh.free.Length; i++) forces[i] = mesh.trialForces[mesh.free[i]];
+            return true;
+        }
+
+        public bool Redirect(ReadOnlySpan<double> direction)
+        {
+            if (!mesh.restarting || !mesh.Redirect(direction)) return false;
+            if (!mesh.Assemble(true)) throw new InvalidOperationException();
             return true;
         }
     }

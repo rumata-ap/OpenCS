@@ -10,7 +10,7 @@ public partial class EquilibriumPathTests
     private sealed class Truss : ISmoothPathModel
     {
         public CscMatrix Tangent { get; } = new(2, 2, [0,2,4], [0,1,0,1], new double[4]);
-        public void Commit() { }
+        public void Commit(double lambda) { }
 
         public bool Trial(ReadOnlySpan<double> u, Span<double> forces, bool tangent)
         {
@@ -139,7 +139,7 @@ public partial class EquilibriumPathTests
     private sealed class Asymptote : ISmoothPathModel
     {
         public CscMatrix Tangent { get; } = new(1,1,[0,1],[0],[0d]);
-        public void Commit() { }
+        public void Commit(double lambda) { }
         public bool Trial(ReadOnlySpan<double> u, Span<double> forces, bool tangent)
         {
             double a = 1/(1+u[0]);
@@ -289,7 +289,7 @@ public partial class EquilibriumPathTests
             if (tangent) Tangent.Values[0] = slope-2*candidate;
             return candidate <= Limit;
         }
-        public void Commit() { Commits++; Accepted = candidate; History = history; }
+        public void Commit(double lambda) { Commits++; Accepted = candidate; History = history; }
     }
 
     [Fact]
@@ -319,7 +319,7 @@ public partial class EquilibriumPathTests
     {
         public bool TwoModes;
         public CscMatrix Tangent { get; } = new(2, 2, [0,2,4], [0,1,0,1], new double[4]);
-        public void Commit() { }
+        public void Commit(double lambda) { }
         public bool Trial(ReadOnlySpan<double> u, Span<double> forces, bool tangent)
         {
             double x = u[0], y = u[1];
@@ -596,7 +596,7 @@ public partial class EquilibriumPathTests
         public VonMisesState State { get; private set; }
         public CscMatrix Tangent { get; } = new(1,1,[0,1],[0],[0d]);
         public int Commits;
-        public void Commit() { State = candidate; Commits++; }
+        public void Commit(double lambda) { State = candidate; Commits++; }
         public bool Trial(ReadOnlySpan<double> u, Span<double> forces, bool tangent)
         {
             Span<double> d = stackalloc double[36];

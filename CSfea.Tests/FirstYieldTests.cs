@@ -140,7 +140,7 @@ public partial class EquilibriumPathTests
             return true;
         }
 
-        public void Commit() { A.Commit(); B.Commit(); }
+        public void Commit(double lambda) { A.Commit(lambda); B.Commit(lambda); }
     }
 
     [Theory]
@@ -272,7 +272,7 @@ public partial class EquilibriumPathTests
             onTransition = a <= b ? first : second;
             return Math.Min(a,b);
         }
-        public void Commit() { A.Commit(); B.Commit(); }
+        public void Commit(double lambda) { A.Commit(lambda); B.Commit(lambda); }
     }
 
     [Fact]

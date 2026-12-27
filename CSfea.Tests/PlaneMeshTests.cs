@@ -87,6 +87,87 @@ public class PlaneMeshTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void PathSupportsAndUnits()
+    {
+        // Единичный квадрат с единственным свободным ux второго узла.
+        // При ν=0 интеграл BᵀCB равен (E+G)/3=1.
+        static PlaneStrainMesh<ElasticState> Square(double support) => new(new IsotropicElasticity(2,0),
+            [(0,0),(1,0),(1,1),(0,1)],[[0,1,2,3]],[0,0,2,0,0,0,0,0],
+            new Dictionary<int,double>{{0,support},{1,0},{3,0},{4,0},{5,0},{6,0},{7,0}});
+        Assert.Throws<NotSupportedException>(() => Square(.1).CreatePath(2,true,1,1,1));
+        foreach (bool arc in new[] {false,true})
+        {
+            var mesh = Square(0);
+            var path = mesh.CreatePath(2,arc,3,4,5);
+            Assert.Equal(NewtonStatus.Converged,path.Advance(.1,.1).Status);
+            double lambda = .1/Math.Sqrt(4.0/9+(arc ? 1.0/16 : 0));
+            Assert.Equal(lambda,mesh.Factor,13);
+            Assert.Equal(2*lambda,mesh.Displacements[2],13);
+            Assert.Equal(2*lambda,mesh.InternalForces[2],13);
+        }
+    }
+
+    [Fact]
+    public void RingPath()
+    {
+        var law = new DruckerPrager(30000,.23,.47,.1,1).Subdivide(4);
+        var dir = Environment.GetEnvironmentVariable("CSFEA_STUDY");
+        using var log = dir == null ? null : File.CreateText(Path.Combine(dir,"ring-path.csv"));
+        log?.WriteLine("arc,step,p,u,epv,errorU,errorStress,errorHistory,assemblies,lu");
+        foreach (bool arc in new[] {false,true})
+        {
+            var mesh = RingWith(law,4,8);
+            var replay = RingWith(law,4,8);
+            Assert.Throws<ArgumentOutOfRangeException>(() => mesh.CreatePath(1,arc,1,1,1));
+            var path = mesh.CreatePath(0,arc,arc ? .04 : .004,.55,10);
+            Assert.Throws<InvalidOperationException>(() => mesh.Advance(.1));
+            Assert.Throws<InvalidOperationException>(() => path.AdvanceToYield(.1,.1));
+            double size = arc ? .1 : .08;
+            for (int step = 1; step <= 13; step++)
+            {
+                if (step == 11)
+                {
+                    var states = mesh.States.ToArray();
+                    var u = mesh.Displacements.ToArray();
+                    var stresses = mesh.Stresses.ToArray();
+                    var forces = mesh.InternalForces.ToArray();
+                    var p = mesh.Factor;
+                    var fail = path.Advance(size,size,maxCuts:0,maxIterations:1);
+                    Assert.Equal(NewtonStatus.IterationLimit,fail.Status);
+                    Assert.Equal(p,mesh.Factor);
+                    Assert.Equal(p,path.Lambda);
+                    Assert.Equal(states,mesh.States.ToArray());
+                    Assert.Equal(u,mesh.Displacements.ToArray());
+                    Assert.Equal(stresses,mesh.Stresses.ToArray());
+                    Assert.Equal(forces,mesh.InternalForces.ToArray());
+                }
+                if (step == 12) path.Reverse();
+                var result = path.Advance(size,size,maxCuts:0);
+                Assert.True(result.Status == NewtonStatus.Converged,result.ToString());
+                Assert.Equal(step,mesh.Steps);
+                Assert.Equal(path.Lambda,mesh.Factor);
+                Assert.Equal(step <= 11,mesh.Factor > replay.Factor);
+                Assert.True(replay.Advance(mesh.Factor,tolerance:1e-10,maxCuts:0,directional:true));
+                double du = 0, ds = 0, dh = 0;
+                for (int i = 0; i < mesh.Displacements.Length; i++)
+                    du = Math.Max(du,Math.Abs(mesh.Displacements[i]-replay.Displacements[i]));
+                for (int i = 0; i < mesh.States.Length; i++)
+                for (int j = 0; j < 6; j++)
+                {
+                    ds = Math.Max(ds,Math.Abs(mesh.Stresses[i][j]-replay.Stresses[i][j]));
+                    dh = Math.Max(dh,Math.Abs(mesh.States[i].Plastic[j]-replay.States[i].Plastic[j]));
+                }
+                Assert.InRange(du,0,1e-11);
+                Assert.InRange(ds,0,1e-8);
+                Assert.InRange(dh,0,1e-12);
+                if (step == 10) Assert.True(mesh.States[0].Plastic.Trace > 0);
+                log?.WriteLine(FormattableString.Invariant(
+                    $"{arc},{step},{mesh.Factor},{mesh.Displacements[0]},{mesh.States[0].Plastic.Trace},{du},{ds},{dh},{mesh.Assemblies},{path.Factorizations}"));
+            }
+        }
+    }
+
+    [Fact]
     public void DirectionalRing()
     {
         var dir = Environment.GetEnvironmentVariable("CSFEA_STUDY");
