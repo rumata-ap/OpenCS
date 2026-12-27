@@ -1,5 +1,12 @@
 namespace CSfea.Materials;
 
+/// <summary>Выбор одной из двух касательных в принятой точке на гладкой поверхности.</summary>
+public interface IRestartMaterial<T> : IMaterial3D<T> where T : unmanaged
+{
+    bool Loading(in T state, in Strain6 direction);
+    MaterialTrial<T> Restart(in T state, bool loading, Span<double> tangent);
+}
+
 /// <summary>Проба точки. Напряжение и кандидат истории действительны только при успехе.</summary>
 public readonly record struct MaterialTrial<TState>(Status Status, Branch Branch = Branch.None,
     Stress6 Stress = default, TState State = default, bool OnTransition = false) where TState : unmanaged;

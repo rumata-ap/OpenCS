@@ -127,9 +127,41 @@ public sealed class DruckerPrager : IMaterial3D<Strain6>
     /// <summary>Принятая полная и пластическая деформации для локального дробления.</summary>
     public readonly record struct SubstepState(Strain6 Total, Strain6 Plastic);
 
-    private sealed class Substeps(DruckerPrager law, int count) : IMaterial3D<SubstepState>
+    private sealed class Substeps(DruckerPrager law, int count) : IRestartMaterial<SubstepState>
     {
         public SubstepState Initial => default;
+
+        public bool Loading(in SubstepState state, in Strain6 direction)
+        {
+            var stress = law.elastic.Stress(state.Total-state.Plastic);
+            double q = stress.Q, ap = law.alpha*stress.P;
+            double band = Tolerance*Math.Max(law.c,Math.Abs(ap));
+            if (q <= band || Math.Abs(q+ap-law.c) > band) return false;
+            var n = stress.Deviator.ScaleAndShift(1.5/q,law.alpha/3);
+            var d = law.elastic.Stress(direction);
+            return n.Xx*d.Xx+n.Yy*d.Yy+n.Zz*d.Zz+2*(n.Xy*d.Xy+n.Yz*d.Yz+n.Xz*d.Xz) > 0;
+        }
+
+        public MaterialTrial<SubstepState> Restart(in SubstepState state, bool loading, Span<double> tangent)
+        {
+            if (tangent.Length != 36) throw new ArgumentException(nameof(tangent));
+            var stress = law.elastic.Stress(state.Total-state.Plastic);
+            if (!stress.IsFinite) return new(Status.Overflow);
+            double q = stress.Q, ap = law.alpha*stress.P;
+            if (!double.IsFinite(q) || !double.IsFinite(ap)) return new(Status.Overflow);
+            double band = Tolerance*Math.Max(law.c,Math.Abs(ap));
+            double f = q+ap-law.c;
+            if (f > band || (loading && f < -band)) return new(Status.InvalidInput);
+            if (q <= band && f >= -band) return new(Status.NoTangent);
+            // При нулевой длине все подшаги имеют одну нормаль. На ветви
+            // нагружения повторное применение проектора его не изменяет.
+            bool ok = loading
+                ? RadialTangent.Write(tangent,law.elastic,stress.Deviator.ScaleAndShift(1/q,0),
+                    1,1/law.h,law.alpha,law.kBeta)
+                : RadialTangent.Write(tangent,law.elastic,default,1,0);
+            return ok ? new(Status.Success,loading ? Branch.Smooth : Branch.Elastic,stress,state,f >= -band)
+                : new(Status.Overflow);
+        }
 
         public MaterialTrial<SubstepState> Evaluate(in Strain6 strain, in SubstepState state,
             Span<double> tangent = default)

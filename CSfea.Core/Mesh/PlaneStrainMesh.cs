@@ -27,6 +27,8 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
     private readonly ParallelOptions parallel;
     private readonly Action<int> assembleElement;
     private bool withTangent;
+    private bool restarting;
+    private bool[]? active;
     private double[] u, candidate, forces, trialForces;
     private T[] states, trial;
     private Stress6[] stresses, trialStresses;
@@ -146,7 +148,8 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
         var map = dofs[e];
         for (int i = 0; i < 8; i++) v[i] = candidate[map[i]];
         statuses[e] = elements[e].Evaluate(material, v, states.AsSpan(4*e,4), trial.AsSpan(4*e,4),
-            trialStresses.AsSpan(4*e,4), f, withTangent ? k : default, out failures[e], projectVolume);
+            trialStresses.AsSpan(4*e,4), f, withTangent ? k : default, out failures[e], projectVolume,
+            restarting ? active.AsSpan(4*e,4) : default);
         if (statuses[e] != Status.Success) return;
         for (int i = 0; i < 8; i++) trialForces[map[i]] += f[i];
         if (!withTangent) return;
@@ -210,7 +213,39 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
         return max*Math.Sqrt(sum);
     }
 
+    private bool Redirect(ReadOnlySpan<double> direction)
+    {
+        var law = (IRestartMaterial<T>)material;
+        // На неподвижных опорах компоненты направления нулевые.
+        for (int i = 0; i < free.Length; i++) candidate[free[i]] = direction[i];
+        bool changed = false;
+        Span<double> v = stackalloc double[8];
+        for (int e = 0; e < elements.Length; e++)
+        {
+            for (int i = 0; i < 8; i++) v[i] = candidate[dofs[e][i]];
+            changed |= elements[e].Redirect(law,states.AsSpan(4*e,4),v,active.AsSpan(4*e,4));
+        }
+        u.CopyTo(candidate,0);
+        return changed;
+    }
+
     private double[] Solve()
+    {
+        if (!restarting) return SolveLinear();
+        try
+        {
+            for (int pass = 0; pass < 8; pass++)
+            {
+                var du = SolveLinear();
+                if (!Redirect(du)) return du;
+                if (!double.IsFinite(Evaluate(true))) break;
+            }
+            throw new InvalidOperationException("Не удалось согласовать направление нагружения.");
+        }
+        finally { restarting = false; }
+    }
+
+    private double[] SolveLinear()
     {
         long start = Stopwatch.GetTimestamp();
         long startFactor = start;
@@ -249,10 +284,14 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
     /// <summary>Дойти до множителя (возможна разгрузка). При отказе сохраняются все сошедшиеся подшаги.
     /// Масштаб в Н задаёт нижнюю границу знаменателя относительной невязки.
     /// retrySecant разрешает второй старт по секущей из начала координат при
-    /// отказе поиска на первой итерации. Для монотонного пропорционального пути.</summary>
+    /// отказе поиска на первой итерации. Для монотонного пропорционального пути.
+    /// directional согласует ветви первой поправки при неподвижных опорах.</summary>
     public bool Advance(double factor, int steps = 1, double tolerance = 1e-9, int maxIterations = 30,
-        int searches = 15, int maxCuts = 6, double forceScale = 1, bool retrySecant = false)
+        int searches = 15, int maxCuts = 6, double forceScale = 1, bool retrySecant = false,
+        bool directional = false)
     {
+        if (directional && (material is not IRestartMaterial<T> || prescribed.Any(x => x != 0)))
+            throw new NotSupportedException();
         if (!double.IsFinite(factor) || steps < 1 || maxCuts is < 0 or > 30 ||
             !(forceScale > 0 && double.IsFinite(forceScale))) throw new ArgumentOutOfRangeException();
         double begin = Factor;
@@ -276,8 +315,11 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
             }
             scale = Math.Max(ForceNorm(residual), forceScale);
             if (!double.IsFinite(scale)) throw new ArgumentOutOfRangeException(nameof(factor));
+            restarting = directional && Steps > 0;
+            if (restarting) Array.Clear(active ??= new bool[states.Length]);
             var result = NewtonStep.Run(candidate, free, backup, Evaluate, Solve, tolerance,
                 maxIterations, true, searches, Record, workResidual: material is VonMises ? residual : null);
+            restarting = false;
             attempts.Add(new(end, depth, result, iterations, norm, failed, status));
             // На изломе начальная касательная со стороны разгрузки может дать
             // направление роста нормы при любом уменьшении поправки. Один

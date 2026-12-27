@@ -12,6 +12,42 @@ public class MaterialsTests
         Assert.InRange(Math.Abs(actual - expected), 0, tol);
 
     [Fact]
+    public void RestartOneSided()
+    {
+        var law = new DruckerPrager(30000,.23,.47,.1,1);
+        var d = new double[36];
+        foreach (int count in new[] {1,4,16})
+        {
+            var m = Assert.IsAssignableFrom<IRestartMaterial<DruckerPrager.SubstepState>>(law.Subdivide(count));
+            var e = new Strain6(-.0001,0,0,.0002);
+            var start = m.Evaluate(e,default);
+            Assert.Equal(Branch.Smooth,start.Branch);
+            foreach (int sign in new[] {1,-1})
+            {
+                var v = new Strain6(.1,-.2,.3,sign,.4,-.5);
+                bool loading = m.Loading(start.State,v);
+                Assert.Equal(sign > 0,loading);
+                var r = m.Restart(start.State,loading,d);
+                Assert.Equal(Status.Success,r.Status);
+                Assert.Equal(start.State,r.State);
+                const double h = 1e-9;
+                var full = m.Evaluate(e-v*(-h),start.State);
+                var half = m.Evaluate(e-v*(-h/2),start.State);
+                Assert.Equal(r.Branch,full.Branch);
+                Assert.Equal(r.Branch,half.Branch);
+                for (int i = 0; i < 6; i++)
+                {
+                    double numeric = (4*(half.Stress[i]-r.Stress[i])-(full.Stress[i]-r.Stress[i]))/h;
+                    Near(numeric,Enumerable.Range(0,6).Sum(j => d[6*i+j]*v[j]),1e-4);
+                }
+            }
+            var apex = m.Evaluate(Hydro,default);
+            Assert.Equal(Branch.Apex,apex.Branch);
+            Assert.Equal(Status.NoTangent,m.Restart(apex.State,false,d).Status);
+        }
+    }
+
+    [Fact]
     public void ComposedTangent()
     {
         var law = new DruckerPrager(30000,.23,.47,.1,1);

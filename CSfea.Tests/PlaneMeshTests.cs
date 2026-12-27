@@ -87,6 +87,44 @@ public class PlaneMeshTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void DirectionalRing()
+    {
+        var dir = Environment.GetEnvironmentVariable("CSFEA_STUDY");
+        using var log = dir == null ? null : File.CreateText(Path.Combine(dir,"restart.csv"));
+        log?.WriteLine("repeat,steps,directional,u,attempts,assemblies,lu,ms,allocated");
+        var law = new DruckerPrager(30000,.23,.47,.1,1).Subdivide(4);
+        var check = RingWith(law,8,16);
+        Assert.True(check.Advance(.55*7/8,7,maxCuts:0));
+        var history = check.States.ToArray();
+        var displacement = check.Displacements.ToArray();
+        Assert.False(check.Advance(.55,maxCuts:0,maxIterations:2,directional:true));
+        Assert.Equal(history,check.States.ToArray());
+        Assert.Equal(displacement,check.Displacements.ToArray());
+        Assert.True(check.Advance(.55,maxCuts:0,directional:true));
+        foreach (int steps in new[] {8,16})
+        for (int repeat = 0; repeat < (log == null ? 1 : 16); repeat++)
+        {
+            double first = 0;
+            foreach (bool direct in new[] {repeat%2 == 0,repeat%2 != 0})
+            {
+                var mesh = RingWith(law,8,16);
+                long bytes = GC.GetAllocatedBytesForCurrentThread();
+                long start = System.Diagnostics.Stopwatch.GetTimestamp();
+                bool ok = mesh.Advance(.55,steps,maxCuts:0,retrySecant:!direct,directional:direct);
+                double ms = System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+                bytes = GC.GetAllocatedBytesForCurrentThread()-bytes;
+                Assert.True(ok,mesh.Attempts[^1].ToString());
+                if (direct) Assert.Equal(steps,mesh.Attempts.Count);
+                double u = mesh.Displacements[0];
+                if (first != 0) Assert.InRange(Math.Abs(u-first),0,1e-11);
+                first = u;
+                log?.WriteLine(FormattableString.Invariant(
+                    $"{repeat},{steps},{direct},{u},{mesh.Attempts.Count},{mesh.Assemblies},{mesh.LuSolves},{ms},{bytes}"));
+            }
+        }
+    }
+
+    [Fact]
     public void DilatantFields()
     {
         var dir = Environment.GetEnvironmentVariable("CSFEA_STUDY");

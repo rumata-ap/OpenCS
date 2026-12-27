@@ -69,6 +69,32 @@ public sealed class PlaneQ4
     public Status Evaluate<T>(IMaterial3D<T> material, ReadOnlySpan<double> u, ReadOnlySpan<T> accepted,
         Span<T> trial, Span<Stress6> stress, Span<double> force, Span<double> k, out int failed,
         bool projectVolume = false) where T : unmanaged
+        => Evaluate(material,u,accepted,trial,stress,force,k,out failed,projectVolume,default);
+
+    internal bool Redirect<T>(IRestartMaterial<T> material, ReadOnlySpan<T> states,
+        ReadOnlySpan<double> direction, Span<bool> active) where T : unmanaged
+    {
+        bool changed = false;
+        for (int q = 0; q < 4; q++)
+        {
+            var g = gradients.AsSpan(8*q,8);
+            double x = 0, y = 0, xy = 0;
+            for (int i = 0; i < 8; i += 2)
+            {
+                x += g[i]*direction[i];
+                y += g[i+1]*direction[i+1];
+                xy += g[i+1]*direction[i]+g[i]*direction[i+1];
+            }
+            bool next = material.Loading(states[q],new(x,y,0,xy));
+            changed |= next != active[q];
+            active[q] = next;
+        }
+        return changed;
+    }
+
+    internal Status Evaluate<T>(IMaterial3D<T> material, ReadOnlySpan<double> u, ReadOnlySpan<T> accepted,
+        Span<T> trial, Span<Stress6> stress, Span<double> force, Span<double> k, out int failed,
+        bool projectVolume, ReadOnlySpan<bool> active) where T : unmanaged
     {
         if (accepted.Overlaps(trial) || u.Overlaps(force) || u.Overlaps(k) || force.Overlaps(k)
             || u.Length != 8 || force.Length != 8 || k.Length is not (0 or 64)
@@ -97,7 +123,9 @@ public sealed class PlaneQ4
                 yy += g[i + 1] * u[i + 1];
                 gamma += g[i + 1] * u[i] + g[i] * u[i + 1];
             }
-            var r = PlaneStrain.Evaluate(material, accepted[q], xx, yy, gamma, k.IsEmpty ? default : d);
+            var r = active.IsEmpty
+                ? PlaneStrain.Evaluate(material, accepted[q], xx, yy, gamma, k.IsEmpty ? default : d)
+                : PlaneStrain.Restart((IRestartMaterial<T>)material,accepted[q],active[q],d);
             if (r.Status != Status.Success) { failed = q; return r.Status; }
             trial[q] = r.State;
             var s = r.Stress;
