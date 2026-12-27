@@ -38,6 +38,70 @@ public partial class EquilibriumPathTests
     }
 
     [Fact]
+    public void TrussCorrections()
+    {
+        var dir = Environment.GetEnvironmentVariable("CSFEA_STUDY");
+        using var file = dir == null ? null : File.CreateText(Path.Combine(dir,"systems.csv"));
+        file?.WriteLine("run,step,probe,status,cos,endW,endL,kind,it,s,force,constraint,eta,x,w,L,kxx,kwx,cx,kxw,kww,cw,px,pw,d,fx,fw,g,dx,dw,dL");
+        var samples = new List<EquilibriumPath.LinearSample>();
+        EquilibriumPath Create() => new(new Truss(),[0,10000],[100,100,1],[1e4,1e4],1,true)
+            { Samples = samples };
+        var path = Create();
+        void Write(string run, int step, string status, double cos = double.NaN)
+        {
+            int probe = 0;
+            foreach (var a in samples)
+            {
+                if (a.Kind == EquilibriumPath.SystemKind.Predictor) probe++;
+                if (file == null) continue;
+                var data = a.Point.Concat(a.Values).Concat(a.Rhs)
+                    .Concat(a.Solution ?? [double.NaN,double.NaN,double.NaN]);
+                file.Write(FormattableString.Invariant(
+                    $"{run},{step},{probe},{status},{cos},{path.U[1]},{path.Lambda},{a.Kind},{a.Iteration},{a.Size},{a.ForceError},{a.ConstraintError},{a.Eta},"));
+                file.WriteLine(string.Join(",",data.Select(v => v.ToString("R",System.Globalization.CultureInfo.InvariantCulture))));
+            }
+            samples.Clear();
+        }
+
+        foreach (int sign in new[] {1,-1})
+        {
+            if (sign < 0) path.Reverse();
+            int turns = 0;
+            for (int i = 0; i < 100 && (sign > 0 ? path.U[1] < 210 : path.U[1] > 0); i++)
+            {
+                var turn = path.LocateLoadTurn(.08);
+                Assert.Equal(turn.Probes,samples.Count(a => a.Kind == EquilibriumPath.SystemKind.Slope));
+                Write($"turn{sign}",i,turn.Status.ToString());
+                if (turn.Status == TurnStatus.Found) turns++;
+                var step = path.Advance(.08,.08,0);
+                Assert.Equal(NewtonStatus.Converged,step.Status);
+                Assert.Equal(step.Iterations,samples.Count);
+                Assert.Equal(1,samples[0].Rhs[2]);
+                Assert.InRange(Math.Abs(Exact(path.U[1])-1e4*path.Lambda),0,1.1e-6);
+                Write($"arc{sign}",i,step.Status.ToString(),step.DirectionCosine);
+            }
+            Assert.Equal(2,turns);
+        }
+
+        // Первая коррекция: нормаль сферы почти ортогональна текущей касательной.
+        // k(w) k(0) = −1 в безразмерных координатах.
+        double l0 = Math.Sqrt(1010000), k0 = 4e5*(1/l0-1e6/Math.Pow(l0,3));
+        double l = Math.Cbrt(1e6/(1/l0+1/(4e5*k0)));
+        double critical = (1-Math.Sqrt(l*l-1e6)/100)*double.Hypot(1,k0);
+        for (int i = 2; i <= 14; i += 2)
+        foreach (int sign in new[] {1,-1})
+        {
+            path = Create();
+            double s = critical*(1+sign*Math.Pow(10,-i));
+            var step = path.Advance(s,s,0);
+            Write("stress",sign*i,step.Status.ToString(),step.DirectionCosine);
+            Assert.NotEqual(NewtonStatus.Converged,step.Status);
+            Assert.Equal(0,path.U[1]);
+            Assert.Equal(0,path.Lambda);
+        }
+    }
+
+    [Fact]
     public void LocateBothTurnsWithoutCommitting()
     {
         var dir = Environment.GetEnvironmentVariable("CSFEA_STUDY");

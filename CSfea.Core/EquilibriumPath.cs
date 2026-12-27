@@ -63,6 +63,13 @@ internal sealed class EquilibriumPath
     public double Lambda => x[n] * units[n];
     public double MaxBackwardError { get; private set; }
 
+    // Только для исследований. Значения CSC в порядке неизменного портрета каймы.
+    internal enum SystemKind { Predictor, Correction, Slope }
+    internal sealed record LinearSample(SystemKind Kind, int Iteration, double Size,
+        double ForceError, double ConstraintError, double[] Point, double[] Values,
+        double[] Rhs, double[]? Solution = null, double Eta = double.NaN);
+    internal List<LinearSample>? Samples { get; init; }
+
     /// <summary>Масштабы координат включают λ последним. Масштабы сил задаются построчно.</summary>
     public EquilibriumPath(IPathModel model, double[] referenceLoad, double[] coordinateUnits,
         double[] forceUnits, int control, bool arc, int direction = 1)
@@ -159,7 +166,7 @@ internal sealed class EquilibriumPath
             // Строка сферы ориентирована от базы, у перемещения знак фиксирован.
             Array.Clear(rhs);
             rhs[n] = 1;
-            try { Solve(); }
+            try { Solve(SystemKind.Slope); }
             catch (InvalidOperationException) { return new(TurnStatus.ProbeFailed,probe,Failure:NewtonStatus.LinearFailure); }
             double length = Norm(solution);
             if (!(length > 0 && double.IsFinite(length)))
@@ -196,7 +203,7 @@ internal sealed class EquilibriumPath
         double length;
         for (int pass = 0; ; pass++)
         {
-            try { Solve(); }
+            try { Solve(SystemKind.Predictor); }
             catch (InvalidOperationException) { return Result(NewtonStatus.LinearFailure, 0, double.NaN); }
             length = Norm(solution);
             if (!(length > 0 && double.IsFinite(length)))
@@ -334,8 +341,12 @@ internal sealed class EquilibriumPath
         for (int j = 0; j <= n; j++) border.Values[border.ColPtr[j+1]-1] = row[j];
     }
 
-    private double[] Solve()
+    private double[] Solve() => Solve(SystemKind.Correction);
+
+    private double[] Solve(SystemKind kind)
     {
+        Samples?.Add(new(kind, iterations, size, forceError, constraintError,
+            (double[])trial.Clone(), (double[])border.Values.Clone(), (double[])rhs.Clone()));
         lu.Factorize(border);
         lu.SolveInto(rhs, solution);
         // В строке управления одно неизвестное. После исключения возможна
@@ -343,6 +354,8 @@ internal sealed class EquilibriumPath
         // Восстанавливаем её точно и проверяем ВСЕ строки, включая равновесие.
         if (!arc) solution[control] = chord[control] * rhs[n];
         double error = border.BackwardError(rhs, solution, residual, scale);
+        if (Samples != null)
+            Samples[^1] = Samples[^1] with { Solution = (double[])solution.Clone(), Eta = error };
         MaxBackwardError = Math.Max(MaxBackwardError, error);
         if (!(error <= 1e-10)) throw new InvalidOperationException("Велика обратная ошибка.");
         return solution;

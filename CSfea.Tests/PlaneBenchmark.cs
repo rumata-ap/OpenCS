@@ -124,7 +124,10 @@ public class PlaneBenchmark(ITestOutputHelper output)
     public void ChordSeries()
     {
         string? dir = Environment.GetEnvironmentVariable("CSFEA_STUDY");
-        using var log = dir == null ? null : File.CreateText(Path.Combine(dir,"chord.csv"));
+        bool memory = dir != null && Environment.GetEnvironmentVariable("CSFEA_MEMORY") == "1";
+        using var usage = memory ? File.CreateText(Path.Combine(dir!,"memory.csv")) : null;
+        usage?.WriteLine("n,a,b,eps,power,factors,allocated,liveBefore,liveAfter,peakBefore,peakAfter");
+        using var log = dir == null || memory ? null : File.CreateText(Path.Combine(dir,"chord.csv"));
         log?.WriteLine("n,a,b,eps,d,rhs,power,nnz,factors,bytes,ms,eta,dx,eta1,dx1,retry,finalEta,finalDx");
         foreach (int n in dir == null ? new[] {6} : [8,16,24])
         {
@@ -167,6 +170,12 @@ public class PlaneBenchmark(ITestOutputHelper output)
                     for (int t = original.ColPtr[j]; t < original.ColPtr[j+1]; t++)
                         dump.WriteLine(FormattableString.Invariant($"{original.RowIdx[t]},{j},{original.Values[t]}"));
                     foreach (double v in loads[1].Item2) dump.WriteLine(FormattableString.Invariant($"-1,-1,{v}"));
+                }
+                if (memory)
+                {
+                    if (a == b && (a == 1 || a == 1e-12))
+                        MeasureFactors(usage!,original,n,a,eps);
+                    continue;
                 }
                 var baseline = new SparseLuSolver();
                 baseline.Factorize(original);
@@ -228,6 +237,33 @@ public class PlaneBenchmark(ITestOutputHelper output)
                     }
                 }
             }
+        }
+    }
+
+    // Отдельный запуск: принудительная сборка мусора исказила бы хронометраж.
+    private static void MeasureFactors(TextWriter log, CscMatrix matrix, int n, double a, double eps)
+    {
+        using var process = Process.GetCurrentProcess();
+        foreach (int power in new[] {0,-40})
+        {
+            for (int j = 0; j < matrix.Cols; j++)
+            {
+                int t = matrix.ColPtr[j+1]-1;
+                matrix.Values[t] = Math.ScaleB(matrix.Values[t],power);
+            }
+            process.Refresh();
+            long peak = process.PeakWorkingSet64;
+            long live = GC.GetTotalMemory(true);
+            long start = GC.GetAllocatedBytesForCurrentThread();
+            var solver = new SparseLuSolver();
+            solver.Factorize(matrix);
+            long bytes = GC.GetAllocatedBytesForCurrentThread()-start;
+            process.Refresh();
+            long high = process.PeakWorkingSet64;
+            long after = GC.GetTotalMemory(true);
+            log.WriteLine(FormattableString.Invariant(
+                $"{n},{a},{a},{eps},{power},{solver.FactorEntries},{bytes},{live},{after},{peak},{high}"));
+            GC.KeepAlive(solver);
         }
     }
 
