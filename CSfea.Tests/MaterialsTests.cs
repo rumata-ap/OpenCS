@@ -239,6 +239,69 @@ public class MaterialsTests
     }
 
     [Fact]
+    public void RotatingShearWithReversal()
+    {
+        // Задаём непрерывное решение через вращение касательных напряжений.
+        // Между полуоборотами — упругий проход через центр к противоположной грани.
+        const double total = .0002, g = 15000, k = 10000, beta = .1, alpha = .47;
+        double root = Math.Sqrt(3);
+        var dir = Environment.GetEnvironmentVariable("CSFEA_STUDY");
+        using var log = dir == null ? null : File.CreateText(Path.Combine(dir,"rotation.csv"));
+        log?.WriteLine("n,stress,volume,slip,endP,endXY,endYZ,lambda,skew");
+        double previous = double.PositiveInfinity;
+        foreach (int n in new[] {16,32,64,128,256,512,1024,2048})
+        {
+            Strain6 history = default;
+            double stress = 0, volume = 0, slip = 0, lambda = 0, skew = 0;
+            double[] d = new double[36];
+            MaterialResponse a = default;
+            for (int pass = 0; pass < 2; pass++)
+            {
+                int sign = 1-2*pass;
+                if (pass == 1)
+                {
+                    var middle = Model.Evaluate(new(0,0,0,0,2*root*total/Math.PI),history);
+                    Assert.Equal(Status.Success,middle.Status);
+                    Assert.Equal(Branch.Elastic,middle.Branch);
+                    Assert.Equal(history,middle.Plastic);
+                }
+                for (int i = 0; i <= n; i++)
+                {
+                    double t = (double)i/n, angle = Math.PI*t;
+                    double l = total*(pass+t), p = -k*beta*l, q = 1-alpha*p;
+                    double xy = q*Math.Cos(angle)/root, yz = q*sign*Math.Sin(angle)/root;
+                    double px = root*total*Math.Sin(angle)/Math.PI;
+                    double py = root*total*(1-sign*Math.Cos(angle))/Math.PI;
+                    var e = new Strain6(0,0,0,px+xy/g,py+yz/g);
+                    a = Model.Evaluate(e,history,d);
+                    Assert.Equal(Status.Success,a.Status);
+                    if (i == n/2)
+                    {
+                        CheckColumns(Model,e,history,Branch.Smooth);
+                        skew = Math.Max(skew,Math.Abs(d[4]-d[24]));
+                    }
+                    lambda += a.Lambda;
+                    history = a.Plastic;
+                    stress = Math.Max(stress,Math.Max(Math.Abs(a.Stress.P-p),
+                        double.Hypot(a.Stress.Xy-xy,a.Stress.Yz-yz)));
+                    volume = Math.Max(volume,Math.Abs(history.Trace-beta*l));
+                    slip = Math.Max(slip,double.Hypot(history.Xy-px,history.Yz-py));
+                }
+            }
+            log?.WriteLine(FormattableString.Invariant(
+                $"{n},{stress},{volume},{slip},{a.Stress.P},{a.Stress.Xy},{a.Stress.Yz},{lambda},{skew}"));
+            Assert.True(skew > 1000);
+            Near(beta*lambda,history.Trace,1e-14);
+            // Первый порядок по длине шага при вращении направления течения.
+            if (n > 16) Assert.InRange(previous/stress,1.9,2.1);
+            Assert.InRange(n*stress,0,1.1);
+            Assert.InRange(n*volume,0,2.3e-5);
+            Assert.InRange(n*slip,0,7.5e-5);
+            previous = stress;
+        }
+    }
+
+    [Fact]
     public void RotationAndFlowDirection()
     {
         var a = Model.Evaluate(Compression, default);
