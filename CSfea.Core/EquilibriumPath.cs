@@ -28,6 +28,9 @@ internal interface IYieldPathModel : IPathModel
         out bool onTransition);
 }
 
+internal enum YieldScanStatus { Unresolved, Budget, Failed, Contact, Sampled, Excluded }
+internal readonly record struct YieldScan(YieldScanStatus Status, int Probes, PathStep LastProbe);
+
 internal enum TurnStatus { NotApplicable, NoBracket, ProbeFailed, RefinementLimit, Found }
 
 internal readonly record struct TurnSearch(TurnStatus Status, int Probes,
@@ -62,6 +65,8 @@ internal sealed class EquilibriumPath
     public ReadOnlySpan<double> U => u;
     internal ReadOnlySpan<double> Normalized => x;
     public double Lambda => x[n] * units[n];
+    internal int Assemblies { get; private set; }
+    internal int Factorizations { get; private set; }
     public double MaxBackwardError { get; private set; }
 
     // Только для исследований. Значения CSC в порядке неизменного портрета каймы.
@@ -340,6 +345,79 @@ internal sealed class EquilibriumPath
         }
     }
 
+    /// <summary>Поиск в порядке роста шага на однозначной ветви. Датчик должен
+    /// начинать внутри области или учитывать разгрузку на её границе.
+    /// excludes(a,b) гарантирует отсутствие контакта на всём [a,b] с учётом
+    /// погрешностей. Без такой гарантии сетка и адаптация эвристические.
+    /// Контакт в допуске датчика включает касание. Фиксируется лишь итоговая проба.</summary>
+    internal YieldScan ScanToYield(double requested, int depth, int budget,
+        bool adaptive = false, Func<double,double,bool>? excludes = null)
+    {
+        if (model is not IYieldPathModel events) throw new InvalidOperationException();
+        if (depth is < 0 or > 30 || budget < 1 || !(requested > 0 && double.IsFinite(requested)))
+            throw new ArgumentOutOfRangeException();
+        int count = 0;
+        double last = 0, gap = -1;
+        PathStep step = default;
+        YieldScanStatus status = YieldScanStatus.Unresolved;
+
+        bool Probe(double s)
+        {
+            if (count == budget)
+            {
+                status = YieldScanStatus.Budget;
+                return false;
+            }
+            count++;
+            step = Step(s,requested,0,16,1e-10,false);
+            status = YieldScanStatus.Failed;
+            if (step.Status != NewtonStatus.Converged) return false;
+            for (int i = 0; i < n; i++) backup[i] = trialU[i]-u[i];
+            double hit = events.FirstYield(u,backup.AsSpan(0,n),out bool contact);
+            if (!(hit > 0)) return false;
+            last = s;
+            gap = 1/hit-1;
+            status = contact && double.IsFinite(hit) ? YieldScanStatus.Contact : YieldScanStatus.Unresolved;
+            return status != YieldScanStatus.Contact;
+        }
+
+        bool Visit(double a, double b, int level)
+        {
+            if (excludes?.Invoke(a,b) == true) return true;
+            double mid = a+(b-a)*.5;
+            if (!(a < mid && mid < b)) return false;
+            if (level < depth && !(adaptive && excludes == null && level >= 4 && gap < -.5))
+                return Visit(a,mid,level+1) && Visit(mid,b,level+1);
+
+            double lo = a;
+            if (!Probe(b)) return false;
+            if (gap < 0)
+            {
+                if (excludes == null) return true;
+                // Граница не исключена. Уточняем слева, не перескакивая
+                // через возможную узкую пару корней.
+                return level < 48 && Visit(a,mid,level+1) && Visit(mid,b,level+1);
+            }
+            // Локализация уже видимого перехода. В скобке предполагается
+            // один выход. Деление пополам не требует гладкости при смене лидера.
+            double hi = b;
+            for (int i = 0; ; i++)
+            {
+                double estimate = i < 3 ? last/(1+gap) : 0;
+                double s = lo < estimate && estimate < hi ? estimate : lo+(hi-lo)*.5;
+                if (!(lo < s && s < hi) || !Probe(s)) return false;
+                if (gap < 0) lo = s;
+                else hi = s;
+            }
+        }
+
+        if (Visit(0,requested,0) && (last == requested || Probe(requested)) && gap < 0)
+            status = excludes == null ? YieldScanStatus.Sampled : YieldScanStatus.Excluded;
+        if (status is YieldScanStatus.Contact or YieldScanStatus.Sampled or YieldScanStatus.Excluded)
+            Accept();
+        return new(status,count,step with { AtYield = status == YieldScanStatus.Contact });
+    }
+
     private void Accept()
     {
         model.Commit();
@@ -359,6 +437,7 @@ internal sealed class EquilibriumPath
             if (!double.IsFinite(trialU[i])) return double.NaN;
         }
         double lambda = trial[n] * units[n];
+        Assemblies++;
         if (!double.IsFinite(lambda) || !model.Trial(trialU, forces, tangent)) return double.NaN;
         forceError = 0;
         for (int i = 0; i < n; i++)
@@ -419,6 +498,7 @@ internal sealed class EquilibriumPath
     {
         Samples?.Add(new(kind, iterations, size, forceError, constraintError,
             (double[])trial.Clone(), (double[])border.Values.Clone(), (double[])rhs.Clone()));
+        Factorizations++;
         lu.Factorize(border);
         lu.SolveInto(rhs, solution);
         // В строке управления одно неизвестное. После исключения возможна

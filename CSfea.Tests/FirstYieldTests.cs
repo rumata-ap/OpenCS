@@ -244,7 +244,7 @@ public partial class EquilibriumPathTests
 
     // Заданная кинематическая ветвь. Точки Мизеса служат датчиками,
     // их напряжения не входят в уравнения x=λ, y=h(x).
-    private sealed class Sensors(bool loop) : IYieldPathModel
+    private sealed class Sensors(bool loop, Func<double,(double,double)>? curve = null) : IYieldPathModel
     {
         public readonly ShearPoint A = new(2000,loop ? 1200 : 400), B = new();
         public CscMatrix Tangent { get; } = new(2,2,[0,2,3],[0,1,1],[1,0,1]);
@@ -253,6 +253,11 @@ public partial class EquilibriumPathTests
             double x = u[0];
             double h = loop ? 2*x*x*(2-x)*(2-x) : .9*x+.2*x*x;
             if (tangent) Tangent.Values[1] = loop ? -8*x*(2-x)*(1-x) : -.9-.4*x;
+            if (curve != null)
+            {
+                (h,double slope) = curve(x);
+                if (tangent) Tangent.Values[1] = -slope;
+            }
             Span<double> scratch = stackalloc double[1];
             f[0] = x;
             f[1] = u[1]-h;
@@ -282,6 +287,9 @@ public partial class EquilibriumPathTests
         Assert.InRange(Math.Abs(path.U[0]-2/(.9+Math.Sqrt(1.61))),0,1e-13);
         Assert.InRange(Math.Abs(path.U[1]-1),0,1e-13);
         Assert.Equal(1,sensors.B.Commits);
+        var leader = Create(new Sensors(false));
+        Assert.Equal(YieldScanStatus.Contact,leader.ScanToYield(1.2,5,128).Status);
+        Assert.InRange(Math.Abs(leader.U[0]-path.U[0]),0,1e-13);
 
         // Контрпример к достаточности проверки одной хорды. За пределами
         // контракта AdvanceToYield большой шаг пропускает оба пересечения.
@@ -295,5 +303,101 @@ public partial class EquilibriumPathTests
         var small = split.AdvanceToYield(.5,.5,0);
         Assert.True(small.AtYield,small.ToString());
         Assert.InRange(Math.Abs(split.U[0]-root),0,1e-13);
+        var scanned = Create(new Sensors(true));
+        Assert.Equal(YieldScanStatus.Contact,scanned.ScanToYield(2,4,96).Status);
+        Assert.InRange(Math.Abs(scanned.U[0]-root),0,1e-13);
+    }
+
+    [Fact]
+    public void HiddenPeakSeries()
+    {
+        var dir = Environment.GetEnvironmentVariable("CSFEA_STUDY");
+        using var log = dir == null ? null : File.CreateText(Path.Combine(dir,"peaks.csv"));
+        log?.WriteLine("center,width,height,mode,status,error,probes,assemblies,lu,us,bytes");
+        foreach (double center in new[] {.25,.317,.503,.839})
+        foreach (double width in new[] {.125,.012,.001})
+        foreach (double height in new[] {2,1.000001,1,.999999})
+        foreach (string mode in new[] {"grid","adaptive","bound"})
+        {
+            // C², максимум на ближайшем к центру конце или в самом центре.
+            double Shape(double x) => Math.Max(0,1-x*x);
+            (double,double) Peak(double x)
+            {
+                double z = (x-center)/width, q = Shape(z);
+                return (height*q*q*q,-6*height*z*q*q/width);
+            }
+            bool Clear(double a,double b) => Peak(Math.Clamp(center,a,b)).Item1 < 1-1e-12;
+            var model = new Sensors(true,Peak);
+            var path = new EquilibriumPath(model,[1,0],[1,1,1],[1,1],0,false);
+            var start = System.Diagnostics.Stopwatch.GetTimestamp();
+            long bytes = GC.GetAllocatedBytesForCurrentThread();
+            var scan = path.ScanToYield(1,6,256,mode=="adaptive",mode=="bound" ? Clear : null);
+            bytes = GC.GetAllocatedBytesForCurrentThread()-bytes;
+            double us = System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMicroseconds;
+            double root = center-width*Math.Sqrt(1-Math.Cbrt(1/height));
+            bool found = scan.Status == YieldScanStatus.Contact;
+            double error = found ? Math.Abs(path.U[0]-root) : double.NaN;
+            log?.WriteLine(FormattableString.Invariant(
+                $"{center},{width},{height},{mode},{scan.Status},{error},{scan.Probes},{path.Assemblies},{path.Factorizations},{us},{bytes}"));
+            if (found)
+            {
+                Assert.True(height >= 1);
+                Assert.InRange(error,0,height == 1 ? 2e-8 : 1e-10);
+            }
+            if (scan.Status == YieldScanStatus.Unresolved)
+            {
+                Assert.True(height == 1 || (height == 2 && width == .001));
+                Assert.Equal(0,model.B.Commits);
+                continue;
+            }
+            if (mode == "bound")
+                Assert.True(scan.Status == (height < 1 ? YieldScanStatus.Excluded : YieldScanStatus.Contact),
+                    $"{center} {width} {height} {scan}");
+            else Assert.True(found || scan.Status == YieldScanStatus.Sampled,scan.ToString());
+            Assert.Equal(1,model.B.Commits);
+        }
+    }
+
+    [Fact]
+    public void ScanCloseEvents()
+    {
+        var pair = new Pair(400.001,0);
+        var path = new EquilibriumPath(pair,[1000],[.005,1],[1000],0,true);
+        foreach (double y in new[] {400,400.001})
+        {
+            var scan = path.ScanToYield(1,4,128);
+            Assert.True(scan.Status == YieldScanStatus.Contact,$"{y} {scan}");
+            Assert.InRange(Math.Abs(path.U[0]-y/Math.Sqrt(3)*2.6/200000),0,2e-16);
+        }
+    }
+
+    [Fact]
+    public void ScanRollback()
+    {
+        foreach (bool reverse in new[] {false,true})
+        {
+            (YieldScan,double[],VonMisesState) Run(bool exhaust)
+            {
+                var point = new ShearPoint();
+                var path = new EquilibriumPath(point,[1000],[.005,1],[1000],0,true);
+                Assert.Equal(NewtonStatus.Converged,path.Advance(.9,1).Status);
+                if (reverse) path.Reverse();
+                if (exhaust)
+                {
+                    var before = point.State;
+                    Assert.Equal(YieldScanStatus.Budget,path.ScanToYield(2,6,2).Status);
+                    Assert.Equal(before,point.State);
+                    Assert.Equal(1,point.Commits);
+                }
+                var scan = path.ScanToYield(2,6,160);
+                Assert.Equal(reverse ? YieldScanStatus.Contact : YieldScanStatus.Sampled,scan.Status);
+                return (scan,path.Normalized.ToArray(),point.State);
+            }
+            var clean = Run(false);
+            var retry = Run(true);
+            Assert.Equal(clean.Item1,retry.Item1);
+            Assert.Equal(clean.Item2,retry.Item2);
+            Assert.Equal(clean.Item3,retry.Item3);
+        }
     }
 }
