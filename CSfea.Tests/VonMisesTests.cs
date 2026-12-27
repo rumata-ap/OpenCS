@@ -65,6 +65,14 @@ public class VonMisesTests
             {
                 var d = new double[36];
                 Assert.Equal(basis,law.EvaluateDirected(Mixed,state,direction,d));
+                var path = law.WithRestart();
+                var point = path.Evaluate(Mixed,default).State;
+                var matrix = new double[36];
+                var restart = path.Restart(point,path.Loading(point,direction),matrix);
+                Assert.Equal(Status.Success,restart.Status);
+                Assert.Equal(point,restart.State);
+                Assert.Equal(basis.Stress,restart.Stress);
+                Assert.Equal(d,matrix);
                 int passes = 0;
                 foreach (double h in new[] {1e-7,1e-8,1e-9,1e-10,1e-11})
                 {

@@ -40,6 +40,71 @@ public class PlaneMeshTests(ITestOutputHelper output)
         return new(law, nodes, cells.ToArray(), f, bc, project, threads);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(2000)]
+    public void MisesShearRestart(double h)
+    {
+        const double g = 200000/2.6;
+        var law = new VonMises(200000,.3,250,h).WithRestart();
+        var mesh = new PlaneStrainMesh<VonMises.PathState>(law,
+            [(0,0),(1,0),(1,1),(0,1)],[[0,1,2,3]],[0,0,0,0,100,0,100,0],
+            new Dictionary<int,double>{{0,0},{1,0},{2,0},{3,0},{5,0},{7,0}});
+        var path = mesh.CreatePath(4,false,.01,1,100);
+        Assert.Throws<InvalidOperationException>(() => path.AdvanceToYield(.1,.1));
+        double plastic = 0, accumulated = 0, gamma = 0;
+        for (int step = 1; step <= 20; step++)
+        {
+            if (step is 7 or 17) path.Reverse();
+            gamma += step is >= 7 and <= 16 ? -.001 : .001;
+            // Независимое скалярное решение. τт = σт/√3, dσт = H |dγp|/√3.
+            double trial = g*(gamma-plastic);
+            double dg = Math.Max(0,Math.Abs(trial)-(250+h*accumulated)/Math.Sqrt(3))/(g+h/3);
+            plastic += Math.CopySign(dg,trial);
+            accumulated += dg/Math.Sqrt(3);
+            var result = path.Advance(.1,.1,maxCuts:0);
+            Assert.True(result.Status == NewtonStatus.Converged,result.ToString());
+            Assert.Equal(gamma,mesh.Displacements[6],12);
+            Assert.Equal(g*(gamma-plastic),200*mesh.Factor,8);
+            foreach (var s in mesh.States)
+            {
+                Assert.Equal(gamma,s.Total.Xy,12);
+                Assert.Equal(plastic,s.History.Plastic.Xy,12);
+                Assert.Equal(accumulated,s.History.EquivalentPlasticStrain,12);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(2000)]
+    public void MisesRingRestart(double h)
+    {
+        var law = new VonMises(200000,.3,250,h);
+        var mesh = RingWith(law.WithRestart(),4,8,distort:true);
+        var check = RingWith(law,4,8,distort:true);
+        var path = mesh.CreatePath(0,true,.4,200,100,areaWeighted:true);
+        for (int step = 1; step <= 13; step++)
+        {
+            if (step == 12) path.Reverse();
+            if (step == 11)
+            {
+                var history = mesh.States.ToArray();
+                var u = mesh.Displacements.ToArray();
+                Assert.Equal(NewtonStatus.IterationLimit,path.Advance(.09,.09,maxCuts:0,maxIterations:1).Status);
+                Assert.Equal(history,mesh.States.ToArray());
+                Assert.Equal(u,mesh.Displacements.ToArray());
+            }
+            var result = path.Advance(.09,.09,maxCuts:0);
+            Assert.True(result.Status == NewtonStatus.Converged,result.ToString());
+            Assert.True(check.Advance(mesh.Factor,tolerance:1e-10,maxCuts:0));
+            for (int i = 0; i < mesh.Displacements.Length; i++)
+                Assert.Equal(check.Displacements[i],mesh.Displacements[i],8);
+            for (int i = 0; i < mesh.States.Length; i++)
+                Assert.Equal(check.States[i].EquivalentPlasticStrain,mesh.States[i].History.EquivalentPlasticStrain,10);
+        }
+        Assert.True(mesh.States[0].History.EquivalentPlasticStrain > 0);
+    }
     [Fact]
     public void AreaMetric()
     {

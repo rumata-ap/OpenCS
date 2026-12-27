@@ -28,6 +28,43 @@ public sealed class VonMises : IMaterial3D<VonMisesState>
     /// <summary>Ненагруженная точка без пластической истории.</summary>
     public VonMisesState Initial => default;
 
+    /// <summary>Принятая полная деформация нужна для восстановления девиатора при реверсе.</summary>
+    public readonly record struct PathState(Strain6 Total, VonMisesState History);
+
+    /// <summary>Путь с согласованием направления на поверхности. Один возврат за шаг.</summary>
+    public IRestartMaterial<PathState> WithRestart() => new RestartLaw(this);
+
+    private sealed class RestartLaw(VonMises law) : IRestartMaterial<PathState>
+    {
+        public PathState Initial => default;
+
+        public MaterialTrial<PathState> Evaluate(in Strain6 strain, in PathState state,
+            Span<double> tangent = default)
+        {
+            var r = law.Evaluate(strain,state.History,tangent);
+            return r.Status == Status.Success
+                ? new(r.Status,r.Branch,r.Stress,new(strain,r.State),r.OnTransition)
+                : new(r.Status);
+        }
+
+        public bool Loading(in PathState state, in Strain6 direction)
+        {
+            var s = law.Deviator(state.Total-state.History.Plastic);
+            double limit = law.yieldStress + law.hardening*state.History.EquivalentPlasticStrain;
+            return Math.Abs(Math.Sqrt(1.5*s.NormSquared)-limit) <= RelativeBand*limit &&
+                s.Work(direction) > 0;
+        }
+
+        public MaterialTrial<PathState> Restart(in PathState state, bool loading, Span<double> tangent)
+        {
+            var r = law.Return(state.Total,state.History,tangent,false,forceLoading:loading);
+            if (r.Status != Status.Success) return new(r.Status);
+            // Повтор базы не должен вызывать дополнительное пластическое течение.
+            if (r.Branch != Branch.Elastic || (loading && !r.OnTransition)) return new(Status.NoTangent);
+            return new(r.Status,r.Branch,r.Stress,state,r.OnTransition);
+        }
+    }
+
     /// <summary>Модуль упругого объёмного отклика для проекции среднего давления.</summary>
     public double BulkModulus => elastic.K;
 
@@ -91,7 +128,7 @@ public sealed class VonMises : IMaterial3D<VonMisesState>
     }
 
     private MaterialTrial<VonMisesState> Return(in Strain6 strain, in VonMisesState state, Span<double> tangent,
-        bool deviatoric, Strain6 direction = default)
+        bool deviatoric, Strain6 direction = default, bool forceLoading = false)
     {
         if (!tangent.IsEmpty && tangent.Length != 36) throw new ArgumentException(null, nameof(tangent));
         double r = state.EquivalentPlasticStrain;
@@ -116,7 +153,7 @@ public sealed class VonMises : IMaterial3D<VonMisesState>
                 // На выходе наружу берём предел пластической матрицы при dr → 0+.
                 double work = f >= -tolerance ? s.Work(direction) : 0;
                 if (!double.IsFinite(work)) return new(Status.Overflow);
-                bool loading = work > 0;
+                bool loading = forceLoading && f >= -tolerance || work > 0;
                 if (!RadialTangent.Write(tangent, elastic, loading ? s.ScaleAndShift(1/q,0) : default,
                     1, loading ? inverseModulus : 0, deviatoric:deviatoric))
                     return new(Status.Overflow);
