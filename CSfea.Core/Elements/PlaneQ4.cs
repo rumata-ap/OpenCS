@@ -11,6 +11,17 @@ public sealed class PlaneQ4
     private readonly double[] flux = new double[8];
     private readonly double area;
 
+    /// <summary>Интегралы функций формы по физическому элементу. det J аффинен.</summary>
+    internal void NodalAreas(Span<double> result)
+    {
+        double dx = (weights[1]+weights[2]-weights[0]-weights[3]) / Math.Sqrt(3);
+        double dy = (weights[2]+weights[3]-weights[0]-weights[1]) / Math.Sqrt(3);
+        result[0] = (area-dx-dy)/4;
+        result[1] = (area+dx-dy)/4;
+        result[2] = (area+dx+dy)/4;
+        result[3] = (area-dx+dy)/4;
+    }
+
     public PlaneQ4(ReadOnlySpan<(double X, double Y)> nodes)
     {
         if (nodes.Length != 4) throw new ArgumentException(nameof(nodes));

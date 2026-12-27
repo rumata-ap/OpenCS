@@ -362,15 +362,30 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
     }
 
     /// <summary>Передать новую сетку одному пути. Управляющая степень в полной нумерации.
-    /// Неподвижные опоры, пропорциональные силы, без автоматического поиска событий.</summary>
+    /// Неподвижные опоры, пропорциональные силы, без автоматического поиска событий.
+    /// При areaWeighted квадрат нормы перемещений усредняется по площади с диагональными весами.</summary>
     internal EquilibriumPath CreatePath(int control, bool arc, double displacementUnit,
-        double loadUnit, double forceUnit, int direction = 1)
+        double loadUnit, double forceUnit, int direction = 1, bool areaWeighted = false)
     {
         if (pathOwned || Steps != 0) throw new InvalidOperationException();
         if (prescribed.Any(x => x != 0)) throw new NotSupportedException();
         int index = Array.IndexOf(free,control);
         if (index < 0) throw new ArgumentOutOfRangeException(nameof(control));
         var units = Enumerable.Repeat(displacementUnit,free.Length+1).ToArray();
+        if (areaWeighted)
+        {
+            if (!arc) throw new ArgumentException(nameof(areaWeighted));
+            var weights = new double[u.Length/2];
+            Span<double> local = stackalloc double[4];
+            for (int e = 0; e < elements.Length; e++)
+            {
+                elements[e].NodalAreas(local);
+                for (int i = 0; i < 4; i++) weights[dofs[e][2*i]/2] += local[i];
+            }
+            double total = weights.Sum();
+            for (int i = 0; i < free.Length; i++)
+                units[i] /= Math.Sqrt(weights[free[i]/2]/total);
+        }
         units[^1] = loadUnit;
         var path = new EquilibriumPath(new PathModel(this),free.Select(i => load[i]).ToArray(),
             units,Enumerable.Repeat(forceUnit,free.Length).ToArray(),index,arc,direction);

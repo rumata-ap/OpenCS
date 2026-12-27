@@ -41,6 +41,79 @@ public class PlaneMeshTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void AreaMetric()
+    {
+        // Трапеция шириной 2−y. Нижняя пара интегралов по 5/12, верхняя по 1/3.
+        var cell = new PlaneQ4([(0,0),(2,0),(1,1),(0,1)]);
+        var weights = new double[4];
+        cell.NodalAreas(weights);
+        for (int i = 0; i < 4; i++) Assert.Equal(i < 2 ? 5.0/12 : 1.0/3,weights[i],14);
+
+        var mesh = new PlaneStrainMesh<ElasticState>(new IsotropicElasticity(2,0),
+            [(0,0),(1,0),(1,1),(0,1)],[[0,1,2,3]],[0,0,2,0,0,0,0,0],
+            new Dictionary<int,double>{{0,0},{1,0},{3,0},{4,0},{5,0},{6,0},{7,0}});
+        Assert.Throws<ArgumentException>(() => mesh.CreatePath(2,false,3,4,5,areaWeighted:true));
+        var path = mesh.CreatePath(2,true,3,4,5,areaWeighted:true);
+        Assert.Equal(NewtonStatus.Converged,path.Advance(.1,.1).Status);
+        Assert.Equal(.1/Math.Sqrt(1.0/9+1.0/16),mesh.Factor,13);
+    }
+
+    [Fact]
+    public void PathScaling()
+    {
+        // Отдельный процесс для каждой комбинации. Выгрузка матриц и замер памяти раздельны.
+        var config = Environment.GetEnvironmentVariable("CSFEA_SCALE");
+        if (config == null) return;
+        var dir = Environment.GetEnvironmentVariable("CSFEA_STUDY")!;
+        var args = config.Split('-');
+        int n = int.Parse(args[0]), threads = int.Parse(args[1]);
+        bool distort = args[2] == "1", area = args[3] == "area", arc = args[3] != "disp";
+        bool dump = args[4] == "dump";
+        using var log = File.CreateText(Path.Combine(dir,config+".csv"));
+        log.AutoFlush = true;
+        log.WriteLine("step,status,u,p,lu,assemblies,ms,peak,live,eta,plastic");
+        var law = new DruckerPrager(30000,.23,.47,.1,1).Subdivide(4);
+        using var process = System.Diagnostics.Process.GetCurrentProcess();
+        long baseline = GC.GetTotalMemory(true);
+        var mesh = RingWith(law,n,2*n,threads:threads,distort:distort);
+        var path = mesh.CreatePath(0,arc,area ? .01/Math.Sqrt(2) : arc ? .01*n : .004,.55,10,areaWeighted:area);
+        double size = arc ? .1 : .25;
+        for (int step = 1; step <= (arc ? 12 : 28); step++)
+        {
+            if (dump) path.Samples = new();
+            long start = System.Diagnostics.Stopwatch.GetTimestamp();
+            var result = path.Advance(size,size,maxCuts:0);
+            double ms = System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+            process.Refresh();
+            long peak = process.PeakWorkingSet64;
+            long live = step == 12 ? GC.GetTotalMemory(true)-baseline : 0;
+            int count = 0;
+            foreach (var state in mesh.States) if (state.Plastic.Trace > 0) count++;
+            log.WriteLine(FormattableString.Invariant(
+                $"{step},{result.Status},{mesh.Displacements[0]},{mesh.Factor},{path.Factorizations},{mesh.Assemblies},{ms},{peak},{live},{path.MaxBackwardError},{count}"));
+            if (result.Status != NewtonStatus.Converged) break;
+            if (!dump) continue;
+            int k = 0;
+            foreach (var sample in path.Samples!.Where(s => s.Kind == EquilibriumPath.SystemKind.Correction))
+            {
+                using var writer = new BinaryWriter(File.Create(Path.Combine(dir,$"{config}-{step:D2}-{k++:D2}.bin")));
+                WriteSystem(writer,path.SampleMatrix(sample),sample);
+            }
+        }
+        GC.KeepAlive(path);
+    }
+
+    private static void WriteSystem(BinaryWriter dump, CscMatrix a, EquilibriumPath.LinearSample sample)
+    {
+        dump.Write(a.Rows);
+        dump.Write(a.Nnz);
+        foreach (int i in a.ColPtr) dump.Write(i);
+        foreach (int i in a.RowIdx) dump.Write(i);
+        foreach (double x in a.Values) dump.Write(x);
+        foreach (double x in sample.Rhs) dump.Write(x);
+        foreach (double x in sample.Solution!) dump.Write(x);
+    }
+    [Fact]
     public void SecantRetryHistory()
     {
         var law = new DruckerPrager(30000,.23,.47,.1,1).Subdivide(4);
@@ -112,13 +185,7 @@ public class PlaneMeshTests(ITestOutputHelper output)
             if (dir == null) continue;
             string name = $"ring-{n}-{arc}";
             using var dump = new BinaryWriter(File.Create(Path.Combine(dir,name+".bin")));
-            dump.Write(a.Rows);
-            dump.Write(a.Nnz);
-            foreach (int i in a.ColPtr) dump.Write(i);
-            foreach (int i in a.RowIdx) dump.Write(i);
-            foreach (double x in a.Values) dump.Write(x);
-            foreach (double x in sample.Rhs) dump.Write(x);
-            foreach (double x in sample.Solution!) dump.Write(x);
+            WriteSystem(dump,a,sample);
             var lu = new SparseLuSolver();
             var solution = new double[a.Rows];
             for (int run = -3; run < 9; run++)
