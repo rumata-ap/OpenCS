@@ -149,7 +149,8 @@ internal sealed class EquilibriumPath
 
     /// <summary>После события пройти до следующего выхода или исходной сферы.
     /// Центр — копия нормированных координат до первого шага. Требуется
-    /// монотонный рост расстояния на локальной ветви. Фиксируем одну точку.</summary>
+    /// монотонный рост расстояния на локальной ветви. Если база уже на сфере
+    /// в пределах допуска, возвращаем нулевой шаг без пробы и фиксации.</summary>
     internal PathStep ContinueToSphere(ReadOnlySpan<double> center, double radius,
         out int calls, out bool reached)
     {
@@ -163,12 +164,19 @@ internal sealed class EquilibriumPath
             return distance;
         }
         double initial = Distance(x,center);
-        if (!(initial < radius && double.IsFinite(radius+initial)))
+        if (!(initial <= radius && double.IsFinite(radius+initial)))
             throw new ArgumentOutOfRangeException(nameof(center));
         var bracket = new Crossing(radius+initial);
         double local = radius-initial;
         PathStep step = default;
         calls = 0;
+        if (local <= radius*1e-11 && acceptedForceError < 1e-10)
+        {
+            reached = true;
+            return new(NewtonStatus.Converged,0,0,0,0,acceptedForceError,local/radius,
+                double.NaN,Probes:0);
+        }
+        if (local == 0) throw new ArgumentOutOfRangeException(nameof(center));
         reached = false;
         while (calls < 64)
         {
@@ -418,9 +426,12 @@ internal sealed class EquilibriumPath
         return new(status,count,step with { AtYield = status == YieldScanStatus.Contact });
     }
 
+    private double acceptedForceError = double.NaN;
+
     private void Accept()
     {
         model.Commit();
+        acceptedForceError = forceError;
         trial.CopyTo(x, 0);
         trialU.CopyTo(u, 0);
         if (arc) residual.CopyTo(chord, 0);

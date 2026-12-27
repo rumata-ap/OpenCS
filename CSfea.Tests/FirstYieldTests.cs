@@ -359,6 +359,46 @@ public partial class EquilibriumPathTests
     }
 
     [Fact]
+    public void OriginalSphereHiddenReturn()
+    {
+        // Локальный радиус растёт, расстояние до заданного центра — нет.
+        static (double,double) Pulse(double x)
+        {
+            double z = (Math.Sqrt(2)*x-.39)/.033;
+            double q = Math.Max(0,1-z*z);
+            return (.03*q*q*q,-.18*Math.Sqrt(2)*z*q*q/.033);
+        }
+        var model = new Sensors(true,Pulse);
+        var path = new EquilibriumPath(model,[1,0],[1,1,1],[1,1],0,true);
+        Assert.True(double.Hypot(.39,.93)>1);
+        Assert.True(double.Hypot(.423,.9)<1);
+        var step = path.ContinueToSphere([0,-.9,0],1,out _,out bool reached);
+        Assert.True(step.Status == NewtonStatus.Converged && reached);
+        // Вне контракта монотонности секущая попадает в третье пересечение.
+        Assert.InRange(Math.Abs(path.U[0]-Math.Sqrt(.095)),0,2e-11);
+    }
+
+    [Fact]
+    public void OriginalSphereSmallGap()
+    {
+        var model = new Sensors(true,_ => (0,0));
+        var path = new EquilibriumPath(model,[1,0],[1,1,1],[1,1],0,true);
+        double[] center = path.Normalized.ToArray();
+        Assert.Equal(NewtonStatus.Converged,path.Advance(.5,1).Status);
+        var start = path.Normalized.ToArray();
+        var tiny = path.ContinueToSphere(center,.5+1e-12,out int calls,out bool reached);
+        Assert.True(reached && tiny.Status == NewtonStatus.Converged);
+        Assert.Equal(0,calls);
+        Assert.Equal(0,tiny.Size);
+        Assert.InRange(tiny.ConstraintError,0,1e-11);
+        Assert.Equal(start,path.Normalized.ToArray());
+        Assert.Equal(1,model.A.Commits);
+        var next = path.ContinueToSphere(center,.5001,out _,out reached);
+        Assert.True(reached && next.Status == NewtonStatus.Converged);
+        Assert.InRange(Math.Abs(path.U[0]*Math.Sqrt(2)-.5001),0,1e-14);
+    }
+
+    [Fact]
     public void ScanCloseEvents()
     {
         var pair = new Pair(400.001,0);
