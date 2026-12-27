@@ -74,7 +74,11 @@ internal sealed class EquilibriumPath
     internal sealed record LinearSample(SystemKind Kind, int Iteration, double Size,
         double ForceError, double ConstraintError, double[] Point, double[] Values,
         double[] Rhs, double[]? Solution = null, double Eta = double.NaN);
-    internal List<LinearSample>? Samples { get; init; }
+    internal List<LinearSample>? Samples { get; set; }
+
+    /// <summary>Независимая копия системы для численной проверки сохранённой поправки.</summary>
+    internal CscMatrix SampleMatrix(LinearSample sample) =>
+        new(n+1,n+1,(int[])border.ColPtr.Clone(),(int[])border.RowIdx.Clone(),(double[])sample.Values.Clone());
 
     /// <summary>Масштабы координат включают λ последним. Масштабы сил задаются построчно.</summary>
     public EquilibriumPath(IPathModel model, double[] referenceLoad, double[] coordinateUnits,

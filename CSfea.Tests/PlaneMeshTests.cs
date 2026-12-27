@@ -87,6 +87,53 @@ public class PlaneMeshTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void RingCorrections()
+    {
+        var dir = Environment.GetEnvironmentVariable("CSFEA_STUDY");
+        using var log = dir == null ? null : File.CreateText(Path.Combine(dir,"corrections.csv"));
+        log?.WriteLine("name,run,dim,nnz,factors,ms,eta");
+        var law = new DruckerPrager(30000,.23,.47,.1,1).Subdivide(4);
+        foreach (int n in dir == null ? new[] {4} : new[] {4,8,16})
+        foreach (bool arc in new[] {false,true})
+        {
+            var mesh = RingWith(law,n,2*n);
+            var path = mesh.CreatePath(0,arc,arc ? .01*n : .004,.55,10);
+            double size = arc ? .1 : .08;
+            for (int step = 1; step <= 11; step++)
+            {
+                if (step == 11) path.Samples = new();
+                var result = path.Advance(size,size,maxCuts:0);
+                Assert.True(result.Status == NewtonStatus.Converged,result.ToString());
+            }
+            Assert.True(mesh.States[0].Plastic.Trace > 0);
+            var sample = path.Samples!.First(s => s.Kind == EquilibriumPath.SystemKind.Correction);
+            var a = path.SampleMatrix(sample);
+            Assert.InRange(a.BackwardError(sample.Rhs,sample.Solution!,new double[a.Rows],new double[a.Rows]),0,1e-10);
+            if (dir == null) continue;
+            string name = $"ring-{n}-{arc}";
+            using var dump = new BinaryWriter(File.Create(Path.Combine(dir,name+".bin")));
+            dump.Write(a.Rows);
+            dump.Write(a.Nnz);
+            foreach (int i in a.ColPtr) dump.Write(i);
+            foreach (int i in a.RowIdx) dump.Write(i);
+            foreach (double x in a.Values) dump.Write(x);
+            foreach (double x in sample.Rhs) dump.Write(x);
+            foreach (double x in sample.Solution!) dump.Write(x);
+            var lu = new SparseLuSolver();
+            var solution = new double[a.Rows];
+            for (int run = -3; run < 9; run++)
+            {
+                long start = System.Diagnostics.Stopwatch.GetTimestamp();
+                lu.Factorize(a);
+                lu.SolveInto(sample.Rhs,solution);
+                double ms = System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+                if (run >= 0) log!.WriteLine(FormattableString.Invariant(
+                    $"{name},{run},{a.Rows},{a.Nnz},{lu.FactorEntries},{ms},{sample.Eta}"));
+            }
+        }
+    }
+
+    [Fact]
     public void PathSupportsAndUnits()
     {
         // Единичный квадрат с единственным свободным ux второго узла.
