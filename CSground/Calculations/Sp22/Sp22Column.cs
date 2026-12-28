@@ -52,6 +52,10 @@ public sealed record Sp22Options(int Method = 1, bool TabulatedStrength = false,
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public double? BackfillKpa { get; init; }
 
+    /// <summary>Шаг дискретизации в плане, м. Включает автоматический режим вместо ручного q.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public double? BackfillStep { get; init; }
+
     /// <summary>Сплошная равномерная нагрузка по п. 5.6.39, кПа.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public double? UniformKpa { get; init; }
@@ -86,7 +90,7 @@ public sealed record Resistance(double R, double P, double Min, double Edge, dou
 /// <summary>Одна вертикаль. Отметки в м, напряжения и модули в кПа. УГВ задаёт гидростатическое приближение.</summary>
 public sealed class Sp22Column(VirtualBorehole bore, double fl, double dl, double nl, Sp22Options options)
 {
-    const double Water = 9.81;
+    internal const double Water = 9.81;
     VirtualLayer Layer(double elevation) => bore.Layers.FirstOrDefault(l => l.AbsTop + 1e-7 >= elevation && l.AbsBot + 1e-8 < elevation)
         ?? throw new GroundInputException("GroundCalcDepth");
 

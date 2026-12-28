@@ -380,6 +380,59 @@ public class GroundPasternakTests
         Assert.Equal(report.Layers, GroundCalculationService.Probe(b, b, 1, new(0, 0)).Rows);
     }
 
+    [Theory]
+    [InlineData(.3)]
+    [InlineData(2)]
+    public void AutomaticBackfill_SlopingSurveyAndContactCut(double step)
+    {
+        var f = Square();
+        var b = MakeBundle([f], new() { [1] = [] });
+        CSground.Geometry.Point2d[] ring = [new(-2,-2), new(2,-2), new(2,2), new(-2,2)];
+        var variant = new GeologyVariant(Guid.NewGuid(), "A", [
+            new(GroundWorkKind.Excavation, Outline: ring, Bottom: -1),
+            new(GroundWorkKind.Backfill, Outline: ring, MaterialId: 1)]);
+        var slope = CSground.Geometry.FanTriangulator.Triangulate(ring, [1,3,3,1]);
+        var design = new DesignGeology(variant, b.Iges, [], b.PlanningByStructure, [f], new(null, slope));
+        var plan = design.Schedule(f, b.Columns(null), [ShallowCalculation.UnloadingRectangle(f, 1)], step);
+        Assert.Equal(24, plan.Volume, 8);
+        Assert.Equal(432, plan.Force, 8);
+        Assert.All(plan.Cells, c => Assert.Equal(18*(2+c.Center.X/2), c.Pressure, 8));
+        b.Iges[0].RoII = null;
+        design = new DesignGeology(variant, b.Iges, [], b.PlanningByStructure, [f], new(null, slope));
+        var error = Assert.Throws<GroundInputException>(() =>
+            design.Schedule(f, b.Columns(null), [ShallowCalculation.UnloadingRectangle(f, 1)], step));
+        Assert.Equal("GeoWeight", error.Message);
+        Assert.NotNull(error.ContactError);
+    }
+
+    [Fact]
+    public void AutomaticBackfill_IntegratesActualStagesAndWaterOnce()
+    {
+        var b = MakeBundle([Square()], new() { [1] = [new() { N = 900, InFoot = true }] });
+        b.Bores[0].Wl = 1.5;
+        b.Iges.Add(new() { Id = 2, RoII = 20 });
+        var id = Guid.NewGuid();
+        CSground.Geometry.Point2d[] ring = [new(-2,-2), new(2,-2), new(2,2), new(-2,2)];
+        CSground.Geometry.Point2d[] right = [new(0,-2), new(2,-2), new(2,2), new(0,2)];
+        b.Variants.Add(new(id, "A", [new(GroundWorkKind.Excavation, Outline: ring, Bottom: 0),
+            new(GroundWorkKind.Fill, Outline: ring, Top: .25, MaterialId: 1, Margin: 0),
+            new(GroundWorkKind.Backfill, Outline: ring, Top: 1, MaterialId: 1),
+            new(GroundWorkKind.Backfill, Outline: right, Top: 2, MaterialId: 2),
+            new(GroundWorkKind.Backfill, Outline: right, Top: 2, MaterialId: 2)]));
+        var opts = new Sp22Options(Grid: 3, PitMargin: 1) { VariantId = id, BackfillStep = .6 };
+        var plan = GroundCalculationService.PreviewBackfill(b, 1, opts);
+        double q = .75 * (18 - 9.81), second = 20 - .5 * 9.81;
+        Assert.Equal(12, plan.Area, 8);
+        Assert.Equal(15, plan.Volume, 8);
+        Assert.Equal(12*q + 6*second, plan.Force, 8);
+        Assert.All(plan.Cells, c => Assert.Equal(c.Center.X > 0 ? 2 : 1, c.Layers.Length));
+        var outside = GroundCalculationService.PreviewBackfill(b, 1, opts with { PitMargin = .5 });
+        Assert.Equal(7, outside.OutsideArea, 8);
+        foreach (var bad in new[] { opts with { BackfillKpa = 0 }, opts with { UniformKpa = 10 } })
+            Assert.Equal("GeoDuplicate", Assert.Throws<GroundInputException>(() =>
+                GroundCalculationService.Calculate(b, 1, GroundCalcKind.Sp22Settlement, bad)).Message);
+    }
+
     [Fact]
     public void DesignVariant_SideWeightAndBackfillAreIndependent()
     {
@@ -396,8 +449,18 @@ public class GroundPasternakTests
         Assert.Equal(17, r.GammaAbove);
         Assert.Equal(18, r.GammaBelow);
         Assert.Equal(225, r.P);
+        var auto = options with { BackfillStep = .7 };
+        var (snapshot, computed) = GroundCalculationService.Calculate(b, 1, GroundCalcKind.SubgradeField, auto);
+        snapshot.Id = 2;
+        b.CalcResults.Add(snapshot);
+        Assert.Equal(computed.Layers, GroundCalculationService.Probe(b, b, 2, new(0,0)).Rows);
+        Assert.Equal("GeoOutsideAuto", Assert.Throws<GroundInputException>(() =>
+            GroundCalculationService.Calculate(b, 1, GroundCalcKind.Sp22Settlement, auto with { PitMargin = .9 })).Message);
         var fill = options with { BackfillKpa = 36 };
         var (saved, report) = GroundCalculationService.Calculate(b, 1, GroundCalcKind.SubgradeField, fill);
+        Assert.Equal(report.Smm, computed.Smm, 7);
+        Assert.Equal(report.Layers[0].SigmaP, computed.Layers[0].SigmaP, 7);
+        Assert.Equal(432, computed.Schedule!.Force, 7);
         Assert.DoesNotContain("GeoOutsidePit", report.Warnings);
         Assert.Equal(12, report.BackfillArea!.Value, 7);
         var row = report.Layers[0];

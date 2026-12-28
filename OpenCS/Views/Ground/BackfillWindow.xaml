@@ -1,0 +1,31 @@
+<Window x:Class="OpenCS.Views.Ground.BackfillWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Width="1120" Height="820" MinWidth="780" MinHeight="620" Background="White"
+        WindowStartupLocation="CenterOwner" Title="{DynamicResource GeoPlanFill}">
+    <DockPanel Margin="18">
+        <StackPanel DockPanel.Dock="Top">
+            <Button Content="{DynamicResource GeoFillCsv}" Click="Export" HorizontalAlignment="Right" Padding="12,4"/>
+            <TextBlock Name="Summary" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,6"/>
+            <TextBlock Name="Warning" Foreground="Firebrick" TextWrapping="Wrap"/>
+            <TextBlock Text="{DynamicResource GeoAutoNote}" TextWrapping="Wrap" Margin="0,4"/>
+            <TextBlock Text="{DynamicResource GeoPlanKey}" Foreground="#264664" TextWrapping="Wrap" Margin="0,4"/>
+        </StackPanel>
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="3*" MinHeight="100"/>
+                <RowDefinition Height="6"/>
+                <RowDefinition Height="2*" MinHeight="100"/>
+            </Grid.RowDefinitions>
+            <Border Background="#F4F7FA" Padding="8">
+                <Viewbox>
+                    <Canvas Name="Map" Background="Transparent" Width="1000" Height="420"/>
+                </Viewbox>
+            </Border>
+            <GridSplitter Grid.Row="1" HorizontalAlignment="Stretch" Background="#CED9E1"/>
+            <DataGrid Grid.Row="2" Name="Rows" IsReadOnly="True" AutoGenerateColumns="False"
+                      SelectionMode="Single" SelectionChanged="Selected" FrozenColumnCount="1"
+                      CanUserReorderColumns="False" HeadersVisibility="Column" AlternatingRowBackground="#F4F7FA"/>
+        </Grid>
+    </DockPanel>
+</Window>

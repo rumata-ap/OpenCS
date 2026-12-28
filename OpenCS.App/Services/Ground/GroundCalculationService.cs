@@ -83,11 +83,30 @@ public static class GroundCalculationService
         }
         return JsonSerializer.Serialize(new
         {
-            Version = options.VariantId == null ? 6 : 9,
+            Version = options.VariantId == null ? 6 : 10,
             options,
             Hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(data))
         });
     }
+
+    /// <summary>Предварительная ведомость не требует нагрузок сооружения и не сохраняет результат.</summary>
+    public static BackfillSchedule PreviewBackfill(GroundSiteBundle b, int target, Sp22Options options)
+    {
+        var f = b.AllFoundations.SingleOrDefault(x => x.Id == target)
+            ?? throw new GroundInputException("GroundErrFoundationNotFound");
+        var variant = b.Variants.SingleOrDefault(v => v.Id == options.VariantId)
+            ?? throw new GroundInputException("GeoMissing");
+        if (options.BackfillStep is not double step || !variant.Works.Any(w => w.Kind == GroundWorkKind.Backfill))
+            throw new GroundInputException("GeoLoadInvalid");
+        var floors = Floors(b, f, options) ?? [ShallowCalculation.UnloadingRectangle(f, options.PitMargin)];
+        var (bores, settings) = b.Geology();
+        if (bores.Count == 0 || bores.Any(m => m.Layers.Count == 0)) throw new GroundInputException("GroundCalcDepth");
+        return b.Design(variant).Schedule(f, settings.Prepare(bores), floors, step);
+    }
+
+    public static string BackfillSummary(BackfillSchedule plan) =>
+        string.Format(Loc.S("GeoAutoResult"), plan.Contact, plan.Step, plan.Area, plan.Volume, plan.Force,
+            plan.Cells.Select(c => c.Pressure).DefaultIfEmpty().Max(), plan.OutsideArea);
 
     static Point2d[][]? Backfill(GroundSiteBundle b, Sp22Options options)
     {
@@ -103,6 +122,9 @@ public static class GroundCalculationService
         if (options.SideGamma is double gamma && (kind != GroundCalcKind.Sp22RP || options.VariantId == null ||
                 !(gamma > 0 && double.IsFinite(gamma))))
             throw new GroundInputException("GeoOverburden");
+        if (options.BackfillStep.HasValue && (!stress || options.VariantId == null ||
+            options.BackfillKpa.HasValue || options.UniformKpa is not (null or 0)))
+            throw new GroundInputException("GeoDuplicate");
         bool omitBackfill = kind == GroundCalcKind.Pasternak && options.BackfillKpa == 0 && options.UniformKpa == null;
         if ((options.BackfillKpa.HasValue || options.UniformKpa.HasValue) && ((!stress && !omitBackfill) || options.VariantId == null))
             throw new GroundInputException("GeoLoadInvalid");
@@ -112,7 +134,7 @@ public static class GroundCalculationService
         bool backfill = variant.Works.Any(w => w.Kind == GroundWorkKind.Backfill);
         if (kind == GroundCalcKind.Sp22RP && backfill && options.SideGamma == null)
             throw new GroundInputException("GeoOverburden");
-        if (stress && backfill != options.BackfillKpa.HasValue)
+        if (stress && backfill != (options.BackfillKpa.HasValue || options.BackfillStep.HasValue))
             throw new GroundInputException("GeoLoadInvalid");
         if (kind == GroundCalcKind.Pasternak && backfill != omitBackfill)
             throw new GroundInputException("GeoBackfillBed");
@@ -205,7 +227,8 @@ public static class GroundCalculationService
             field.AllPatches.Any(p => p.FoundationId != target && Math.Abs(p.BaseElevationZ - (f.Fl ?? 0)) >= 1e-5);
         if (fromLayers && (mapped.Count == 0 || mapped.Any(m => m.Layers.Count == 0))) throw new GroundInputException("GroundCalcDepth");
         var profile = fromLayers ? ShallowCalculation.Run(coupled ? GroundCalcKind.SubgradeField : kind,
-            f, st, field, b.Iges, Column, b.PlanningByStructure[st.Id], options, Floors(b,f,options), Backfill(b, options)) : null;
+            f, st, field, b.Iges, Column, b.PlanningByStructure[st.Id], options, Floors(b,f,options), Backfill(b, options),
+            options.BackfillStep.HasValue ? PreviewBackfill(b, target, options) : null) : null;
         var report = coupled ? PasternakAnalysis.Run(f, field, options, profile, Column) : profile!;
         if (options.PitIds is { Length: > 0 } ids)
             report = report with { PitNames = b.Pits.Where(p => ids.Contains(p.Id)).Select(p => p.Name).ToArray() };
@@ -291,7 +314,7 @@ public static class GroundCalculationService
             report.Options, saved.CalcKind);
         if (mapped.Count == 0 || mapped.Any(m => m.Layers.Count == 0)) throw new GroundInputException("GroundCalcDepth");
         return ShallowCalculation.Probe(f, field, interpolate,
-            current.PlanningByStructure[f.StructureId], report.Options, point, token, Floors(current,f,report.Options), Backfill(current, report.Options));
+            current.PlanningByStructure[f.StructureId], report.Options, point, token, Floors(current,f,report.Options), Backfill(current, report.Options), report.Schedule);
     }
 
     /// <summary>Выполняет совместный итерационный расчёт Пастернака для всех активных мелкозаглублённых фундаментов площадки.</summary>
@@ -610,6 +633,8 @@ public static class GroundCalculationService
         if (r.Options.VariantId.HasValue && r.AtBase is { } start)
             result += Environment.NewLine + string.Format(Loc.S("GeoStressBase"),
                 start.Fl, start.SigmaG, start.SigmaY, start.SigmaP);
+        if (r.Schedule != null)
+            result += Environment.NewLine + BackfillSummary(r.Schedule) + Environment.NewLine + Loc.S("GeoAutoNote");
         if (r.Options.BackfillKpa is double q)
             result += Environment.NewLine + (q == 0 ? Loc.S("GeoFillZero") :
                 string.Format(Loc.S("GeoFillResult"), q, r.BackfillArea, q * r.BackfillArea));

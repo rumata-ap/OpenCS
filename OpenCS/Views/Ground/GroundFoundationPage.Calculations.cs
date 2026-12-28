@@ -31,10 +31,24 @@ public partial class GroundFoundationPage
         Contact.Visibility = works?.Any(w => w.Kind == GroundWorkKind.Preparation) == true
             ? Visibility.Visible : Visibility.Collapsed;
         SideBox.Clear();
+        AutoFill.IsChecked = hasBackfill;
+        FillConfirmed.IsChecked = false;
         BackfillBox.Clear();
         UniformBox.Clear();
         UpdateSurchargePanel();
         PitHint.SetResourceReference(TextBlock.TextProperty, id == null ? "GroundPitSelect" : "GeoPitSelect");
+    }
+
+    void FillModeChanged(object sender, RoutedEventArgs e)
+    {
+        FillConfirmed.IsChecked = false;
+        UpdateSurchargePanel();
+    }
+
+    void SavedFill_Click(object sender, RoutedEventArgs e)
+    {
+        if (report?.Schedule is { } plan)
+            new BackfillWindow(plan, true) { Owner = Window.GetWindow(this) }.ShowDialog();
     }
 
     void UpdateSurchargePanel()
@@ -48,10 +62,16 @@ public partial class GroundFoundationPage
         SidePanel.Visibility = id != null && resistance ? Visibility.Visible : Visibility.Collapsed;
         SurchargePanel.Visibility = id != null && stress ? Visibility.Visible : Visibility.Collapsed;
         BackfillPanel.Visibility = fill ? Visibility.Visible : Visibility.Collapsed;
+        bool auto = fill && AutoFill.IsChecked == true;
+        PreviewFill.Visibility = FillStep.Visibility = auto ? Visibility.Visible : Visibility.Collapsed;
+        FillConfirmed.Visibility = auto && stress ? Visibility.Visible : Visibility.Collapsed;
+        BackfillBox.Visibility = auto ? Visibility.Collapsed : Visibility.Visible;
+        FillLabel.SetResourceReference(ContentControl.ContentProperty, auto ? "GeoStep" : "GeoFillLabel");
+        UniformBox.IsEnabled = !auto || !string.IsNullOrWhiteSpace(UniformBox.Text);
         VariantNote.Visibility = id == null ? Visibility.Collapsed : Visibility.Visible;
         VariantNote.SetResourceReference(TextBlock.TextProperty, resistance
             ? fill ? "GeoSideRequired" : "GeoSideHint"
-            : stress ? fill ? "GeoFillHint" : "GeoUniformHint"
+            : stress ? auto ? "GeoAutoNote" : fill ? "GeoFillHint" : "GeoUniformHint"
             : fill ? "GeoBackfillBed" : "GeoCalcNote");
     }
 
@@ -86,7 +106,7 @@ public partial class GroundFoundationPage
 
     async void Calculate_Click(object sender, RoutedEventArgs e)
     {
-        RunGroundCalc.IsEnabled = false;
+        PreviewFill.IsEnabled = RunGroundCalc.IsEnabled = false;
         FromReactions.IsEnabled = false;
         CalcMessage.Text = Loc.S("GroundCalcBusy");
         try
@@ -124,7 +144,8 @@ public partial class GroundFoundationPage
                 else if (kind is GroundCalcKind.Sp22Settlement or GroundCalcKind.SubgradeField)
                     settings = settings with
                     {
-                        BackfillKpa = BackfillPanel.Visibility == Visibility.Visible ? Additional(BackfillBox) : null,
+                        BackfillStep = hasBackfill && AutoFill.IsChecked == true ? Additional(FillStep) ?? -1 : null,
+                        BackfillKpa = hasBackfill && AutoFill.IsChecked != true ? Additional(BackfillBox) : null,
                         UniformKpa = Additional(UniformBox)
                     };
             }
@@ -132,6 +153,16 @@ public partial class GroundFoundationPage
                 CalcPits.SelectedItems.Count > 0 && PitPanel.Visibility == Visibility.Visible)
                 settings = settings with { PitMargin = 0,
                     PitIds = CalcPits.SelectedItems.Cast<ListBoxItem>().Select(i => (int)i.Tag).Order().ToArray() };
+            if (sender == PreviewFill)
+            {
+                var plan = await Task.Run(() => GroundCalculationService.PreviewBackfill(b, _foundationId, settings));
+                if (!IsLoaded) return;
+                CalcMessage.Text = GroundCalculationService.BackfillSummary(plan);
+                new BackfillWindow(plan, false) { Owner = Window.GetWindow(this) }.ShowDialog();
+                return;
+            }
+            if (settings.BackfillStep.HasValue && FillConfirmed.IsChecked != true)
+                throw new GroundInputException("GeoConfirmRequired");
             if (kind == GroundCalcKind.Pasternak)
             {
                 double? Read(TextBox box) => string.IsNullOrWhiteSpace(box.Text) ? null :
@@ -172,7 +203,7 @@ public partial class GroundFoundationPage
         }
         catch (GroundInputException ex) { CalcMessage.Text = GroundCalculationService.FormatError(ex); }
         catch (Exception ex) { CalcMessage.Text = ex.Message; }
-        finally { RunGroundCalc.IsEnabled = true; FromReactions.IsEnabled = true; }
+        finally { PreviewFill.IsEnabled = RunGroundCalc.IsEnabled = true; FromReactions.IsEnabled = true; }
     }
 
     void AnalyzeCalc_Click(object sender, RoutedEventArgs e)
@@ -183,6 +214,7 @@ public partial class GroundFoundationPage
 
     void CalcSelected(object sender, SelectionChangedEventArgs e)
     {
+        SavedFill.Visibility = Visibility.Collapsed;
         report = null;
         StressPlot.Visibility = ExpandStress.Visibility = Visibility.Collapsed;
         FromReactions.Visibility = Visibility.Collapsed;
@@ -212,6 +244,11 @@ public partial class GroundFoundationPage
             OmitBackfill.IsChecked = data.Coupled != null && data.Options.BackfillKpa == 0;
             BackfillBox.Text = data.Coupled == null ? data.Options.BackfillKpa?.ToString() ?? "" : "";
             UniformBox.Text = data.Options.UniformKpa?.ToString() ?? "";
+            AutoFill.IsChecked = data.Options.BackfillStep.HasValue;
+            FillStep.Text = (data.Options.BackfillStep ?? 1).ToString();
+            FillConfirmed.IsChecked = false;
+            SavedFill.Visibility = data.Schedule != null ? Visibility.Visible : Visibility.Collapsed;
+            UpdateSurchargePanel();
             MethodBox.SelectedIndex = data.Options.Method - 1;
             TabStrength.IsChecked = data.Options.TabulatedStrength;
             foreach (ListBoxItem item in CalcPits.Items)

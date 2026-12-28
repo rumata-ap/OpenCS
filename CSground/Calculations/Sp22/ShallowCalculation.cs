@@ -34,6 +34,7 @@ public sealed record GroundReport(Sp22Options Options, Resistance? Resistance, S
     public string[]? PitNames { get; init; }
     /// <summary>Площадь приложения дополнительного давления обратной засыпки, м².</summary>
     public double? BackfillArea { get; init; }
+    public BackfillSchedule? Schedule { get; init; }
     /// <summary>У прежних отчётов напряжения на подошве неизвестны.</summary>
     public BaseStress? AtBase { get; init; }
 }
@@ -60,23 +61,47 @@ public static class ShallowCalculation
         return ((xs * yy - ys * xy) / det, (ys * xx - xs * xy) / det);
     }
 
+    /// <summary>Тот же прямоугольник разгрузки, что и при расчёте осадки без выбранных котлованов.</summary>
+    public static Vec2d[] UnloadingRectangle(GroundFoundation f, double margin)
+    {
+        if (!(margin >= 0 && double.IsFinite(margin))) throw new GroundInputException("GroundCalcGeometry");
+        var ring = SiteLoadFieldBuilder.ResolveShallowFootprint(f, SldMesh.Read(f), out var holes);
+        if (ring.Length < 3) throw new GroundInputException("GroundCalcGeometry");
+        var shape = PolygonMoments.Compute(ring, holes);
+        double x = shape.CentroidX, y = shape.CentroidY, angle = (f.AlfaDeg ?? 0) * Math.PI / 180;
+        double cos = Math.Cos(angle), sin = Math.Sin(angle);
+        double U(Point2d p) => (p.X - x) * cos + (p.Y - y) * sin;
+        double V(Point2d p) => (p.Y - y) * cos - (p.X - x) * sin;
+        double a = ring.Max(U) - ring.Min(U), b = ring.Max(V) - ring.Min(V);
+        double width = Math.Min(a, b), length = Math.Max(a, b);
+        if (!(width > 0 && shape.Area > 0)) throw new GroundInputException("GroundCalcGeometry");
+        Point2d Global(double u, double v) => new(x + u * cos - v * sin, y + u * sin + v * cos);
+        return Rectangle(Global, a, b, margin).Select(t => new Vec2d(t.X,t.Y)).ToArray();
+    }
+
+    static Point2d[] Rectangle(Func<double,double,Point2d> global, double a, double b, double margin)
+    {
+        double pa = a / 2 + margin, pb = b / 2 + margin;
+        return [global(-pa,-pb), global(pa,-pb), global(pa,pb), global(-pa,pb)];
+    }
+
     public static GroundReport Run(GroundCalcKind kind, GroundFoundation f, GroundStructure structure,
         SiteLoadField site, IReadOnlyList<GroundIge> soils, Func<double, double, VirtualBorehole> geology,
         IReadOnlyList<GroundPlanningVertex> vertices, Sp22Options options, Vec2d[][]? floors = null,
-        Point2d[][]? backfill = null) =>
-        Evaluate(kind, f, structure, site, soils, geology, vertices, options, null, default, floors, backfill).Report!;
+        Point2d[][]? backfill = null, BackfillSchedule? schedule = null) =>
+        Evaluate(kind, f, structure, site, soils, geology, vertices, options, null, default, floors, backfill, schedule).Report!;
 
     /// <summary>Рассчитывает только заданную вертикаль без построения сетки и определения крена.</summary>
     public static GroundVertical Probe(GroundFoundation f, SiteLoadField site,
         Func<double, double, VirtualBorehole> geology, IReadOnlyList<GroundPlanningVertex> vertices,
         Sp22Options options, Point2d point, CancellationToken token = default, Vec2d[][]? floors = null,
-        Point2d[][]? backfill = null) =>
-        Evaluate(GroundCalcKind.Sp22Settlement, f, new(), site, [], geology, vertices, options, point, token, floors, backfill).Probe!;
+        Point2d[][]? backfill = null, BackfillSchedule? schedule = null) =>
+        Evaluate(GroundCalcKind.Sp22Settlement, f, new(), site, [], geology, vertices, options, point, token, floors, backfill, schedule).Probe!;
 
     static (GroundReport? Report, GroundVertical? Probe) Evaluate(GroundCalcKind kind, GroundFoundation f,
         GroundStructure structure, SiteLoadField site, IReadOnlyList<GroundIge> soils,
         Func<double, double, VirtualBorehole> geology, IReadOnlyList<GroundPlanningVertex> vertices,
-        Sp22Options options, Point2d? point, CancellationToken token, Vec2d[][]? floors, Point2d[][]? backfill)
+        Sp22Options options, Point2d? point, CancellationToken token, Vec2d[][]? floors, Point2d[][]? backfill, BackfillSchedule? schedule)
     {
         token.ThrowIfCancellationRequested();
         var field = site.Foundations.Single(t => t.FoundationId == f.Id);
@@ -185,6 +210,11 @@ public static class ShallowCalculation
             return (new(options, r, [], 0, 0, null, null, [], warnings.ToArray()), null);
         }
 
+        if (options.BackfillStep.HasValue != (schedule != null) ||
+            schedule != null && (options.BackfillKpa.HasValue || options.UniformKpa is not (null or 0)))
+            throw new GroundInputException("GeoDuplicate");
+        if (schedule?.OutsideArea > 0) throw new GroundInputException("GeoOutsideAuto");
+        if (schedule?.Area == 0) warnings.Add("GeoNoFill");
         double qFill = options.BackfillKpa ?? 0, qUniform = options.UniformKpa ?? 0;
         if (!(qFill >= 0 && qUniform >= 0 && double.IsFinite(qFill + qUniform)) ||
             qFill > 0 && backfill is not { Length: > 0 })
@@ -219,7 +249,7 @@ public static class ShallowCalculation
         var own = new BoussinesqStressField(field.Patches);
         var nearby = new BoussinesqStressField(site.AllPatches.Where(t => t.FoundationId != f.Id));
         double pa = a / 2 + options.PitMargin, pb = b / 2 + options.PitMargin;
-        Point2d[] pit = [Global(-pa, -pb), Global(pa, -pb), Global(pa, pb), Global(-pa, pb)];
+        var pit = Rectangle(Global, a, b, options.PitMargin);
         double? fillArea = null;
         if (qFill > 0 && point == null)
         {
@@ -277,6 +307,8 @@ public static class ShallowCalculation
                 if (qFill > 0 && z > 0)
                     extra += qFill * Math.Clamp(backfill!.Sum(cell =>
                         BoussinesqStressField.Integral(cell, t.X, t.Y, z)), 0, 1);
+                if (schedule != null && z > 0)
+                    extra += schedule.Stress(t, z);
                 return local + nearby.At(t.X, t.Y, fl - z) + extra;
             }
             var column = Column(t, sample: sample);
@@ -390,6 +422,6 @@ public static class ShallowCalculation
         }
         if (!rect || length / width > 10) warnings.Add(tx == null ? "GroundCalcNoTilt" : "GroundCalcFit");
         return (new(options, null, rows.ToArray(), rows.Sum(r => r.SiMm), rows[^1].Z, tx, ty, points, warnings.ToArray())
-            { AtBase=atBase, BackfillArea=fillArea, FieldCells=cells?.ToArray(), FieldBoundary=boundary, Footprint=new(ring,holes) }, null);
+            { AtBase=atBase, Schedule=schedule, BackfillArea=schedule?.Area ?? fillArea, FieldCells=cells?.ToArray(), FieldBoundary=boundary, Footprint=new(ring,holes) }, null);
     }
 }

@@ -254,6 +254,7 @@
                   <Button x:Name="RunGroundCalc" Content="{DynamicResource GroundCalcRun}" Click="Calculate_Click" Padding="10,3"/>
                   <Button x:Name="ExportCalc" Content="{DynamicResource GroundCalcExport}" Click="ExportCalc_Click" Margin="6,0" Padding="10,3" IsEnabled="False"/>
                   <Button x:Name="AnalyzeCalc" Content="{DynamicResource GrAnalyze}" Click="AnalyzeCalc_Click" Padding="10,3" IsEnabled="{Binding IsEnabled, ElementName=ExportCalc}"/>
+                  <Button x:Name="SavedFill" Content="{DynamicResource GeoSavedFill}" Click="SavedFill_Click" Visibility="Collapsed" Padding="10,3"/>
                   <Button x:Name="FromReactions" Content="{DynamicResource GroundCalcFromReactions}" Click="Calculate_Click" Visibility="Collapsed" Padding="10,3"/>
                </WrapPanel>
                <WrapPanel Margin="4">
@@ -287,12 +288,17 @@
                   </WrapPanel>
                   <WrapPanel x:Name="SurchargePanel" Visibility="Collapsed" Margin="0,4">
                      <StackPanel x:Name="BackfillPanel" Orientation="Horizontal" Margin="0,0,12,0">
-                        <Label Target="{Binding ElementName=BackfillBox}" Content="{DynamicResource GeoFillLabel}"/>
+                        <CheckBox x:Name="AutoFill" Content="{DynamicResource GeoAuto}" VerticalAlignment="Center"
+                                  Checked="FillModeChanged" Unchecked="FillModeChanged"/>
+                        <Label x:Name="FillLabel" Content="{DynamicResource GeoFillLabel}"/>
+                        <TextBox x:Name="FillStep" Width="56" Text="1" Visibility="Collapsed" VerticalContentAlignment="Center"/>
                         <TextBox x:Name="BackfillBox" Width="76" VerticalContentAlignment="Center"/>
                      </StackPanel>
+                     <Button x:Name="PreviewFill" Click="Calculate_Click" Content="{DynamicResource GeoPlanFill}" Padding="8,3"/>
                      <Label Target="{Binding ElementName=UniformBox}" Content="{DynamicResource GeoUniformLabel}"/>
                      <TextBox x:Name="UniformBox" Width="76" VerticalContentAlignment="Center"/>
                   </WrapPanel>
+                  <CheckBox x:Name="FillConfirmed" Visibility="Collapsed" Margin="0,4" Content="{DynamicResource GeoConfirmFill}"/>
                   <CheckBox x:Name="OmitBackfill" Visibility="Collapsed" Margin="0,4"
                             Content="{DynamicResource GeoOmitBackfill}"/>
                   <TextBlock x:Name="VariantNote" TextWrapping="Wrap"/>

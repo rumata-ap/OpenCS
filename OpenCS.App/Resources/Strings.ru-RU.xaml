@@ -10930,6 +10930,25 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="GeoSideColumn">γ′II по проектной колонке в центре. Проверьте соответствие грунту сбоку и срок устройства подсыпки (п. 5.6.9).</system:String>
     <system:String x:Key="GeoFillHint">Задайте единое дополнительное q = Σγh на уровне контакта по всем контурам обратной засыпки за вычетом фундаментов. Введите 0 для исключения. Сплошное q действует на любой глубине. Не дублируйте вес в двух полях или в нагрузках. План разгрузки выбирается отдельно.</system:String>
     <system:String x:Key="GeoUniformHint">Сплошное q по п. 5.6.39 действует на любой глубине. Для локальной насыпи оставьте пустым. Вес подсыпки автоматически не добавляется. План разгрузки выбирается отдельно.</system:String>
+    <system:String x:Key="GeoAuto">Засыпка по ИГЭ</system:String>
+    <system:String x:Key="GeoStep">Шаг, м</system:String>
+    <system:String x:Key="GeoPlanFill">План и ведомость засыпки</system:String>
+    <system:String x:Key="GeoSavedFill">Засыпка в сохранённом расчёте</system:String>
+    <system:String x:Key="GeoFillCsv">Сохранить ведомость CSV</system:String>
+    <system:String x:Key="GeoConfirmFill">В нагрузках сооружений вес этой засыпки не учтён</system:String>
+    <system:String x:Key="GeoConfirmRequired">Проверьте нагрузки сооружений и подтвердите, что вес засыпки не включён в них.</system:String>
+    <system:String x:Key="GeoAutoNote">СП 22, п. 5.6.38. Давление на контакте от слоёв обратной засыпки выше него вне фундаментов. В центре ячейки q = Σ(γII·h − 9,81·hвод). УГВ по скважинам, без УГВ вычет равен нулю. Проверьте γII для насыщенных участков и сходимость при уменьшении шага. Подсыпка, замена и подготовка не добавляются.</system:String>
+    <system:String x:Key="GeoAutoResult">Контакт {0:G8} м · шаг {1:G5} м · нагружено {2:G7} м² · над контактом {3:G7} м³ · ΣqA = {4:G8} кН · qmax = {5:G6} кПа · вне разгрузки {6:G6} м²</system:String>
+    <system:String x:Key="GeoGrid">Введите положительный шаг. Если ячеек больше 50 000, увеличьте шаг.</system:String>
+    <system:String x:Key="GeoWeight">Проверьте γII материала засыпки. Требуется положительное значение, под водой больше 9,81 кН/м³.</system:String>
+    <system:String x:Key="GeoDuplicate">Автоматическая засыпка доступна для осадки и поля. Очистите ручное и сплошное давление, чтобы исключить повторный учёт.</system:String>
+    <system:String x:Key="GeoOutsideAuto">Расчёт остановлен. Нагруженная засыпка выходит за план разгрузки. Проверьте на плане красные ячейки, выбор котлованов и отступ.</system:String>
+    <system:String x:Key="GeoNoFill">Выше контакта вне фундаментов нет нагруженных ячеек. Проверьте стадии и отметки.</system:String>
+    <system:String x:Key="GeoPlanKey">Пунктир — разгрузка, тёмный контур — фундамент. Чем темнее бирюзовый, тем больше q. Серый — q = 0, красный — нагрузка вне разгрузки. Выберите ячейку или строку. Площадь и q ячейки повторяются для слоёв, суммируйте V и N.</system:String>
+    <system:String x:Key="GeoCellHint">№ {0} · h = {1:G5} м · q = {2:G6} кПа · A = {3:G6} м²</system:String>
+    <system:String x:Key="GeoInPit">Внутри</system:String>
+    <system:String x:Key="GeoOutPit">Снаружи</system:String>
+    <system:String x:Key="GeoFillHeaders">Ячейка|q, кПа|A, м²|X, м|Y, м|Работа №|ID ИГЭ|Материал|Низ, м|Верх, м|Контакт, м|h учт., м|УГВ, м|hвод, м|γII, кН/м³|Δq, кПа|V слоя, м³|N слоя, кН|Разгрузка</system:String>
     <system:String x:Key="GeoLoadInvalid">Укажите неотрицательные давления. Для обратной засыпки требуется площадь вне фундаментов или явный 0 для исключения.</system:String>
     <system:String x:Key="GeoBackfillBed">Для варианта с обратной засыпкой используйте осадку или поле постели. Совместное решение Пастернака не учитывает её давление.</system:String>
     <system:String x:Key="GeoStressNote">Исходное напряжение от NL, разгрузка от меньшей из NL и DL до контакта по природной геологии. Разгрузка ниже контакта и автоматическое добавление веса подсыпки исключены.</system:String>

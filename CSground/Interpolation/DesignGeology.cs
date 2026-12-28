@@ -97,7 +97,9 @@ public sealed partial class DesignGeology
         }
     }
 
-    public DesignColumn Evaluate(VirtualBorehole source)
+    public DesignColumn Evaluate(VirtualBorehole source) => Evaluate(source, null);
+
+    DesignColumn Evaluate(VirtualBorehole source, Action<int, VirtualLayer>? placed)
     {
         var p = new Vec2d(source.X, source.Y);
         double bottom = source.ZTop;
@@ -160,6 +162,8 @@ public sealed partial class DesignGeology
             var m = area.Material!;
             added.Add(new() { IgeId = m.IgeId, Name = m.Name, Color = m.Color, Props = m.Props,
                 AbsTop = top, AbsBot = level, DepthFrom = 0, DepthTo = top-level });
+            if (area.Work.Kind == GroundWorkKind.Backfill)
+                placed?.Invoke(areas.IndexOf(area) + 1, added[^1]);
             level = top;
         }
         if (replacement != null) Place(replacement);
