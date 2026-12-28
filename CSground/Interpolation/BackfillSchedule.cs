@@ -95,7 +95,8 @@ public sealed partial class DesignGeology
                 Evaluate(bore, (stage, layer) =>
                 {
                     double bottom = Math.Max(contact, layer.AbsBot);
-                    double h = Math.Max(0, layer.AbsTop - bottom);
+                    double h = layer.AbsTop - bottom;
+                    if (h <= 0) return;
                     double wet = bore.Wl is double wl ? Math.Max(0, Math.Min(wl, layer.AbsTop) - bottom) : 0;
                     if (!layer.Props.TryGetValue("RoII", out double gamma) ||
                         !(gamma > (wet > 0 ? Sp22Column.Water : 0) && double.IsFinite(gamma + wet)))

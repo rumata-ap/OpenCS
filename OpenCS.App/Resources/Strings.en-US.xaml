@@ -10937,7 +10937,7 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="GeoFillCsv">Save schedule as CSV</system:String>
     <system:String x:Key="GeoConfirmFill">Structure loads exclude this backfill</system:String>
     <system:String x:Key="GeoConfirmRequired">Check the structure loads and confirm they exclude the backfill weight.</system:String>
-    <system:String x:Key="GeoAutoNote">SP 22 §5.6.38. Contact pressure from backfill above contact outside foundations. At each cell centroid q = Σ(γII·h − 9.81·hwet). Water levels from bores, no deduction without water data. Check γII for saturated zones and convergence with finer steps. Fill, replacement and bedding weights excluded.</system:String>
+    <system:String x:Key="GeoAutoNote">SP 22 §5.6.38. Backfill outside footings adds to σzp. The model transfers weight above contact to that plane and assumes unchanged groundwater levels. At each cell centroid q = Σ(γII·h − 9.81·hwet). No deduction without water data. Check γII for saturated zones and convergence with finer steps. Fill, replacement and bedding weights excluded.</system:String>
     <system:String x:Key="GeoAutoResult">Contact {0:G8} m · step {1:G5} m · loaded {2:G7} m² · above contact {3:G7} m³ · ΣqA = {4:G8} kN · peak {5:G6} kPa · outside unloading {6:G6} m²</system:String>
     <system:String x:Key="GeoGrid">Enter a positive step. Increase it if the mesh exceeds 50,000 cells.</system:String>
     <system:String x:Key="GeoWeight">Check backfill γII. It must be positive and exceed 9.81 kN/m³ below water.</system:String>

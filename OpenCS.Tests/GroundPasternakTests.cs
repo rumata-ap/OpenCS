@@ -406,6 +406,70 @@ public class GroundPasternakTests
     }
 
     [Fact]
+    public void AutomaticBackfill_VariableSurfaceCrossingContactConverges()
+    {
+        var f = Square();
+        var b = MakeBundle([f], new() { [1] = [] });
+        CSground.Geometry.Point2d[] ring = [new(-2,-2), new(2,-2), new(2,2), new(-2,2)];
+        var variant = new GeologyVariant(Guid.NewGuid(), "A", [
+            new(GroundWorkKind.Excavation, Outline: ring, Bottom: -2),
+            new(GroundWorkKind.Backfill, Outline: ring, MaterialId: 1)]);
+        var mesh = CSground.Geometry.FanTriangulator.Triangulate(ring, ring.Select(p => p.X + 1d/3).ToArray());
+        var design = new DesignGeology(variant, b.Iges, [], b.PlanningByStructure, [f], new(null, mesh));
+        // Интеграл max(0, x + 1/3) по квадрату за вычетом подошвы.
+        foreach (double step in new[] { .5, .25, .125 })
+        {
+            var plan = design.Schedule(f, b.Columns(null), [ShallowCalculation.UnloadingRectangle(f, 1)], step);
+            Assert.InRange(Math.Abs(plan.Volume - 82d/9), 0, .12*step*step);
+            Assert.Equal(18*plan.Volume, plan.Force, 8);
+        }
+    }
+
+    [Fact]
+    public void AutomaticBackfill_BelowContactNeedsNoWeight()
+    {
+        var f = Square();
+        var b = MakeBundle([f], new() { [1] = [] });
+        b.Iges[0].RoII = null;
+        CSground.Geometry.Point2d[] ring = [new(-2,-2), new(2,-2), new(2,2), new(-2,2)];
+        var variant = new GeologyVariant(Guid.NewGuid(), "A", [
+            new(GroundWorkKind.Excavation, Outline: ring, Bottom: -1),
+            new(GroundWorkKind.Backfill, Outline: ring, Top: 0, MaterialId: 1)]);
+        var design = new DesignGeology(variant, b.Iges, [], b.PlanningByStructure, [f], new(null, null));
+        var plan = design.Schedule(f, b.Columns(null), [ShallowCalculation.UnloadingRectangle(f, 1)], 1);
+        Assert.Equal(0, plan.Force);
+        Assert.Equal(0, plan.Volume);
+        Assert.All(plan.Cells, c => Assert.Empty(c.Layers));
+    }
+
+    [Fact]
+    public void AutomaticBackfill_SlopedPitConvergesToIntegratedWetVolume()
+    {
+        var f = Square();
+        var b = MakeBundle([f], new() { [1] = [] });
+        b.Bores[0].Wl = 1.5;
+        foreach (var (x,y) in new[] { (-1,-1),(1,-1),(1,1),(-1,1) })
+            b.PlanningByStructure[1].Add(new() { StructureId = 1, X = x, Y = y, Z = 3 });
+        CSground.Geometry.Point2d[] ring = [new(-4,-4), new(4,-4), new(4,4), new(-4,4)];
+        var variant = new GeologyVariant(Guid.NewGuid(), "A", [
+            new(GroundWorkKind.Excavation, PitId: 1),
+            new(GroundWorkKind.Backfill, Outline: ring, Top: 3, MaterialId: 1)]);
+        var mesh = CSground.Geometry.FanTriangulator.Triangulate(ring, [3,3,3,3]);
+        var design = new DesignGeology(variant, b.Iges, [new(1,1,"A",false,0,0,1,1)],
+            b.PlanningByStructure, [f], new(mesh, null));
+        // Горизонтальное сечение на высоте z имеет площадь (2+2z)² − 4.
+        double previous = double.PositiveInfinity;
+        foreach (double step in new[] { .5, .25, .125 })
+        {
+            var plan = design.Schedule(f, b.Columns(null), [ShallowCalculation.UnloadingRectangle(f, 3)], step);
+            double error = Math.Abs(plan.Force - (18*72 - 9.81*13.5));
+            Assert.True(error < previous / 3, $"h={step}, V={plan.Volume}, N={plan.Force}");
+            previous = error;
+        }
+        Assert.InRange(previous, 0, 1);
+    }
+
+    [Fact]
     public void AutomaticBackfill_IntegratesActualStagesAndWaterOnce()
     {
         var b = MakeBundle([Square()], new() { [1] = [new() { N = 900, InFoot = true }] });

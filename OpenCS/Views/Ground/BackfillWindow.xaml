@@ -5,7 +5,7 @@
         WindowStartupLocation="CenterOwner" Title="{DynamicResource GeoPlanFill}">
     <DockPanel Margin="18">
         <StackPanel DockPanel.Dock="Top">
-            <Button Content="{DynamicResource GeoFillCsv}" Click="Export" HorizontalAlignment="Right" Padding="12,4"/>
+            <Button Name="ExportCsv" Content="{DynamicResource GeoFillCsv}" Click="Export" HorizontalAlignment="Right" Padding="12,4"/>
             <TextBlock Name="Summary" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,6"/>
             <TextBlock Name="Warning" Foreground="Firebrick" TextWrapping="Wrap"/>
             <TextBlock Text="{DynamicResource GeoAutoNote}" TextWrapping="Wrap" Margin="0,4"/>
