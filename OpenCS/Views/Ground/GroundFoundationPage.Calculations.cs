@@ -18,16 +18,41 @@ public partial class GroundFoundationPage
     GroundReport? report;
     double? stressElevation;
 
+    bool hasBackfill;
+
     void VariantChanged(object sender, SelectionChangedEventArgs e)
     {
         if (Contact == null) return;
         Contact.IsChecked = false;
         var id = (Variants.SelectedItem as ComboBoxItem)?.Tag as Guid?;
-        Contact.Visibility = id != null && _vm.GroundDb.GetGeologyVariants(_siteId)
-            .Any(v => v.Id == id && v.Works.Any(w => w.Kind == GroundWorkKind.Preparation))
+        var works = id == null ? null : _vm.GroundDb.GetGeologyVariants(_siteId).FirstOrDefault(v => v.Id == id)?.Works;
+        hasBackfill = works?.Any(w => w.Kind == GroundWorkKind.Backfill) == true;
+        OmitBackfill.IsChecked = false;
+        Contact.Visibility = works?.Any(w => w.Kind == GroundWorkKind.Preparation) == true
             ? Visibility.Visible : Visibility.Collapsed;
-        VariantNote.Text = id == null ? "" : Loc.S("GeoCalcNote");
+        SideBox.Clear();
+        BackfillBox.Clear();
+        UniformBox.Clear();
+        UpdateSurchargePanel();
         PitHint.SetResourceReference(TextBlock.TextProperty, id == null ? "GroundPitSelect" : "GeoPitSelect");
+    }
+
+    void UpdateSurchargePanel()
+    {
+        if (VariantNote == null) return;
+        var id = (Variants.SelectedItem as ComboBoxItem)?.Tag as Guid?;
+        bool fill = hasBackfill;
+        OmitBackfill.Visibility = fill && CalcKindBox.SelectedIndex == 3 ? Visibility.Visible : Visibility.Collapsed;
+        bool resistance = CalcKindBox.SelectedIndex == 0;
+        bool stress = CalcKindBox.SelectedIndex is 1 or 2;
+        SidePanel.Visibility = id != null && resistance ? Visibility.Visible : Visibility.Collapsed;
+        SurchargePanel.Visibility = id != null && stress ? Visibility.Visible : Visibility.Collapsed;
+        BackfillPanel.Visibility = fill ? Visibility.Visible : Visibility.Collapsed;
+        VariantNote.Visibility = id == null ? Visibility.Collapsed : Visibility.Visible;
+        VariantNote.SetResourceReference(TextBlock.TextProperty, resistance
+            ? fill ? "GeoSideRequired" : "GeoSideHint"
+            : stress ? fill ? "GeoFillHint" : "GeoUniformHint"
+            : fill ? "GeoBackfillBed" : "GeoCalcNote");
     }
 
     void PitSelectionChanged(object sender, SelectionChangedEventArgs e) => UpdatePitPanel();
@@ -45,6 +70,7 @@ public partial class GroundFoundationPage
         if (PasternakPanel == null) return;
         PasternakPanel.Visibility = CalcKindBox.SelectedIndex == 3 ? Visibility.Visible : Visibility.Collapsed;
         UpdatePitPanel();
+        UpdateSurchargePanel();
         MethodBox.IsEnabled = CalcKindBox.SelectedIndex == 2;
         TabStrength.IsEnabled = CalcKindBox.SelectedIndex == 0;
     }
@@ -87,6 +113,20 @@ public partial class GroundFoundationPage
             {
                 kind = GroundCalcKind.SubgradeField;
                 settings = settings with { Method = 1, ReactionsFrom = saved.Id };
+            }
+            double? Additional(TextBox box) => string.IsNullOrWhiteSpace(box.Text) ? null : ParseOpt(box.Text) ?? -1;
+            if (settings.VariantId.HasValue)
+            {
+                if (kind == GroundCalcKind.Sp22RP)
+                    settings = settings with { SideGamma = Additional(SideBox) };
+                else if (kind == GroundCalcKind.Pasternak && hasBackfill && OmitBackfill.IsChecked == true)
+                    settings = settings with { BackfillKpa = 0 };
+                else if (kind is GroundCalcKind.Sp22Settlement or GroundCalcKind.SubgradeField)
+                    settings = settings with
+                    {
+                        BackfillKpa = BackfillPanel.Visibility == Visibility.Visible ? Additional(BackfillBox) : null,
+                        UniformKpa = Additional(UniformBox)
+                    };
             }
             if (kind is GroundCalcKind.Sp22Settlement or GroundCalcKind.SubgradeField &&
                 CalcPits.SelectedItems.Count > 0 && PitPanel.Visibility == Visibility.Visible)
@@ -168,6 +208,10 @@ public partial class GroundFoundationPage
             Variants.SelectedItem = Variants.Items.Cast<ComboBoxItem>().FirstOrDefault(i =>
                 (i.Tag as Guid?) == data.Options.VariantId);
             Contact.IsChecked = data.Options.ContactAtPreparation;
+            SideBox.Text = data.Options.SideGamma?.ToString() ?? "";
+            OmitBackfill.IsChecked = data.Coupled != null && data.Options.BackfillKpa == 0;
+            BackfillBox.Text = data.Coupled == null ? data.Options.BackfillKpa?.ToString() ?? "" : "";
+            UniformBox.Text = data.Options.UniformKpa?.ToString() ?? "";
             MethodBox.SelectedIndex = data.Options.Method - 1;
             TabStrength.IsChecked = data.Options.TabulatedStrength;
             foreach (ListBoxItem item in CalcPits.Items)

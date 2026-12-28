@@ -302,6 +302,8 @@ public static class PasternakAnalysis
             throw new GroundInputException("GroundCalcSize");
 
         var warnings = new List<string>();
+        if (options.VariantId.HasValue) warnings.Add("GeoCalcNote");
+        if (options.BackfillKpa == 0) warnings.Add("GeoFillZero");
         if (!settings.AllowLiftOff) warnings.Add("GroundCalcBilateral");
         var contour = SiteLoadFieldBuilder.ResolveShallowFootprint(f, SldMesh.Read(f), out var holes);
         if (contour.Length < 3) throw new GroundInputException("GroundCalcGeometry");

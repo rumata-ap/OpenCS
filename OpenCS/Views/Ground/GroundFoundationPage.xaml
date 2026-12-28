@@ -281,6 +281,20 @@
                   <CheckBox x:Name="Contact" Margin="0,4" Visibility="Collapsed">
                      <TextBlock Text="{DynamicResource GeoContact}" TextWrapping="Wrap"/>
                   </CheckBox>
+                  <WrapPanel x:Name="SidePanel" Visibility="Collapsed" Margin="0,4">
+                     <Label Target="{Binding ElementName=SideBox}" Content="{DynamicResource GeoSideLabel}"/>
+                     <TextBox x:Name="SideBox" Width="76" VerticalContentAlignment="Center"/>
+                  </WrapPanel>
+                  <WrapPanel x:Name="SurchargePanel" Visibility="Collapsed" Margin="0,4">
+                     <StackPanel x:Name="BackfillPanel" Orientation="Horizontal" Margin="0,0,12,0">
+                        <Label Target="{Binding ElementName=BackfillBox}" Content="{DynamicResource GeoFillLabel}"/>
+                        <TextBox x:Name="BackfillBox" Width="76" VerticalContentAlignment="Center"/>
+                     </StackPanel>
+                     <Label Target="{Binding ElementName=UniformBox}" Content="{DynamicResource GeoUniformLabel}"/>
+                     <TextBox x:Name="UniformBox" Width="76" VerticalContentAlignment="Center"/>
+                  </WrapPanel>
+                  <CheckBox x:Name="OmitBackfill" Visibility="Collapsed" Margin="0,4"
+                            Content="{DynamicResource GeoOmitBackfill}"/>
                   <TextBlock x:Name="VariantNote" TextWrapping="Wrap"/>
                </StackPanel>
                <DockPanel x:Name="PitPanel" Visibility="Collapsed" Margin="4">

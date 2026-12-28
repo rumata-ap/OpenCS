@@ -43,6 +43,18 @@ public sealed record Sp22Options(int Method = 1, bool TabulatedStrength = false,
 
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool ContactAtPreparation { get; init; }
+
+    /// <summary>Средневзвешенный удельный вес грунта сбоку для R, кН/м³, с учётом воды.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public double? SideGamma { get; init; }
+
+    /// <summary>Дополнительное давление по контурам обратной засыпки на уровне контакта, кПа.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public double? BackfillKpa { get; init; }
+
+    /// <summary>Сплошная равномерная нагрузка по п. 5.6.39, кПа.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public double? UniformKpa { get; init; }
 }
 
 /// <summary>Пустые C1, C2 — расчёт по слоям. Пустой E плиты — жёсткий штамп.</summary>
@@ -95,7 +107,7 @@ public sealed class Sp22Column(VirtualBorehole bore, double fl, double dl, doubl
             yield return new(foundation.Name, point, original.IgeId, original.Name, original.AbsTop, original.AbsBot, [property]);
         foreach (var layer in bore.Layers)
         {
-            bool above = layer.AbsTop > fl + 1e-8 && layer.AbsBot < (resistance ? dl : nl) - 1e-8;
+            bool above = !(resistance && options.SideGamma.HasValue) && layer.AbsTop > fl + 1e-8 && layer.AbsBot < (resistance ? dl : nl) - 1e-8;
             bool below = layer.AbsTop > fl - h + 1e-8 && layer.AbsBot < fl - 1e-8;
             bool failed = layer == error?.FailedLayer;
             if (failed && error?.BoundaryOnly == false && layer.AbsBot < fl - 1e-8) below = true;
@@ -161,7 +173,8 @@ public sealed class Sp22Column(VirtualBorehole bore, double fl, double dl, doubl
     {
         double depth = dl - fl, h = HalfDepth(width);
         if (depth < 0 || soil is < 1 or > 8) throw new GroundInputException("GroundCalcSoil");
-        double below = Weight(fl, fl - h) / h, above = depth > 0 ? Weight(dl, fl) / depth : below;
+        double below = Weight(fl, fl - h) / h, above = options.SideGamma ?? (depth > 0 ? Weight(dl, fl) / depth : below);
+        if (!double.IsFinite(above)) throw new GroundInputException("GeoOverburden");
         double phi = Integral(fl, fl - h, "FiII") / h, c = Integral(fl, fl - h, "CII") / h;
         if (phi > 45 || above <= 0 || below <= 0) throw new GroundInputException("GroundCalcSoil");
         double? ratio = structure.FlexType == 1 ? structure.Length / structure.Height : null;

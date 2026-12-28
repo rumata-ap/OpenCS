@@ -381,6 +381,98 @@ public class GroundPasternakTests
     }
 
     [Fact]
+    public void DesignVariant_SideWeightAndBackfillAreIndependent()
+    {
+        var f = Square();
+        f.D1 = 2;
+        var b = MakeBundle([f], new() { [1] = [new() { N = 900, InFoot = true }] });
+        var id = Guid.NewGuid();
+        CSground.Geometry.Point2d[] ring = [new(-2,-2), new(2,-2), new(2,2), new(-2,2)];
+        b.Variants.Add(new(id, "A", [new(GroundWorkKind.Excavation, Outline: ring, Bottom: 0),
+            new(GroundWorkKind.Backfill, Outline: ring, Top: 2, MaterialId: 1)]));
+        var options = new Sp22Options(Grid: 3, PitMargin: 1) { VariantId = id };
+        var side = options with { SideGamma = 17 };
+        var r = GroundCalculationService.Calculate(b, 1, GroundCalcKind.Sp22RP, side).Report.Resistance!;
+        Assert.Equal(17, r.GammaAbove);
+        Assert.Equal(18, r.GammaBelow);
+        Assert.Equal(225, r.P);
+        var fill = options with { BackfillKpa = 36 };
+        var (saved, report) = GroundCalculationService.Calculate(b, 1, GroundCalcKind.SubgradeField, fill);
+        Assert.DoesNotContain("GeoOutsidePit", report.Warnings);
+        Assert.Equal(12, report.BackfillArea!.Value, 7);
+        var row = report.Layers[0];
+        double Influence(double a) => CSground.Calculations.Subgrade.BoussinesqStressField.Integral(
+            [new(-a,-a),new(a,-a),new(a,a),new(-a,a)], 0, 0, row.Z);
+        Assert.Equal(225 * Sp22Tables.Alpha(row.Z, 1) + 36 * (Influence(2) - Influence(1)), row.SigmaP, 7);
+        Assert.Equal(54, report.AtBase!.SigmaG, 7);
+        Assert.Equal(36, report.AtBase.SigmaY, 7);
+        Assert.Equal(225, report.AtBase.SigmaP, 7);
+        saved.Id = 1;
+        b.CalcResults.Add(saved);
+        Assert.Equal(report.Layers, GroundCalculationService.Probe(b, b, 1, new(0,0)).Rows);
+    }
+
+    [Theory]
+    [InlineData(2, 36)]
+    [InlineData(3, 54)]
+    [InlineData(4, 54)]
+    public void DesignVariant_GradingSeparatesNaturalStressUnloadingAndBlanketLoad(double depth, double removed)
+    {
+        var f = Square();
+        f.D1 = depth;
+        var b = MakeBundle([f], new() { [1] = [new() { N = 900, InFoot = true }] });
+        var id = Guid.NewGuid();
+        b.Variants.Add(new(id, "A", [new(GroundWorkKind.Excavation, FoundationId: 1, Bottom: 0)]));
+        var opts = new Sp22Options { VariantId = id, UniformKpa = 12 };
+        var (saved, report) = GroundCalculationService.Calculate(b, 1, GroundCalcKind.Sp22Settlement, opts);
+        Assert.Equal(54, report.AtBase!.SigmaG, 7);
+        Assert.Equal(removed, report.AtBase.SigmaY, 7);
+        Assert.Equal(237, report.AtBase.SigmaP, 7);
+        foreach (var row in report.Layers)
+        {
+            double alpha = Sp22Tables.Alpha(row.Z, 1);
+            Assert.Equal(225 * alpha + 12, row.SigmaP, 7);
+            Assert.Equal(removed * alpha, row.SigmaY, 7);
+            Assert.Equal(54 + row.Z * 18, row.SigmaG, 7);
+        }
+        Assert.NotEqual(saved.InputSnapshotJson, GroundCalculationService.Snapshot(b, opts with { UniformKpa = null }));
+    }
+
+    [Fact]
+    public void DesignVariant_BackfillRequiresDecisionAndCountsOverlapsOnce()
+    {
+        var other = Square();
+        other.Id = 2;
+        other.X = 3;
+        var b = MakeBundle([Square(), other], new()
+        {
+            [1] = [new() { N = 900, InFoot = true }], [2] = [new() { N = 900, InFoot = true }]
+        });
+        var id = Guid.NewGuid();
+        GroundWork Zone(double left, double right) => new(GroundWorkKind.Backfill, Top: 3, MaterialId: 1,
+            Outline: [new(left,-2),new(right,-2),new(right,2),new(left,2)]);
+        b.Variants.Add(new(id, "A", [Zone(-2,3) with { Kind = GroundWorkKind.Excavation, Bottom = 0 },
+            Zone(2,5) with { Kind = GroundWorkKind.Excavation, Bottom = 0 }, Zone(-2,3), Zone(2,5)]));
+        var opts = new Sp22Options { VariantId = id };
+        GroundReport Run(double? q) => GroundCalculationService.Calculate(b, 1,
+            GroundCalcKind.Sp22Settlement, opts with { BackfillKpa = q }).Report;
+        Assert.Equal("GeoLoadInvalid", Assert.Throws<GroundInputException>(() => Run(null)).Message);
+        Assert.Equal("GeoLoadInvalid", Assert.Throws<GroundInputException>(() => Run(-1)).Message);
+        Assert.Equal("GeoOverburden", Assert.Throws<GroundInputException>(() =>
+            GroundCalculationService.Calculate(b, 1, GroundCalcKind.Sp22RP, opts)).Message);
+        var zero = Run(0);
+        var full = Run(54);
+        Assert.Contains("GeoOutsidePit", full.Warnings);
+        Assert.Equal("GeoBackfillBed", Assert.Throws<GroundInputException>(() =>
+            GroundCalculationService.Calculate(b, 1, GroundCalcKind.Pasternak, opts)).Message);
+        Assert.Equal(20, full.BackfillArea!.Value, 7);
+        Assert.Equal(zero.AtBase, full.AtBase);
+        Assert.True(full.Smm > zero.Smm);
+        Assert.Equal(zero.Layers[0].SigmaY, full.Layers[0].SigmaY);
+        Assert.True(full.Layers[0].SigmaP > zero.Layers[0].SigmaP);
+    }
+
+    [Fact]
     public void DesignVariant_ResistanceNeedsOverburdenUpToPlanningLevel()
     {
         var b = MakeBundle([Square()], new() { [1] = [new() { N = 900, InFoot = true }] });

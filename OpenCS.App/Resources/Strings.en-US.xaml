@@ -10918,5 +10918,23 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="GeoS2">Some bore logs have repeated strata. S2 combines their thicknesses between bores. Compare with S3.</system:String>
     <system:String x:Key="GeoOutside">Point outside replacement areas.</system:String>
     <system:String x:Key="GeoManual">Leave C1 and C2 blank to compute them from design strata.</system:String>
-    <system:String x:Key="GeoOverburden">Resistance calculation lacks soil between the design column and grade. Check side surcharge and elevations.</system:String>
+    <system:String x:Key="GeoOutsidePit">Backfill extends beyond the unloading area. Check pit margin or selection to avoid counting soil weight twice.</system:String>
+    <system:String x:Key="GeoStressBase">Contact {0:F3} m · σzg = {1:G5} kPa · σzy = {2:G5} kPa · σzp = {3:G5} kPa</system:String>
+    <system:String x:Key="GeoOmitBackfill">Calculate without additional backfill pressure</system:String>
+    <system:String x:Key="GeoSideLabel">Side γ′II, kN/m³</system:String>
+    <system:String x:Key="GeoFillLabel">Backfill, kPa</system:String>
+    <system:String x:Key="GeoUniformLabel">Blanket load, kPa</system:String>
+    <system:String x:Key="GeoSideRequired">Enter the depth-weighted unit weight beside the footing up to grade, allowing for groundwater. Place grading fill before full loading (§ 5.6.9).</system:String>
+    <system:String x:Key="GeoSideHint">Leave blank to use the central column up to grade. For different side soil enter the depth-weighted unit weight allowing for water (SP 22, §§ 5.6.7–10).</system:String>
+    <system:String x:Key="GeoSideManual">User-defined side γ′II. Place grading fill before full loading (§ 5.6.9).</system:String>
+    <system:String x:Key="GeoSideColumn">Central design column used for γ′II. Verify side soil and fill construction sequence (§ 5.6.9).</system:String>
+    <system:String x:Key="GeoFillHint">Enter one additional q = Σγh at contact level across all backfill outlines excluding foundations. Enter 0 to omit. Blanket q acts at every depth. Avoid duplicating weight between fields or loads. Select the unloading area separately.</system:String>
+    <system:String x:Key="GeoUniformHint">Blanket q applies at every depth (§ 5.6.39). Leave blank for local fill. Fill weight is not added automatically. Select the unloading area separately.</system:String>
+    <system:String x:Key="GeoLoadInvalid">Enter nonnegative pressures. Backfill requires area outside foundations or explicit 0 to omit.</system:String>
+    <system:String x:Key="GeoBackfillBed">Use settlement or subgrade field for backfill variants. The coupled Pasternak solution does not include backfill pressure.</system:String>
+    <system:String x:Key="GeoStressNote">Initial stress from NL. Unloading from the lower of NL and DL to contact using natural soil. Deeper unloading and automatic fill weight are excluded.</system:String>
+    <system:String x:Key="GeoFillZero">Additional backfill pressure disabled (0 kPa).</system:String>
+    <system:String x:Key="GeoFillResult">Backfill at contact excluding foundations (§ 5.6.38) · {0:G5} kPa × {1:G6} m² = {2:G6} kN.</system:String>
+    <system:String x:Key="GeoUniformResult">Blanket load (§ 5.6.39) · +{0:G5} kPa at every depth.</system:String>
+    <system:String x:Key="GeoOverburden">Enter positive side γ′II allowing for water. Required for backfill or an incomplete central column up to grade.</system:String>
 </ResourceDictionary>

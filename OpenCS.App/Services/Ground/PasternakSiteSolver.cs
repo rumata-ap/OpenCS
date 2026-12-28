@@ -714,6 +714,7 @@ public static class PasternakSiteSolver
 
             var warnings = new List<string>();
             if (options.VariantId.HasValue) warnings.Add("GeoCalcNote");
+            if (options.BackfillKpa == 0) warnings.Add("GeoFillZero");
             if (!settings.AllowLiftOff) warnings.Add("GroundCalcBilateral");
             if (!isWinklerCross && st.HasOtherLevelNeighbors) warnings.Add("GroundCalcLevel");
             if (!isWinklerCross && st.HasSameLevelNeighbors) warnings.Add("GroundCalcAdjacent");

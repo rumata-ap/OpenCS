@@ -16,7 +16,11 @@ public sealed partial class DesignGeology
 
     // Между соседними абсциссами вершин и пересечений порядок рёбер неизменен.
     // В каждой открытой трапеции набор работ постоянен, отметки поверхностей могут меняться.
-    internal static IEnumerable<Vec2d> InteriorSamples(Polygon2d plate, IEnumerable<Polygon2d> boundaries)
+    internal static IEnumerable<Vec2d> InteriorSamples(Polygon2d plate, IEnumerable<Polygon2d> boundaries) =>
+        InteriorCells(plate, boundaries).Select(cell => cell.Point);
+
+    static IEnumerable<(Vec2d Point, Edge Lower, Edge Upper, double Left, double Right)> InteriorCells(
+        Polygon2d plate, IEnumerable<Polygon2d> boundaries)
     {
         const double tol = 1e-9;
         var bounds = plate.Bounds;
@@ -54,15 +58,33 @@ public sealed partial class DesignGeology
         {
             double x = (left + right) / 2;
             if (right - left <= 2 * tol) continue;
+            double start = left;
             left = right;
-            var ys = edges.Where(e => e.A.X < x && x < e.B.X).Select(e => e.Y(x)).Order().ToArray();
+            var ys = edges.Where(e => e.A.X < x && x < e.B.X).OrderBy(e => e.Y(x)).ToArray();
             for (int i = 1; i < ys.Length; i++)
             {
-                if (ys[i] - ys[i-1] <= 2 * tol) continue;
-                var point = new Vec2d(x, (ys[i] + ys[i-1]) / 2);
-                if (plate.ContainsInterior(point)) yield return point;
+                if (ys[i].Y(x) - ys[i-1].Y(x) <= 2 * tol) continue;
+                var point = new Vec2d(x, (ys[i].Y(x) + ys[i-1].Y(x)) / 2);
+                if (plate.ContainsInterior(point)) yield return (point, ys[i-1], ys[i], start, right);
             }
         }
+    }
+
+    /// <summary>Объединение контуров обратной засыпки без пятен всех фундаментов. Отверстия сохраняются.</summary>
+    public Geometry.Point2d[][] BackfillCells()
+    {
+        var excluded = new List<Polygon2d>(foundations);
+        var cells = new List<Geometry.Point2d[]>();
+        foreach (var area in areas.Where(a => a.Work.Kind == GroundWorkKind.Backfill))
+        {
+            foreach (var (point, lo, hi, l, r) in InteriorCells(area.Boundary, excluded))
+            {
+                if (excluded.Any(p => p.ContainsInterior(point))) continue;
+                cells.Add([new(l,lo.Y(l)), new(r,lo.Y(r)), new(r,hi.Y(r)), new(l,hi.Y(l))]);
+            }
+            excluded.Add(area.Boundary);
+        }
+        return cells.ToArray();
     }
 
     /// <summary>Пятно подошвы с учётом отверстий и отметка контакта с учётом подготовки.</summary>

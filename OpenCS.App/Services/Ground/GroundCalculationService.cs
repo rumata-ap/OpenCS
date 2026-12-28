@@ -83,18 +83,39 @@ public static class GroundCalculationService
         }
         return JsonSerializer.Serialize(new
         {
-            Version = options.VariantId == null ? 6 : 8,
+            Version = options.VariantId == null ? 6 : 9,
             options,
             Hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(data))
         });
     }
 
+    static Point2d[][]? Backfill(GroundSiteBundle b, Sp22Options options)
+    {
+        if (options.BackfillKpa is not > 0) return null;
+        var variant = b.Variants.Single(v => v.Id == options.VariantId);
+        return b.Design(variant).BackfillCells();
+    }
+
     // Расчёт на контакте под подготовкой разрешён только при явном задании давления на этом уровне.
     static SiteLoadField ContactField(GroundSiteBundle b, SiteLoadField field, Sp22Options options, GroundCalcKind kind)
     {
+        bool stress = kind is GroundCalcKind.Sp22Settlement or GroundCalcKind.SubgradeField;
+        if (options.SideGamma is double gamma && (kind != GroundCalcKind.Sp22RP || options.VariantId == null ||
+                !(gamma > 0 && double.IsFinite(gamma))))
+            throw new GroundInputException("GeoOverburden");
+        bool omitBackfill = kind == GroundCalcKind.Pasternak && options.BackfillKpa == 0 && options.UniformKpa == null;
+        if ((options.BackfillKpa.HasValue || options.UniformKpa.HasValue) && ((!stress && !omitBackfill) || options.VariantId == null))
+            throw new GroundInputException("GeoLoadInvalid");
         if (options.VariantId == null && !options.ContactAtPreparation) return field;
         var variant = b.Variants.SingleOrDefault(v => v.Id == options.VariantId)
             ?? throw new GroundInputException("GeoMissing");
+        bool backfill = variant.Works.Any(w => w.Kind == GroundWorkKind.Backfill);
+        if (kind == GroundCalcKind.Sp22RP && backfill && options.SideGamma == null)
+            throw new GroundInputException("GeoOverburden");
+        if (stress && backfill != options.BackfillKpa.HasValue)
+            throw new GroundInputException("GeoLoadInvalid");
+        if (kind == GroundCalcKind.Pasternak && backfill != omitBackfill)
+            throw new GroundInputException("GeoBackfillBed");
         if (kind == GroundCalcKind.Pasternak && (options.Pasternak?.C1 != null || options.Pasternak?.C2 != null))
             throw new GroundInputException("GeoManual");
         var pads = variant.Works.Where(w => w.Kind == GroundWorkKind.Preparation).ToArray();
@@ -184,7 +205,7 @@ public static class GroundCalculationService
             field.AllPatches.Any(p => p.FoundationId != target && Math.Abs(p.BaseElevationZ - (f.Fl ?? 0)) >= 1e-5);
         if (fromLayers && (mapped.Count == 0 || mapped.Any(m => m.Layers.Count == 0))) throw new GroundInputException("GroundCalcDepth");
         var profile = fromLayers ? ShallowCalculation.Run(coupled ? GroundCalcKind.SubgradeField : kind,
-            f, st, field, b.Iges, Column, b.PlanningByStructure[st.Id], options, Floors(b,f,options)) : null;
+            f, st, field, b.Iges, Column, b.PlanningByStructure[st.Id], options, Floors(b,f,options), Backfill(b, options)) : null;
         var report = coupled ? PasternakAnalysis.Run(f, field, options, profile, Column) : profile!;
         if (options.PitIds is { Length: > 0 } ids)
             report = report with { PitNames = b.Pits.Where(p => ids.Contains(p.Id)).Select(p => p.Name).ToArray() };
@@ -270,7 +291,7 @@ public static class GroundCalculationService
             report.Options, saved.CalcKind);
         if (mapped.Count == 0 || mapped.Any(m => m.Layers.Count == 0)) throw new GroundInputException("GroundCalcDepth");
         return ShallowCalculation.Probe(f, field, interpolate,
-            current.PlanningByStructure[f.StructureId], report.Options, point, token, Floors(current,f,report.Options));
+            current.PlanningByStructure[f.StructureId], report.Options, point, token, Floors(current,f,report.Options), Backfill(current, report.Options));
     }
 
     /// <summary>Выполняет совместный итерационный расчёт Пастернака для всех активных мелкозаглублённых фундаментов площадки.</summary>
@@ -586,6 +607,14 @@ public static class GroundCalculationService
             : r.PitNames is { Length: > 0 } names
             ? string.Format(Loc.S("GroundPitSummary"), r.Smm, r.Hc, r.TiltX, r.TiltY, r.Options.EeRatio, string.Join(", ",names))
             : string.Format(Loc.S("GroundCalcSSummary"), r.Smm, r.Hc, r.TiltX, r.TiltY, r.Options.EeRatio, r.Options.PitMargin);
+        if (r.Options.VariantId.HasValue && r.AtBase is { } start)
+            result += Environment.NewLine + string.Format(Loc.S("GeoStressBase"),
+                start.Fl, start.SigmaG, start.SigmaY, start.SigmaP);
+        if (r.Options.BackfillKpa is double q)
+            result += Environment.NewLine + (q == 0 ? Loc.S("GeoFillZero") :
+                string.Format(Loc.S("GeoFillResult"), q, r.BackfillArea, q * r.BackfillArea));
+        if (r.Options.UniformKpa is double uniform)
+            result += Environment.NewLine + string.Format(Loc.S("GeoUniformResult"), uniform);
         if (r.Points.Length > 0) result += Environment.NewLine + string.Format(Loc.S("GroundCalcRange"), r.Options.Method, r.Points.Length,
             r.Points.Min(p => p.C1), r.Points.Max(p => p.C1), r.Points.Min(p => p.C2), r.Points.Max(p => p.C2));
         return string.Join(Environment.NewLine, new[] { result }.Concat(r.Warnings.Select(k => Loc.S(k))));

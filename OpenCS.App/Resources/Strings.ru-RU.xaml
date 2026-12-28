@@ -10918,5 +10918,23 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="GeoS2">В скважинах есть повторные ИГЭ. Между скважинами S2 объединяет их мощности. Сравните с S3.</system:String>
     <system:String x:Key="GeoOutside">Точка вне контуров замены.</system:String>
     <system:String x:Key="GeoManual">Для проектной геологии оставьте C1 и C2 пустыми, чтобы вычислить их по слоям.</system:String>
-    <system:String x:Key="GeoOverburden">Для расчёта R отсутствует грунт от верха проектной колонки до отметки планировки. Проверьте боковую пригрузку и отметки.</system:String>
+    <system:String x:Key="GeoOutsidePit">Часть засыпки вне плана разгрузки. Проверьте отступ или выбор котлованов, чтобы не учесть вес грунта дважды.</system:String>
+    <system:String x:Key="GeoStressBase">Контакт {0:F3} м · σzg = {1:G5} кПа · σzy = {2:G5} кПа · σzp = {3:G5} кПа</system:String>
+    <system:String x:Key="GeoOmitBackfill">Рассчитать без дополнительного давления обратной засыпки</system:String>
+    <system:String x:Key="GeoSideLabel">γ′II сбоку, кН/м³</system:String>
+    <system:String x:Key="GeoFillLabel">Обратная засыпка, кПа</system:String>
+    <system:String x:Key="GeoUniformLabel">Сплошная нагрузка, кПа</system:String>
+    <system:String x:Key="GeoSideRequired">Задайте средневзвешенный γ′II грунта сбоку между подошвой и планировкой с учётом воды. Для подсыпки обеспечьте её устройство до полной нагрузки (§ 5.6.9).</system:String>
+    <system:String x:Key="GeoSideHint">Пусто — по колонке в центре до планировки. Если грунт сбоку отличается, задайте средневзвешенный γ′II с учётом воды (СП 22, пп. 5.6.7–10).</system:String>
+    <system:String x:Key="GeoSideManual">γ′II задан инженером для грунта сбоку. Подсыпка должна быть выполнена до полной нагрузки (п. 5.6.9).</system:String>
+    <system:String x:Key="GeoSideColumn">γ′II по проектной колонке в центре. Проверьте соответствие грунту сбоку и срок устройства подсыпки (п. 5.6.9).</system:String>
+    <system:String x:Key="GeoFillHint">Задайте единое дополнительное q = Σγh на уровне контакта по всем контурам обратной засыпки за вычетом фундаментов. Введите 0 для исключения. Сплошное q действует на любой глубине. Не дублируйте вес в двух полях или в нагрузках. План разгрузки выбирается отдельно.</system:String>
+    <system:String x:Key="GeoUniformHint">Сплошное q по п. 5.6.39 действует на любой глубине. Для локальной насыпи оставьте пустым. Вес подсыпки автоматически не добавляется. План разгрузки выбирается отдельно.</system:String>
+    <system:String x:Key="GeoLoadInvalid">Укажите неотрицательные давления. Для обратной засыпки требуется площадь вне фундаментов или явный 0 для исключения.</system:String>
+    <system:String x:Key="GeoBackfillBed">Для варианта с обратной засыпкой используйте осадку или поле постели. Совместное решение Пастернака не учитывает её давление.</system:String>
+    <system:String x:Key="GeoStressNote">Исходное напряжение от NL, разгрузка от меньшей из NL и DL до контакта по природной геологии. Разгрузка ниже контакта и автоматическое добавление веса подсыпки исключены.</system:String>
+    <system:String x:Key="GeoFillZero">Дополнительное давление обратной засыпки отключено (0 кПа).</system:String>
+    <system:String x:Key="GeoFillResult">Обратная засыпка на уровне контакта (п. 5.6.38) за вычетом фундаментов · {0:G5} кПа × {1:G6} м² = {2:G6} кН.</system:String>
+    <system:String x:Key="GeoUniformResult">Сплошная нагрузка (п. 5.6.39) · +{0:G5} кПа на любой глубине.</system:String>
+    <system:String x:Key="GeoOverburden">Для R задайте положительный γ′II сбоку с учётом воды. Он обязателен при обратной засыпке или отсутствии грунта над центром до планировки.</system:String>
 </ResourceDictionary>
