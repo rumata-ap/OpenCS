@@ -10835,6 +10835,13 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="EarthLimitHint">Uncovered area is the part of the boundary missing either surface. Holes are excluded.</system:String>
     <system:String x:Key="EarthSiteHint">Uncovered area is where only one surface is confirmed.</system:String>
     <system:String x:Key="EarthGuide">Nodes show height differences (m), cells show volumes (m³). Zoom in for labels. X and Y refer to the lower left corner.</system:String>
+    <system:String x:Key="GeoContactPoint">X={0:0.######} m · Y={1:0.######} m · {2}{3}</system:String>
+    <system:String x:Key="GeoGapMm">Gap {0:0.###} mm.</system:String>
+    <system:String x:Key="GeoCheckContact">Check contact</system:String>
+    <system:String x:Key="GeoNextIssue">Next point</system:String>
+    <system:String x:Key="GeoContactSummary">{0} · contact {1:0.###} m · issues at {2} points</system:String>
+    <system:String x:Key="GeoSampleLimits">Outlines exclude slopes. Terrain, slopes and replacement to a layer are checked at sample points only.</system:String>
+    <system:String x:Key="GeoFullPlan">Full plan</system:String>
     <system:String x:Key="GeoPlan">Outlines excluding slopes · click to check a point</system:String>
     <system:String x:Key="GeoCompare">Compare at point</system:String>
     <system:String x:Key="GeoLevels">Levels, m   natural {0:F3}   ·   cut {1:F3}   ·   final soil {2:F3}</system:String>

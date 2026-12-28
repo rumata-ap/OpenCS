@@ -405,6 +405,27 @@ public class GroundPasternakTests
             GroundCalculationService.Calculate(b, 1, kind, new Sp22Options { VariantId = id })).Message);
     }
 
+    [Theory]
+    [InlineData(GroundCalcKind.Sp22Settlement)]
+    [InlineData(GroundCalcKind.Sp22RP)]
+    [InlineData(GroundCalcKind.SubgradeField)]
+    public void DesignVariant_ChecksNarrowCutBetweenGridLines(GroundCalcKind kind)
+    {
+        var b = MakeBundle([Square()], new() { [1] = [new() { N = 900, InFoot = true }] });
+        var id = Guid.NewGuid();
+        var cut = new GroundWork(GroundWorkKind.Excavation, Bottom: -.2,
+            Outline: [new(.11,.06), new(.13,.06), new(.13,.18), new(.11,.18)]);
+        var opts = new Sp22Options { VariantId = id };
+        b.Variants.Add(new(id, "A", [cut]));
+        var error = Assert.Throws<GroundInputException>(() => GroundCalculationService.Calculate(b, 1, kind, opts));
+        Assert.Equal("GeoContactGap", error.Message);
+        Assert.Equal(.12, error.ContactError!.Point.X, 7);
+        Assert.Equal(.12, error.ContactError.Point.Y, 7);
+        Assert.Equal(.2, error.ContactError.Gap!.Value, 7);
+        b.Variants[0] = new(id, "A", [cut, new(GroundWorkKind.Fill, Outline: cut.Outline, Top: 0, MaterialId: 1)]);
+        GroundCalculationService.Calculate(b, 1, kind, opts);
+    }
+
     [Fact]
     public void DesignVariant_PitBelowBaseRequiresExplicitExcavationAndFill()
     {

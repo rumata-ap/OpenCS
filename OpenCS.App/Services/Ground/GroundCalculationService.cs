@@ -14,9 +14,17 @@ namespace OpenCS.Services.Ground;
 
 public static class GroundCalculationService
 {
+    /// <summary>Координаты контрольной вертикали и причина остановки проверки.</summary>
+    public static string FormatContact(ContactIssue issue)
+    {
+        string gap = issue.Gap is double dz ? string.Format(Loc.S("GeoGapMm"), dz * 1000) + " " : "";
+        return string.Format(Loc.S("GeoContactPoint"), issue.Point.X, issue.Point.Y, gap, Loc.S(issue.Key));
+    }
+
     /// <summary>Формирует общее для интерфейса и CLI сообщение с группировкой одинаковых разрезов.</summary>
     public static string FormatError(GroundInputException error)
     {
+        if (error.ContactError is { } issue) return FormatContact(issue);
         if (error.SoilIssues.Count == 0) return Loc.S(error.Issue.MessageKey);
         string Layer(SoilInputIssue i) => string.Format(Loc.S("GroundSoilInterval"),
             string.IsNullOrWhiteSpace(i.Layer) ? $"#{i.IgeId}" : i.Layer, i.Top, i.Bottom,
@@ -75,7 +83,7 @@ public static class GroundCalculationService
         }
         return JsonSerializer.Serialize(new
         {
-            Version = options.VariantId == null ? 6 : 7,
+            Version = options.VariantId == null ? 6 : 8,
             options,
             Hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(data))
         });
@@ -149,7 +157,6 @@ public static class GroundCalculationService
         var site = b.Site;
         var (mapped, settings) = b.Geology();
         bool coupled = kind == GroundCalcKind.Pasternak;
-        var Column = b.Columns(options.VariantId, mapped, settings);
         var field = ContactField(b, ResolveLoads(b, f, kind, options), options, kind);
         string suffix = options.VariantId is Guid variantId ? " · " + b.Variants.Single(v => v.Id == variantId).Name : "";
         if (coupled)
@@ -172,6 +179,7 @@ public static class GroundCalculationService
                 }, iterReport);
             }
         }
+        var Column = b.Columns(options.VariantId, mapped, settings, [f]);
         bool fromLayers = !coupled || options.Pasternak is not { C1: not null } and not { C2: not null } ||
             field.AllPatches.Any(p => p.FoundationId != target && Math.Abs(p.BaseElevationZ - (f.Fl ?? 0)) >= 1e-5);
         if (fromLayers && (mapped.Count == 0 || mapped.Any(m => m.Layers.Count == 0))) throw new GroundInputException("GroundCalcDepth");

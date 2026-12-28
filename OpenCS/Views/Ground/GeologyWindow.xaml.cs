@@ -29,6 +29,10 @@ public partial class GeologyWindow : Window
         natural = bundle.Columns(null);
         foreach (var f in bundle.AllFoundations)
             Places.Items.Add(new ComboBoxItem { Content = $"{f.Name} · #{f.Id}", Tag = FoundationCentroid.Get(f) });
+        foreach (var f in bundle.AllFoundations.Where(f => f.Kind != GroundFoundationKind.Pile && f.Fl.HasValue))
+            ContactBase.Items.Add(new ComboBoxItem { Content = $"{f.Name} · #{f.Id}", Tag = f });
+        ContactBase.SelectedIndex = 0;
+        CheckBase.IsEnabled = ContactBase.SelectedIndex >= 0;
         foreach (var b in bundle.Bores)
             Places.Items.Add(new ComboBoxItem { Content = b.Name, Tag = new Point2d(b.X,b.Y) });
         Places.SelectedIndex = 0;
@@ -88,6 +92,7 @@ public partial class GeologyWindow : Window
 
     void RefreshList(int selected)
     {
+        ResetContact();
         Error.Text = Output.Text = "";
         Works.Items.Clear();
         Comparison.Clear();
@@ -166,6 +171,59 @@ public partial class GeologyWindow : Window
         double.TryParse(value.Trim().Replace(',','.'), NumberStyles.Float, CultureInfo.InvariantCulture, out double d)
             && double.IsFinite(d) ? d : throw new GroundInputException("GeoNumber");
 
+    CSgeometry.Polygon2d? contactPlate;
+    ContactIssue[] issues = [];
+    int issueIndex;
+
+    void ResetContact()
+    {
+        contactPlate = null;
+        issues = [];
+        issueIndex = -1;
+        ContactSummary.Text = ContactMessage.Text = "";
+        NextIssue.Visibility = FullPlan.Visibility = Visibility.Collapsed;
+        PlanHint.SetResourceReference(TextBlock.TextProperty, "GeoPlan");
+    }
+
+    void ClearContact(object sender, RoutedEventArgs e)
+    {
+        ResetContact();
+        DrawPlan();
+    }
+
+    void CheckContact(object sender, RoutedEventArgs e)
+    {
+        ResetContact();
+        if (Index < 0 || ContactBase.SelectedItem is not ComboBoxItem { Tag: GroundFoundation f } item) return;
+        try
+        {
+            var model = bundle.Design(Current);
+            var (plate, level) = model.Contact(f);
+            issues = model.CheckContact(plate, level, natural, f.AlfaDeg ?? 0).ToArray();
+            contactPlate = plate;
+            PlanHint.SetResourceReference(TextBlock.TextProperty, "GeoSampleLimits");
+            ContactSummary.Text = string.Format(Loc.S("GeoContactSummary"), item.Content, level, issues.Length);
+            FullPlan.Visibility = Visibility.Visible;
+            if (issues.Length > 1) NextIssue.Visibility = Visibility.Visible;
+            if (issues.Length > 0) NextContact(sender, e);
+        }
+        catch (GroundInputException ex) { ContactMessage.Text = GroundCalculationService.FormatError(ex); }
+        DrawPlan();
+    }
+
+    void NextContact(object sender, RoutedEventArgs e)
+    {
+        if (issues.Length == 0) return;
+        issueIndex = (issueIndex + 1) % issues.Length;
+        var issue = issues[issueIndex];
+        ContactMessage.Text = $"{issueIndex+1}/{issues.Length} · {GroundCalculationService.FormatContact(issue)}";
+        Places.SelectedIndex = -1;
+        CoordX.Text = issue.Point.X.ToString("R");
+        CoordY.Text = issue.Point.Y.ToString("R");
+        ShowColumn();
+        DrawPlan();
+    }
+
     Func<Point, Point2d>? pick;
 
     void PlanChanged(object sender, SizeChangedEventArgs e) => DrawPlan();
@@ -174,6 +232,12 @@ public partial class GeologyWindow : Window
     void PickPoint(object sender, System.Windows.Input.MouseButtonEventArgs e)
     {
         if (pick == null) return;
+        if (e.OriginalSource is Ellipse { Tag: int index })
+        {
+            issueIndex = index - 1;
+            NextContact(sender, e);
+            return;
+        }
         var pt = pick(e.GetPosition(Plan));
         Places.SelectedIndex = -1;
         CoordX.Text = pt.X.ToString("F4");
@@ -191,7 +255,7 @@ public partial class GeologyWindow : Window
         try
         {
             var polygons = bundle.Design(Current).Boundaries.ToArray();
-            var pts = polygons.SelectMany(p => p.Outer).ToArray();
+            var pts = contactPlate?.Outer ?? polygons.SelectMany(p => p.Outer).ToArray();
             double x0 = pts.Min(p => p.X), x1 = pts.Max(p => p.X);
             double y0 = pts.Min(p => p.Y), y1 = pts.Max(p => p.Y);
             double scale = Math.Min((Plan.ActualWidth - 20)/(x1-x0), (Plan.ActualHeight - 20)/(y1-y0));
@@ -215,8 +279,24 @@ public partial class GeologyWindow : Window
                     StrokeThickness = selected ? 2 : 1, Fill = new SolidColorBrush(color) { Opacity = selected ? .22 : .08 },
                     ToolTip = $"{i+1}. {Loc.S("Geo"+Current.Works[i].Kind)}" });
             }
+            if (contactPlate != null)
+            {
+                foreach (var ring in contactPlate.AllRings())
+                    Plan.Children.Add(new Polygon { Points = new PointCollection(ring.Select(p => Map(p.X,p.Y))),
+                        Stroke = Brushes.MidnightBlue, StrokeThickness = 2, StrokeDashArray = new() { 4, 2 } });
+                for (int i = 0; i < issues.Length; i++)
+                {
+                    var issue = issues[i];
+                    var p = Map(issue.Point.X, issue.Point.Y);
+                    var circle = new Ellipse { Tag = i, Width = 16, Height = 16, Stroke = Brushes.OrangeRed,
+                        StrokeThickness = 3, Fill = Brushes.Transparent, ToolTip = GroundCalculationService.FormatContact(issue) };
+                    Canvas.SetLeft(circle, p.X-8);
+                    Canvas.SetTop(circle, p.Y-8);
+                    Plan.Children.Add(circle);
+                }
+            }
             var marker = Map(Number(CoordX.Text),Number(CoordY.Text));
-            var dot = new Ellipse { Width = 10, Height = 10, Fill = Brushes.Crimson, Stroke = Brushes.White };
+            var dot = new Ellipse { Width = 10, Height = 10, Fill = Brushes.MidnightBlue, Stroke = Brushes.White, IsHitTestVisible = false };
             Canvas.SetLeft(dot, marker.X-5);
             Canvas.SetTop(dot, marker.Y-5);
             Plan.Children.Add(dot);

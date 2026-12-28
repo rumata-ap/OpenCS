@@ -12,7 +12,7 @@ public sealed record DesignColumn(VirtualBorehole Natural, VirtualBorehole Excav
     VirtualBorehole Final, GroundWork? Preparation, double? PreparationTop, GroundWork? Replacement);
 
 /// <summary>Преобразование после интерполяции. Геометрия готовится один раз на вариант.</summary>
-public sealed class DesignGeology
+public sealed partial class DesignGeology
 {
     const double Eps = 1e-7;
     readonly List<Area> areas = [];
@@ -135,7 +135,11 @@ public sealed class DesignGeology
             else if (w.Kind != GroundWorkKind.Backfill || !foundations.Any(poly => poly.Covers(p)))
                 fills.Add(area);
         }
-        if (replacement != null && bottom < replaceBottom - Eps) throw new GroundInputException("GeoGap");
+        GroundInputException Gap(double dz) => new("GeoGap")
+        {
+            ContactError = new(p, "GeoGap", dz > 0 ? dz : null)
+        };
+        if (replacement != null && bottom < replaceBottom - Eps) throw Gap(replaceBottom!.Value - bottom);
         if (bottom < source.ZTop - Eps && !source.Layers.Any(l => l.AbsTop + Eps >= bottom && l.AbsBot < bottom - Eps))
             throw new GroundInputException("GroundCalcDepth");
         VirtualBorehole Copy(double z) => new()
@@ -160,8 +164,11 @@ public sealed class DesignGeology
         }
         if (replacement != null) Place(replacement);
         foreach (var fill in fills) Place(fill);
-        if (preparation != null && Math.Abs(level - (preparation.Fl!.Value - preparation.Work.Thickness!.Value)) > Eps)
-            throw new GroundInputException("GeoGap");
+        if (preparation != null)
+        {
+            double dz = preparation.Fl!.Value - preparation.Work.Thickness!.Value - level;
+            if (Math.Abs(dz) > Eps) throw Gap(dz);
+        }
         var final = Copy(level);
         final.Layers = added.AsEnumerable().Reverse().Concat(cut.Layers).Select(l => new VirtualLayer
         {

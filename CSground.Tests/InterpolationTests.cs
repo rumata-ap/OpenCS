@@ -7,6 +7,44 @@ namespace CSground.Tests;
 
 public class InterpolationTests
 {
+    [Fact]
+    public void ContactSamples_RespectHolesAndCrossingEdges()
+    {
+        var plate = new CSgeometry.Polygon2d([new(0,0),new(4,0),new(4,4),new(0,4)],
+            [[new(2,2),new(3,2),new(3,3),new(2,3)]], true);
+        var lower = new CSgeometry.Polygon2d([new(0,0),new(4,0),new(4,4)]);
+        var upper = new CSgeometry.Polygon2d([new(0,2),new(4,-2),new(4,4),new(0,4)]);
+        var points = DesignGeology.InteriorSamples(plate, [lower,upper]).ToArray();
+        Assert.All(points, p => Assert.True(plate.ContainsInterior(p)));
+        Assert.Contains(points, p => !lower.Covers(p) && !upper.Covers(p));
+        Assert.Contains(points, p => lower.ContainsInterior(p) && upper.ContainsInterior(p));
+    }
+
+    [Fact]
+    public void Contact_PartialFillLeavesNarrowGapBelowPreparation()
+    {
+        var f = new GroundFoundation { Id=1, B=2, L=2, X=0, Y=0, Fl=9.1 };
+        GroundWork[] works = [
+            new(GroundWorkKind.Preparation, FoundationId:1, Thickness:.1, Grade:"B7.5"),
+            new(GroundWorkKind.Excavation, FoundationId:1, Bottom:8.6),
+            new(GroundWorkKind.Fill, MaterialId:1, Top:9,
+                Outline:[new(-1,-1),new(.11,-1),new(.11,1),new(-1,1)]),
+            new(GroundWorkKind.Fill, MaterialId:1, Top:9,
+                Outline:[new(.13,-1),new(1,-1),new(1,1),new(.13,1)])];
+        var model = new DesignGeology(new(Guid.NewGuid(),"A",works), [new() { Id=1 }], [], new Dictionary<int,List<GroundPlanningVertex>>(), [f], new(null,null));
+        var (plate, level) = model.Contact(f);
+        Assert.Equal(9, level, 8);
+        var issue = Assert.Single(model.CheckContact(plate, level, (x,y) =>
+        {
+            var source = Original(x);
+            source.Y = y;
+            return source;
+        }));
+        Assert.Equal("GeoGap", issue.Key);
+        Assert.Equal(.12, issue.Point.X, 8);
+        Assert.Equal(.4, issue.Gap!.Value, 8);
+    }
+
     static readonly Point2d[] Boundary = [new(-1,-1),new(1,-1),new(1,1),new(-1,1)];
 
     static DesignGeology Design(params GroundWork[] operations) =>

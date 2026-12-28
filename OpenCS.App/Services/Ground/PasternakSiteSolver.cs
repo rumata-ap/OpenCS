@@ -280,11 +280,12 @@ public static class PasternakSiteSolver
         if (needGeology && (mapped.Count == 0 || mapped.Any(m => m.Layers.Count == 0)))
             throw new GroundInputException("GroundCalcDepth");
 
-        var Geology = b.Columns(options.VariantId, mapped, interpolation);
 
         var structuresById = b.Structures.ToDictionary(s => s.Id);
         var foundationsById = b.AllFoundations.ToDictionary(f => f.Id);
 
+        var Geology = b.Columns(options.VariantId, mapped, interpolation,
+            selectedFields.Select(ff => foundationsById[ff.FoundationId]));
         var participants = new List<ParticipantState>(selectedFields.Count);
         foreach (var ff in selectedFields)
         {

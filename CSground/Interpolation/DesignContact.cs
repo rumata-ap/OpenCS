@@ -1,0 +1,119 @@
+using CSgeometry;
+using CSground.Calculations.Sp22;
+using CSground.Domain;
+
+namespace CSground.Interpolation;
+
+/// <summary>Проблемная вертикаль внутри пятна контакта. Код соответствует диагностике расчёта.</summary>
+public sealed record ContactIssue(Vec2d Point, string Key, double? Gap);
+
+public sealed partial class DesignGeology
+{
+    readonly record struct Edge(Vec2d A, Vec2d B)
+    {
+        public double Y(double x) => A.Y + (B.Y - A.Y) * ((x - A.X) / (B.X - A.X));
+    }
+
+    // Между соседними абсциссами вершин и пересечений порядок рёбер неизменен.
+    // В каждой открытой трапеции набор работ постоянен, отметки поверхностей могут меняться.
+    internal static IEnumerable<Vec2d> InteriorSamples(Polygon2d plate, IEnumerable<Polygon2d> boundaries)
+    {
+        const double tol = 1e-9;
+        var bounds = plate.Bounds;
+        var xs = new SortedSet<double> { bounds.MinX, bounds.MaxX };
+        var edges = new List<Edge>();
+        foreach (var polygon in boundaries.Prepend(plate))
+        {
+            if (!bounds.Intersects(polygon.Bounds)) continue;
+            foreach (var ring in polygon.AllRings())
+            for (int i = 0; i < ring.Length; i++)
+            {
+                var a = ring[i];
+                var b = ring[(i + 1) % ring.Length];
+                if (a.X > b.X) (a,b) = (b,a);
+                if (b.X < bounds.MinX || a.X > bounds.MaxX ||
+                    Math.Max(a.Y,b.Y) < bounds.MinY || Math.Min(a.Y,b.Y) > bounds.MaxY) continue;
+                if (a.X >= bounds.MinX) xs.Add(a.X);
+                if (b.X <= bounds.MaxX) xs.Add(b.X);
+                if (b.X - a.X > tol) edges.Add(new(a,b));
+            }
+        }
+        edges.Sort((a,b) => a.A.X.CompareTo(b.A.X));
+        for (int i = 0; i < edges.Count; i++)
+        {
+            var e = edges[i];
+            for (int j = i + 1; j < edges.Count && edges[j].A.X < e.B.X; j++)
+            {
+                var f = edges[j];
+                if (Predicates2d.TrySegmentProperIntersection(e.A, e.B, f.A, f.B, out _, out _, out var p)
+                    && bounds.Contains(p)) xs.Add(p.X);
+            }
+        }
+        double left = bounds.MinX;
+        foreach (double right in xs)
+        {
+            double x = (left + right) / 2;
+            if (right - left <= 2 * tol) continue;
+            left = right;
+            var ys = edges.Where(e => e.A.X < x && x < e.B.X).Select(e => e.Y(x)).Order().ToArray();
+            for (int i = 1; i < ys.Length; i++)
+            {
+                if (ys[i] - ys[i-1] <= 2 * tol) continue;
+                var point = new Vec2d(x, (ys[i] + ys[i-1]) / 2);
+                if (plate.ContainsInterior(point)) yield return point;
+            }
+        }
+    }
+
+    /// <summary>Пятно подошвы с учётом отверстий и отметка контакта с учётом подготовки.</summary>
+    public (Polygon2d Plate, double Level) Contact(GroundFoundation foundation)
+    {
+        var plate = Footprint(foundation);
+        if (foundation.Fl is not double fl || plate.IsEmpty || !plate.IsValid())
+            throw new GroundInputException("GroundCalcGeometry");
+        var pad = areas.FirstOrDefault(a => a.Work.Kind == GroundWorkKind.Preparation &&
+            a.Work.FoundationId == foundation.Id);
+        return (plate, fl - (pad?.Work.Thickness ?? 0));
+    }
+
+    // Дополняем проверку областей точками на границе и сеткой в осях фундамента.
+    internal static IEnumerable<Vec2d> Controls(Polygon2d plate, double angle)
+    {
+        foreach (var ring in plate.AllRings())
+        for (int i = 0; i < ring.Length; i++)
+        {
+            yield return ring[i];
+            yield return (ring[i] + ring[(i+1) % ring.Length]) * .5;
+        }
+        var origin = plate.Outer[0];
+        var u = new Vec2d(Math.Cos(angle), Math.Sin(angle));
+        var v = new Vec2d(-u.Y, u.X);
+        var bounds = Bounds2d.FromPoints(plate.Outer.Select(p => new Vec2d((p-origin).Dot(u), (p-origin).Dot(v))).ToArray());
+        for (int i = 1; i < 8; i++)
+        for (int j = 1; j < 8; j++)
+        {
+            var p = origin + u * (bounds.MinX + bounds.Width*i/8) + v * (bounds.MinY + bounds.Height*j/8);
+            if (plate.ContainsInterior(p)) yield return p;
+        }
+    }
+
+    /// <summary>Контроль по областям плана. Для переменных отметок проверяются только выбранные вертикали.</summary>
+    public IEnumerable<ContactIssue> CheckContact(Polygon2d plate, double level,
+        Func<double,double,VirtualBorehole> natural, double angleDegrees = 0)
+    {
+        var samples = InteriorSamples(plate, Boundaries).Concat(Controls(plate, angleDegrees * Math.PI / 180));
+        foreach (var point in samples.Distinct())
+        {
+            ContactIssue? issue = null;
+            try
+            {
+                var source = natural(point.X, point.Y);
+                if (source.Layers.Count == 0) throw new GroundInputException("GroundCalcDepth");
+                double gap = level - Evaluate(source).Final.ZTop;
+                if (gap > 1e-6) issue = new(point, "GeoContactGap", gap);
+            }
+            catch (GroundInputException ex) { issue = ex.ContactError ?? new(point, ex.Message, null); }
+            if (issue != null) yield return issue;
+        }
+    }
+}

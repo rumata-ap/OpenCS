@@ -10835,6 +10835,13 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="EarthLimitHint">Вне покрытия показана часть контура без одной или обеих поверхностей. Отверстия исключены.</system:String>
     <system:String x:Key="EarthSiteHint">Вне покрытия показана площадь, где подтверждена только одна поверхность.</system:String>
     <system:String x:Key="EarthGuide">В узлах — рабочие отметки (м), в ячейках — объёмы (м³). Для подписей увеличьте масштаб. X и Y относятся к левому нижнему углу.</system:String>
+    <system:String x:Key="GeoContactPoint">X={0:0.######} м · Y={1:0.######} м · {2}{3}</system:String>
+    <system:String x:Key="GeoGapMm">Зазор {0:0.###} мм.</system:String>
+    <system:String x:Key="GeoCheckContact">Проверить контакт</system:String>
+    <system:String x:Key="GeoNextIssue">Следующая точка</system:String>
+    <system:String x:Key="GeoContactSummary">{0} · контакт {1:0.###} м · проблемных точек {2}</system:String>
+    <system:String x:Key="GeoSampleLimits">Контуры без откосов. Для рельефа, откосов и замены до ИГЭ проверка выборочная.</system:String>
+    <system:String x:Key="GeoFullPlan">Весь план</system:String>
     <system:String x:Key="GeoPlan">Контуры без откосов · щёлкните для проверки точки</system:String>
     <system:String x:Key="GeoCompare">Сравнение в точке</system:String>
     <system:String x:Key="GeoLevels">Отметки, м   природная {0:F3}   ·   выемка {1:F3}   ·   грунт после работ {2:F3}</system:String>

@@ -38,12 +38,19 @@ public sealed class GroundSiteBundle
     }
 
     internal Func<double, double, VirtualBorehole> Columns(Guid? variantId,
-        IReadOnlyList<InterpolationBorehole> bores, InterpolationSettings settings)
+        IReadOnlyList<InterpolationBorehole> bores, InterpolationSettings settings,
+        IEnumerable<GroundFoundation>? checkContact = null)
     {
         var interpolate = settings.Prepare(bores);
         if (variantId == null) return interpolate;
         var model = Design(Variants.SingleOrDefault(v => v.Id == variantId)
             ?? throw new CSground.Calculations.Sp22.GroundInputException("GeoMissing"));
+        foreach (var f in checkContact ?? [])
+        {
+            var (plate, level) = model.Contact(f);
+            if (model.CheckContact(plate, level, interpolate, f.AlfaDeg ?? 0).FirstOrDefault() is { } issue)
+                throw new CSground.Calculations.Sp22.GroundInputException(issue.Key) { ContactError = issue };
+        }
         return (x,y) => model.Evaluate(interpolate(x,y)).Final;
     }
 

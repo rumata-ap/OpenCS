@@ -11,6 +11,7 @@ public sealed record SoilInputIssue(string Foundation, Point2d Point, int IgeId,
 
 public sealed class GroundInputException(string key) : Exception(key)
 {
+    public ContactIssue? ContactError { get; init; }
     internal VirtualLayer? FailedLayer { get; init; }
     internal bool BoundaryOnly { get; init; }
     internal string? FailedProperty { get; init; }
