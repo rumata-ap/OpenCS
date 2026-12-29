@@ -45,6 +45,44 @@ public class InterpolationTests
         Assert.Equal(.4, issue.Gap!.Value, 8);
     }
 
+    [Fact]
+    public void WorkGroup_OverridesSurviveJsonAndResetIndependently()
+    {
+        var group = new WorkGroup(Guid.NewGuid(), "A", new(GroundWorkKind.Preparation,
+            Grade:"B7.5", Thickness:.1, Margin:.2));
+        var member = group.For(1) with { Thickness=.15 };
+        member = System.Text.Json.JsonSerializer.Deserialize<GroundWork>(
+            System.Text.Json.JsonSerializer.Serialize(member))!;
+        var changed = group with { Defaults = group.Defaults with { Thickness=.12, Margin=.4 } };
+        var updated = changed.For(1, member);
+        Assert.Equal(.15, updated.Thickness);
+        Assert.Equal(.4, updated.Margin);
+        Assert.Equal(.12, changed.For(1).Thickness);
+        Assert.Equal(1, updated.FoundationId);
+    }
+
+    [Fact]
+    public void WorkGroup_ContactTracksPreparationAndMergesCompatibleReplacementOnly()
+    {
+        var a = new GroundFoundation { Id=1, B=2, L=2, X=0, Y=0, Fl=9.1 };
+        var b = new GroundFoundation { Id=2, B=2, L=2, X=2.5, Y=0, Fl=9 };
+        var pad = new GroundWork(GroundWorkKind.Preparation, FoundationId:1, Thickness:.1, Grade:"B7.5", Margin:.2);
+        var group = new WorkGroup(Guid.NewGuid(), "A", new(GroundWorkKind.Replace,
+            Bottom:8, MaterialId:1, Margin:.5) { ToContact=true });
+        DesignGeology Build(GroundWork other) => new(new(Guid.NewGuid(),"A",[group.For(1),other,pad]),
+            [new() { Id=1 }], [], new Dictionary<int,List<GroundPlanningVertex>>(), [a,b], new(null,null));
+        var model = Build(group.For(2));
+        Assert.Equal(9,model.Evaluate(Original(1.25)).Final.ZTop,8);
+        Assert.Equal(1.2,model.WorkPlate(a).Bounds.MaxX,8);
+        var narrow = new DesignGeology(new(Guid.NewGuid(),"A",[group.For(1) with { Margin=.1 },pad]),
+            [new() { Id=1 }], [], new Dictionary<int,List<GroundPlanningVertex>>(), [a], new(null,null));
+        Assert.Contains(narrow.CheckWorks(a,(x,y) => { var s=Original(x); s.Y=y; return s; }),
+            issue => issue.Key=="GeoUncovered" && issue.Point.X > 1.1);
+        Assert.Throws<CSground.Calculations.Sp22.GroundInputException>(() => Build(group.For(2) with { Bottom=7 }).Evaluate(Original(1.25)));
+        a.Fl=9.4;
+        Assert.Equal(9.3,Build(group.For(2)).Evaluate(Original()).Final.ZTop,8);
+    }
+
     static readonly Point2d[] Boundary = [new(-1,-1),new(1,-1),new(1,1),new(-1,1)];
 
     static DesignGeology Design(params GroundWork[] operations) =>

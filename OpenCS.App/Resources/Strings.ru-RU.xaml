@@ -10968,4 +10968,23 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="GeoFillResult">Обратная засыпка на уровне контакта (п. 5.6.38) за вычетом фундаментов · {0:G5} кПа × {1:G6} м² = {2:G6} кН.</system:String>
     <system:String x:Key="GeoUniformResult">Сплошная нагрузка (п. 5.6.39) · +{0:G5} кПа на любой глубине.</system:String>
     <system:String x:Key="GeoOverburden">Для R задайте положительный γ′II сбоку с учётом воды. Он обязателен при обратной засыпке или отсутствии грунта над центром до планировки.</system:String>
+    <system:String x:Key="GeoSelectAll">Всё здание</system:String>
+    <system:String x:Key="GeoAssign">Назначить работы…</system:String>
+    <system:String x:Key="GeoPickHint">Левая кнопка — опора или рамка по центрам. Ctrl меняет выбор. Средняя кнопка перемещает план.</system:String>
+    <system:String x:Key="GeoUnsupported">Исключите свайные опоры и задайте недостающие FL. Проверьте {0}.</system:String>
+    <system:String x:Key="GeoAddGroup">Добавить для выбранных</system:String>
+    <system:String x:Key="GeoEditGroup">Изменить группу</system:String>
+    <system:String x:Key="GeoResetGroup">Вернуть общие</system:String>
+    <system:String x:Key="GeoCheckGroup">Проверить группу</system:String>
+    <system:String x:Key="GeoContactTop">До низа подготовки или FL</system:String>
+    <system:String x:Key="GeoOverride">(индивидуально)</system:String>
+    <system:String x:Key="GeoGroupName">Группа работ</system:String>
+    <system:String x:Key="GeoLocal">По каждой подошве</system:String>
+    <system:String x:Key="GeoUncovered">Работа группы не покрывает подошву или выпуск подготовки.</system:String>
+    <system:String x:Key="GeoChecking">Проверка опор… Для отмены закройте окно.</system:String>
+    <system:String x:Key="GeoGroupSummary">Проверено опор {0} · с замечаниями {1} · замечаний {2}</system:String>
+    <system:String x:Key="GeoDraft">Черновик · не участвует в расчётах</system:String>
+    <system:String x:Key="GeoDraftBlocked">Черновик недоступен для расчёта.</system:String>
+    <system:String x:Key="GeoFixed">Общий контур</system:String>
+    <system:String x:Key="GeoExcludeMember">Исключить эту опору из выбранной операции? Остальные участники группы сохранят свои параметры.</system:String>
 </ResourceDictionary>

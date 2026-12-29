@@ -96,6 +96,7 @@ public static class GroundCalculationService
             ?? throw new GroundInputException("GroundErrFoundationNotFound");
         var variant = b.Variants.SingleOrDefault(v => v.Id == options.VariantId)
             ?? throw new GroundInputException("GeoMissing");
+        if (variant.Draft) throw new GroundInputException("GeoDraftBlocked");
         if (options.BackfillStep is not double step || !variant.Works.Any(w => w.Kind == GroundWorkKind.Backfill))
             throw new GroundInputException("GeoLoadInvalid");
         var floors = Floors(b, f, options) ?? [ShallowCalculation.UnloadingRectangle(f, options.PitMargin)];
@@ -156,6 +157,7 @@ public static class GroundCalculationService
         if (options.VariantId == null && !options.ContactAtPreparation) return field;
         var variant = b.Variants.SingleOrDefault(v => v.Id == options.VariantId)
             ?? throw new GroundInputException("GeoMissing");
+        if (variant.Draft) throw new GroundInputException("GeoDraftBlocked");
         bool backfill = variant.Works.Any(w => w.Kind == GroundWorkKind.Backfill);
         if (kind == GroundCalcKind.Sp22RP && backfill && options.SideGamma == null)
             throw new GroundInputException("GeoOverburden");

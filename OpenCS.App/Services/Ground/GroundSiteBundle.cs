@@ -43,12 +43,13 @@ public sealed class GroundSiteBundle
     {
         var interpolate = settings.Prepare(bores);
         if (variantId == null) return interpolate;
-        var model = Design(Variants.SingleOrDefault(v => v.Id == variantId)
-            ?? throw new CSground.Calculations.Sp22.GroundInputException("GeoMissing"));
+        var variant = Variants.SingleOrDefault(v => v.Id == variantId)
+            ?? throw new CSground.Calculations.Sp22.GroundInputException("GeoMissing");
+        if (variant.Draft) throw new CSground.Calculations.Sp22.GroundInputException("GeoDraftBlocked");
+        var model = Design(variant);
         foreach (var f in checkContact ?? [])
         {
-            var (plate, level) = model.Contact(f);
-            if (model.CheckContact(plate, level, interpolate, f.AlfaDeg ?? 0).FirstOrDefault() is { } issue)
+            if (model.CheckWorks(f,interpolate).FirstOrDefault() is { } issue)
                 throw new CSground.Calculations.Sp22.GroundInputException(issue.Key) { ContactError = issue };
         }
         return (x,y) => model.Evaluate(interpolate(x,y)).Final;

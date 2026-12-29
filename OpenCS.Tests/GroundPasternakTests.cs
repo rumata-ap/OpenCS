@@ -337,6 +337,22 @@ public class GroundPasternakTests
     }
 
     [Fact]
+    public void DesignVariant_DraftAndUncoveredSharedAreaCannotBeCalculated()
+    {
+        var b = MakeBundle([Square()], new() { [1] = [new() { N = 900, InFoot = true }] });
+        var id = Guid.NewGuid();
+        var shared = new GroundWork(GroundWorkKind.Replace, Top:0, Bottom:-1, MaterialId:1,
+            Outline:[new(-1,-1),new(.99,-1),new(.99,1),new(-1,1)]) { RequiredIds=[1] };
+        b.Variants.Add(new(id,"A",[shared]) { Draft=true });
+        var options = new Sp22Options { VariantId=id };
+        string Error() => Assert.Throws<GroundInputException>(() =>
+            GroundCalculationService.Calculate(b,1,GroundCalcKind.Sp22Settlement,options)).Message;
+        Assert.Equal("GeoDraftBlocked",Error());
+        b.Variants[0] = b.Variants[0] with { Draft=false };
+        Assert.Equal("GeoUncovered",Error());
+    }
+
+    [Fact]
     public void DesignVariant_SettlementUsesOriginalWeightAndNewStiffness()
     {
         var b = MakeBundle([Square()], new() { [1] = [new() { N = 900, InFoot = true }] });

@@ -10968,4 +10968,23 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="GeoFillResult">Backfill at contact excluding foundations (§ 5.6.38) · {0:G5} kPa × {1:G6} m² = {2:G6} kN.</system:String>
     <system:String x:Key="GeoUniformResult">Blanket load (§ 5.6.39) · +{0:G5} kPa at every depth.</system:String>
     <system:String x:Key="GeoOverburden">Enter positive side γ′II allowing for water. Required for backfill or an incomplete central column up to grade.</system:String>
+    <system:String x:Key="GeoSelectAll">Select building</system:String>
+    <system:String x:Key="GeoAssign">Assign works…</system:String>
+    <system:String x:Key="GeoPickHint">Click a footing or drag around centres. Ctrl toggles selection. Middle button pans.</system:String>
+    <system:String x:Key="GeoUnsupported">Exclude piles and enter missing FL values. Check {0}.</system:String>
+    <system:String x:Key="GeoAddGroup">Add for selection</system:String>
+    <system:String x:Key="GeoEditGroup">Edit group</system:String>
+    <system:String x:Key="GeoResetGroup">Reset to group</system:String>
+    <system:String x:Key="GeoCheckGroup">Check group</system:String>
+    <system:String x:Key="GeoContactTop">To underside of preparation or FL</system:String>
+    <system:String x:Key="GeoOverride">(override)</system:String>
+    <system:String x:Key="GeoGroupName">Work group</system:String>
+    <system:String x:Key="GeoLocal">Each footing</system:String>
+    <system:String x:Key="GeoUncovered">Group work does not cover the footing or preparation projection.</system:String>
+    <system:String x:Key="GeoChecking">Checking foundations… Close the window to cancel.</system:String>
+    <system:String x:Key="GeoGroupSummary">Checked {0} · affected {1} · issues {2}</system:String>
+    <system:String x:Key="GeoDraft">Draft · excluded from calculations</system:String>
+    <system:String x:Key="GeoDraftBlocked">Draft variants cannot be calculated.</system:String>
+    <system:String x:Key="GeoFixed">Shared outline</system:String>
+    <system:String x:Key="GeoExcludeMember">Exclude this foundation from the operation? Other group members will keep their settings.</system:String>
 </ResourceDictionary>

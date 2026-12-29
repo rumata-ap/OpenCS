@@ -8,7 +8,7 @@
             <Setter Property="Margin" Value="0,0,6,6"/>
         </Style>
     </Window.Resources>
-    <DockPanel Margin="18">
+    <DockPanel Name="ContentPanel" Margin="18">
         <StackPanel DockPanel.Dock="Bottom">
             <TextBlock Name="Error" TextWrapping="Wrap" Margin="0,6" Foreground="Firebrick"/>
             <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
@@ -32,9 +32,15 @@
                 <ListBox Name="Variants" SelectionChanged="SelectVariant"/>
             </DockPanel>
             <DockPanel Grid.Column="1" Name="Details">
+                <CheckBox DockPanel.Dock="Top" Name="Draft" Click="ToggleDraft" Content="{DynamicResource GeoDraft}" Margin="0,0,0,5"/>
                 <TextBlock DockPanel.Dock="Top" Text="{DynamicResource GroundLblName}" Margin="0,0,0,6"/>
                 <TextBox DockPanel.Dock="Top" Name="TitleBox" TextChanged="Rename" Margin="0,0,0,10" Height="30" TextAlignment="Left" Padding="5,2"/>
                 <WrapPanel DockPanel.Dock="Top">
+                    <Button Name="GroupAdd" Content="{DynamicResource GeoAddGroup}" Click="AddGroup"/>
+                    <Button Name="SharedAdd" Content="{DynamicResource GeoFixed}" Click="AddShared"/>
+                    <Button Name="GroupEdit" Content="{DynamicResource GeoEditGroup}" Click="EditGroup"/>
+                    <Button Name="GroupReset" Content="{DynamicResource GeoResetGroup}" Click="ResetMember"/>
+                    <Button Name="GroupCheck" Content="{DynamicResource GeoCheckGroup}" Click="CheckGroup"/>
                     <Button Content="{DynamicResource GeoAdd}" Click="AddWork"/>
                     <Button Content="{DynamicResource GeoEdit}" Click="EditWork"/>
                     <Button Content="{DynamicResource GroundDelete}" Click="RemoveWork"/>

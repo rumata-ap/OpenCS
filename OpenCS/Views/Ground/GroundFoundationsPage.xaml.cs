@@ -37,6 +37,7 @@ public partial class GroundFoundationsPage : UserControl
         _vm = vm;
         _siteId = siteId;
         _structureId = structureId;
+        PlanView.FoundationsPicked += Pick;
         Reload();
         _vm.PropertyChanged += OnVmPropertyChanged;
         Unloaded += (_, _) => _vm.PropertyChanged -= OnVmPropertyChanged;
@@ -56,6 +57,7 @@ public partial class GroundFoundationsPage : UserControl
             _rows.Add(new FoundationRow { Model = f });
         FoundGrid.ItemsSource = _rows;
         PlanView.SiteBundle = GroundSiteBundle.Load(_vm.GroundDb, _siteId);
+        UpdateSelection();
     }
 
     void AddByKind(GroundFoundationKind kind, string prefix)
@@ -107,12 +109,54 @@ public partial class GroundFoundationsPage : UserControl
         Reload();
     }
 
-    void FoundGrid_SelectionChanged(object sender, SelectionChangedEventArgs e) =>
-        PlanView.HighlightedFoundationId = (FoundGrid.SelectedItem as FoundationRow)?.Model.Id;
+    void SelectAll_Click(object sender, RoutedEventArgs e) => FoundGrid.SelectAll();
+
+    bool picking;
+    void Pick(int[] ids, bool toggle)
+    {
+        var set = ids.ToHashSet();
+        picking = true;
+        try
+        {
+            if (!toggle) FoundGrid.UnselectAll();
+            foreach (var row in _rows.Where(r => set.Contains(r.Model.Id)))
+                if (FoundGrid.SelectedItems.Contains(row)) FoundGrid.SelectedItems.Remove(row);
+                else FoundGrid.SelectedItems.Add(row);
+        }
+        finally { picking = false; UpdateSelection(); }
+    }
+
+    void FoundGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!picking && PlanView != null) UpdateSelection();
+    }
+
+    void UpdateSelection()
+    {
+        var selected = FoundGrid.SelectedItems.Cast<FoundationRow>().ToArray();
+        PlanView.Highlight(selected.Select(r => r.Model.Id));
+        DuplicateOne.IsEnabled = DeleteOne.IsEnabled = selected.Length == 1;
+        SelectedCount.Text = $"{selected.Length} / {_rows.Count}";
+        Assign.IsEnabled = selected.Length > 0;
+    }
+
+    void Assign_Click(object sender, RoutedEventArgs e)
+    {
+        var selected = FoundGrid.SelectedItems.Cast<FoundationRow>().Select(r => r.Model).ToArray();
+        var invalid = selected.Where(f => f.Kind == GroundFoundationKind.Pile || !double.IsFinite(f.Fl ?? double.NaN)).ToArray();
+        if (invalid.Length > 0)
+        {
+            MessageBox.Show(string.Format(Loc.S("GeoUnsupported"), string.Join(", ", invalid.Select(f => f.Name))));
+            return;
+        }
+        var editor = new GeologyWindow(_vm.GroundDb, _siteId, selected.Select(f => f.Id).Order().ToArray())
+            { Owner = Window.GetWindow(this) };
+        if (editor.ShowDialog() == true) _vm.MarkDirty();
+    }
 
     void FoundGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
-        if (FoundGrid.SelectedItem is FoundationRow row)
+        if (FoundGrid.SelectedItems.Count == 1 && FoundGrid.SelectedItem is FoundationRow row)
             _vm.CurrentPage = new GroundFoundationPage(_vm, _siteId, row.Model.Id);
     }
 

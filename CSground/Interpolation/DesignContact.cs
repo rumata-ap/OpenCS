@@ -98,6 +98,29 @@ public sealed partial class DesignGeology
         return (plate, fl - (pad?.Work.Thickness ?? 0));
     }
 
+    /// <summary>Область контроля работ с выпуском подготовки. Расчётное пятно давления не меняется.</summary>
+    public Polygon2d WorkPlate(GroundFoundation foundation) =>
+        areas.FirstOrDefault(a => a.Work.Kind == GroundWorkKind.Preparation &&
+            a.Work.FoundationId == foundation.Id)?.Boundary ?? Footprint(foundation);
+
+    /// <summary>Контроль контакта и покрытия обязательными местными работами по всей площади подготовки.</summary>
+    public IEnumerable<ContactIssue> CheckWorks(GroundFoundation foundation, Func<double,double,VirtualBorehole> natural)
+    {
+        var (_,level) = Contact(foundation);
+        var plate = WorkPlate(foundation);
+        var required = areas.Where(a => a.Work.RequiredIds?.Contains(foundation.Id) == true ||
+            a.Work.FoundationId == foundation.Id && a.Work.Group != null &&
+            a.Work.Kind is GroundWorkKind.Replace or GroundWorkKind.ReplaceToLayer or GroundWorkKind.Fill).ToArray();
+        foreach (var a in required)
+        {
+            var members = a.Work.Group is { } group ? areas.Where(b => b.Work.Group?.Id == group.Id).ToArray() : [a];
+            foreach (var point in InteriorSamples(plate, members.Select(b => b.Boundary)))
+                if (!members.Any(b => b.Boundary.Covers(point)))
+                    yield return new(point,"GeoUncovered",null);
+        }
+        foreach (var issue in CheckContact(plate,level,natural,foundation.AlfaDeg ?? 0)) yield return issue;
+    }
+
     // Дополняем проверку областей точками на границе и сеткой в осях фундамента.
     internal static IEnumerable<Vec2d> Controls(Polygon2d plate, double angle)
     {

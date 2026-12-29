@@ -21,9 +21,15 @@ public partial class GeologyWindow : Window
     int Index => Variants.SelectedIndex;
     GeologyVariant Current => Items[Index];
 
-    public GeologyWindow(DatabaseService database, int siteId)
+    readonly int[] selection;
+    public GeologyWindow(DatabaseService database, int siteId) : this(database,siteId,[]) { }
+
+    internal GeologyWindow(DatabaseService database, int siteId, int[] ids)
     {
+        selection = ids;
         InitializeComponent();
+        SharedAdd.Visibility = GroupAdd.Visibility = ids.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        if (ids.Length > 0) GroupAdd.Content = $"{Loc.S("GeoAddGroup")} ({ids.Length})";
         db = database;
         bundle = GroundSiteBundle.Load(db,siteId)!;
         natural = bundle.Columns(null);
@@ -39,6 +45,7 @@ public partial class GeologyWindow : Window
         foreach (var v in Items) Variants.Items.Add(new ListBoxItem { Content = v.Name });
         if (Items.Count == 0) Create([]);
         else Variants.SelectedIndex = 0;
+        UpdateGroupButtons();
     }
 
     internal static void Populate(ComboBox box, IEnumerable<GeologyVariant> variants)
@@ -50,20 +57,20 @@ public partial class GeologyWindow : Window
         box.SelectedIndex = 0;
     }
 
-    void Create(GroundWork[] works)
+    void Create(GroundWork[] works, bool draft = false)
     {
         int n = 1;
         string name;
         do name = $"{Loc.S("GeoVariant")} {n++}";
         while (Items.Any(v => v.Name == name));
-        Items.Add(new(Guid.NewGuid(), name, works));
+        Items.Add(new(Guid.NewGuid(), name, works) { Draft=draft });
         Variants.SelectedIndex = Variants.Items.Add(new ListBoxItem { Content = name });
         TitleBox.Focus();
         TitleBox.SelectAll();
     }
 
     void New(object sender, RoutedEventArgs e) => Create([]);
-    void CopyVariant(object sender, RoutedEventArgs e) { if (Index >= 0) Create([..Current.Works]); }
+    void CopyVariant(object sender, RoutedEventArgs e) { if (Index >= 0) Create([..Current.Works],Current.Draft); }
 
     void RemoveVariant(object sender, RoutedEventArgs e)
     {
@@ -83,8 +90,14 @@ public partial class GeologyWindow : Window
         if (Comparison != null && Comparison.Text.Length > 0 && Current.Works.Length > 0) ShowColumn();
     }
 
+    void ToggleDraft(object sender, RoutedEventArgs e)
+    {
+        if (Index >= 0) Items[Index] = Current with { Draft = Draft.IsChecked == true };
+    }
+
     void SelectVariant(object sender, SelectionChangedEventArgs e)
     {
+        Draft.IsChecked = Index >= 0 && Current.Draft;
         Details.IsEnabled = Index >= 0;
         TitleBox.Text = Index >= 0 ? Current.Name : "";
         RefreshList(0);
@@ -98,28 +111,88 @@ public partial class GeologyWindow : Window
         Comparison.Clear();
         DrawPlan();
         if (Index < 0) return;
+        var names = bundle.AllFoundations.ToDictionary(f => f.Id, f => f.Name);
         foreach (var w in Current.Works)
         {
             string? area = w.PitId != null ? bundle.Pits.FirstOrDefault(p => p.Id == w.PitId)?.Name :
                 w.StructureId != null ? bundle.Structures.FirstOrDefault(s => s.Id == w.StructureId)?.Name :
-                w.FoundationId != null ? bundle.AllFoundations.FirstOrDefault(f => f.Id == w.FoundationId)?.Name :
+                w.FoundationId != null ? names.GetValueOrDefault(w.FoundationId.Value) :
                 Loc.S("GeoOutline");
             string Soil(int? id) => bundle.Iges.FirstOrDefault(s => s.Id == id) is { } s ?
                 IgeNaming.TreeTitle(s, bundle.Iges.IndexOf(s)+1) : Loc.S("GeoMissing");
+            string topLabel = w.ToContact ? Loc.S("GeoContactTop") : w.Top?.ToString("G") ?? Loc.S("GeoSurface");
             string range = w.Kind switch
             {
                 GroundWorkKind.Preparation => $"{w.Grade} · {w.Thickness:G}",
                 GroundWorkKind.Excavation => $"{w.Bottom ?? bundle.Pits.FirstOrDefault(p => p.Id == w.PitId)?.Bottom:G}",
-                GroundWorkKind.Replace => $"{w.Bottom:G} → {w.Top:G} · {Soil(w.MaterialId)}",
-                GroundWorkKind.ReplaceToLayer => $"{Soil(w.TargetId)} → {w.Top:G} · {Soil(w.MaterialId)}",
-                _ => $"→ {w.Top?.ToString("G") ?? Loc.S("GeoSurface")} · {Soil(w.MaterialId)}"
+                GroundWorkKind.Replace => $"{w.Bottom:G} → {topLabel} · {Soil(w.MaterialId)}",
+                GroundWorkKind.ReplaceToLayer => $"{Soil(w.TargetId)} → {topLabel} · {Soil(w.MaterialId)}",
+                _ => $"→ {topLabel} · {Soil(w.MaterialId)}"
             };
+            if (w.RequiredIds is { } ids) area = $"{Loc.S("GeoFixed")} ({ids.Length})";
+            if (w.Group is { } group)
+            {
+                bool custom = group.For(w.FoundationId!.Value) != w;
+                area = $"{group.Name} / {area} {(custom ? Loc.S("GeoOverride") : "")}";
+            }
             Works.Items.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new(4),
                 Text = $"{Works.Items.Count+1}. {Loc.S("Geo" + w.Kind)} · {area ?? Loc.S("GeoMissing")} · {range}" });
         }
         Works.SelectedIndex = Math.Min(selected, Works.Items.Count-1);
+        if (Works.SelectedItem != null) Works.ScrollIntoView(Works.SelectedItem);
+        UpdateGroupButtons();
         if (Current.Works.Length == 0) Output.Text = Loc.S("GeoEmpty");
         else if (CoordX.Text.Length > 0) ShowColumn();
+    }
+
+    GroundWork? SelectedWork => Index >= 0 && Works.SelectedIndex is int i && i >= 0 && i < Current.Works.Length
+        ? Current.Works[i] : null;
+
+    void UpdateGroupButtons()
+    {
+        GroupEdit.IsEnabled = SelectedWork?.Group != null;
+        GroupReset.IsEnabled = SelectedWork is { Group: { } group, FoundationId: int id } w && group.For(id) != w;
+        GroupCheck.IsEnabled = SelectedWork?.Group != null || SelectedWork?.RequiredIds != null || selection.Length > 0;
+    }
+
+    void AddShared(object sender, RoutedEventArgs e)
+    {
+        var editor = new WorkEditor(bundle, null, required:selection) { Owner=this };
+        if (editor.ShowDialog() == true) ApplyWorks([..Current.Works,editor.Result!],Current.Works.Length);
+    }
+
+    void AddGroup(object sender, RoutedEventArgs e) => ChangeGroup(null);
+    void EditGroup(object sender, RoutedEventArgs e) => ChangeGroup(SelectedWork?.Group);
+
+    void ChangeGroup(WorkGroup? previous)
+    {
+        var ids = previous == null ? selection : Current.Works.Where(w => w.Group?.Id == previous.Id)
+            .Select(w => w.FoundationId!.Value).ToArray();
+        if (ids.Length == 0) return;
+        var editor = new WorkEditor(bundle, previous?.Defaults, ids, previous?.Name) { Owner = this };
+        if (editor.ShowDialog() != true) return;
+        var group = new WorkGroup(previous?.Id ?? Guid.NewGuid(),editor.GroupName,editor.Result!);
+        var works = previous == null
+            ? Current.Works.Concat(ids.Select(id => group.For(id))).ToArray()
+            : Current.Works.Select(w => w.Group?.Id == previous.Id ? group.For(w.FoundationId!.Value,w) : w).ToArray();
+        ApplyWorks(works,previous == null ? Current.Works.Length : Works.SelectedIndex);
+    }
+
+    void ResetMember(object sender, RoutedEventArgs e)
+    {
+        if (SelectedWork is not { Group: { } group, FoundationId: int id }) return;
+        var works = Current.Works.ToArray();
+        works[Works.SelectedIndex] = group.For(id);
+        ApplyWorks(works,Works.SelectedIndex);
+    }
+
+    void ApplyWorks(GroundWork[] works, int i)
+    {
+        var candidate = Current with { Works = works };
+        try { bundle.Design(candidate); }
+        catch (GroundInputException ex) { Error.Text = GroundCalculationService.FormatError(ex); return; }
+        Items[Index] = candidate;
+        RefreshList(i);
     }
 
     void Modify(int i)
@@ -130,8 +203,7 @@ public partial class GeologyWindow : Window
         var works = Current.Works.ToList();
         if (i < 0) { i = works.Count; works.Add(editor.Result!); }
         else works[i] = editor.Result!;
-        Items[Index] = Current with { Works = works.ToArray() };
-        RefreshList(i);
+        ApplyWorks(works.ToArray(),i);
     }
 
     void AddWork(object sender, RoutedEventArgs e) => Modify(-1);
@@ -144,7 +216,12 @@ public partial class GeologyWindow : Window
         int i = Works.SelectedIndex, j = i + delta;
         if (i < 0 || j < 0 || j >= Current.Works.Length) return;
         var list = Current.Works.ToList();
-        if (delta == 0) list.RemoveAt(i);
+        if (delta == 0)
+        {
+            if (list[i].Group != null && MessageBox.Show(this,Loc.S("GeoExcludeMember"),Title,
+                MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No) != MessageBoxResult.Yes) return;
+            list.RemoveAt(i);
+        }
         else (list[i], list[j]) = (list[j], list[i]);
         Items[Index] = Current with { Works = list.ToArray() };
         RefreshList(j);
@@ -174,9 +251,61 @@ public partial class GeologyWindow : Window
     CSgeometry.Polygon2d? contactPlate;
     ContactIssue[] issues = [];
     int issueIndex;
+    GroundFoundation[] issueOwners = [];
+    DesignGeology? checkedModel;
+    readonly CancellationTokenSource lifetime = new();
+
+    async void CheckGroup(object sender, RoutedEventArgs e)
+    {
+        ResetContact();
+        try
+        {
+            var group = SelectedWork?.Group;
+            var ids = group == null ? (SelectedWork?.RequiredIds ?? selection).ToHashSet() : Current.Works.Where(w => w.Group?.Id == group.Id)
+                .Select(w => w.FoundationId!.Value).ToHashSet();
+            var bases = bundle.AllFoundations.Where(f => ids.Contains(f.Id)).OrderBy(f => f.Id).ToArray();
+            if (bases.Length != ids.Count) throw new GroundInputException("GeoMissing");
+            var model = bundle.Design(Current);
+            var results = new ContactIssue[bases.Length][];
+            ContentPanel.IsEnabled = false;
+            ContactSummary.SetResourceReference(TextBlock.TextProperty,"GeoChecking");
+            var token = lifetime.Token;
+            await Task.Run(() => Parallel.For(0,bases.Length,new ParallelOptions { CancellationToken=token }, i =>
+            {
+                try { results[i] = model.CheckWorks(bases[i],natural).ToArray(); }
+                catch (GroundInputException ex)
+                {
+                    var c = FoundationCentroid.Get(bases[i]);
+                    results[i] = [new(new(c.X,c.Y),ex.Message,null)];
+                }
+            }),token);
+            if (token.IsCancellationRequested) return;
+            checkedModel = model;
+            issues = results.SelectMany(x => x).ToArray();
+            issueOwners = results.SelectMany((x,i) => Enumerable.Repeat(bases[i],x.Length)).ToArray();
+            PlanHint.SetResourceReference(TextBlock.TextProperty,"GeoSampleLimits");
+            ContactSummary.Text = string.Format(Loc.S("GeoGroupSummary"),bases.Length,results.Count(x => x.Length>0),issues.Length);
+            FullPlan.Visibility = Visibility.Visible;
+            if (issues.Length > 1) NextIssue.Visibility = Visibility.Visible;
+            if (issues.Length > 0) NextContact(sender,e);
+            DrawPlan();
+        }
+        catch (OperationCanceledException) { }
+        catch (GroundInputException ex) { ContactMessage.Text = GroundCalculationService.FormatError(ex); }
+        catch (Exception ex) { ContactSummary.Text = ""; ContactMessage.Text = ex.GetBaseException().Message; }
+        finally { ContentPanel.IsEnabled = true; }
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        lifetime.Cancel();
+        base.OnClosed(e);
+    }
 
     void ResetContact()
     {
+        checkedModel = null;
+        issueOwners = [];
         contactPlate = null;
         issues = [];
         issueIndex = -1;
@@ -198,9 +327,9 @@ public partial class GeologyWindow : Window
         try
         {
             var model = bundle.Design(Current);
-            var (plate, level) = model.Contact(f);
-            issues = model.CheckContact(plate, level, natural, f.AlfaDeg ?? 0).ToArray();
-            contactPlate = plate;
+            var (_, level) = model.Contact(f);
+            issues = model.CheckWorks(f,natural).ToArray();
+            contactPlate = model.WorkPlate(f);
             PlanHint.SetResourceReference(TextBlock.TextProperty, "GeoSampleLimits");
             ContactSummary.Text = string.Format(Loc.S("GeoContactSummary"), item.Content, level, issues.Length);
             FullPlan.Visibility = Visibility.Visible;
@@ -217,6 +346,13 @@ public partial class GeologyWindow : Window
         issueIndex = (issueIndex + 1) % issues.Length;
         var issue = issues[issueIndex];
         ContactMessage.Text = $"{issueIndex+1}/{issues.Length} · {GroundCalculationService.FormatContact(issue)}";
+        if (checkedModel != null)
+        {
+            var owner = issueOwners[issueIndex];
+            ContactMessage.Text = $"{owner.Name} · {ContactMessage.Text}";
+            try { contactPlate = checkedModel.WorkPlate(owner); }
+            catch (GroundInputException) { contactPlate = null; }
+        }
         Places.SelectedIndex = -1;
         CoordX.Text = issue.Point.X.ToString("R");
         CoordY.Text = issue.Point.Y.ToString("R");
@@ -227,7 +363,11 @@ public partial class GeologyWindow : Window
     Func<Point, Point2d>? pick;
 
     void PlanChanged(object sender, SizeChangedEventArgs e) => DrawPlan();
-    void WorkChanged(object sender, SelectionChangedEventArgs e) => DrawPlan();
+    void WorkChanged(object sender, SelectionChangedEventArgs e)
+    {
+        UpdateGroupButtons();
+        DrawPlan();
+    }
 
     void PickPoint(object sender, System.Windows.Input.MouseButtonEventArgs e)
     {
@@ -287,6 +427,7 @@ public partial class GeologyWindow : Window
                 for (int i = 0; i < issues.Length; i++)
                 {
                     var issue = issues[i];
+                    if (checkedModel != null && issueOwners[i] != issueOwners[issueIndex]) continue;
                     var p = Map(issue.Point.X, issue.Point.Y);
                     var circle = new Ellipse { Tag = i, Width = 16, Height = 16, Stroke = Brushes.OrangeRed,
                         StrokeThickness = 3, Fill = Brushes.Transparent, ToolTip = GroundCalculationService.FormatContact(issue) };
@@ -392,6 +533,7 @@ public partial class GeologyWindow : Window
                 throw new GroundInputException("GeoNames");
             for (int i = 0; i < Items.Count; i++)
             {
+                if (Items[i].Draft && Items[i].Works.Length == 0) continue;
                 try { bundle.Design(Items[i]); }
                 catch (GroundInputException) { Variants.SelectedIndex = i; throw; }
             }
@@ -421,9 +563,19 @@ public partial class GeologyWindow : Window
         GroundWorkKind Kind => (GroundWorkKind)kind.SelectedIndex;
         Choice? Selected => area.SelectedItem as Choice;
 
-        public WorkEditor(GroundSiteBundle b, GroundWork? old)
+        readonly TextBox groupName = new();
+        readonly CheckBox contact = new();
+        readonly bool grouped;
+        readonly int[]? shared;
+        readonly WorkGroup? memberGroup;
+        public string GroupName => groupName.Text.Trim();
+
+        public WorkEditor(GroundSiteBundle b, GroundWork? old, int[]? ids = null, string? name = null, int[]? required = null)
         {
             site = b;
+            grouped = ids != null;
+            shared = old?.RequiredIds ?? required;
+            memberGroup = old?.Group;
             SetResourceReference(TitleProperty,"GeoWork");
             Width = 515;
             Height = Math.Min(730,SystemParameters.WorkArea.Height*.94);
@@ -457,13 +609,33 @@ public partial class GeologyWindow : Window
                 row.Children.Add(control);
                 form.Children.Add(row);
             }
+            if ((ids ?? shared) is { } members)
+            {
+                var set = members.ToHashSet();
+                var list = b.AllFoundations.Where(f => set.Contains(f.Id)).Select(f => $"{f.Name} #{f.Id} (FL {f.Fl:G})");
+                form.Children.Add(new TextBlock { Text = string.Join(", ",list), TextWrapping = TextWrapping.Wrap });
+            }
+            if (grouped)
+            {
+                Row("GeoGroupName",groupName);
+                groupName.Text = name ?? $"{Loc.S("GeoGroupName")} {b.Variants.SelectMany(v => v.Works)
+                    .Select(w => w.Group?.Id).OfType<Guid>().Distinct().Count()+1}";
+            }
             Row("GeoKind",kind);
-            foreach (var k in Enum.GetValues<GroundWorkKind>()) kind.Items.Add(Loc.S("Geo"+k));
+            foreach (var k in Enum.GetValues<GroundWorkKind>())
+                kind.Items.Add(new ComboBoxItem { Content = Loc.S("Geo"+k),
+                    IsEnabled = shared != null ? k is GroundWorkKind.Replace or GroundWorkKind.ReplaceToLayer or GroundWorkKind.Fill
+                        : !grouped || k is not (GroundWorkKind.Excavation or GroundWorkKind.Backfill) });
+            kind.IsEnabled = name == null && memberGroup == null;
             Row("GeoArea",area);
             Row("GeoCoords",outline);
             Row("GeoMargin",margin);
             Row("GeoBottom",bottom);
             Row("GeoTargetLabel",target);
+            Row("GeoContactTop",contact);
+            contact.IsChecked = old?.ToContact ?? grouped;
+            contact.Checked += (_,_) => ShowFields();
+            contact.Unchecked += (_,_) => ShowFields();
             Row("GeoTop",top);
             Row("GeoSoil",soil);
             Row("GeoCompaction",compaction);
@@ -492,6 +664,15 @@ public partial class GeologyWindow : Window
         void SetAreas(Choice? current)
         {
             area.Items.Clear();
+            if (grouped || shared != null)
+            {
+                area.Items.Add(new Choice(Loc.S(grouped ? "GeoLocal" : "GeoFixed")));
+                area.SelectedIndex = 0;
+                area.IsEnabled = false;
+                ShowFields();
+                return;
+            }
+            area.IsEnabled = memberGroup == null;
             if (Kind != GroundWorkKind.Preparation)
             {
                 area.Items.Add(new Choice(Loc.S("GeoOutline")));
@@ -510,11 +691,13 @@ public partial class GeologyWindow : Window
         {
             bool pad = Kind == GroundWorkKind.Preparation, cut = Kind == GroundWorkKind.Excavation;
             void Show(Control c, bool show) => rows[c].Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-            Show(outline,Selected is { Pit:null, Structure:null, Foundation:null });
+            Show(outline,!grouped && Selected is { Pit:null, Structure:null, Foundation:null });
             Show(grade,pad);
             Show(thickness,pad);
             Show(bottom, Kind == GroundWorkKind.Replace || cut && Selected?.Pit == null);
-            Show(top,!cut && !pad);
+            bool canLink = (grouped || memberGroup != null) && !pad;
+            Show(contact,canLink);
+            Show(top,!cut && !pad && !(canLink && contact.IsChecked == true));
             Show(soil,!cut && !pad);
             Show(compaction,!cut && !pad);
             Show(target,Kind == GroundWorkKind.ReplaceToLayer);
@@ -540,7 +723,9 @@ public partial class GeologyWindow : Window
                     }).ToArray();
                 var work = new GroundWork(Kind,a.Pit,a.Structure,path,Read(top),Read(bottom),Id(soil),Id(target),
                     a.Foundation,Read(thickness),Read(margin) ?? 0,Kind == GroundWorkKind.Preparation ? grade.Text.Trim() : null,Read(compaction));
-                site.Design(new(Guid.NewGuid(),"",[work]));
+                if (grouped && GroupName.Length == 0) throw new GroundInputException("GeoInvalid");
+                work = work with { RequiredIds = shared, Group = memberGroup, ToContact = rows[contact].Visibility == Visibility.Visible && contact.IsChecked == true };
+                if (!grouped && memberGroup == null) site.Design(new(Guid.NewGuid(),"",[work]));
                 Result = work;
                 DialogResult = true;
             }

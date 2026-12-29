@@ -36,10 +36,23 @@ public sealed partial class DesignGeology
         if (variant.Works.Length == 0) throw new GroundInputException("GeoEmpty");
         if (variant.Works.Any(w => w.Kind == GroundWorkKind.Backfill))
             foundations.AddRange(bases.Select(Footprint).Select(p => Earthworks.Floor(p, 0, 0)));
-        foreach (var w in variant.Works)
+        var pads = variant.Works.Where(w => w.Kind == GroundWorkKind.Preparation).ToLookup(w => w.FoundationId);
+        if (pads.Any(g => g.Count() > 1)) throw new GroundInputException("GeoConflict");
+        var byId = bases.ToDictionary(f => f.Id);
+        foreach (var input in variant.Works)
         {
+            var w = input;
             var pit = pits.FirstOrDefault(p => p.Id == w.PitId);
-            var f = bases.FirstOrDefault(b => b.Id == w.FoundationId);
+            var f = w.FoundationId is int idBase ? byId.GetValueOrDefault(idBase) : null;
+            if (w.RequiredIds is { } ids && (ids.Length == 0 || w.Outline == null || w.Group != null ||
+                w.Kind is not (GroundWorkKind.Replace or GroundWorkKind.ReplaceToLayer or GroundWorkKind.Fill) ||
+                ids.Any(i => !byId.ContainsKey(i)))) throw new GroundInputException("GeoInvalid");
+            if (w.ToContact)
+            {
+                if (f?.Fl == null || w.Kind is not (GroundWorkKind.Replace or GroundWorkKind.ReplaceToLayer or GroundWorkKind.Fill))
+                    throw new GroundInputException("GeoInvalid");
+                w = w with { Top = f.Fl - (pads[f.Id].FirstOrDefault()?.Thickness ?? 0) };
+            }
             if (!Enum.IsDefined(w.Kind) || w.PitId.HasValue && pit == null || w.Margin < 0 ||
                 w.FoundationId.HasValue && f == null ||
                 new[] { w.PitId.HasValue, w.StructureId.HasValue, w.Outline != null, w.FoundationId.HasValue }.Count(x => x) != 1 ||
@@ -123,7 +136,15 @@ public sealed partial class DesignGeology
             }
             else if (w.Kind is GroundWorkKind.Replace or GroundWorkKind.ReplaceToLayer)
             {
-                if (replacement != null) throw new GroundInputException("GeoConflict");
+                if (replacement != null)
+                {
+                    var previous = replacement.Work;
+                    if (w.Group != null && previous.Group?.Id == w.Group.Id && w.Kind == previous.Kind &&
+                        w.MaterialId == previous.MaterialId && w.Compaction == previous.Compaction &&
+                        w.TargetId == previous.TargetId && w.Bottom == previous.Bottom &&
+                        Math.Abs(w.Top!.Value - previous.Top!.Value) <= Eps) continue;
+                    throw new GroundInputException("GeoConflict");
+                }
                 replacement = area;
                 double top = w.Top!.Value;
                 if (top > source.ZTop + Eps) throw new GroundInputException("GeoAbove");
@@ -135,7 +156,16 @@ public sealed partial class DesignGeology
                 bottom = Math.Min(bottom, replaceBottom!.Value);
             }
             else if (w.Kind != GroundWorkKind.Backfill || !foundations.Any(poly => poly.Covers(p)))
+            {
+                if (w.Group != null && fills.FirstOrDefault(x => x.Work.Group?.Id == w.Group.Id) is { } placedArea)
+                {
+                    var other = placedArea.Work;
+                    if (w.MaterialId != other.MaterialId || w.Compaction != other.Compaction || w.Top != other.Top)
+                        throw new GroundInputException("GeoConflict");
+                    continue;
+                }
                 fills.Add(area);
+            }
         }
         GroundInputException Gap(double dz) => new("GeoGap")
         {

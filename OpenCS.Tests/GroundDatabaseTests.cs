@@ -73,6 +73,22 @@ public sealed class GroundDatabaseTests : IDisposable
     }
 
     [Fact]
+    public void GeologyVariants_GroupReferencesAreProtected()
+    {
+        using var db = new DatabaseService(PathOf("group.ocs"));
+        int site = db.InsertGroundSite(new GroundSite { Num=1 });
+        var group = new WorkGroup(Guid.NewGuid(),"A",new(GroundWorkKind.Fill,MaterialId:3));
+        db.SaveGeologyVariants(site,[new(Guid.NewGuid(),"A",[
+            group.For(1) with { MaterialId=4 },
+            new GroundWork(GroundWorkKind.Fill,MaterialId:4,Outline:[new(0,0),new(1,0),new(1,1)]) { RequiredIds=[2,5] }
+        ]) { Draft=true }]);
+        Assert.True(db.GetGeologyVariants(site).Single().Draft);
+        Assert.True(db.UsedByGeology(ige:3));
+        Assert.True(db.UsedByGeology(foundation:5));
+        Assert.False(db.UsedByGeology(foundation:3));
+    }
+
+    [Fact]
     public void GeologyVariants_ReopenAndSurviveSiteUpdates()
     {
         var path = PathOf("variants.ocs");

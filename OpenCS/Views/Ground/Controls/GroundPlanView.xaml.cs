@@ -207,6 +207,24 @@ public partial class GroundPlanView : UserControl
     double _offsetY;
     bool _isPanning;
     bool _moved;
+    bool _selecting;
+    HashSet<int> _selectedIds = [];
+    internal event Action<int[], bool>? FoundationsPicked;
+
+    internal void Highlight(IEnumerable<int> ids)
+    {
+        _selectedIds = ids.ToHashSet();
+        InvalidatePlot();
+    }
+
+    bool Hit(CachedFoundation f, Point point)
+    {
+        if (point.X < f.MinX || point.X > f.MaxX || point.Y < f.MinY || point.Y > f.MaxY) return false;
+        var polygon = new CSgeometry.Polygon2d(f.WorldPts.Select(p => new CSgeometry.Vec2d(p.X,p.Y)).ToArray(),
+            _meshes.TryGetValue(f.Id, out var mesh)
+                ? mesh.Holes.Select(r => r.Select(p => new CSgeometry.Vec2d(p.X,p.Y)).ToArray()).ToArray() : null, true);
+        return polygon.Covers(new CSgeometry.Vec2d(point.X, point.Y));
+    }
     Point _lastMouse;
     Point _downMouse;
     (double X, double Y)? _marker;
@@ -500,7 +518,7 @@ public partial class GroundPlanView : UserControl
             var dense = _foundations.Length > DenseFoundationThreshold;
             var geoms = new Dictionary<GroundFoundationKind, (StreamGeometry Geom, StreamGeometryContext Ctx)>();
             var visibleCount = 0;
-            CachedFoundation? hiFound = null;
+            var highlighted = new List<CachedFoundation>();
             var hiId = HighlightedFoundationId;
 
             foreach (var f in _foundations)
@@ -509,9 +527,9 @@ public partial class GroundPlanView : UserControl
                     continue;
                 visibleCount++;
 
-                if (hiId.HasValue && f.Id == hiId.Value)
+                if (hiId == f.Id || _selectedIds.Contains(f.Id))
                 {
-                    hiFound = f;
+                    highlighted.Add(f);
                     continue;
                 }
 
@@ -538,7 +556,7 @@ public partial class GroundPlanView : UserControl
                 dc.DrawGeometry(dense ? style.DenseFill : style.NormalFill, dense ? style.DensePen : style.NormalPen, geom);
             }
 
-            if (hiFound is not null)
+            foreach (var hiFound in highlighted)
             {
                 var hiGeom = new StreamGeometry();
                 using (var ctx = hiGeom.Open())
@@ -563,7 +581,7 @@ public partial class GroundPlanView : UserControl
                 {
                     if (f.MaxX < visMinX || f.MinX > visMaxX || f.MaxY < visMinY || f.MinY > visMaxY)
                         continue;
-                    if (hiId.HasValue && f.Id == hiId.Value)
+                    if (hiId == f.Id || _selectedIds.Contains(f.Id))
                         continue;
                     if (dense)
                     {
@@ -693,6 +711,9 @@ public partial class GroundPlanView : UserControl
             dc.DrawLine(MarkerPen, new Point(mp.X - 8, mp.Y), new Point(mp.X + 8, mp.Y));
             dc.DrawLine(MarkerPen, new Point(mp.X, mp.Y - 8), new Point(mp.X, mp.Y + 8));
         }
+
+        if (_isPanning && _selecting && _moved)
+            dc.DrawRectangle(HighlightFoundationFill, HighlightFoundationPen, new Rect(_downMouse, _lastMouse));
 
         if (!_hasWorldBounds)
             dc.DrawText(MakeText(Loc.S("GroundLblNoDataToPlot"), AxisTextBrush, 12, false, dpi), new Point(18, 18));
@@ -832,6 +853,7 @@ public partial class GroundPlanView : UserControl
 
     void PlotHost_MouseDown(object sender, MouseButtonEventArgs e)
     {
+        _selecting = FoundationsPicked != null && e.ChangedButton == MouseButton.Left && ShowFoundations;
         _downMouse = _lastMouse = e.GetPosition(PlotHost);
         _moved = false;
         if (e.ChangedButton == MouseButton.Middle || e.ChangedButton == MouseButton.Right || e.ChangedButton == MouseButton.Left)
@@ -846,8 +868,11 @@ public partial class GroundPlanView : UserControl
         if (!_isPanning) return;
         var pos = e.GetPosition(PlotHost);
         if ((pos - _downMouse).Length > 4) _moved = true;
-        _offsetX += pos.X - _lastMouse.X;
-        _offsetY += pos.Y - _lastMouse.Y;
+        if (!_selecting)
+        {
+            _offsetX += pos.X - _lastMouse.X;
+            _offsetY += pos.Y - _lastMouse.Y;
+        }
         _lastMouse = pos;
         InvalidatePlot();
     }
@@ -857,6 +882,18 @@ public partial class GroundPlanView : UserControl
         if (!_isPanning) return;
         _isPanning = false;
         PlotHost.ReleaseMouseCapture();
+        if (_selecting)
+        {
+            _selecting = false;
+            var end = e.GetPosition(PlotHost);
+            var (x,y) = ToWorld(end);
+            var rect = new Rect(_downMouse, end);
+            var ids = _foundations.Where(f => _moved ? rect.Contains(ToScreen(f.Cx,f.Cy)) : Hit(f, new Point(x,y)))
+                .Select(f => f.Id).ToArray();
+            FoundationsPicked?.Invoke(ids, Keyboard.Modifiers.HasFlag(ModifierKeys.Control));
+            InvalidatePlot();
+            return;
+        }
 
         if (!_moved && e.ChangedButton == MouseButton.Left && !IsClickInterpolateEnabled &&
             (_view.Points || _view.Labels) && _spots.Count > 0)

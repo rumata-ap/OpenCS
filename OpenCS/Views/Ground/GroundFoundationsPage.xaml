@@ -10,11 +10,15 @@
             <Button Style="{StaticResource GroundButton}" Content="{StaticResource GroundIconPlusRaft}" ToolTip="{DynamicResource GroundAddRaft}" Click="AddRaft_Click"/>
             <Button Style="{StaticResource GroundButton}" Content="{StaticResource GroundIconPlusPile}" ToolTip="{DynamicResource GroundAddPile}" Click="AddPile_Click"/>
             <Separator/>
-            <Button Style="{StaticResource GroundButton}" Content="{StaticResource CmdIcon_Duplicate}" ToolTip="{DynamicResource GroundDuplicate}" Click="Duplicate_Click"/>
-            <Button Style="{StaticResource GroundButton}" Content="{StaticResource CmdIcon_Delete}" ToolTip="{DynamicResource GroundDelete}" Click="Delete_Click"/>
+            <Button Name="DuplicateOne" IsEnabled="False" Style="{StaticResource GroundButton}" Content="{StaticResource CmdIcon_Duplicate}" ToolTip="{DynamicResource GroundDuplicate}" Click="Duplicate_Click"/>
+            <Button Name="DeleteOne" IsEnabled="False" Style="{StaticResource GroundButton}" Content="{StaticResource CmdIcon_Delete}" ToolTip="{DynamicResource GroundDelete}" Click="Delete_Click"/>
             <Separator/>
             <Button Style="{StaticResource GroundButton}" Content="{StaticResource GroundIconImportCsv}" ToolTip="{DynamicResource GroundImportCsv}" Click="ImportCsv_Click"/>
             <Button Style="{StaticResource GroundButton}" Content="{StaticResource GroundIconExportCsv}" ToolTip="{DynamicResource GroundExportCsv}" Click="ExportCsv_Click"/>
+            <Separator/>
+            <Button Content="{DynamicResource GeoSelectAll}" Click="SelectAll_Click"/>
+            <Button Name="Assign" IsEnabled="False" Content="{DynamicResource GeoAssign}" Click="Assign_Click"/>
+            <TextBlock Name="SelectedCount" Margin="8,0" VerticalAlignment="Center"/>
          </ToolBar>
       </ToolBarTray>
 
@@ -26,7 +30,7 @@
          </Grid.ColumnDefinitions>
 
          <DataGrid x:Name="FoundGrid" Grid.Column="0" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
-                   EnableRowVirtualization="True"
+                   SelectionMode="Extended" SelectionUnit="FullRow" EnableRowVirtualization="True"
                    VirtualizingPanel.IsVirtualizing="True"
                    VirtualizingPanel.VirtualizationMode="Recycling"
                    SelectionChanged="FoundGrid_SelectionChanged" MouseDoubleClick="FoundGrid_MouseDoubleClick">
@@ -62,7 +66,10 @@
          </DataGrid>
 
          <GridSplitter Grid.Column="1" Width="4" HorizontalAlignment="Center" VerticalAlignment="Stretch"/>
-         <ctrl:GroundPlanView x:Name="PlanView" Grid.Column="2"/>
+         <DockPanel Grid.Column="2">
+            <TextBlock DockPanel.Dock="Bottom" Margin="4" TextWrapping="Wrap" Text="{DynamicResource GeoPickHint}"/>
+            <ctrl:GroundPlanView x:Name="PlanView"/>
+         </DockPanel>
       </Grid>
    </DockPanel>
 </UserControl>

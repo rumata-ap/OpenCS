@@ -613,6 +613,10 @@ namespace OpenCS.Utilites
                 SELECT EXISTS (
                     SELECT 1 FROM ground_sites s, json_each(s.geology_variants) v, json_each(v.value,'$.Works') w
                     WHERE json_extract(w.value,'$.MaterialId')=$ige OR json_extract(w.value,'$.TargetId')=$ige
+                       OR EXISTS (SELECT 1 FROM json_each(w.value,'$.RequiredIds') r
+                           WHERE r.value=$foundation OR r.value IN (SELECT id FROM ground_foundations WHERE structure_id=$structure))
+                       OR json_extract(w.value,'$.Group.Defaults.MaterialId')=$ige
+                       OR json_extract(w.value,'$.Group.Defaults.TargetId')=$ige
                        OR json_extract(w.value,'$.PitId')=$pit OR json_extract(w.value,'$.FoundationId')=$foundation
                        OR json_extract(w.value,'$.StructureId')=$structure
                        OR json_extract(w.value,'$.PitId') IN (SELECT id FROM ground_pits WHERE structure_id=$structure)
