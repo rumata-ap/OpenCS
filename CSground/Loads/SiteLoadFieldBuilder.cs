@@ -245,6 +245,18 @@ public static class SiteLoadFieldBuilder
             allowSelfWeight: options.IncludeFoundationSelfWeightWhenNotInFoot && !selected.InFoot,
             out double nFoot, out double mxFoot, out double myFoot);
 
+        // При InFoot инженер уже подтвердил усилия на нижнем контакте.
+        // Для обреза продолжаем перенос с FL до контакта до решения задачи об отрыве.
+        if (!selected.InFoot && (selected.Qx != 0 || selected.Qy != 0) &&
+            options.PreparationDepths?.TryGetValue(foundation.Id, out double pad) == true)
+        {
+            if (!(foundation.H is > 0 && double.IsFinite(foundation.H.Value)))
+                diagnostics.Add(new ValidationIssue(ValidationSeverity.Error, "LOAD_TRANSFER_HEIGHT",
+                    "GeoTransferHeight", foundation.Name, foundation.Name));
+            mxFoot += selected.Qy * pad;
+            myFoot += selected.Qx * pad;
+        }
+
         var sol = PolygonMoments.SolveContactPlane(outer, holes, nFoot, mxFoot, myFoot);
         if (sol.IsOverturning)
         {
@@ -299,7 +311,7 @@ public static class SiteLoadFieldBuilder
             MaxPressureQ: Math.Round(sol.PressureMax, 4),
             ResultantX: Math.Round(sol.ResultantX, 4),
             ResultantY: Math.Round(sol.ResultantY, 4),
-            BaseElevationZ: Math.Round(baseZ, 4),
+            BaseElevationZ: baseZ,
             HasPartialLiftOff: sol.HasPartialLiftOff);
 
         return new FoundationLoadField(

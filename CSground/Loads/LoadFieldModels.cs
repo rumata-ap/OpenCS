@@ -212,6 +212,9 @@ public sealed class SiteLoadFieldOptions
     /// <summary>Явные переопределения определяющего сочетания (FoundationId → LoadId).</summary>
     public IReadOnlyDictionary<int, int>? LoadIdOverrides { get; set; }
 
+    /// <summary>Дополнительное плечо поперечных сил от подошвы до низа подготовки по опорам, м.</summary>
+    public IReadOnlyDictionary<int, double>? PreparationDepths { get; set; }
+
     /// <summary>Учитывать собственный вес фундамента и грунта на обрезах (γ_mt·d, γ_mt = 20 кН/м³ по п. 5.6.28 СП 22) при InFoot = false.</summary>
     public bool IncludeFoundationSelfWeightWhenNotInFoot { get; set; } = true;
 

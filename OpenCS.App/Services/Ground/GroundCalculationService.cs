@@ -83,7 +83,7 @@ public static class GroundCalculationService
         }
         return JsonSerializer.Serialize(new
         {
-            Version = options.VariantId == null ? 6 : 10,
+            Version = options.VariantId == null ? 6 : options.ContactAtPreparation ? 11 : 10,
             options,
             Hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(data))
         });
@@ -142,6 +142,16 @@ public static class GroundCalculationService
     }
 
     // Расчёт на контакте под подготовкой разрешён только при явном задании давления на этом уровне.
+    static Dictionary<int, double> PreparationDepths(GeologyVariant variant)
+    {
+        var depths = new Dictionary<int, double>();
+        foreach (var work in variant.Works.Where(w => w.Kind == GroundWorkKind.Preparation))
+            if (work.FoundationId is not int id || work.Thickness is not double h ||
+                !(h > 0 && double.IsFinite(h)) || !depths.TryAdd(id, h))
+                throw new GroundInputException("GeoContactRequired");
+        return depths;
+    }
+
     static SiteLoadField ContactField(GroundSiteBundle b, SiteLoadField field, Sp22Options options, GroundCalcKind kind)
     {
         bool stress = kind is GroundCalcKind.Sp22Settlement or GroundCalcKind.SubgradeField;
@@ -170,13 +180,12 @@ public static class GroundCalculationService
             throw new GroundInputException("GeoBackfillBed");
         if (kind == GroundCalcKind.Pasternak && (options.Pasternak?.C1 != null || options.Pasternak?.C2 != null))
             throw new GroundInputException("GeoManual");
-        var pads = variant.Works.Where(w => w.Kind == GroundWorkKind.Preparation).ToArray();
-        if (pads.Length == 0 && !options.ContactAtPreparation) return field;
-        if (pads.Length == 0 || !options.ContactAtPreparation ||
+        var offsets = PreparationDepths(variant);
+        if (offsets.Count == 0 && !options.ContactAtPreparation) return field;
+        if (offsets.Count == 0 || !options.ContactAtPreparation ||
             kind is not (GroundCalcKind.Sp22RP or GroundCalcKind.Sp22Settlement or GroundCalcKind.SubgradeField) ||
-            options.ReactionsFrom.HasValue || pads.GroupBy(w => w.FoundationId).Any(g => g.Count() > 1))
+            options.ReactionsFrom.HasValue)
             throw new GroundInputException("GeoContactRequired");
-        var offsets = pads.ToDictionary(w => w.FoundationId!.Value, w => w.Thickness!.Value);
         ContactPressurePatch Shift(ContactPressurePatch patch) =>
             patch with { BaseElevationZ = patch.BaseElevationZ - offsets.GetValueOrDefault(patch.FoundationId) };
         var all = field.AllPatches.Select(Shift).ToArray();
@@ -277,7 +286,12 @@ public static class GroundCalculationService
     static SiteLoadField ResolveLoads(GroundSiteBundle b, GroundFoundation f, GroundCalcKind kind, Sp22Options options)
     {
         int target = f.Id;
-        var field = GroundLoadFieldService.BuildSiteField(b);
+        SiteLoadFieldOptions? settings = null;
+        if (options.ContactAtPreparation && b.Variants.SingleOrDefault(v => v.Id == options.VariantId) is { } variant)
+            settings = new() { PreparationDepths = PreparationDepths(variant) };
+        var field = GroundLoadFieldService.BuildSiteField(b, settings);
+        if (field.Diagnostics.Any(d => d.Code == "LOAD_TRANSFER_HEIGHT"))
+            throw new GroundInputException("GeoTransferHeight");
         if (options.ReactionsFrom is int source)
         {
             var saved = b.CalcResults.SingleOrDefault(r => r.Id == source && r.SiteId == b.Site.Id &&

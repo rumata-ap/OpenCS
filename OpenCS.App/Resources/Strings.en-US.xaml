@@ -10908,8 +10908,11 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="GeoNames">Enter distinct nonempty variant names.</system:String>
     <system:String x:Key="GeoExport">Design section preview only. CSV and DXF exports are for natural geology.</system:String>
     <system:String x:Key="GeoCalcNote">Design profile supplies soil properties. Settlement uses natural overburden and unloading to the contact plane. Select unloading footprint separately. Deeper unloading and fill weight as a separate load are excluded.</system:String>
-    <system:String x:Key="GeoContact">I confirm pressures at the underside of all blinding layers, including their weight once, with unchanged footprints.</system:String>
+    <system:String x:Key="GeoTransferHeight">Enter footing height H to transfer shear from the top to the underside of blinding.</system:String>
+    <system:String x:Key="GeoLowRatio">Clause 5.6.27 failed. For R &lt; 150 kPa, pmin/pmax must be at least 0.25.</system:String>
+    <system:String x:Key="GeoContact">For all footings with blinding I confirm unchanged footprints and blinding weight included once. Base loads are given at the underside of blinding. For top loads the shear lever arm is H + hₙ.</system:String>
     <system:String x:Key="GeoContactNote">Calculation at underside of blinding. Pressure and footprint unchanged. Blinding weight not added automatically.</system:String>
+    <system:String x:Key="GeoTransferredContact">Contact at the underside of blinding without spreading. Blinding weight was not added automatically. Base moments apply at the underside. Top loads use a lever arm of H + hₙ.</system:String>
     <system:String x:Key="GeoContactRequired">Confirm pressures under blinding. For R also select the material under this footing. Imported reactions and Pasternak are unavailable.</system:String>
     <system:String x:Key="GeoContactGap">Design soil surface below contact plane. Check fill and blinding thickness.</system:String>
     <system:String x:Key="GeoInUse">Object used by design geology. Edit or remove linked operations first.</system:String>

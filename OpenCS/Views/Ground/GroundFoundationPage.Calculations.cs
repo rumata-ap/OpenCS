@@ -263,7 +263,7 @@ public partial class GroundFoundationPage
                 (i.Tag as Guid?) == data.Options.VariantId);
             Contact.IsChecked = current && data.Options.ContactAtPreparation;
             PreparationChoice.SelectedIndex = current ? (int)data.Options.Preparation : 0;
-            SideBox.Text = data.Options.SideGamma?.ToString() ?? "";
+            SideBox.Text = current ? data.Options.SideGamma?.ToString() ?? "" : "";
             OmitBackfill.IsChecked = data.Coupled != null && data.Options.BackfillKpa == 0;
             BackfillBox.Text = data.Coupled == null ? data.Options.BackfillKpa?.ToString() ?? "" : "";
             UniformBox.Text = data.Options.UniformKpa?.ToString() ?? "";

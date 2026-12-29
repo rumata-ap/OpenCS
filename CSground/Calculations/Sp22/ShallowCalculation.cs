@@ -182,7 +182,7 @@ public static class ShallowCalculation
         bool neighborsOnly = options.ContactAtPreparation && options.VariantId.HasValue && pad == 0;
         if (options.ContactAtPreparation && !neighborsOnly && kind == GroundCalcKind.Sp22RP && !prepared)
             throw new GroundInputException("GeoContactRequired");
-        if (options.ContactAtPreparation) warnings.Add(neighborsOnly ? "GeoNeighborPad" : "GeoContactNote");
+        if (options.ContactAtPreparation) warnings.Add(neighborsOnly ? "GeoNeighborPad" : "GeoTransferredContact");
         if (site.Diagnostics.Count > 0) warnings.Add("GroundCalcReview");
         if (!rect) warnings.Add("GroundCalcBounds");
         if (kind == GroundCalcKind.Sp22RP && field.SourceKind == LoadFieldSourceKind.SldMeshElements) warnings.Add("GroundCalcMesh");
@@ -257,6 +257,10 @@ public static class ShallowCalculation
                 ex.SoilIssues = column.Diagnose(f, center, resistanceWidth, soil, ex).ToArray();
                 throw;
             }
+            // П. 5.6.27. Полный контакт ещё не гарантирует допустимый эксцентриситет.
+            if (rect && field.SourceKind == LoadFieldSourceKind.GoverningLoad && r.R < 150 &&
+                (!r.FullContact || r.Min < .25 * r.Max))
+                warnings.Add("GeoLowRatio");
             return (new(options, r, [], 0, 0, null, null, [], warnings.ToArray())
                 { PreparationThickness = prepared ? pad : null, ResistanceWidth = resistanceWidth }, null);
         }
