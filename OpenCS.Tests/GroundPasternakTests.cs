@@ -711,6 +711,35 @@ public class GroundPasternakTests
             GroundCalculationService.Calculate(b,1,GroundCalcKind.Sp22Settlement,options with { VariantId=null })).Message);
     }
 
+    [Fact]
+    public void DesignVariant_WeakLayerUnderReplacementSurvivesReportAndCsv()
+    {
+        var b = MakeBundle([Square()], new() { [1] = [new() { N = 900, InFoot = true }] });
+        b.Iges.Add(new() { Id = 2, SiteId = 1, Num = 2, E = 35, Nu = .3,
+            RoII = 20, FiII = 30, CII = 30, GroundTypeIdx = 2 });
+        var id = Guid.NewGuid();
+        b.Variants.Add(new(id, "A", [new(GroundWorkKind.Replace, FoundationId: 1,
+            Top: 0, Bottom: -.55, MaterialId: 2)]));
+        var opts = new Sp22Options { VariantId = id, SideGamma = 17 };
+        var (saved, report) = GroundCalculationService.Calculate(b, 1, GroundCalcKind.Sp22Settlement, opts);
+        var restored = System.Text.Json.JsonSerializer.Deserialize<GroundReport>(saved.ResultJson)!;
+        var row = Assert.Single(restored.WeakLayers!.Rows);
+        Assert.Equal(1, row.IgeId);
+        Assert.Equal(.55, row.Z, 7);
+        Assert.True(row.Rz > 0);
+        Assert.Equal(report.WeakLayers!.Rows, restored.WeakLayers.Rows);
+        Assert.NotEqual(saved.InputSnapshotJson, GroundCalculationService.Snapshot(b, opts with { SideGamma = 16 }));
+        var path = Path.GetTempFileName();
+        try
+        {
+            GroundCalculationService.Export(restored, path, true);
+            var csv = File.ReadAllLines(path);
+            Assert.Contains("Check5625", csv[0]);
+            Assert.Single(csv, line => line.Contains(row.Status.ToString()));
+        }
+        finally { File.Delete(path); }
+    }
+
     static GroundSiteBundle MakeBundle(List<GroundFoundation> foundations,
         Dictionary<int, List<GroundFoundationLoad>> loads, double eMpa = 20, double depth = 50)
     {

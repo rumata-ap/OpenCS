@@ -203,6 +203,76 @@ public sealed class Sp22Column(VirtualBorehole bore, double fl, double dl, doubl
             g1, g2, k, kz, d1, db, below, above, phi, c, mg, mq, mc);
     }
 
+    /// <summary>Проверка по п. 5.6.25 на кровлях внутри Hc. Напряжения берём на границах расчётных интервалов.</summary>
+    internal WeakLayerCheck CheckWeakLayers(GroundFoundation f, GroundStructure structure,
+        IReadOnlyList<GroundIge> soils, List<StressRow> rows, double width, double length,
+        double force, Func<double, double> ownStress, CancellationToken token)
+    {
+        var results = new List<WeakLayerRow>();
+        var above = new List<(double Phi, double C)>();
+        bool unknown = false;
+        int index = 0;
+        foreach (var layer in bore.Layers)
+        {
+            token.ThrowIfCancellationRequested();
+            if (layer.AbsBot >= fl - 1e-8) continue;
+            double z = Math.Max(0, fl - layer.AbsTop);
+            if (z >= rows[^1].Z - 1e-8) break;
+            bool known = layer.Props.TryGetValue("FiII", out double phi) && phi is >= 0 and <= 45;
+            known &= layer.Props.TryGetValue("CII", out double c) && c >= 0 && double.IsFinite(c);
+            // Сравниваем со всеми вышележащими слоями. При встречном изменении φ и c
+            // вывод о прочности зависит от нормального напряжения и требует оценки инженера.
+            bool weaker = known && above.Any(a => a.Phi >= phi && a.C >= c && (a.Phi > phi || a.C > c));
+            bool mixed = known && !weaker && above.Any(a => a.Phi > phi || a.C > c);
+            if (known) above.Add((phi, c));
+            else unknown = true;
+            if (z <= 1e-8 || !(weaker || mixed || unknown)) continue;
+
+            while (index < rows.Count && rows[index].Z < z - 1e-8) index++;
+            if (index == rows.Count || Math.Abs(rows[index].Z - z) > 1e-8)
+                return new(WeakStatus.Missing, results.ToArray());
+            var stress = rows[index];
+            double local = ownStress(z);
+            double total = stress.SigmaP - stress.SigmaY + stress.SigmaG;
+            var row = new WeakLayerRow(layer.IgeId, layer.Name, stress.Z, layer.AbsTop, stress.SigmaP,
+                stress.SigmaY, stress.SigmaG, local, force, total, null, null, WeakStatus.Missing, null);
+            try
+            {
+                if (!known || (!weaker && unknown)) throw new GroundInputException("GeoWeakStrength");
+                double a = (length - width) / 2;
+                double bz = Math.Sqrt(force / local + a * a) - a;
+                if (!(local > 0 && bz > 0 && double.IsFinite(bz + total)))
+                    throw new GroundInputException("GroundCalcLoad");
+                row = row with { Bz = bz };
+                int group = soils.FirstOrDefault(t => t.Id == layer.IgeId)?.GroundTypeIdx ?? 0;
+                // Ручное γ′ относится только к интервалу DL–FL. Ниже FL учитываем проектную колонку.
+                double depth = dl - fl;
+                if (options.SideGamma is <= 0 ||
+                    (depth > 0 && options.SideGamma == null && (options.BackfillStep.HasValue ||
+                        options.BackfillKpa.HasValue || dl > bore.ZTop + 1e-7)))
+                    throw new GroundInputException("GeoOverburden");
+                double side = options.SideGamma is double gamma
+                    ? gamma * depth + Weight(fl, layer.AbsTop) : Weight(dl, layer.AbsTop);
+                var conditional = new Sp22Column(bore, layer.AbsTop, dl, nl,
+                    options with { SideGamma = side / (depth + z) });
+                var resistance = conditional.Check(f, structure, bz, group, total, total, total, total, false);
+                if (!double.IsFinite(resistance.R)) throw new GroundInputException("GroundCalcSoil");
+                row = row with { Rz = resistance.R, Status = mixed ? WeakStatus.Review :
+                    resistance.MeanOk ? WeakStatus.Passed : WeakStatus.Failed };
+            }
+            catch (GroundInputException ex)
+            {
+                row = row with { Issue = ex.Message };
+            }
+            results.Add(row);
+        }
+        var status = results.Any(r => r.Status == WeakStatus.Failed) ? WeakStatus.Failed :
+            results.Any(r => r.Status == WeakStatus.Missing) ? WeakStatus.Missing :
+            results.Any(r => r.Status == WeakStatus.Review) ? WeakStatus.Review :
+            results.Count == 0 ? WeakStatus.NotApplicable : WeakStatus.Passed;
+        return new(status, results.ToArray());
+    }
+
     public List<StressRow> Settle(double width, double p, Func<double, double> stress, Func<double, double> pit,
         Action<BaseStress>? captureBase = null)
     {

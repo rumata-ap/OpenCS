@@ -59,7 +59,7 @@ public partial class GroundFoundationPage
         OmitBackfill.Visibility = fill && CalcKindBox.SelectedIndex == 3 ? Visibility.Visible : Visibility.Collapsed;
         bool resistance = CalcKindBox.SelectedIndex == 0;
         bool stress = CalcKindBox.SelectedIndex is 1 or 2;
-        SidePanel.Visibility = id != null && resistance ? Visibility.Visible : Visibility.Collapsed;
+        SidePanel.Visibility = id != null && (resistance || CalcKindBox.SelectedIndex == 1) ? Visibility.Visible : Visibility.Collapsed;
         SurchargePanel.Visibility = id != null && stress ? Visibility.Visible : Visibility.Collapsed;
         BackfillPanel.Visibility = fill ? Visibility.Visible : Visibility.Collapsed;
         bool auto = fill && AutoFill.IsChecked == true;
@@ -92,7 +92,7 @@ public partial class GroundFoundationPage
         UpdatePitPanel();
         UpdateSurchargePanel();
         MethodBox.IsEnabled = CalcKindBox.SelectedIndex == 2;
-        TabStrength.IsEnabled = CalcKindBox.SelectedIndex == 0;
+        TabStrength.IsEnabled = CalcKindBox.SelectedIndex is 0 or 1;
     }
 
     void IterateOptionsChanged(object sender, RoutedEventArgs e)
@@ -137,9 +137,9 @@ public partial class GroundFoundationPage
             double? Additional(TextBox box) => string.IsNullOrWhiteSpace(box.Text) ? null : ParseOpt(box.Text) ?? -1;
             if (settings.VariantId.HasValue)
             {
-                if (kind == GroundCalcKind.Sp22RP)
+                if (kind is GroundCalcKind.Sp22RP or GroundCalcKind.Sp22Settlement)
                     settings = settings with { SideGamma = Additional(SideBox) };
-                else if (kind == GroundCalcKind.Pasternak && hasBackfill && OmitBackfill.IsChecked == true)
+                if (kind == GroundCalcKind.Pasternak && hasBackfill && OmitBackfill.IsChecked == true)
                     settings = settings with { BackfillKpa = 0 };
                 else if (kind is GroundCalcKind.Sp22Settlement or GroundCalcKind.SubgradeField)
                     settings = settings with

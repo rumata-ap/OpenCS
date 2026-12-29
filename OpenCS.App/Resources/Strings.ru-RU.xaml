@@ -10308,7 +10308,7 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="CliOptGroundFoundation">Фильтр по ID фундамента</system:String>
     <system:String x:Key="GroundCalcRun">Выполнить расчёт</system:String>
     <system:String x:Key="GroundCalcR">СП 22 · R и давления</system:String>
-    <system:String x:Key="GroundCalcS">СП 22 · Осадка и крен</system:String>
+    <system:String x:Key="GroundCalcS">СП 22 · Осадка, крен и п. 5.6.25</system:String>
     <system:String x:Key="GroundCalcField">Поле C₁ / C₂</system:String>
     <system:String x:Key="GroundCalcUsage">Укажите --target ID и --kind sp22_r_p, sp22_settlement, subgrade_field или pasternak.</system:String>
     <system:String x:Key="GroundCalcGeometry">Проверьте размеры, отметки, подвал, L/H, метод (1–2), сетку (2–201) и параметры котлована.</system:String>
@@ -10921,6 +10921,18 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="GeoOutsidePit">Часть засыпки вне плана разгрузки. Проверьте отступ или выбор котлованов, чтобы не учесть вес грунта дважды.</system:String>
     <system:String x:Key="GeoStressBase">Контакт {0:F3} м · σzg = {1:G5} кПа · σzy = {2:G5} кПа · σzp = {3:G5} кПа</system:String>
     <system:String x:Key="GeoOmitBackfill">Рассчитать без дополнительного давления обратной засыпки</system:String>
+    <system:String x:Key="GeoWeakStrength">Проверьте φII и cII слоя и всех вышележащих слоёв от подошвы.</system:String>
+    <system:String x:Key="GeoWeakTitle">СП 22, п. 5.6.25 · центр · {0}</system:String>
+    <system:String x:Key="GeoWeakNotApplicable">в пределах Hc менее прочных слоёв не выявлено</system:String>
+    <system:String x:Key="GeoWeakUnsupported">проверка доступна для осадки по СП 22, прямоугольной отдельной или ленточной подошвы без подвала и подготовки, с полным контактом и одной эпюрой без сетки</system:String>
+    <system:String x:Key="GeoWeakMissing">недостаточно данных</system:String>
+    <system:String x:Key="GeoWeakReview">φII и cII меняются разнонаправленно, требуется оценка инженера</system:String>
+    <system:String x:Key="GeoWeakPassed">условие выполнено</system:String>
+    <system:String x:Key="GeoWeakFailed">условие нарушено</system:String>
+    <system:String x:Key="GeoWeakRow">ИГЭ #{0} {1} · z = {2:G6} м (отм. {3:G7} м) · σzp − σzy + σzg = {4:F2} − {5:F2} + {6:F2} = {7:F2} кПа · {8}</system:String>
+    <system:String x:Key="GeoWeakWidth"> · N = {0:F2} кН · σzp от фундамента = {1:F2} кПа · bz = {2:F3} м</system:String>
+    <system:String x:Key="GeoWeakMargin"> · Rz = {0:F2} кПа · запас {1:F2} кПа</system:String>
+    <system:String x:Key="GeoWeakAbsent">П. 5.6.25 не проверен. Выполните расчёт осадки по СП 22.</system:String>
     <system:String x:Key="GeoSideLabel">γ′II сбоку, кН/м³</system:String>
     <system:String x:Key="GeoFillLabel">Обратная засыпка, кПа</system:String>
     <system:String x:Key="GeoUniformLabel">Сплошная нагрузка, кПа</system:String>

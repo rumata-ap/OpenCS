@@ -145,7 +145,7 @@ public static class GroundCalculationService
     static SiteLoadField ContactField(GroundSiteBundle b, SiteLoadField field, Sp22Options options, GroundCalcKind kind)
     {
         bool stress = kind is GroundCalcKind.Sp22Settlement or GroundCalcKind.SubgradeField;
-        if (options.SideGamma is double gamma && (kind != GroundCalcKind.Sp22RP || options.VariantId == null ||
+        if (options.SideGamma is double gamma && (kind is not (GroundCalcKind.Sp22RP or GroundCalcKind.Sp22Settlement) || options.VariantId == null ||
                 !(gamma > 0 && double.IsFinite(gamma))))
             throw new GroundInputException("GeoOverburden");
         if (options.BackfillStep.HasValue && (!stress || options.VariantId == null ||
@@ -657,6 +657,25 @@ public static class GroundCalculationService
             : r.PitNames is { Length: > 0 } names
             ? string.Format(Loc.S("GroundPitSummary"), r.Smm, r.Hc, r.TiltX, r.TiltY, r.Options.EeRatio, string.Join(", ",names))
             : string.Format(Loc.S("GroundCalcSSummary"), r.Smm, r.Hc, r.TiltX, r.TiltY, r.Options.EeRatio, r.Options.PitMargin);
+        if (r.WeakLayers is { } check)
+        {
+            string Label(WeakStatus status) => Loc.S("GeoWeak" + status);
+            result += Environment.NewLine + string.Format(Loc.S("GeoWeakTitle"), Label(check.Status));
+            foreach (var row in check.Rows)
+            {
+                result += Environment.NewLine + string.Format(Loc.S("GeoWeakRow"), row.IgeId, row.Name,
+                    row.Z, row.Elevation, row.SigmaP, row.SigmaY, row.SigmaG, row.SigmaZ, Label(row.Status));
+                if (row.Bz.HasValue)
+                    result += string.Format(Loc.S("GeoWeakWidth"), row.N, row.OwnP, row.Bz);
+                if (row.Rz.HasValue)
+                    result += string.Format(Loc.S("GeoWeakMargin"), row.Rz, row.Margin);
+                if (row.Issue != null) result += " " + Loc.S(row.Issue);
+            }
+            if (check.Rows.Any(row => row.Rz.HasValue) && r.Options.VariantId.HasValue)
+                result += Environment.NewLine + Loc.S(r.Options.SideGamma.HasValue ? "GeoSideManual" : "GeoSideColumn");
+        }
+        else if (r.Points.Length == 0)
+            result += Environment.NewLine + Loc.S("GeoWeakAbsent");
         if (r.Options.VariantId.HasValue && r.AtBase is { } start)
             result += Environment.NewLine + string.Format(Loc.S("GeoStressBase"),
                 start.Fl, start.SigmaG, start.SigmaY, start.SigmaP);
@@ -714,6 +733,18 @@ public static class GroundCalculationService
         if (depthProfile && r.Coupled?.DepthProfile is { Length: > 0 } profileRows) Write(profileRows);
         else if (r.Coupled is { } mesh) Write(mesh.Nodes);
         else if (r.Resistance is { } resistance) Write(new[] { resistance });
+        else if (layers && r.WeakLayers is { Rows.Length: > 0 } check)
+        {
+            var roofs = check.Rows.ToDictionary(t => t.Z);
+            Write(r.Layers.Select(t =>
+            {
+                var roof = roofs.GetValueOrDefault(t.Z);
+                return new { t.Z, t.H, t.SigmaG, t.SigmaP, t.SigmaY, t.E, t.Nu, t.SiMm, t.MeanP,
+                    IgeId = roof?.IgeId, Elevation = roof?.Elevation, N = roof?.N, OwnP = roof?.OwnP,
+                    Bz = roof?.Bz, SigmaZ = roof?.SigmaZ, Rz = roof?.Rz, Margin = roof?.Margin,
+                    Check5625 = roof?.Status, Issue = roof?.Issue };
+            }));
+        }
         else if (layers) Write(r.Layers);
         else Write(r.Points);
     }

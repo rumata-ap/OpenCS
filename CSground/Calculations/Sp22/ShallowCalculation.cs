@@ -20,10 +20,24 @@ public sealed record FieldPoint(double X, double Y, double Q, double Smm, double
 public sealed record FieldCell(Point2d[] Outer, Point2d[][] Holes);
 /// <summary>Отметка подошвы и напряжения в начале расчётной вертикали при z = 0.</summary>
 public sealed record BaseStress(double Fl, double SigmaG, double SigmaP, double SigmaY);
+public enum WeakStatus { NotApplicable, Unsupported, Missing, Review, Passed, Failed }
+
+/// <summary>Кровля слоя. Отметки и размеры в м, сила в кН, напряжения и запас в кПа.</summary>
+public sealed record WeakLayerRow(int IgeId, string Name, double Z, double Elevation, double SigmaP,
+    double SigmaY, double SigmaG, double OwnP, double N, double SigmaZ, double? Bz, double? Rz,
+    WeakStatus Status, string? Issue)
+{
+    public double? Margin => Rz - SigmaZ;
+}
+
+public sealed record WeakLayerCheck(WeakStatus Status, WeakLayerRow[] Rows);
+
 public sealed record GroundReport(Sp22Options Options, Resistance? Resistance, StressRow[] Layers,
     double Smm, double Hc, double? TiltX, double? TiltY, FieldPoint[] Points, string[] Warnings,
     PasternakReport? Coupled = null)
 {
+    /// <summary>Проверка центральной вертикали по п. 5.6.25. В прежних отчётах отсутствует.</summary>
+    public WeakLayerCheck? WeakLayers { get; init; }
     /// <summary>Порядок совпадает с Points. У старых отчётов границы неизвестны.</summary>
     public FieldCell[]? FieldCells { get; init; }
     /// <summary>Контур отсечения регулярных ячеек у кромки и отверстий.</summary>
@@ -276,6 +290,9 @@ public static class ShallowCalculation
                 warnings.Add("GeoOutsidePit");
         }
         bool regular = rect && field.Patches.Count == 1 && !s.HasPartialLiftOff;
+        double CentralPressure(double z) => z <= 6 * width
+            ? s.AvgPressureQ * Sp22Tables.Alpha(2 * z / width, length / width)
+            : own.At(x, y, fl - z);
         bool rectangularTilt = rect && length / width <= 10;
         IEnumerable<Point2d> TiltGrid()
         {
@@ -307,7 +324,7 @@ public static class ShallowCalculation
             {
                 token.ThrowIfCancellationRequested();
                 double local = central && regular && z <= 6 * width
-                    ? s.AvgPressureQ * Sp22Tables.Alpha(2 * z / width, length / width)
+                    ? CentralPressure(z)
                     : uniform ? s.AvgPressureQ * BoussinesqStressField.Integral(ring, t.X, t.Y, z)
                     : own.At(t.X, t.Y, fl - z);
                 // Пп. 5.6.38–39. Давления вне пятна не меняют реакцию подошвы и разгрузку.
@@ -358,7 +375,17 @@ public static class ShallowCalculation
             return (null, new(p0, Vertical(p0, sample: bore).ToArray(), fl, bore));
         }
         BaseStress? atBase = null;
-        var rows = Vertical(center, captureBase: value => atBase = value);
+        var centralBore = geology(x, y);
+        var rows = Vertical(center, sample: centralBore, captureBase: value => atBase = value);
+        WeakLayerCheck? weak = null;
+        if (kind == GroundCalcKind.Sp22Settlement)
+            weak = regular && f.Kind is (GroundFoundationKind.Column or GroundFoundationKind.Strip) &&
+                options.ReactionsFrom == null &&
+                options.SettlementModel == SettlementModel.Sp22 && !options.ContactAtPreparation &&
+                !f.Basement && field.SourceKind != LoadFieldSourceKind.SldMeshElements
+                ? Column(center, sample: centralBore).CheckWeakLayers(f, structure, soils, rows, width, length,
+                    s.TotalForceN, CentralPressure, token)
+                : new(WeakStatus.Unsupported, []);
         double? tx = null, ty = null;
         if (rectangularTilt)
         {
@@ -435,6 +462,6 @@ public static class ShallowCalculation
         }
         if (!rect || length / width > 10) warnings.Add(tx == null ? "GroundCalcNoTilt" : "GroundCalcFit");
         return (new(options, null, rows.ToArray(), rows.Sum(r => r.SiMm), rows[^1].Z, tx, ty, points, warnings.ToArray())
-            { AtBase=atBase, Schedule=schedule, BackfillArea=schedule?.Area ?? fillArea, FieldCells=cells?.ToArray(), FieldBoundary=boundary, Footprint=new(ring,holes) }, null);
+            { WeakLayers=weak, AtBase=atBase, Schedule=schedule, BackfillArea=schedule?.Area ?? fillArea, FieldCells=cells?.ToArray(), FieldBoundary=boundary, Footprint=new(ring,holes) }, null);
     }
 }
