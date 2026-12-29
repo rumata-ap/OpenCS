@@ -10331,7 +10331,9 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="GroundCalcNoTilt">Table 5.9 tilt unavailable for this shape or aspect ratio.</system:String>
     <system:String x:Key="GroundCalcPass">yes</system:String>
     <system:String x:Key="GroundCalcFail">no</system:String>
-    <system:String x:Key="GroundCalcRSummary">R = {0:F2} kPa · p = {1:F2} ≤ R ({2}) · edge = {3:F2} ≤ 1.2R ({4}) · max = {5:F2} ≤ 1.5R ({6}) · min = {7:F2} kPa · full contact ({8})&#10;γc₁ / γc₂ = {9:G4} / {10:G4} · k = {11} · kz = {12:G4} · d₁ / db = {13:F2} / {14:F2} m · γ / γ′ = {15:F2} / {16:F2} kN/m³ · φ = {17:F2}° · c = {18:F2} kPa · Mγ / Mq / Mc = {19:F3} / {20:F3} / {21:F3}</system:String>
+    <system:String x:Key="GeoRAtMost">≤</system:String>
+    <system:String x:Key="GeoRGreater">&gt;</system:String>
+    <system:String x:Key="GroundCalcRSummary">R = {0:F2} kPa · p = {1:F2} {22} R ({2}) · edge = {3:F2} {23} 1.2R ({4}) · max = {5:F2} {24} 1.5R ({6}) · min = {7:F2} kPa · full contact ({8})&#10;γc₁ / γc₂ = {9:G4} / {10:G4} · k = {11} · kz = {12:G4} · d₁ / db = {13:F2} / {14:F2} m · γ / γ′ = {15:F2} / {16:F2} kN/m³ · φ = {17:F2}° · c = {18:F2} kPa · Mγ / Mq / Mc = {19:F3} / {20:F3} / {21:F3}</system:String>
     <system:String x:Key="GroundCalcSSummary">Sp = {0:F2} mm · Hc = {1:F3} m · ix = {2:G5} · iy = {3:G5} · Ee/E = {4} · pit margin {5} m</system:String>
     <system:String x:Key="GroundCalcRange">Method {0} · points {1} · C₁ = {2:F1}…{3:F1} kN/m³ · C₂ = {4:F1}…{5:F1} kN/m</system:String>
     <system:String x:Key="GroundCalcExportError">Could not save file.</system:String>
@@ -10922,6 +10924,12 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="GeoStressBase">Contact {0:F3} m · σzg = {1:G5} kPa · σzy = {2:G5} kPa · σzp = {3:G5} kPa</system:String>
     <system:String x:Key="GeoOmitBackfill">Calculate without additional backfill pressure</system:String>
     <system:String x:Key="GeoWeakStrength">Check φII and cII for this layer and all overlying layers below the footing.</system:String>
+    <system:String x:Key="GeoLooseSand">Loose sand. Resistance from (5.7) is preliminary. SP 22 §5.6.8 requires special investigations and verification by at least three plate load tests.</system:String>
+    <system:String x:Key="GeoLooseMixed">φII and cII change in opposite directions. Loose sand requires special investigations and verification by at least three plate load tests (§5.6.8).</system:String>
+    <system:String x:Key="GeoWeakReviewTitle">engineering review required</system:String>
+    <system:String x:Key="GeoWeakCounts">· failed {0}, missing data {1}, review {2}, passed {3}</system:String>
+    <system:String x:Key="GeoWeakPreparation">Rz was not checked. Transferring settlement pressures to the underside of blinding does not define the equivalent footing dimensions in (5.10).</system:String>
+    <system:String x:Key="GeoPreparationScope">R and Rz are unavailable for variants with blinding. For concrete or crushed stone blinding, §5.6.7 permits increasing b by 2hₙ and d₁ by hₙ. These adjustments do not define the pressure distribution.</system:String>
     <system:String x:Key="GeoWeakTitle">SP 22 §5.6.25 · centre · {0}</system:String>
     <system:String x:Key="GeoWeakNotApplicable">no weaker layers identified within Hc</system:String>
     <system:String x:Key="GeoWeakUnsupported">requires SP 22 settlement for a rectangular isolated or strip footing without basement or blinding, with full contact and one non-mesh pressure patch</system:String>
@@ -10930,8 +10938,8 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="GeoWeakPassed">passed</system:String>
     <system:String x:Key="GeoWeakFailed">failed</system:String>
     <system:String x:Key="GeoWeakRow">Soil #{0} {1} · z = {2:G6} m (elev. {3:G7} m) · σzp − σzy + σzg = {4:F2} − {5:F2} + {6:F2} = {7:F2} kPa · {8}</system:String>
-    <system:String x:Key="GeoWeakWidth"> · N = {0:F2} kN · footing σzp = {1:F2} kPa · bz = {2:F3} m</system:String>
-    <system:String x:Key="GeoWeakMargin"> · Rz = {0:F2} kPa · margin {1:F2} kPa</system:String>
+    <system:String x:Key="GeoWeakWidth">· N = {0:F2} kN · footing σzp = {1:F2} kPa · bz = {2:F3} m</system:String>
+    <system:String x:Key="GeoWeakMargin">· Rz = {0:F2} kPa · margin {1:F2} kPa</system:String>
     <system:String x:Key="GeoWeakAbsent">§5.6.25 was not checked. Run SP 22 settlement.</system:String>
     <system:String x:Key="GeoSideLabel">Side γ′II, kN/m³</system:String>
     <system:String x:Key="GeoFillLabel">Backfill, kPa</system:String>

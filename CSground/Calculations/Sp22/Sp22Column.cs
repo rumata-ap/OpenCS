@@ -257,8 +257,16 @@ public sealed class Sp22Column(VirtualBorehole bore, double fl, double dl, doubl
                     options with { SideGamma = side / (depth + z) });
                 var resistance = conditional.Check(f, structure, bz, group, total, total, total, total, false);
                 if (!double.IsFinite(resistance.R)) throw new GroundInputException("GroundCalcSoil");
-                row = row with { Rz = resistance.R, Status = mixed ? WeakStatus.Review :
-                    resistance.MeanOk ? WeakStatus.Passed : WeakStatus.Failed };
+                // П. 5.6.8. Для рыхлых песков положительный запас по (5.7)
+                // сам по себе не подтверждает сопротивление без штамповых испытаний.
+                bool loose = group == 5;
+                row = row with
+                {
+                    Rz = resistance.R,
+                    Status = mixed ? WeakStatus.Review : !resistance.MeanOk ? WeakStatus.Failed :
+                        loose ? WeakStatus.Review : WeakStatus.Passed,
+                    Issue = loose ? mixed ? "GeoLooseMixed" : "GeoLooseSand" : null
+                };
             }
             catch (GroundInputException ex)
             {

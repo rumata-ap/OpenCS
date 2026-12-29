@@ -210,6 +210,7 @@ public static class ShallowCalculation
         {
             var l = geology(x, y).Layers.FirstOrDefault(t => t.AbsTop >= fl && t.AbsBot < fl);
             int soil = soils.FirstOrDefault(t => t.Id == l?.IgeId)?.GroundTypeIdx ?? 0;
+            if (soil == 5) warnings.Add("GeoLooseSand");
             double edge = s.MaxPressureQ;
             if (rect && field.Patches.Count == 1)
             {

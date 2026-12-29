@@ -365,6 +365,9 @@ public class GroundPasternakTests
             GroundCalculationService.Calculate(b, 1, GroundCalcKind.Sp22Settlement, options)).Message);
         options = options with { ContactAtPreparation = true };
         var (saved,r) = GroundCalculationService.Calculate(b, 1, GroundCalcKind.Sp22Settlement, options);
+        Assert.Equal(WeakStatus.Unsupported, r.WeakLayers!.Status);
+        Assert.Equal("GeoContactRequired", Assert.Throws<GroundInputException>(() =>
+            GroundCalculationService.Calculate(b, 1, GroundCalcKind.Sp22RP, options)).Message);
         Assert.Equal(-.1, r.AtBase!.Fl, 7);
         Assert.Equal(3.1*18, r.AtBase.SigmaY, 7);
         Assert.Equal(40000, r.Layers[0].E);
@@ -709,6 +712,34 @@ public class GroundPasternakTests
         Assert.Equal(54,r.AtBase!.SigmaY,7);
         Assert.Equal("GroundPitLevel", Assert.Throws<GroundInputException>(() =>
             GroundCalculationService.Calculate(b,1,GroundCalcKind.Sp22Settlement,options with { VariantId=null })).Message);
+    }
+
+    [Fact]
+    public void WeakLayer_BackfillChangesTotalStressButNotConditionalArea()
+    {
+        var f = Square();
+        f.D1 = 2;
+        var b = MakeBundle([f], new() { [1] = [new() { N = 900, InFoot = true }] });
+        b.Iges.Add(new() { Id = 2, SiteId = 1, Num = 2, E = 35, Nu = .3,
+            RoII = 20, FiII = 30, CII = 30, GroundTypeIdx = 2 });
+        var id = Guid.NewGuid();
+        CSground.Geometry.Point2d[] ring = [new(-2,-2), new(2,-2), new(2,2), new(-2,2)];
+        b.Variants.Add(new(id, "A", [new(GroundWorkKind.Excavation, Outline: ring, Bottom: -.8),
+            new(GroundWorkKind.Replace, Outline: ring, Top: 0, Bottom: -.8, MaterialId: 2),
+            new(GroundWorkKind.Backfill, Outline: ring, Top: 2, MaterialId: 1)]));
+        var opts = new Sp22Options(PitMargin: 1) { VariantId = id, SideGamma = 17 };
+        WeakLayerRow Roof(Sp22Options o) => Assert.Single(GroundCalculationService.Calculate(
+            b, 1, GroundCalcKind.Sp22Settlement, o).Report.WeakLayers!.Rows);
+        var zero = Roof(opts with { BackfillKpa = 0 });
+        var auto = Roof(opts with { BackfillStep = .5 });
+        var manual = Roof(opts with { BackfillKpa = 36 });
+        Assert.Equal(180, auto.OwnP, 7);
+        Assert.Equal(Math.Sqrt(5), auto.Bz!.Value, 7);
+        Assert.Equal(zero.Bz, auto.Bz);
+        Assert.NotNull(auto.Rz);
+        Assert.Equal(zero.Rz, auto.Rz);
+        Assert.True(auto.SigmaZ > zero.SigmaZ);
+        Assert.Equal(manual.SigmaZ, auto.SigmaZ, 7);
     }
 
     [Fact]

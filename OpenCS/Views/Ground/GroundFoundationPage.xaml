@@ -282,6 +282,8 @@
                   <CheckBox x:Name="Contact" Margin="0,4" Visibility="Collapsed">
                      <TextBlock Text="{DynamicResource GeoContact}" TextWrapping="Wrap"/>
                   </CheckBox>
+                  <TextBlock Text="{DynamicResource GeoPreparationScope}" TextWrapping="Wrap" Margin="0,0,0,4"
+                             Visibility="{Binding Visibility, ElementName=Contact}"/>
                   <WrapPanel x:Name="SidePanel" Visibility="Collapsed" Margin="0,4">
                      <Label Target="{Binding ElementName=SideBox}" Content="{DynamicResource GeoSideLabel}"/>
                      <TextBox x:Name="SideBox" Width="76" VerticalContentAlignment="Center"/>

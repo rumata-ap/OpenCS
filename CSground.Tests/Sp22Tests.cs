@@ -26,16 +26,85 @@ public class Sp22Tests
         new() { ZTop = 2, Layers = layers.ToList() }, 0, 2, 2, new());
 
     static GroundReport LayerCase(GroundCalcKind kind, Sp22Options options, params VirtualLayer[] layers)
+        => LayerCaseWith(kind, options, 5, 2, layers);
+
+    static GroundReport LayerCaseWith(GroundCalcKind kind, Sp22Options options, int group, double dl,
+        params VirtualLayer[] layers)
     {
-        var f = new GroundFoundation { Id = 1, Fl = 0, B = 2, L = 3, X = 0, Y = 0 };
+        var f = new GroundFoundation { Id = 1, Fl = 0, B = 2, L = 3, X = 0, Y = 0, Dl = dl };
         var site = SiteLoadFieldBuilder.BuildSite(new(), [new() { Id = 1 }],
             new Dictionary<int, List<GroundFoundation>> { [1] = [f] },
             new Dictionary<int, List<GroundFoundationLoad>> { [1] = [new() { N = 900, InFoot = true }] },
             new Dictionary<int, List<GroundPile>>());
         var bore = new VirtualBorehole { ZTop = 2, Layers = layers.ToList(),
             NaturalColumn = new() { ZTop = 2, Layers = [Soil(2, -40)] } };
-        return ShallowCalculation.Run(kind, f, new(), site, [new() { Id = 1, GroundTypeIdx = 5 }],
+        return ShallowCalculation.Run(kind, f, new(), site, [new() { Id = 1, GroundTypeIdx = group }],
             (_, _) => bore, [], options);
+    }
+
+    [Fact]
+    public void WeakLayer_SideWeightCannotUseNegativeEmbedment()
+    {
+        var upper = Soil(2, -1);
+        upper.Props["CII"] = 40;
+        var error = Assert.Throws<GroundInputException>(() => LayerCaseWith(GroundCalcKind.Sp22Settlement,
+            new() { SideGamma = 18 }, 8, -.5, upper, Soil(-1, -30)));
+        Assert.Equal("GroundCalcGeometry", error.Message);
+    }
+
+    [Fact]
+    public void WeakLayer_StripWaterNeighborAndThinMissingLayer()
+    {
+        var f = new GroundFoundation { Id = 1, Kind = GroundFoundationKind.Strip, Fl = 0, B = 2, L = 20, X = 0, Y = 0 };
+        var other = new GroundFoundation { Id = 2, Fl = 0, B = 2, L = 2, X = 3, Y = 0 };
+        var weak = Soil(-.8, -3);
+        weak.Props["FiII"] = weak.Props["CII"] = 0;
+        var thin = Soil(-3, -3.001);
+        thin.Props.Remove("CII");
+        WeakLayerCheck Solve(bool neighbor)
+        {
+            var site = SiteLoadFieldBuilder.BuildSite(new(), [new() { Id = 1 }],
+                new Dictionary<int, List<GroundFoundation>> { [1] = neighbor ? [f, other] : [f] },
+                new Dictionary<int, List<GroundFoundationLoad>> { [1] = [new() { N = 6000, InFoot = true }],
+                    [2] = [new() { N = 600, InFoot = true }] }, new Dictionary<int, List<GroundPile>>());
+            return ShallowCalculation.Run(GroundCalcKind.Sp22Settlement, f, new(), site,
+                [new() { Id = 1, GroundTypeIdx = 8 }], (_, _) => new() { ZTop = 2, Wl = 1,
+                    Layers = [Soil(2, -.8), weak, thin, Soil(-3.001, -60)] }, [], new()).WeakLayers!;
+        }
+        var alone = Solve(false).Rows[0];
+        var check = Solve(true);
+        var row = check.Rows[0];
+        Assert.Equal(WeakStatus.Failed, check.Status);
+        Assert.Equal(WeakStatus.Missing, check.Rows[1].Status);
+        Assert.Equal(3, check.Rows[1].Z, 8);
+        Assert.Equal(150 * .881, row.OwnP, 7);
+        Assert.Equal(Math.Sqrt(6000 / (150 * .881) + 81) - 9, row.Bz!.Value, 7);
+        Assert.Equal(alone.Bz, row.Bz);
+        Assert.True(row.SigmaZ > alone.SigmaZ);
+        Assert.Equal(56 - 1.8 * 9.81, row.SigmaG, 7);
+        Assert.Equal(1.1 * (56 - 1.8 * 9.81), row.Rz!.Value, 7);
+    }
+
+    [Fact]
+    public void WeakLayer_HminAtRoofExtendsOnlyForLowModulus()
+    {
+        var upper = Soil(2, -1);
+        upper.Props["CII"] = 40;
+        var lower = Soil(-1, -30);
+        GroundReport Solve(double e)
+        {
+            lower.Props["E"] = e;
+            var f = new GroundFoundation { Id = 1, Fl = 0, B = 2, L = 2, X = 0, Y = 0 };
+            var site = SiteLoadFieldBuilder.BuildSite(new(), [new() { Id = 1 }],
+                new Dictionary<int, List<GroundFoundation>> { [1] = [f] },
+                new Dictionary<int, List<GroundFoundationLoad>> { [1] = [new() { N = 120, InFoot = true }] },
+                new Dictionary<int, List<GroundPile>>());
+            return ShallowCalculation.Run(GroundCalcKind.Sp22Settlement, f, new(), site,
+                [new() { Id = 1, GroundTypeIdx = 8 }], (_, _) => new() { ZTop = 2, Layers = [upper, lower] }, [], new());
+        }
+        Assert.Equal(1, Solve(8).Hc, 8);
+        Assert.Empty(Solve(8).WeakLayers!.Rows);
+        Assert.Equal(WeakStatus.Passed, Assert.Single(Solve(7).WeakLayers!.Rows).Status);
     }
 
     [Fact]
@@ -46,7 +115,9 @@ public class Sp22Tests
         upper.Props["RoII"] = 18;
         var lower = Soil(-1, -30, 15);
         lower.Props["FiII"] = lower.Props["CII"] = 0;
-        Assert.True(LayerCase(GroundCalcKind.Sp22RP, new(), upper, lower).Resistance!.MeanOk);
+        var direct = LayerCase(GroundCalcKind.Sp22RP, new(), upper, lower);
+        Assert.True(direct.Resistance!.MeanOk);
+        Assert.Contains("GeoLooseSand", direct.Warnings);
         var report = LayerCase(GroundCalcKind.Sp22Settlement, new() { UniformKpa = 12, SideGamma = 17 }, upper, lower);
         var row = Assert.Single(report.WeakLayers!.Rows);
         Assert.Equal(WeakStatus.Failed, row.Status);
@@ -82,7 +153,8 @@ public class Sp22Tests
         var report = LayerCase(GroundCalcKind.Sp22Settlement, new(), upper, Soil(-.55, -1),
             repeat, Soil(-1.5, -12), Soil(-12, -30));
         var check = report.WeakLayers!;
-        Assert.Equal(WeakStatus.Passed, check.Status);
+        Assert.Equal(WeakStatus.Review, check.Status);
+        Assert.All(check.Rows, r => Assert.Equal("GeoLooseSand", r.Issue));
         Assert.Equal(new[] { .55, 1.5 }, check.Rows.Select(r => r.Z));
         var shallow = LayerCase(GroundCalcKind.Sp22Settlement, new(), upper, Soil(-.55, -1),
             repeat, Soil(-1.5, -report.Hc - .05));
@@ -104,7 +176,7 @@ public class Sp22Tests
         var complete = LayerCase(GroundCalcKind.Sp22Settlement, new() { BackfillKpa = 0, SideGamma = 18 },
             upper, Soil(-1, -10), deep);
         Assert.Equal(report.Layers, complete.Layers);
-        Assert.Equal(WeakStatus.Passed, complete.WeakLayers!.Status);
+        Assert.Equal(WeakStatus.Review, complete.WeakLayers!.Status);
     }
 
     [Fact]

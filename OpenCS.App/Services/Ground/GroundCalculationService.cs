@@ -650,26 +650,41 @@ public static class GroundCalculationService
             return string.Join(Environment.NewLine, new[] { line, statusLine }.Concat(r.Warnings.Select(k => Loc.S(k))));
         }
         string Status(bool ok) => Loc.S(ok ? "GroundCalcPass" : "GroundCalcFail");
+        string Comparison(bool ok) => Loc.S(ok ? "GeoRAtMost" : "GeoRGreater");
         string result = r.Resistance is { } a
             ? string.Format(Loc.S("GroundCalcRSummary"), a.R, a.P, Status(a.MeanOk), a.Edge, Status(a.EdgeOk),
                 a.Max, Status(a.CornerOk), a.Min, Status(a.FullContact), a.Gamma1, a.Gamma2, a.K, a.Kz, a.D1, a.Db,
-                a.GammaBelow, a.GammaAbove, a.Phi, a.Cohesion, a.Mg, a.Mq, a.Mc)
+                a.GammaBelow, a.GammaAbove, a.Phi, a.Cohesion, a.Mg, a.Mq, a.Mc,
+                Comparison(a.MeanOk), Comparison(a.EdgeOk), Comparison(a.CornerOk))
             : r.PitNames is { Length: > 0 } names
             ? string.Format(Loc.S("GroundPitSummary"), r.Smm, r.Hc, r.TiltX, r.TiltY, r.Options.EeRatio, string.Join(", ",names))
             : string.Format(Loc.S("GroundCalcSSummary"), r.Smm, r.Hc, r.TiltX, r.TiltY, r.Options.EeRatio, r.Options.PitMargin);
         if (r.WeakLayers is { } check)
         {
             string Label(WeakStatus status) => Loc.S("GeoWeak" + status);
-            result += Environment.NewLine + string.Format(Loc.S("GeoWeakTitle"), Label(check.Status));
+            string verdict = check.Status switch
+            {
+                WeakStatus.Unsupported when r.Options.ContactAtPreparation => Loc.S("GeoWeakPreparation"),
+                WeakStatus.Review => Loc.S("GeoWeakReviewTitle"),
+                _ => Label(check.Status)
+            };
+            result += Environment.NewLine + string.Format(Loc.S("GeoWeakTitle"), verdict);
+            if (check.Rows.Select(row => row.Status).Distinct().Skip(1).Any())
+                result += " " + string.Format(Loc.S("GeoWeakCounts"),
+                    check.Rows.Count(row => row.Status == WeakStatus.Failed),
+                    check.Rows.Count(row => row.Status == WeakStatus.Missing),
+                    check.Rows.Count(row => row.Status == WeakStatus.Review),
+                    check.Rows.Count(row => row.Status == WeakStatus.Passed));
             foreach (var row in check.Rows)
             {
                 result += Environment.NewLine + string.Format(Loc.S("GeoWeakRow"), row.IgeId, row.Name,
-                    row.Z, row.Elevation, row.SigmaP, row.SigmaY, row.SigmaG, row.SigmaZ, Label(row.Status));
+                    row.Z, row.Elevation, row.SigmaP, row.SigmaY, row.SigmaG, row.SigmaZ,
+                    row.Status == WeakStatus.Review && row.Issue != null ? Loc.S("GeoWeakReviewTitle") : Label(row.Status));
                 if (row.Bz.HasValue)
-                    result += string.Format(Loc.S("GeoWeakWidth"), row.N, row.OwnP, row.Bz);
+                    result += " " + string.Format(Loc.S("GeoWeakWidth"), row.N, row.OwnP, row.Bz);
                 if (row.Rz.HasValue)
-                    result += string.Format(Loc.S("GeoWeakMargin"), row.Rz, row.Margin);
-                if (row.Issue != null) result += " " + Loc.S(row.Issue);
+                    result += " " + string.Format(Loc.S("GeoWeakMargin"), row.Rz, row.Margin);
+                if (row.Issue != null) result += Environment.NewLine + Loc.S(row.Issue);
             }
             if (check.Rows.Any(row => row.Rz.HasValue) && r.Options.VariantId.HasValue)
                 result += Environment.NewLine + Loc.S(r.Options.SideGamma.HasValue ? "GeoSideManual" : "GeoSideColumn");
