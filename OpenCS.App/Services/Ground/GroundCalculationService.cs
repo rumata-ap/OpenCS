@@ -90,7 +90,7 @@ public static class GroundCalculationService
     }
 
     /// <summary>Предварительная ведомость не требует нагрузок сооружения и не сохраняет результат.</summary>
-    public static BackfillSchedule PreviewBackfill(GroundSiteBundle b, int target, Sp22Options options)
+    public static BackfillSchedule PreviewBackfill(GroundSiteBundle b, int target, Sp22Options options, CancellationToken token = default)
     {
         var f = b.AllFoundations.SingleOrDefault(x => x.Id == target)
             ?? throw new GroundInputException("GroundErrFoundationNotFound");
@@ -101,7 +101,32 @@ public static class GroundCalculationService
         var floors = Floors(b, f, options) ?? [ShallowCalculation.UnloadingRectangle(f, options.PitMargin)];
         var (bores, settings) = b.Geology();
         if (bores.Count == 0 || bores.Any(m => m.Layers.Count == 0)) throw new GroundInputException("GroundCalcDepth");
-        return b.Design(variant).Schedule(f, settings.Prepare(bores), floors, step);
+        return b.Design(variant).Schedule(f, settings.Prepare(bores), floors, step, token);
+    }
+
+    /// <summary>При выходе любой сетки за разгрузку оставляем обе ведомости для диагностики.</summary>
+    public static (BackfillSchedule Coarse, BackfillSchedule? Fine, double? CoarseMm, double? FineMm)
+        CompareBackfill(GroundSiteBundle b, int target, Sp22Options options, CancellationToken token = default)
+    {
+        token.ThrowIfCancellationRequested();
+        var coarse = PreviewBackfill(b, target, options, token);
+        var refined = options with { BackfillStep = coarse.Step / 2 };
+        BackfillSchedule fine;
+        try { fine = PreviewBackfill(b, target, refined, token); }
+        catch (GroundInputException ex) when (ex.Message == "GeoGrid") { return (coarse, null, null, null); }
+        if (coarse.OutsideArea > 0 || fine.OutsideArea > 0) return (coarse, fine, null, null);
+
+        const GroundCalcKind kind = GroundCalcKind.Sp22Settlement;
+        if (options.Method == 3) throw new GroundInputException("GroundCalcCross");
+        var f = b.AllFoundations.Single(t => t.Id == target);
+        var field = ContactField(b, ResolveLoads(b, f, kind, options), options, kind);
+        var (mapped, settings) = b.Geology();
+        var column = b.Columns(options.VariantId, mapped, settings, [f]);
+        var floors = Floors(b, f, options);
+        double Settlement(Sp22Options opt, BackfillSchedule plan) =>
+            ShallowCalculation.CenterSettlementMm(f, field, column, b.PlanningByStructure[f.StructureId],
+                opt, floors, plan, token);
+        return (coarse, fine, Settlement(options, coarse), Settlement(refined, fine));
     }
 
     public static string BackfillSummary(BackfillSchedule plan) =>

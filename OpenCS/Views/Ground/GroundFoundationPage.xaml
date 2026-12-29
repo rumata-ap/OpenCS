@@ -295,6 +295,8 @@
                         <TextBox x:Name="BackfillBox" Width="76" VerticalContentAlignment="Center"/>
                      </StackPanel>
                      <Button x:Name="PreviewFill" Click="Calculate_Click" Content="{DynamicResource GeoPlanFill}" Padding="8,3"/>
+                     <Button x:Name="CompareFill" Click="Calculate_Click" Content="{DynamicResource GeoCompareFill}"
+                             ToolTip="{DynamicResource GeoCompareHint}" Padding="8,3" Margin="4,0"/>
                      <Label Target="{Binding ElementName=UniformBox}" Content="{DynamicResource GeoUniformLabel}"/>
                      <TextBox x:Name="UniformBox" Width="76" VerticalContentAlignment="Center"/>
                   </WrapPanel>

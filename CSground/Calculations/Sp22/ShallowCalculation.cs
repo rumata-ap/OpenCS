@@ -98,10 +98,18 @@ public static class ShallowCalculation
         Point2d[][]? backfill = null, BackfillSchedule? schedule = null) =>
         Evaluate(GroundCalcKind.Sp22Settlement, f, new(), site, [], geology, vertices, options, point, token, floors, backfill, schedule).Probe!;
 
+    /// <summary>Осадка в центре тяжести подошвы по той же вертикали, что в отчёте, без крена и поля.</summary>
+    public static double CenterSettlementMm(GroundFoundation f, SiteLoadField site,
+        Func<double, double, VirtualBorehole> geology, IReadOnlyList<GroundPlanningVertex> vertices,
+        Sp22Options options, Vec2d[][]? floors, BackfillSchedule schedule, CancellationToken token) =>
+        Evaluate(GroundCalcKind.Sp22Settlement, f, new(), site, [], geology, vertices, options,
+            null, token, floors, null, schedule, centerOnly: true).Probe!.Rows.Sum(row => row.SiMm);
+
     static (GroundReport? Report, GroundVertical? Probe) Evaluate(GroundCalcKind kind, GroundFoundation f,
         GroundStructure structure, SiteLoadField site, IReadOnlyList<GroundIge> soils,
         Func<double, double, VirtualBorehole> geology, IReadOnlyList<GroundPlanningVertex> vertices,
-        Sp22Options options, Point2d? point, CancellationToken token, Vec2d[][]? floors, Point2d[][]? backfill, BackfillSchedule? schedule)
+        Sp22Options options, Point2d? point, CancellationToken token, Vec2d[][]? floors, Point2d[][]? backfill, BackfillSchedule? schedule,
+        bool centerOnly = false)
     {
         token.ThrowIfCancellationRequested();
         var field = site.Foundations.Single(t => t.FoundationId == f.Id);
@@ -335,6 +343,11 @@ public static class ShallowCalculation
                 ex.SoilIssues = issues;
                 throw;
             }
+        }
+        if (centerOnly)
+        {
+            var bore = geology(center.X, center.Y);
+            return (null, new(center, Vertical(center, sample: bore).ToArray(), fl, bore));
         }
         if (point is { } p0)
         {

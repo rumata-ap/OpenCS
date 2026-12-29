@@ -10931,6 +10931,18 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="GeoFillHint">Enter one additional q = Σγh at contact level across all backfill outlines excluding foundations. Enter 0 to omit. Blanket q acts at every depth. Avoid duplicating weight between fields or loads. Select the unloading area separately.</system:String>
     <system:String x:Key="GeoUniformHint">Blanket q applies at every depth (§ 5.6.39). Leave blank for local fill. Fill weight is not added automatically. Select the unloading area separately.</system:String>
     <system:String x:Key="GeoAuto">Backfill by soil</system:String>
+    <system:String x:Key="GeoCompareFill">Compare h and h/2</system:String>
+    <system:String x:Key="GeoCompareHint">Only the backfill step changes. Settlement at the footing centroid uses current loads. No field or tilt is computed. Results are not saved.</system:String>
+    <system:String x:Key="GeoCompareHeaders">Quantity|h|h/2|Δ = h/2 − h|Δ vs h, %</system:String>
+    <system:String x:Key="GeoCompareRows">Step, m|Cells|Volume above contact, m³|ΣqA, kN|Outside unloading area, m²|Centroid settlement, mm</system:String>
+    <system:String x:Key="GeoPlanH">Plan h</system:String>
+    <system:String x:Key="GeoPlanHalf">Plan h/2</system:String>
+    <system:String x:Key="GeoApplyHalf">Apply h/2</system:String>
+    <system:String x:Key="GeoCompareClose">Close</system:String>
+    <system:String x:Key="GeoHalfLimit">The h/2 mesh exceeds 50,000 cells. Increase the initial step and compare again.</system:String>
+    <system:String x:Key="GeoCompareNote">Review load and settlement changes together. Apply h/2 and repeat if needed. Percentage change is undefined for a zero baseline.</system:String>
+    <system:String x:Key="GeoStepApplied">Backfill step changed. Run the calculation to save results.</system:String>
+    <system:String x:Key="GeoCompareCancel">Cancel</system:String>
     <system:String x:Key="GeoStep">Step, m</system:String>
     <system:String x:Key="GeoPlanFill">Backfill plan and schedule</system:String>
     <system:String x:Key="GeoSavedFill">Saved backfill schedule</system:String>

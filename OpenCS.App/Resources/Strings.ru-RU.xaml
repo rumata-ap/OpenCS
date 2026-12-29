@@ -10931,6 +10931,18 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="GeoFillHint">Задайте единое дополнительное q = Σγh на уровне контакта по всем контурам обратной засыпки за вычетом фундаментов. Введите 0 для исключения. Сплошное q действует на любой глубине. Не дублируйте вес в двух полях или в нагрузках. План разгрузки выбирается отдельно.</system:String>
     <system:String x:Key="GeoUniformHint">Сплошное q по п. 5.6.39 действует на любой глубине. Для локальной насыпи оставьте пустым. Вес подсыпки автоматически не добавляется. План разгрузки выбирается отдельно.</system:String>
     <system:String x:Key="GeoAuto">Засыпка по ИГЭ</system:String>
+    <system:String x:Key="GeoCompareFill">Сравнить h и h/2</system:String>
+    <system:String x:Key="GeoCompareHint">Меняется только шаг засыпки. Осадка в центре тяжести подошвы по текущим нагрузкам. Поле и крен не вычисляются. Результаты не сохраняются.</system:String>
+    <system:String x:Key="GeoCompareHeaders">Показатель|h|h/2|Δ = h/2 − h|Δ к h, %</system:String>
+    <system:String x:Key="GeoCompareRows">Шаг, м|Ячеек|Объём над контактом, м³|ΣqA, кН|Вне разгрузки, м²|Осадка в центре, мм</system:String>
+    <system:String x:Key="GeoPlanH">План h</system:String>
+    <system:String x:Key="GeoPlanHalf">План h/2</system:String>
+    <system:String x:Key="GeoApplyHalf">Применить h/2</system:String>
+    <system:String x:Key="GeoCompareClose">Закрыть</system:String>
+    <system:String x:Key="GeoHalfLimit">Для h/2 превышен предел 50 000 ячеек. Увеличьте исходный шаг и повторите сравнение.</system:String>
+    <system:String x:Key="GeoCompareNote">Оцените изменение нагрузки и осадки вместе. При необходимости примените h/2 и повторите сравнение. При нулевом исходном значении процент не определён.</system:String>
+    <system:String x:Key="GeoStepApplied">Шаг засыпки изменён. Для сохранения результата запустите расчёт.</system:String>
+    <system:String x:Key="GeoCompareCancel">Отменить</system:String>
     <system:String x:Key="GeoStep">Шаг, м</system:String>
     <system:String x:Key="GeoPlanFill">План и ведомость засыпки</system:String>
     <system:String x:Key="GeoSavedFill">Засыпка в сохранённом расчёте</system:String>

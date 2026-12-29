@@ -498,6 +498,35 @@ public class GroundPasternakTests
     }
 
     [Fact]
+    public void AutomaticBackfill_ComparisonMatchesReportsAndStopsBeforeInvalidSettlement()
+    {
+        var b = MakeBundle([Square()], new() { [1] = [new() { N = 900, InFoot = true }] });
+        var id = Guid.NewGuid();
+        CSground.Geometry.Point2d[] ring = [new(-2,-2), new(2,-2), new(2,2), new(-2,2)];
+        b.Variants.Add(new(id, "A", [new(GroundWorkKind.Excavation, Outline: ring, Bottom: 0),
+            new(GroundWorkKind.Backfill, Outline: ring, Top: 2, MaterialId: 1)]));
+        var opts = new Sp22Options(Grid: 3, PitMargin: 1) { VariantId = id, BackfillStep = .7 };
+        var pair = GroundCalculationService.CompareBackfill(b, 1, opts);
+        Assert.Equal(.35, pair.Fine!.Step);
+        Assert.Equal(24, pair.Fine.Volume, 8);
+        Assert.Equal(432, pair.Coarse.Force, 8);
+        double Full(GroundCalcKind kind, double step) => GroundCalculationService.Calculate(b, 1, kind,
+            opts with { BackfillStep = step }).Report.Layers.Sum(r => r.SiMm);
+        Assert.Equal(Full(GroundCalcKind.Sp22Settlement, .7), pair.CoarseMm);
+        Assert.Equal(Full(GroundCalcKind.SubgradeField, .35), pair.FineMm);
+        var outside = GroundCalculationService.CompareBackfill(b, 1, opts with { PitMargin = .5 });
+        Assert.Equal(7, outside.Fine!.OutsideArea, 8);
+        Assert.Null(outside.CoarseMm);
+        Assert.Null(outside.FineMm);
+        var limited = GroundCalculationService.CompareBackfill(b, 1, opts with { BackfillStep = .025 });
+        Assert.Null(limited.Fine);
+        Assert.Null(limited.CoarseMm);
+        Assert.Throws<OperationCanceledException>(() => GroundCalculationService.CompareBackfill(b, 1, opts, new(true)));
+        Assert.Throws<GroundInputException>(() => GroundCalculationService.CompareBackfill(b, 1, opts with { UniformKpa = 1 }));
+        Assert.Empty(b.CalcResults);
+    }
+
+    [Fact]
     public void DesignVariant_SideWeightAndBackfillAreIndependent()
     {
         var f = Square();

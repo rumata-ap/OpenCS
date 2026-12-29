@@ -46,7 +46,7 @@ public sealed partial class DesignGeology
     /// <summary>Разбиение по границам всех стадий и разгрузки, затем по шагу.
     /// На переменных поверхностях используется квадратура по центру тяжести трапеции.</summary>
     public BackfillSchedule Schedule(GroundFoundation f, Func<double,double,VirtualBorehole> natural,
-        Vec2d[][] unloading, double step)
+        Vec2d[][] unloading, double step, CancellationToken token = default)
     {
         if (!(step > 0 && double.IsFinite(step))) throw new GroundInputException("GeoGrid");
         var (_, contact) = Contact(f);
@@ -71,6 +71,7 @@ public sealed partial class DesignGeology
                     Point2d At(double x, int j) => new(x, lo.Y(x) + (hi.Y(x)-lo.Y(x))*j/ny);
                     for (int j = 0; j < ny; j++)
                     {
+                        if ((mesh.Count & 255) == 0) token.ThrowIfCancellationRequested();
                         if (mesh.Count >= limit) throw new GroundInputException("GeoGrid");
                         Point2d[] ring = [At(a,j), At(b,j), At(b,j+1), At(a,j+1)];
                         var shape = PolygonMoments.Compute(ring);
@@ -82,7 +83,7 @@ public sealed partial class DesignGeology
         }
         var cells = new BackfillCell[mesh.Count];
         var errors = new GroundInputException?[mesh.Count];
-        Parallel.For(0, mesh.Count, i =>
+        Parallel.For(0, mesh.Count, new ParallelOptions { CancellationToken = token }, i =>
         {
             var (ring, shape, inside) = mesh[i];
             var p = new Point2d(shape.CentroidX, shape.CentroidY);

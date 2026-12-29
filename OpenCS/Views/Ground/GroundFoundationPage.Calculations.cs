@@ -63,7 +63,7 @@ public partial class GroundFoundationPage
         SurchargePanel.Visibility = id != null && stress ? Visibility.Visible : Visibility.Collapsed;
         BackfillPanel.Visibility = fill ? Visibility.Visible : Visibility.Collapsed;
         bool auto = fill && AutoFill.IsChecked == true;
-        PreviewFill.Visibility = FillStep.Visibility = auto ? Visibility.Visible : Visibility.Collapsed;
+        CompareFill.Visibility = PreviewFill.Visibility = FillStep.Visibility = auto ? Visibility.Visible : Visibility.Collapsed;
         FillConfirmed.Visibility = auto && stress ? Visibility.Visible : Visibility.Collapsed;
         BackfillBox.Visibility = auto ? Visibility.Collapsed : Visibility.Visible;
         FillLabel.SetResourceReference(ContentControl.ContentProperty, auto ? "GeoStep" : "GeoFillLabel");
@@ -106,7 +106,7 @@ public partial class GroundFoundationPage
 
     async void Calculate_Click(object sender, RoutedEventArgs e)
     {
-        PreviewFill.IsEnabled = RunGroundCalc.IsEnabled = false;
+        CompareFill.IsEnabled = PreviewFill.IsEnabled = RunGroundCalc.IsEnabled = false;
         FromReactions.IsEnabled = false;
         CalcMessage.Text = Loc.S("GroundCalcBusy");
         try
@@ -163,6 +163,20 @@ public partial class GroundFoundationPage
             }
             if (settings.BackfillStep.HasValue && FillConfirmed.IsChecked != true)
                 throw new GroundInputException("GeoConfirmRequired");
+            if (sender == CompareFill)
+            {
+                CalcMessage.Text = "";
+                var dialog = new BackfillComparisonWindow(b, _foundationId, settings) { Owner = Window.GetWindow(this) };
+                if (dialog.ShowDialog() == true && IsLoaded)
+                {
+                    var latest = GroundSiteBundle.Load(_vm.GroundDb, _siteId)!;
+                    if (GroundCalculationService.Snapshot(latest, settings) != GroundCalculationService.Snapshot(b, settings))
+                        throw new GroundInputException("GroundCalcStale");
+                    FillStep.Text = (settings.BackfillStep!.Value / 2).ToString(CultureInfo.CurrentCulture);
+                    CalcMessage.Text = Loc.S("GeoStepApplied");
+                }
+                return;
+            }
             if (kind == GroundCalcKind.Pasternak)
             {
                 double? Read(TextBox box) => string.IsNullOrWhiteSpace(box.Text) ? null :
@@ -203,7 +217,7 @@ public partial class GroundFoundationPage
         }
         catch (GroundInputException ex) { CalcMessage.Text = GroundCalculationService.FormatError(ex); }
         catch (Exception ex) { CalcMessage.Text = ex.Message; }
-        finally { PreviewFill.IsEnabled = RunGroundCalc.IsEnabled = true; FromReactions.IsEnabled = true; }
+        finally { CompareFill.IsEnabled = PreviewFill.IsEnabled = RunGroundCalc.IsEnabled = true; FromReactions.IsEnabled = true; }
     }
 
     void AnalyzeCalc_Click(object sender, RoutedEventArgs e)
