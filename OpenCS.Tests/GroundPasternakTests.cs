@@ -352,6 +352,80 @@ public class GroundPasternakTests
         Assert.Equal("GeoUncovered",Error());
     }
 
+    [Theory]
+    [InlineData(PreparationMaterial.Concrete)]
+    [InlineData(PreparationMaterial.CrushedStone)]
+    public void Preparation_ResistanceAndWeakRoofUseDifferentWidths(PreparationMaterial material)
+    {
+        var f = Square();
+        f.D1 = 2;
+        var b = MakeBundle([f], new() { [1] = [new() { N = 900, InFoot = true }] });
+        var id = Guid.NewGuid();
+        var pad = new GroundWork(GroundWorkKind.Preparation, FoundationId: 1, Thickness: .1, Grade: "X");
+        b.Variants.Add(new(id, "A", [pad]));
+        var o = new Sp22Options { VariantId = id, ContactAtPreparation = true, Preparation = material, SideGamma = 19 };
+        GroundReport Run(GroundCalcKind kind, Sp22Options options) =>
+            GroundCalculationService.Calculate(b, 1, kind, options).Report;
+        var r = Run(GroundCalcKind.Sp22RP, o).Resistance!;
+        Assert.Equal(225, r.P, 6);
+        Assert.Equal(2.1, r.D1, 6);
+        // Табл. 5.5, φ = 20°. 1,3 (0,51 × 2,2 × 18 + 3,06 × 2,1 × 19 + 5,66 × 15).
+        Assert.Equal(295.347, r.R, 5);
+        Assert.Throws<GroundInputException>(() => Run(GroundCalcKind.Sp22RP, o with { SideGamma = null }));
+        Assert.Throws<GroundInputException>(() => Run(GroundCalcKind.Sp22RP, o with { ContactAtPreparation = false }));
+        b.Iges.Add(new() { Id = 2, E = 40, Nu = .25, RoII = 20, FiII = 30, CII = 30, GroundTypeIdx = 2 });
+        b.Variants[0] = new(id, "A", [pad, new(GroundWorkKind.Replace, FoundationId: 1, Top: -.1, Bottom: -.9, MaterialId: 2)]);
+        Assert.Equal((30 * .8 + 20 * .3) / 1.1, Run(GroundCalcKind.Sp22RP, o).Resistance!.Phi, 6);
+        var report = Run(GroundCalcKind.Sp22Settlement, o);
+        var roof = Assert.Single(report.WeakLayers!.Rows);
+        Assert.Equal(.8, roof.Z, 6);
+        Assert.Equal(900, roof.N, 6);
+        Assert.Equal(180, roof.OwnP, 6);
+        Assert.Equal(Math.Sqrt(5), roof.Bz!.Value, 6);
+        // Боковое давление 19 × 2,1 + 20 × 0,8. Повторной поправки к bz нет.
+        Assert.Equal(359.425435, roof.Rz!.Value, 5);
+        var plain = Run(GroundCalcKind.Sp22Settlement, o with { Preparation = default });
+        Assert.Equal(WeakStatus.Unsupported, plain.WeakLayers!.Status);
+        Assert.Equal(plain.Layers, report.Layers);
+        Assert.Equal(plain.Hc, report.Hc);
+        Assert.Equal(plain.Smm, report.Smm);
+        Assert.Equal(2.1 * 18, report.AtBase!.SigmaY, 6);
+        Assert.NotEqual(GroundCalculationService.Snapshot(b, o),
+            GroundCalculationService.Snapshot(b, o with { Preparation = default }));
+        f.Basement = true;
+        Assert.Equal("GeoPreparationInvalid", Assert.Throws<GroundInputException>(() =>
+            Run(GroundCalcKind.Sp22RP, o)).Message);
+        Assert.Equal("GeoPreparationInvalid", Assert.Throws<GroundInputException>(() =>
+            Run(GroundCalcKind.Sp22Settlement, o)).Message);
+    }
+
+    [Fact]
+    public void Preparation_NeighborOnlyDoesNotChangeTargetBaseOrWidth()
+    {
+        var f = Square();
+        f.D1 = 2;
+        var neighbor = Square();
+        neighbor.Id = 2;
+        neighbor.X = 5;
+        var b = MakeBundle([f, neighbor], new()
+        {
+            [1] = [new() { N = 900, InFoot = true }],
+            [2] = [new() { N = 600, InFoot = true }]
+        });
+        var id = Guid.NewGuid();
+        b.Variants.Add(new(id, "A", [new(GroundWorkKind.Preparation, FoundationId: 2, Thickness: .2, Grade: "X")]));
+        var o = new Sp22Options { VariantId = id, ContactAtPreparation = true, SideGamma = 19 };
+        var r = GroundCalculationService.Calculate(b, 1, GroundCalcKind.Sp22RP, o).Report;
+        Assert.Equal(2, r.Resistance!.D1);
+        Assert.Equal(2, r.ResistanceWidth!.Value);
+        Assert.Null(r.PreparationThickness);
+        var s = GroundCalculationService.Calculate(b, 1, GroundCalcKind.Sp22Settlement, o).Report;
+        Assert.Equal(0, s.AtBase!.Fl);
+        Assert.NotEqual(WeakStatus.Unsupported, s.WeakLayers!.Status);
+        Assert.Throws<GroundInputException>(() => GroundCalculationService.Calculate(b, 1, GroundCalcKind.Sp22RP,
+            o with { Preparation = PreparationMaterial.Concrete }));
+    }
+
     [Fact]
     public void DesignVariant_SettlementUsesOriginalWeightAndNewStiffness()
     {

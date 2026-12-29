@@ -18,14 +18,16 @@ public partial class GroundFoundationPage
     GroundReport? report;
     double? stressElevation;
 
-    bool hasBackfill;
+    bool hasBackfill, hasOwnPreparation;
 
     void VariantChanged(object sender, SelectionChangedEventArgs e)
     {
         if (Contact == null) return;
         Contact.IsChecked = false;
+        PreparationChoice.SelectedIndex = 0;
         var id = (Variants.SelectedItem as ComboBoxItem)?.Tag as Guid?;
         var works = id == null ? null : _vm.GroundDb.GetGeologyVariants(_siteId).FirstOrDefault(v => v.Id == id)?.Works;
+        hasOwnPreparation = works?.Any(w => w.Kind == GroundWorkKind.Preparation && w.FoundationId == _foundationId) == true;
         hasBackfill = works?.Any(w => w.Kind == GroundWorkKind.Backfill) == true;
         OmitBackfill.IsChecked = false;
         Contact.Visibility = works?.Any(w => w.Kind == GroundWorkKind.Preparation) == true
@@ -59,6 +61,8 @@ public partial class GroundFoundationPage
         OmitBackfill.Visibility = fill && CalcKindBox.SelectedIndex == 3 ? Visibility.Visible : Visibility.Collapsed;
         bool resistance = CalcKindBox.SelectedIndex == 0;
         bool stress = CalcKindBox.SelectedIndex is 1 or 2;
+        PreparationPanel.Visibility = hasOwnPreparation && CalcKindBox.SelectedIndex is 0 or 1
+            ? Visibility.Visible : Visibility.Collapsed;
         SidePanel.Visibility = id != null && (resistance || CalcKindBox.SelectedIndex == 1) ? Visibility.Visible : Visibility.Collapsed;
         SurchargePanel.Visibility = id != null && stress ? Visibility.Visible : Visibility.Collapsed;
         BackfillPanel.Visibility = fill ? Visibility.Visible : Visibility.Collapsed;
@@ -70,7 +74,7 @@ public partial class GroundFoundationPage
         UniformBox.IsEnabled = !auto || !string.IsNullOrWhiteSpace(UniformBox.Text);
         VariantNote.Visibility = id == null ? Visibility.Collapsed : Visibility.Visible;
         VariantNote.SetResourceReference(TextBlock.TextProperty, resistance
-            ? fill ? "GeoSideRequired" : "GeoSideHint"
+            ? fill || hasOwnPreparation ? "GeoSideRequired" : "GeoSideHint"
             : stress ? auto ? "GeoAutoNote" : fill ? "GeoFillHint" : "GeoUniformHint"
             : fill ? "GeoBackfillBed" : "GeoCalcNote");
     }
@@ -138,7 +142,11 @@ public partial class GroundFoundationPage
             if (settings.VariantId.HasValue)
             {
                 if (kind is GroundCalcKind.Sp22RP or GroundCalcKind.Sp22Settlement)
-                    settings = settings with { SideGamma = Additional(SideBox) };
+                    settings = settings with
+                    {
+                        SideGamma = Additional(SideBox),
+                        Preparation = hasOwnPreparation ? (PreparationMaterial)PreparationChoice.SelectedIndex : default
+                    };
                 if (kind == GroundCalcKind.Pasternak && hasBackfill && OmitBackfill.IsChecked == true)
                     settings = settings with { BackfillKpa = 0 };
                 else if (kind is GroundCalcKind.Sp22Settlement or GroundCalcKind.SubgradeField)
@@ -253,7 +261,8 @@ public partial class GroundFoundationPage
             ExportCalc.IsEnabled = true;
             Variants.SelectedItem = Variants.Items.Cast<ComboBoxItem>().FirstOrDefault(i =>
                 (i.Tag as Guid?) == data.Options.VariantId);
-            Contact.IsChecked = data.Options.ContactAtPreparation;
+            Contact.IsChecked = current && data.Options.ContactAtPreparation;
+            PreparationChoice.SelectedIndex = current ? (int)data.Options.Preparation : 0;
             SideBox.Text = data.Options.SideGamma?.ToString() ?? "";
             OmitBackfill.IsChecked = data.Coupled != null && data.Options.BackfillKpa == 0;
             BackfillBox.Text = data.Coupled == null ? data.Options.BackfillKpa?.ToString() ?? "" : "";

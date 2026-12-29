@@ -282,8 +282,14 @@
                   <CheckBox x:Name="Contact" Margin="0,4" Visibility="Collapsed">
                      <TextBlock Text="{DynamicResource GeoContact}" TextWrapping="Wrap"/>
                   </CheckBox>
-                  <TextBlock Text="{DynamicResource GeoPreparationScope}" TextWrapping="Wrap" Margin="0,0,0,4"
-                             Visibility="{Binding Visibility, ElementName=Contact}"/>
+                  <StackPanel x:Name="PreparationPanel" Visibility="Collapsed">
+                    <TextBlock Text="{DynamicResource GeoPreparationScope}" TextWrapping="Wrap" Margin="0,0,0,4"/>
+                    <ComboBox x:Name="PreparationChoice" SelectedIndex="0" Margin="0,0,0,4">
+                      <ComboBoxItem Content="{DynamicResource GeoPadNone}"/>
+                      <ComboBoxItem Content="{DynamicResource GeoPadConcrete}"/>
+                      <ComboBoxItem Content="{DynamicResource GeoPadStone}"/>
+                    </ComboBox>
+                  </StackPanel>
                   <WrapPanel x:Name="SidePanel" Visibility="Collapsed" Margin="0,4">
                      <Label Target="{Binding ElementName=SideBox}" Content="{DynamicResource GeoSideLabel}"/>
                      <TextBox x:Name="SideBox" Width="76" VerticalContentAlignment="Center"/>

@@ -10908,9 +10908,9 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="GeoNames">Enter distinct nonempty variant names.</system:String>
     <system:String x:Key="GeoExport">Design section preview only. CSV and DXF exports are for natural geology.</system:String>
     <system:String x:Key="GeoCalcNote">Design profile supplies soil properties. Settlement uses natural overburden and unloading to the contact plane. Select unloading footprint separately. Deeper unloading and fill weight as a separate load are excluded.</system:String>
-    <system:String x:Key="GeoContact">I confirm pressures at the underside of all blinding layers include their weight. Pressure footprints remain unchanged. Settlement and subgrade field only.</system:String>
+    <system:String x:Key="GeoContact">I confirm pressures at the underside of all blinding layers, including their weight once, with unchanged footprints.</system:String>
     <system:String x:Key="GeoContactNote">Calculation at underside of blinding. Pressure and footprint unchanged. Blinding weight not added automatically.</system:String>
-    <system:String x:Key="GeoContactRequired">For blinding, use settlement or subgrade field and confirm pressures at its underside. Imported reactions are unavailable.</system:String>
+    <system:String x:Key="GeoContactRequired">Confirm pressures under blinding. For R also select the material under this footing. Imported reactions and Pasternak are unavailable.</system:String>
     <system:String x:Key="GeoContactGap">Design soil surface below contact plane. Check fill and blinding thickness.</system:String>
     <system:String x:Key="GeoInUse">Object used by design geology. Edit or remove linked operations first.</system:String>
     <system:String x:Key="GeoPitSelect">Select unloading footprint. A deeper floor is allowed only for a pit added as an excavation in this variant. Leave empty to use foundation offset.</system:String>
@@ -10929,7 +10929,14 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="GeoWeakReviewTitle">engineering review required</system:String>
     <system:String x:Key="GeoWeakCounts">· failed {0}, missing data {1}, review {2}, passed {3}</system:String>
     <system:String x:Key="GeoWeakPreparation">Rz was not checked. Transferring settlement pressures to the underside of blinding does not define the equivalent footing dimensions in (5.10).</system:String>
-    <system:String x:Key="GeoPreparationScope">R and Rz are unavailable for variants with blinding. For concrete or crushed stone blinding, §5.6.7 permits increasing b by 2hₙ and d₁ by hₙ. These adjustments do not define the pressure distribution.</system:String>
+    <system:String x:Key="GeoPadNone">Unconfirmed · settlement only</system:String>
+    <system:String x:Key="GeoPadConcrete">Concrete blinding</system:String>
+    <system:String x:Key="GeoPadStone">Crushed stone blinding</system:String>
+    <system:String x:Key="GeoPadR">{0}, hₙ = {1:G5} m. Side γ′II = {2:G5} kN/m³. Width for (5.7) and averaging from underside per §5.6.10 is {3:G5} m.</system:String>
+    <system:String x:Key="GeoPadRoof">{0}, hₙ = {1:G5} m. Side γ′II to underside = {2:G5} kN/m³. N transferred without spreading. In (5.10) z starts at underside, bz is unadjusted.</system:String>
+    <system:String x:Key="GeoNeighborPad">No blinding under this footing. Only contacts with blinding have shifted.</system:String>
+    <system:String x:Key="GeoPreparationInvalid">Check blinding and grade at or above the footing base. Requires a rectangular isolated or strip footing without basement, one pressure diagram without mesh or uplift, and SP 22.</system:String>
+    <system:String x:Key="GeoPreparationScope">For R and Rz select the material to confirm continuous uniform blinding under this footing and transfer of N without spreading. Enter effective side γ′II from grade to underside. R uses b + 2hₙ and d₁ + hₙ. Rz uses z from the underside and original b and l.</system:String>
     <system:String x:Key="GeoWeakTitle">SP 22 §5.6.25 · centre · {0}</system:String>
     <system:String x:Key="GeoWeakNotApplicable">no weaker layers identified within Hc</system:String>
     <system:String x:Key="GeoWeakUnsupported">requires SP 22 settlement for a rectangular isolated or strip footing without basement or blinding, with full contact and one non-mesh pressure patch</system:String>
@@ -10987,7 +10994,7 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="GeoFillZero">Additional backfill pressure disabled (0 kPa).</system:String>
     <system:String x:Key="GeoFillResult">Backfill at contact excluding foundations (§ 5.6.38) · {0:G5} kPa × {1:G6} m² = {2:G6} kN.</system:String>
     <system:String x:Key="GeoUniformResult">Blanket load (§ 5.6.39) · +{0:G5} kPa at every depth.</system:String>
-    <system:String x:Key="GeoOverburden">Enter positive side γ′II allowing for water. Required for backfill or an incomplete central column up to grade.</system:String>
+    <system:String x:Key="GeoOverburden">For R or Rz enter positive effective side γ′II for blinding, backfill or a missing centre column up to grade.</system:String>
     <system:String x:Key="GeoSelectAll">Select building</system:String>
     <system:String x:Key="GeoAssign">Assign works…</system:String>
     <system:String x:Key="GeoPickHint">Click a footing or drag around centres. Ctrl toggles selection. Middle button pans.</system:String>

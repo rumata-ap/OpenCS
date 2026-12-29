@@ -36,6 +36,9 @@ public sealed record GroundReport(Sp22Options Options, Resistance? Resistance, S
     double Smm, double Hc, double? TiltX, double? TiltY, FieldPoint[] Points, string[] Warnings,
     PasternakReport? Coupled = null)
 {
+    /// <summary>Толщина подтверждённой подготовки и ширина для (5.7), м.</summary>
+    public double? PreparationThickness { get; init; }
+    public double? ResistanceWidth { get; init; }
     /// <summary>Проверка центральной вертикали по п. 5.6.25. В прежних отчётах отсутствует.</summary>
     public WeakLayerCheck? WeakLayers { get; init; }
     /// <summary>Порядок совпадает с Points. У старых отчётов границы неизвестны.</summary>
@@ -159,7 +162,27 @@ public static class ShallowCalculation
             warnings.Add(kind == GroundCalcKind.Sp22RP
                 ? options.SideGamma.HasValue ? "GeoSideManual" : "GeoSideColumn"
                 : "GeoStressNote");
-        if (options.ContactAtPreparation) warnings.Add("GeoContactNote");
+        // Контакт уже перенесён на низ. Поправка к d₁ включена в DL − fl.
+        // В смешанном варианте смещение определяем только для текущей опоры.
+        double pad = f.Fl.Value - fl;
+        bool prepared = options.Preparation != PreparationMaterial.Unspecified;
+        bool regular = rect && field.Patches.Count == 1 && !s.HasPartialLiftOff;
+        bool eligible = regular && f.Kind is (GroundFoundationKind.Column or GroundFoundationKind.Strip) &&
+            options.ReactionsFrom == null && !f.Basement && field.SourceKind != LoadFieldSourceKind.SldMeshElements;
+        if (prepared)
+        {
+            if (!eligible || !options.ContactAtPreparation || !options.VariantId.HasValue ||
+                !(pad > 0 && double.IsFinite(pad)) ||
+                options.Preparation is not (PreparationMaterial.Concrete or PreparationMaterial.CrushedStone) ||
+                kind != GroundCalcKind.Sp22RP && (kind != GroundCalcKind.Sp22Settlement || options.SettlementModel != SettlementModel.Sp22))
+                throw new GroundInputException("GeoPreparationInvalid");
+            if (!(options.SideGamma is > 0 && double.IsFinite(options.SideGamma.Value)))
+                throw new GroundInputException("GeoOverburden");
+        }
+        bool neighborsOnly = options.ContactAtPreparation && options.VariantId.HasValue && pad == 0;
+        if (options.ContactAtPreparation && !neighborsOnly && kind == GroundCalcKind.Sp22RP && !prepared)
+            throw new GroundInputException("GeoContactRequired");
+        if (options.ContactAtPreparation) warnings.Add(neighborsOnly ? "GeoNeighborPad" : "GeoContactNote");
         if (site.Diagnostics.Count > 0) warnings.Add("GroundCalcReview");
         if (!rect) warnings.Add("GroundCalcBounds");
         if (kind == GroundCalcKind.Sp22RP && field.SourceKind == LoadFieldSourceKind.SldMeshElements) warnings.Add("GroundCalcMesh");
@@ -174,6 +197,8 @@ public static class ShallowCalculation
                 throw new GroundInputException("GeoContactGap");
             double nl = Natural(t, bore);
             double dl = Design(t, nl, bore);
+            if (prepared && !(dl >= f.Fl.Value))
+                throw new GroundInputException("GeoPreparationInvalid");
             if (resistance && f.Kind == GroundFoundationKind.Raft)
                 dl = Math.Min(dl, ring.Min(p =>
                 {
@@ -219,18 +244,21 @@ public static class ShallowCalculation
                     .Max(t => patch.EvaluatePressureAt(t.X, t.Y));
             }
             var column = Column(center, true);
+            // Только (5.7) и глубина осреднения по 5.6.10. Пятно давления не меняется.
+            double resistanceWidth = prepared ? width + 2 * pad : width;
             Resistance r;
             try
             {
-                r = column.Check(f, structure, width, soil, s.AvgPressureQ, s.MinPressureQ,
+                r = column.Check(f, structure, resistanceWidth, soil, s.AvgPressureQ, s.MinPressureQ,
                     edge, s.MaxPressureQ, s.HasPartialLiftOff);
             }
             catch (GroundInputException ex) when (ex.Message == "GroundCalcSoil")
             {
-                ex.SoilIssues = column.Diagnose(f, center, width, soil, ex).ToArray();
+                ex.SoilIssues = column.Diagnose(f, center, resistanceWidth, soil, ex).ToArray();
                 throw;
             }
-            return (new(options, r, [], 0, 0, null, null, [], warnings.ToArray()), null);
+            return (new(options, r, [], 0, 0, null, null, [], warnings.ToArray())
+                { PreparationThickness = prepared ? pad : null, ResistanceWidth = resistanceWidth }, null);
         }
 
         if (options.BackfillStep.HasValue != (schedule != null) ||
@@ -290,7 +318,6 @@ public static class ShallowCalculation
             if (fillArea.Value - covered > 1e-8 * Math.Max(1, fillArea.Value))
                 warnings.Add("GeoOutsidePit");
         }
-        bool regular = rect && field.Patches.Count == 1 && !s.HasPartialLiftOff;
         double CentralPressure(double z) => z <= 6 * width
             ? s.AvgPressureQ * Sp22Tables.Alpha(2 * z / width, length / width)
             : own.At(x, y, fl - z);
@@ -380,10 +407,8 @@ public static class ShallowCalculation
         var rows = Vertical(center, sample: centralBore, captureBase: value => atBase = value);
         WeakLayerCheck? weak = null;
         if (kind == GroundCalcKind.Sp22Settlement)
-            weak = regular && f.Kind is (GroundFoundationKind.Column or GroundFoundationKind.Strip) &&
-                options.ReactionsFrom == null &&
-                options.SettlementModel == SettlementModel.Sp22 && !options.ContactAtPreparation &&
-                !f.Basement && field.SourceKind != LoadFieldSourceKind.SldMeshElements
+            weak = eligible && options.SettlementModel == SettlementModel.Sp22 &&
+                (!options.ContactAtPreparation || neighborsOnly || prepared)
                 ? Column(center, sample: centralBore).CheckWeakLayers(f, structure, soils, rows, width, length,
                     s.TotalForceN, CentralPressure, token)
                 : new(WeakStatus.Unsupported, []);
@@ -463,6 +488,6 @@ public static class ShallowCalculation
         }
         if (!rect || length / width > 10) warnings.Add(tx == null ? "GroundCalcNoTilt" : "GroundCalcFit");
         return (new(options, null, rows.ToArray(), rows.Sum(r => r.SiMm), rows[^1].Z, tx, ty, points, warnings.ToArray())
-            { WeakLayers=weak, AtBase=atBase, Schedule=schedule, BackfillArea=schedule?.Area ?? fillArea, FieldCells=cells?.ToArray(), FieldBoundary=boundary, Footprint=new(ring,holes) }, null);
+            { PreparationThickness = prepared ? pad : null, WeakLayers=weak, AtBase=atBase, Schedule=schedule, BackfillArea=schedule?.Area ?? fillArea, FieldCells=cells?.ToArray(), FieldBoundary=boundary, Footprint=new(ring,holes) }, null);
     }
 }

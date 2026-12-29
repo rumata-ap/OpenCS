@@ -10908,9 +10908,9 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="GeoNames">Укажите разные непустые имена вариантов.</system:String>
     <system:String x:Key="GeoExport">Для проектного разреза доступен просмотр. Экспорт CSV и DXF относится к природной геологии.</system:String>
     <system:String x:Key="GeoCalcNote">Свойства основания по проектной колонке. Для осадки исходный вес и разгрузка по природной геологии до плоскости контакта. План разгрузки выбирается отдельно. Дополнительная разгрузка ниже контакта и вес насыпи как отдельная нагрузка не учитываются.</system:String>
-    <system:String x:Key="GeoContact">Подтверждаю, что давления заданы на низе подготовки с учётом её веса для всех фундаментов с подготовкой. Контур давления неизменен. Только осадка и поле постели.</system:String>
+    <system:String x:Key="GeoContact">Подтверждаю для всех опор с подготовкой давления по её низу, включая вес один раз, без изменения пятна.</system:String>
     <system:String x:Key="GeoContactNote">Плоскость расчёта по низу подготовки. Давление и контур приняты без изменения, вес подготовки автоматически не добавлялся.</system:String>
-    <system:String x:Key="GeoContactRequired">Для расчёта с подготовкой выберите осадку или поле постели и подтвердите давления на уровне её низа. Реакции от другого расчёта недоступны.</system:String>
+    <system:String x:Key="GeoContactRequired">Подтвердите давления по низу подготовки. Для R выберите также материал под этой опорой. Реакции другого расчёта и Пастернак недоступны.</system:String>
     <system:String x:Key="GeoContactGap">Проектное основание ниже плоскости контакта. Проверьте заполнение и толщину подготовки.</system:String>
     <system:String x:Key="GeoInUse">Объект используется в проектной геологии. Сначала измените или удалите связанные работы.</system:String>
     <system:String x:Key="GeoPitSelect">Выберите план разгрузки. Дно ниже контакта допустимо только для котлована, добавленного в вариант как выемка. Без выбора действует отступ от фундамента.</system:String>
@@ -10929,7 +10929,14 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="GeoWeakReviewTitle">требуется оценка инженера</system:String>
     <system:String x:Key="GeoWeakCounts">· нарушений {0}, без данных {1}, требуют оценки {2}, выполнено {3}</system:String>
     <system:String x:Key="GeoWeakPreparation">Rz не проверено. Перенос давления на низ подготовки для осадки не определяет размеры условного фундамента по (5.10).</system:String>
-    <system:String x:Key="GeoPreparationScope">При наличии подготовки в варианте R и Rz не проверяются. Для бетонной или щебёночной подготовки п. 5.6.7 допускает увеличение b на 2hₙ и d₁ на hₙ. Эти поправки не задают распределение давления.</system:String>
+    <system:String x:Key="GeoPadNone">Без подтверждения · только осадка</system:String>
+    <system:String x:Key="GeoPadConcrete">Бетонная подготовка</system:String>
+    <system:String x:Key="GeoPadStone">Щебёночная подготовка</system:String>
+    <system:String x:Key="GeoPadR">{0}, hₙ = {1:G5} м. γ′II сбоку = {2:G5} кН/м³. Ширина для (5.7) и осреднения от низа по 5.6.10 равна {3:G5} м.</system:String>
+    <system:String x:Key="GeoPadRoof">{0}, hₙ = {1:G5} м. γ′II до низа = {2:G5} кН/м³. Принята передача N без расширения. В (5.10) z от низа, bz без поправки.</system:String>
+    <system:String x:Key="GeoNeighborPad">У этой опоры нет подготовки. Контакт смещён только у опор с подготовкой.</system:String>
+    <system:String x:Key="GeoPreparationInvalid">Проверьте подготовку и планировку не ниже подошвы. Допустима прямоугольная отдельная или ленточная подошва без подвала, одна эпюра без сетки и отрыва, расчёт по СП 22.</system:String>
+    <system:String x:Key="GeoPreparationScope">Для R и Rz подтвердите выбором материала сплошную однородную подготовку этой опоры и передачу N на её низ без расширения. Задайте γ′II сбоку от планировки до низа с учётом воды. Для R принимаются b + 2hₙ и d₁ + hₙ. Для Rz глубина z отсчитывается от низа, b и l исходные.</system:String>
     <system:String x:Key="GeoWeakTitle">СП 22, п. 5.6.25 · центр · {0}</system:String>
     <system:String x:Key="GeoWeakNotApplicable">в пределах Hc менее прочных слоёв не выявлено</system:String>
     <system:String x:Key="GeoWeakUnsupported">проверка доступна для осадки по СП 22, прямоугольной отдельной или ленточной подошвы без подвала и подготовки, с полным контактом и одной эпюрой без сетки</system:String>
@@ -10987,7 +10994,7 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="GeoFillZero">Дополнительное давление обратной засыпки отключено (0 кПа).</system:String>
     <system:String x:Key="GeoFillResult">Обратная засыпка на уровне контакта (п. 5.6.38) за вычетом фундаментов · {0:G5} кПа × {1:G6} м² = {2:G6} кН.</system:String>
     <system:String x:Key="GeoUniformResult">Сплошная нагрузка (п. 5.6.39) · +{0:G5} кПа на любой глубине.</system:String>
-    <system:String x:Key="GeoOverburden">Для R задайте положительный γ′II сбоку с учётом воды. Он обязателен при обратной засыпке или отсутствии грунта над центром до планировки.</system:String>
+    <system:String x:Key="GeoOverburden">Для R или Rz задайте положительный γ′II сбоку с учётом воды при подготовке, обратной засыпке или отсутствии грунта над центром до планировки.</system:String>
     <system:String x:Key="GeoSelectAll">Всё здание</system:String>
     <system:String x:Key="GeoAssign">Назначить работы…</system:String>
     <system:String x:Key="GeoPickHint">Левая кнопка — опора или рамка по центрам. Ctrl меняет выбор. Средняя кнопка перемещает план.</system:String>

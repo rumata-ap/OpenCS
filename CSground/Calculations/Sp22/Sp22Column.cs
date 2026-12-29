@@ -29,6 +29,9 @@ public enum SettlementModel
     FedorovskyBezvolev = 1
 }
 
+/// <summary>Подтверждённая схема однородной подготовки выбранного фундамента по п. 5.6.7.</summary>
+public enum PreparationMaterial { Unspecified, Concrete, CrushedStone }
+
 public sealed record Sp22Options(int Method = 1, bool TabulatedStrength = false, double EeRatio = 5,
     double PitMargin = 0, int Grid = 11, double Step = .2, PasternakSettings? Pasternak = null,
     int? ReactionsFrom = null, SettlementModel SettlementModel = SettlementModel.Sp22,
@@ -43,6 +46,9 @@ public sealed record Sp22Options(int Method = 1, bool TabulatedStrength = false,
 
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool ContactAtPreparation { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public PreparationMaterial Preparation { get; init; }
 
     /// <summary>Средневзвешенный удельный вес грунта сбоку для R, кН/м³, с учётом воды.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
@@ -245,7 +251,7 @@ public sealed class Sp22Column(VirtualBorehole bore, double fl, double dl, doubl
                     throw new GroundInputException("GroundCalcLoad");
                 row = row with { Bz = bz };
                 int group = soils.FirstOrDefault(t => t.Id == layer.IgeId)?.GroundTypeIdx ?? 0;
-                // Ручное γ′ относится только к интервалу DL–FL. Ниже FL учитываем проектную колонку.
+                // Ручное γ′ относится только к интервалу от DL до контакта. Ниже контакта учитываем проектную колонку.
                 double depth = dl - fl;
                 if (options.SideGamma is <= 0 ||
                     (depth > 0 && options.SideGamma == null && (options.BackfillStep.HasValue ||

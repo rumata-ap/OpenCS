@@ -154,6 +154,9 @@ public static class GroundCalculationService
         bool omitBackfill = kind == GroundCalcKind.Pasternak && options.BackfillKpa == 0 && options.UniformKpa == null;
         if ((options.BackfillKpa.HasValue || options.UniformKpa.HasValue) && ((!stress && !omitBackfill) || options.VariantId == null))
             throw new GroundInputException("GeoLoadInvalid");
+        if (options.Preparation != PreparationMaterial.Unspecified &&
+            (!options.ContactAtPreparation || kind is not (GroundCalcKind.Sp22RP or GroundCalcKind.Sp22Settlement)))
+            throw new GroundInputException("GeoContactRequired");
         if (options.VariantId == null && !options.ContactAtPreparation) return field;
         var variant = b.Variants.SingleOrDefault(v => v.Id == options.VariantId)
             ?? throw new GroundInputException("GeoMissing");
@@ -169,8 +172,8 @@ public static class GroundCalculationService
             throw new GroundInputException("GeoManual");
         var pads = variant.Works.Where(w => w.Kind == GroundWorkKind.Preparation).ToArray();
         if (pads.Length == 0 && !options.ContactAtPreparation) return field;
-        if (!options.ContactAtPreparation ||
-            kind is not (GroundCalcKind.Sp22Settlement or GroundCalcKind.SubgradeField) ||
+        if (pads.Length == 0 || !options.ContactAtPreparation ||
+            kind is not (GroundCalcKind.Sp22RP or GroundCalcKind.Sp22Settlement or GroundCalcKind.SubgradeField) ||
             options.ReactionsFrom.HasValue || pads.GroupBy(w => w.FoundationId).Any(g => g.Count() > 1))
             throw new GroundInputException("GeoContactRequired");
         var offsets = pads.ToDictionary(w => w.FoundationId!.Value, w => w.Thickness!.Value);
@@ -664,7 +667,7 @@ public static class GroundCalculationService
             string Label(WeakStatus status) => Loc.S("GeoWeak" + status);
             string verdict = check.Status switch
             {
-                WeakStatus.Unsupported when r.Options.ContactAtPreparation => Loc.S("GeoWeakPreparation"),
+                WeakStatus.Unsupported when r.Options.ContactAtPreparation && !r.Warnings.Contains("GeoNeighborPad") => Loc.S("GeoWeakPreparation"),
                 WeakStatus.Review => Loc.S("GeoWeakReviewTitle"),
                 _ => Label(check.Status)
             };
@@ -699,6 +702,12 @@ public static class GroundCalculationService
         if (r.Options.BackfillKpa is double q)
             result += Environment.NewLine + (q == 0 ? Loc.S("GeoFillZero") :
                 string.Format(Loc.S("GeoFillResult"), q, r.BackfillArea, q * r.BackfillArea));
+        if (r.PreparationThickness is double h)
+        {
+            string material = Loc.S(r.Options.Preparation == PreparationMaterial.Concrete ? "GeoPadConcrete" : "GeoPadStone");
+            result += Environment.NewLine + string.Format(Loc.S(r.ResistanceWidth.HasValue ? "GeoPadR" : "GeoPadRoof"),
+                material, h, r.Options.SideGamma, r.ResistanceWidth);
+        }
         if (r.Options.UniformKpa is double uniform)
             result += Environment.NewLine + string.Format(Loc.S("GeoUniformResult"), uniform);
         if (r.Points.Length > 0) result += Environment.NewLine + string.Format(Loc.S("GroundCalcRange"), r.Options.Method, r.Points.Length,
