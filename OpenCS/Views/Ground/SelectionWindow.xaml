@@ -1,0 +1,116 @@
+<Window x:Class="OpenCS.Views.Ground.SelectionWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="{DynamicResource SelTitle}" Width="1160" Height="800" MinWidth="780" MinHeight="540"
+    Background="White" WindowStartupLocation="CenterOwner" Closing="ClosingWindow">
+    <Window.Resources>
+        <Style TargetType="Button" BasedOn="{StaticResource GroundSecondaryButton}">
+            <Setter Property="Margin" Value="6,0,0,0"/>
+        </Style>
+        <Style TargetType="DataGrid">
+            <Setter Property="AutoGenerateColumns" Value="False"/>
+            <Setter Property="CanUserAddRows" Value="False"/>
+            <Setter Property="CanUserDeleteRows" Value="False"/>
+            <Setter Property="GridLinesVisibility" Value="Horizontal"/>
+            <Setter Property="HorizontalGridLinesBrush" Value="#E2EAF1"/>
+            <Setter Property="AlternatingRowBackground" Value="#F6FAFD"/>
+            <Setter Property="HeadersVisibility" Value="Column"/>
+            <Setter Property="MinRowHeight" Value="27"/>
+            <Setter Property="ColumnHeaderHeight" Value="32"/>
+            <Setter Property="SelectionMode" Value="Single"/>
+        </Style>
+    </Window.Resources>
+    <DockPanel Margin="16">
+        <StackPanel DockPanel.Dock="Bottom">
+            <TextBlock Text="{DynamicResource SelScope}" TextWrapping="Wrap" Foreground="#526779" Margin="0,9"/>
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <Button Name="Export" IsEnabled="False" Content="{DynamicResource SelExport}" Click="Save"/>
+                    <Button Name="Stop" IsEnabled="False" Content="{DynamicResource SelStop}" Click="Cancel"/>
+                    <Button Name="Start" Content="{DynamicResource SelRun}" Click="Run"/>
+                </StackPanel>
+                <TextBlock Name="Status" TextWrapping="Wrap" VerticalAlignment="Center"/>
+            </DockPanel>
+        </StackPanel>
+        <TabControl Name="Tabs">
+            <TabItem Header="{DynamicResource SelGroup}" Name="GroupTab">
+                <DockPanel Margin="12">
+                    <TextBlock DockPanel.Dock="Top" Text="{DynamicResource SelHelp}" TextWrapping="Wrap"/>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,12">
+                        <Button DockPanel.Dock="Right" Content="{DynamicResource SelSet}" Click="Fill"/>
+                        <TextBox Name="Catalog" Padding="5"/>
+                    </DockPanel>
+                    <TextBlock DockPanel.Dock="Bottom" Name="Estimate" Margin="0,8"/>
+                    <DataGrid Name="Members" CellEditEnding="Edited"/>
+                </DockPanel>
+            </TabItem>
+            <TabItem Header="{DynamicResource SelLoads}" Name="LoadsTab">
+                <DockPanel Margin="12">
+                    <TextBlock DockPanel.Dock="Top" Text="{DynamicResource SelCaseHelp}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                    <TextBlock DockPanel.Dock="Top" Text="{DynamicResource SelLoadRule}" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                    <TextBlock DockPanel.Dock="Bottom" Text="{DynamicResource SelUnits}" Margin="0,8"/>
+                    <DataGrid Name="Loads" CellEditEnding="Edited"/>
+                </DockPanel>
+            </TabItem>
+            <TabItem Header="{DynamicResource SelChecks}" Name="CheckTab">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Name="Settings" Margin="14">
+                        <WrapPanel>
+                            <StackPanel Margin="0,3,14,7"><TextBlock Text="{DynamicResource SelLimit}" Margin="0,0,0,3"/><TextBox Name="Settlement" Text="" MinWidth="180" Padding="4"/></StackPanel>
+                            <StackPanel Margin="0,3,14,7"><TextBlock Text="{DynamicResource SelTilt}" Margin="0,0,0,3"/><TextBox Name="Tilt" Text="" MinWidth="180" Padding="4"/></StackPanel>
+                            <StackPanel Margin="0,3,14,7"><TextBlock Text="{DynamicResource SelGap}" Margin="0,0,0,3"/><TextBox Name="Gap" Text="0" MinWidth="180" Padding="4"/></StackPanel>
+                            <StackPanel Margin="0,3,14,7"><TextBlock Text="{DynamicResource SelBudget}" Margin="0,0,0,3"/><TextBox Name="Budget" Text="10000" MinWidth="180" Padding="4"/></StackPanel>
+                        </WrapPanel>
+                        <WrapPanel>
+                            <StackPanel Margin="0,3,14,7">
+                                <TextBlock Text="{DynamicResource SelVariant}" Margin="0,0,0,3"/>
+                                <ComboBox Name="Variant" MinWidth="210" Padding="4" SelectionChanged="VariantChanged"/>
+                            </StackPanel>
+                            <StackPanel Margin="0,3,14,7"><TextBlock Text="{DynamicResource SelMargin}" Margin="0,0,0,3"/><TextBox Name="MarginBox" Text="0" MinWidth="180" Padding="4"/></StackPanel>
+                            <StackPanel Margin="0,3,14,7"><TextBlock Text="{DynamicResource SelEe}" Margin="0,0,0,3"/><TextBox Name="Ee" Text="5" MinWidth="100" Padding="4"/></StackPanel>
+                            <CheckBox Name="Tabulated" VerticalAlignment="Center" Content="{DynamicResource SelTab}"/>
+                        </WrapPanel>
+                        <WrapPanel Name="Geo">
+                            <StackPanel Margin="0,3,14,7">
+                                <TextBlock Text="{DynamicResource SelSurvey}"/>
+                                <TextBox Name="Survey" Text="0.5" Padding="4"/>
+                            </StackPanel>
+                            <StackPanel Margin="0,3,14,7"><TextBlock Text="{DynamicResource SelGamma}" Margin="0,0,0,3"/><TextBox Name="Gamma" Text="" MinWidth="180" Padding="4"/></StackPanel>
+                            <StackPanel Margin="0,3,14,7"><TextBlock Text="{DynamicResource SelStep}" Margin="0,0,0,3"/><TextBox Name="Step" Text="" MinWidth="180" Padding="4"/></StackPanel>
+                            <StackPanel Margin="0,3,14,7"><TextBlock Text="{DynamicResource SelWeight}" Margin="0,0,0,3"/><TextBox Name="Weight" Text="" MinWidth="180" Padding="4"/></StackPanel>
+                            <ComboBox Name="Material" VerticalAlignment="Center" Padding="4">
+                                <ComboBoxItem Content="{DynamicResource SelConcrete}"/>
+                                <ComboBoxItem Content="{DynamicResource SelStone}"/>
+                            </ComboBox>
+                        </WrapPanel>
+                        <Expander Name="PitPanel" Header="{DynamicResource SelPit}" Margin="0,6"><StackPanel Name="Pits"/></Expander>
+                        <TextBlock Text="{DynamicResource SelPairHelp}" TextWrapping="Wrap" Margin="0,8,0,4"/>
+                        <TextBox Name="Pairs" Height="64" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" Padding="5"/>
+                        <StackPanel Margin="0,3,14,7"><TextBlock Text="{DynamicResource SelSources}" Margin="0,0,0,3"/><TextBox Name="Basis" Text="" MinWidth="180" Padding="4"/></StackPanel>
+                        <CheckBox Name="Confirm" Margin="0,10">
+                            <TextBlock Text="{DynamicResource SelConfirm}" TextWrapping="Wrap"/>
+                        </CheckBox>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+            <TabItem Name="Results" Header="{DynamicResource SelResults}" IsEnabled="False">
+                <Grid Margin="8">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/><RowDefinition Height="2*"/><RowDefinition Height="5"/><RowDefinition Height="3*"/>
+                    </Grid.RowDefinitions>
+                    <TextBlock Name="Verdict" TextWrapping="Wrap" Margin="2,4,0,8" FontWeight="SemiBold"/>
+                    <DataGrid Name="Options" Grid.Row="1" IsReadOnly="True" SelectionChanged="Changed"/>
+                    <GridSplitter Grid.Row="2" HorizontalAlignment="Stretch" Background="#DBE6EE"/>
+                    <Grid Grid.Row="3">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="1*"/><ColumnDefinition Width="2*"/></Grid.ColumnDefinitions>
+                        <Canvas Name="Plan" Background="#F4F8FB" ClipToBounds="True" SizeChanged="Resize"/>
+                        <TabControl Grid.Column="1" Margin="6,0,0,0">
+                            <TabItem Header="{DynamicResource SelDetail}"><DataGrid Name="Checks" IsReadOnly="True" SelectionChanged="Highlight"/></TabItem>
+                            <TabItem Header="{DynamicResource SelList}"><DataGrid Name="Schedule" IsReadOnly="True" SelectionChanged="Highlight"/></TabItem>
+                        </TabControl>
+                    </Grid>
+                </Grid>
+            </TabItem>
+        </TabControl>
+    </DockPanel>
+</Window>

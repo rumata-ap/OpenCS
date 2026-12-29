@@ -1,4 +1,5 @@
 using System.Text.Json;
+using CSground.Calculations;
 using CSground.Calculations.Sp22;
 using CSground.Domain;
 using CSground.Interpolation;
@@ -930,6 +931,113 @@ public class GroundPasternakTests
             Assert.Single(csv, line => line.Contains(row.Status.ToString()));
         }
         finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public void Selection_RebuildsPadAndAreaAndPreservesSource()
+    {
+        var f=Square();
+        f.D1=2;
+        f.H=1;
+        var load=new GroundFoundationLoad { FoundationId=1,Id=7,N=732,Qx=80,Qy=40 };
+        var b=MakeBundle([f],new(){[1]=[load,new(){FoundationId=1,Id=8,N=9999,IsGoverning=true}]});
+        var id=Guid.NewGuid();
+        b.Variants.Add(new(id,"A",[new(GroundWorkKind.Preparation,FoundationId:1,Thickness:.1,Grade:"X")]));
+        var settings=new SelectionSettings(new(){VariantId=id,ContactAtPreparation=true,SideGamma=19},
+            200,.1,0,new(){[1]=20},new(){[1]=PreparationMaterial.Concrete},[]);
+        FootChoices[] group=[new(1,new(2000,2000),[new(2500,2000)])];
+        var c=new SelectionCase("S",new(){[1]=7});
+        GroundSelection Model()=>new(b,group,[c],settings);
+        var r=Model().Run(10);
+        var lines=r.Original.Check.Details;
+        Assert.Equal(225,lines.Single(l=>l.Key=="SelMean").Value!.Value,6);
+        Assert.Equal(291,lines.Single(l=>l.Key=="SelEdge").Value!.Value,6);
+        Assert.Equal(324,lines.Single(l=>l.Key=="SelCorner").Value!.Value,6);
+        Assert.True(r.Search.Best[0]!=null,string.Join(",",r.Search.Examples.SelectMany(x=>x.Check.Details).Select(x=>x.Key)));
+        Assert.Equal(732/5d+42,r.Search.Best[0]!.Check.Details.Single(l=>l.Key=="SelMean").Value!.Value,6);
+        Assert.Equal(732,load.N);
+        Assert.Equal(2,f.B);
+        Assert.Equal("[]",f.ContourJson);
+        load.InFoot=true;
+        Assert.Equal("SelLoad",Assert.Throws<GroundInputException>(Model).Message);
+        load.InFoot=false;
+        load.Q=183;
+        Assert.Equal("SelLoad",Assert.Throws<GroundInputException>(Model).Message);
+        load.InFoot=true;
+        load.N=900;
+        load.Q=225;
+        load.Mx=44;
+        load.My=88;
+        c=c with { AdjustBaseWeight=[1], DerivedPressure=[1] };
+        var adjusted=Model().Run(10);
+        var adjustedRows=adjusted.Search.Best[0]!.Check.Details;
+        Assert.Equal(942d/5,adjustedRows.Single(l=>l.Key=="SelMean").Value!.Value,6);
+        Assert.Equal(.5,adjustedRows.Single(l=>l.Work==GroundWorkKind.Preparation).Value!.Value,6);
+        Assert.Equal(225,load.Q);
+        c.Loads[1]=22;
+        Assert.Equal("SelCase",Assert.Throws<GroundInputException>(Model).Message);
+    }
+
+    [Fact]
+    public void Selection_OutsidePairUsesSameCase()
+    {
+        var a=Square(); var b=Square();
+        a.D1=b.D1=2; b.Id=2; b.X=6;
+        var site=MakeBundle([a,b],new(){
+            [1]=[new(){FoundationId=1,Id=1,N=650},new(){FoundationId=1,Id=2,N=350}],
+            [2]=[new(){FoundationId=2,Id=3,N=350},new(){FoundationId=2,Id=4,N=650}]});
+        var model=new GroundSelection(site,[new(1,new(2000,2000),[new(2000,2000)])],
+            [new("A",new(){[1]=1,[2]=3}),new("B",new(){[1]=2,[2]=4})],
+            new(new(),200,.1,0,[],[],[new(1,2,1e-8)]));
+        var result=model.Run(10);
+        Assert.Null(result.Search.Best[0]);
+        var rows=result.Original.Check.Details;
+        Assert.Equal(2,rows.Count(x=>x.Key=="SelDiff"));
+        foreach(var diff in rows.Where(l=>l.Key=="SelDiff"))
+        {
+            var s=rows.Where(l=>l.Situation==diff.Situation && l.Key=="SelS").Select(l=>l.Value!.Value).ToArray();
+            Assert.Equal(Math.Abs(s[0]-s[1])/6000,diff.Value!.Value,9);
+            Assert.Equal(LayoutStatus.Failed,diff.Status);
+        }
+    }
+
+    [Fact]
+    public void Selection_RebuildsBackfillAndChecksBothSteps()
+    {
+        var f=Square();
+        f.D1=2;
+        var site=MakeBundle([f],new(){[1]=[new(){FoundationId=1,Id=4,N=520}]});
+        var id=Guid.NewGuid();
+        CSground.Geometry.Point2d[] ring=[new(-2,-2),new(2,-2),new(2,2),new(-2,2)];
+        site.Variants.Add(new(id,"A",[new(GroundWorkKind.Excavation,Outline:ring,Bottom:0),
+            new(GroundWorkKind.Backfill,Outline:ring,Top:2,MaterialId:1)]));
+        var options=new Sp22Options(PitMargin:1){VariantId=id,BackfillStep=.7,SideGamma=18};
+        var model=new GroundSelection(site,[new(1,new(2000,2000),[new(2500,2000)])],
+            [new("A",new(){[1]=4})],new(options,200,.1,0,[],[],[]));
+        var result=model.Run(10);
+        Assert.True(result.Search.Best[0]!=null,string.Join(",",result.Search.Examples.SelectMany(x=>x.Check.Details).Select(x=>x.Key)));
+        var rows=result.Search.Best[0]!.Check.Details;
+        Assert.Equal(new double?[]{.7,.35},rows.Where(l=>l.Key=="SelS").Select(l=>l.Step));
+        Assert.All(rows.Where(l=>l.Key=="SelBackfill"),l=>Assert.Equal(396,l.Value!.Value,6));
+        Assert.All(result.Original.Check.Details.Where(l=>l.Key=="SelBackfill"),l=>Assert.Equal(432,l.Value!.Value,6));
+    }
+
+    [Fact]
+    public void Selection_RotatedClearanceAndInvalidContour()
+    {
+        var a=Square();
+        var b=Square();
+        b.AlfaDeg=45;
+        var size=new FootSize(2000,2000);
+        b.X=1+Math.Sqrt(2)+.1;
+        var first=GroundSelection.Corners(a,size);
+        var second=GroundSelection.Corners(b,size);
+        Assert.True(GroundSelection.Separated(first,second,.1));
+        Assert.False(GroundSelection.Separated(first,second,.101));
+        b.ContourJson="[[0,0],[1,0],[1,1],[0,1]]";
+        Assert.Throws<GroundInputException>(()=>GroundSelection.Original(b));
+        a.ContourJson="[[-1,-1],[1,1],[-1,1],[1,-1]]";
+        Assert.Throws<GroundInputException>(()=>GroundSelection.Original(a));
     }
 
     static GroundSiteBundle MakeBundle(List<GroundFoundation> foundations,

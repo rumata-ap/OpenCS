@@ -137,7 +137,14 @@ public partial class GroundFoundationsPage : UserControl
         PlanView.Highlight(selected.Select(r => r.Model.Id));
         DuplicateOne.IsEnabled = DeleteOne.IsEnabled = selected.Length == 1;
         SelectedCount.Text = $"{selected.Length} / {_rows.Count}";
-        Assign.IsEnabled = selected.Length > 0;
+        SelectSizes.IsEnabled = Assign.IsEnabled = selected.Length > 0;
+    }
+
+    void Size_Click(object sender, RoutedEventArgs e)
+    {
+        if (GroundSiteBundle.Load(_vm.GroundDb,_siteId) is not { } site) return;
+        var ids = FoundGrid.SelectedItems.Cast<FoundationRow>().Select(r=>r.Model.Id).ToHashSet();
+        new SelectionWindow(site,ids) { Owner=Window.GetWindow(this) }.ShowDialog();
     }
 
     void Assign_Click(object sender, RoutedEventArgs e)

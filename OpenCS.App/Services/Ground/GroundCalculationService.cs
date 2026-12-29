@@ -142,7 +142,7 @@ public static class GroundCalculationService
     }
 
     // Расчёт на контакте под подготовкой разрешён только при явном задании давления на этом уровне.
-    static Dictionary<int, double> PreparationDepths(GeologyVariant variant)
+    internal static Dictionary<int, double> PreparationDepths(GeologyVariant variant)
     {
         var depths = new Dictionary<int, double>();
         foreach (var work in variant.Works.Where(w => w.Kind == GroundWorkKind.Preparation))
@@ -152,7 +152,7 @@ public static class GroundCalculationService
         return depths;
     }
 
-    static SiteLoadField ContactField(GroundSiteBundle b, SiteLoadField field, Sp22Options options, GroundCalcKind kind)
+    internal static SiteLoadField ContactField(GroundSiteBundle b, SiteLoadField field, Sp22Options options, GroundCalcKind kind)
     {
         bool stress = kind is GroundCalcKind.Sp22Settlement or GroundCalcKind.SubgradeField;
         if (options.SideGamma is double gamma && (kind is not (GroundCalcKind.Sp22RP or GroundCalcKind.Sp22Settlement) || options.VariantId == null ||
@@ -201,7 +201,7 @@ public static class GroundCalculationService
         };
     }
 
-    static CSgeometry.Vec2d[][]? Floors(GroundSiteBundle b, GroundFoundation f, Sp22Options options)
+    internal static CSgeometry.Vec2d[][]? Floors(GroundSiteBundle b, GroundFoundation f, Sp22Options options)
     {
         if (options.PitIds is not { Length: > 0 } ids) return null;
         var pits = new List<Earthworks.Excavation>();

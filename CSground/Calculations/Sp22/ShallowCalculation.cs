@@ -105,8 +105,8 @@ public static class ShallowCalculation
     public static GroundReport Run(GroundCalcKind kind, GroundFoundation f, GroundStructure structure,
         SiteLoadField site, IReadOnlyList<GroundIge> soils, Func<double, double, VirtualBorehole> geology,
         IReadOnlyList<GroundPlanningVertex> vertices, Sp22Options options, Vec2d[][]? floors = null,
-        Point2d[][]? backfill = null, BackfillSchedule? schedule = null) =>
-        Evaluate(kind, f, structure, site, soils, geology, vertices, options, null, default, floors, backfill, schedule).Report!;
+        Point2d[][]? backfill = null, BackfillSchedule? schedule = null, CancellationToken token = default) =>
+        Evaluate(kind, f, structure, site, soils, geology, vertices, options, null, token, floors, backfill, schedule).Report!;
 
     /// <summary>Рассчитывает только заданную вертикаль без построения сетки и определения крена.</summary>
     public static GroundVertical Probe(GroundFoundation f, SiteLoadField site,
