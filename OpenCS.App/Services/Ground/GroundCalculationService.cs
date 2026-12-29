@@ -83,7 +83,8 @@ public static class GroundCalculationService
         }
         return JsonSerializer.Serialize(new
         {
-            Version = options.VariantId == null ? 6 : options.ContactAtPreparation ? 11 : 10,
+            // Для контакта по усилиям сохраняется полная точность координат, давлений и равнодействующей.
+            Version = 12,
             options,
             Hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(data))
         });

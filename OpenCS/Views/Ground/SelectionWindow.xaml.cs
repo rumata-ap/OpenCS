@@ -103,6 +103,7 @@ public partial class SelectionWindow : Window
         Col(Members, "SelFixed", "Fixed", 112, true, true);
         Col(Members, "SelAllowed", "Allowed", 0, true);
         Col(Loads, "SelSituation", "Situation", 100, true);
+        Col(Loads, "SelLoadId", "Load.Id", 85);
         Col(Loads, "SelLoadName", "Load.Name", 100);
         Col(Loads, "SelFoot", "Load.InFoot", 89, false, true);
         Col(Loads, "SelAdjust", "Adjust", 113, true, true);
@@ -239,7 +240,7 @@ public partial class SelectionWindow : Window
             {
                 if (c.Count(l => l.Id == key && l.Load != null) == 1) continue;
                 Tabs.SelectedItem = LoadsTab;
-                Loads.SelectedItem = loads.First(l => l.Id == key);
+                Loads.SelectedItem = c.FirstOrDefault(l => l.Id == key) ?? loads.First(l => l.Id == key);
                 Loads.ScrollIntoView(Loads.SelectedItem);
                 throw new FormatException(F("SelBad", key + " / " + c.Key, T("SelCase")));
             }
@@ -255,8 +256,14 @@ public partial class SelectionWindow : Window
         {
             string[] p = line.Split([' ', ';', '\t'], StringSplitOptions.RemoveEmptyEntries);
             if (p.Length != 3 || !int.TryParse(p[0], out int a) || !int.TryParse(p[1], out int b) ||
-                !double.TryParse(p[2].Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var limit))
-                throw new FormatException(T("SelPair"));
+                !double.TryParse(p[2].Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var limit) ||
+                !all.ContainsKey(a) || !all.ContainsKey(b) || a == b || !double.IsFinite(limit) || limit <= 0 ||
+                (all[a].X == all[b].X && all[a].Y == all[b].Y))
+            {
+                Pairs.Focus();
+                Pairs.Select(Pairs.Text.IndexOf(line, StringComparison.Ordinal), line.Length);
+                throw new FormatException(F("SelBad", line, T("SelPair")));
+            }
             pairs.Add(new(a, b, limit));
         }
         var padIds = Selected?.Works.Where(w => w.Kind == GroundWorkKind.Preparation && w.FoundationId.HasValue)
@@ -274,7 +281,7 @@ public partial class SelectionWindow : Window
         var settings = new SelectionSettings(opt, Read(Settlement), Read(Tilt), Read(Gap, true),
             padIds.ToDictionary(id => id, _ => Read(Weight)), padIds.ToDictionary(id => id, _ => Material.SelectedIndex == 0 ?
                 PreparationMaterial.Concrete : PreparationMaterial.CrushedStone), [.. pairs], Selected == null ? .5 : Read(Survey));
-        snapshot = JsonSerializer.Serialize(new { Source = GroundCalculationService.Snapshot(site, opt), group, cases, settings, Basis = Basis.Text });
+        snapshot = JsonSerializer.Serialize(new { Source = GroundCalculationService.Snapshot(site, opt), group, cases, settings, budget, Basis = Basis.Text });
         try { return new(site, group, [.. cases], settings); }
         catch (GroundInputException ex) when (ex.Data["Foundation"] is int id && ex.Data["Case"] is string name)
         {
@@ -293,7 +300,8 @@ public partial class SelectionWindow : Window
         active.Cancel();
     }
 
-    static string Summary(SearchProgress p) => F("SelRunning", p.Tested, p.Total, p.Rejected, p.Unresolved);
+    static string Summary(SearchProgress p) => F("SelRunning", p.Tested,
+        p.Total == decimal.MaxValue ? "> " + decimal.MaxValue : p.Total.ToString("N0"), p.Rejected, p.Unresolved);
     async void Run(object sender, RoutedEventArgs e)
     {
         if (active != null) return;
@@ -312,11 +320,14 @@ public partial class SelectionWindow : Window
             var progress = new Progress<SearchProgress>(p =>
             {
                 if (active == cancel && p.Tested > 0)
-                    Status.Text = Summary(p) + " " + F("SelProgress", clock.Elapsed.TotalSeconds * ((double)p.Total - p.Tested) / p.Tested);
+                    Status.Text = Summary(p) + " " + F("SelProgress", clock.Elapsed.TotalSeconds * (Math.Min((double)p.Total, budget) - p.Tested) / p.Tested);
             });
             var data = await Task.Run(() => model.Run(budget, cancel.Token, progress));
             var search = data.Search;
             Status.Text = Summary(search.Progress);
+            if (!search.Complete)
+                Status.Text += " " + T(cancel.IsCancellationRequested ? "SelCancelled" :
+                    search.BudgetReached ? "SelBudgetReached" : "SelReviewNeeded");
             Verdict.Text = (search.Complete ? T("SelComplete") : F("SelPartial", search.LowerArea / 1e6)) +
                 (string.IsNullOrWhiteSpace(Pairs.Text) ? "   •   " + T("SelNoPairs") : "");
             var bestArea = search.Best.LastOrDefault()?.Layout.Area;
@@ -337,7 +348,8 @@ public partial class SelectionWindow : Window
             Tabs.SelectedItem = Results;
             Options.SelectedItem = options.Skip(1).FirstOrDefault(o => o.Data?.Check.Status == LayoutStatus.Passed) ?? options[0];
         }
-        catch (OperationCanceledException) { Status.Text = T("SelStop"); }
+        catch (OperationCanceledException) { Status.Text = T("SelCancelled"); }
+        catch (FormatException ex) { Status.Text = F("SelError", ex.Message); }
         catch (Exception ex)
         {
             Status.Foreground = Brushes.Firebrick;
@@ -362,8 +374,9 @@ public partial class SelectionWindow : Window
     {
         if (row.Data == null) yield break;
         var sizes = row.Data.Layout.Sizes;
+        var counts = sizes.CountBy(s => s).ToDictionary();
         for (int i = 0; i < group.Length; i++)
-            yield return new(group[i].Id, all[group[i].Id].Name, group[i].Original, sizes[i], sizes.Count(s => s == sizes[i]));
+            yield return new(group[i].Id, all[group[i].Id].Name, group[i].Original, sizes[i], counts[sizes[i]]);
     }
 
     void Changed(object sender, SelectionChangedEventArgs e)

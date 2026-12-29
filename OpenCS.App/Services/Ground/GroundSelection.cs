@@ -61,14 +61,32 @@ public sealed class GroundSelection
     // Консервативный зазор по разделяющим осям обоих прямоугольников.
     public static bool Separated(Point2d[] a, Point2d[] b, double clearance)
     {
-        foreach (var p in new[] { a, b })
+        // По четыре оси на пару, без выделений памяти во внутреннем цикле.
+        for (int side = 0; side < 2; side++)
+        {
+            var p = side == 0 ? a : b;
             for (int i = 0; i < 2; i++)
             {
                 double dx = p[i + 1].X - p[i].X, dy = p[i + 1].Y - p[i].Y;
                 double Project(Point2d q) => (q.X - p[0].X) * dx + (q.Y - p[0].Y) * dy;
-                double gap = Math.Max(a.Min(Project) - b.Max(Project), b.Min(Project) - a.Max(Project));
+                double minA = double.PositiveInfinity, minB = minA;
+                double maxA = double.NegativeInfinity, maxB = maxA;
+                foreach (var v in a)
+                {
+                    double t = Project(v);
+                    minA = Math.Min(minA, t);
+                    maxA = Math.Max(maxA, t);
+                }
+                foreach (var v in b)
+                {
+                    double t = Project(v);
+                    minB = Math.Min(minB, t);
+                    maxB = Math.Max(maxB, t);
+                }
+                double gap = Math.Max(minA - maxB, minB - maxA);
                 if (gap >= (clearance - 1e-9) * Math.Sqrt(dx * dx + dy * dy)) return true;
             }
+        }
         return false;
     }
 
@@ -113,7 +131,7 @@ public sealed class GroundSelection
                 bool changes = indices.TryGetValue(f.Id, out int index) && group[index].Allowed.Any(s => s != group[index].Original);
                 double q0 = load.N / (f.B!.Value * f.L!.Value);
                 if (!double.IsFinite(load.N + load.Mx + load.My + load.Qx + load.Qy + load.Q) ||
-                    (load.Q != 0 && (c.DerivedPressure?.Contains(f.Id) != true ||
+                    (load.Q != 0 && (load.N == 0 || c.DerivedPressure?.Contains(f.Id) != true ||
                         Math.Abs(load.Q - q0) > 1e-3 * Math.Max(1, Math.Abs(q0)))) ||
                     (load.InFoot && changes && c.AdjustBaseWeight?.Contains(f.Id) != true) ||
                     ((!load.InFoot || changes) && !Positive(f.D1 ?? f.H ?? 0)) ||
@@ -177,6 +195,7 @@ public sealed class GroundSelection
 
     public SelectionResult Run(long budget, CancellationToken token = default, IProgress<SearchProgress>? progress = null)
     {
+        token.ThrowIfCancellationRequested();
         var original = FootingSearch.Describe(group, group.Select(g => g.Original).ToArray());
         var baseline = new CheckedLayout<SelectionLine[]>(original, Check(original, token));
         var result = FootingSearch.Run<SelectionLine[]>(group, group.Length, budget,
@@ -190,6 +209,9 @@ public sealed class GroundSelection
         int target = 0;
         string situation = "";
         double? step = null;
+        bool failed = false;
+        int pending = -1;
+        static bool GridCheck(SelectionLine line) => line.Key is "SelS" or "SelI" or "SelDiff" or "SelWeak" or "SelWeakAbsent";
         void Record(string key, double? value = null, double? limit = null, LayoutStatus status = LayoutStatus.Passed, int? other = null)
         {
             if (value is double x && !double.IsFinite(x)) status = LayoutStatus.Unresolved;
@@ -198,9 +220,12 @@ public sealed class GroundSelection
         }
         try
         {
+            token.ThrowIfCancellationRequested();
             var shapes = all.Values.Select(f => (f.Id, Ring: Corners(f, indices.TryGetValue(f.Id, out int i)
                 ? layout.Sizes[i] : Original(f)))).ToArray();
             for (int i = 0; i < shapes.Length; i++)
+            {
+                token.ThrowIfCancellationRequested();
                 for (int j = 0; j < i; j++)
                     if (!Separated(shapes[i].Ring, shapes[j].Ring, input.Clearance))
                     {
@@ -208,6 +233,8 @@ public sealed class GroundSelection
                         Record("SelOverlap", status: LayoutStatus.Failed, other: shapes[j].Id);
                         return new(LayoutStatus.Failed, [.. lines]);
                     }
+            }
+            Func<double, double, VirtualBorehole>? column = null;
             foreach (var c in cases)
             {
                 token.ThrowIfCancellationRequested();
@@ -216,37 +243,43 @@ public sealed class GroundSelection
                 step = null;
                 var b = Copy(layout, c);
                 var field = GroundLoadFieldService.BuildSiteField(b, new() { LoadIdOverrides = c.Loads, PreparationDepths = pads });
+                var fields = field.Foundations.ToDictionary(x => x.FoundationId);
                 foreach (var f in b.AllFoundations)
                 {
                     target = f.Id;
-                    var actual = field.Foundations.SingleOrDefault(x => x.FoundationId == f.Id);
+                    var actual = fields.GetValueOrDefault(f.Id);
                     if (actual == null || actual.ExcludedFromInteraction || actual.SelectedLoadId != c.Loads[f.Id] ||
                         actual.SelectionMode != LoadSelectionMode.ExplicitOverride || actual.Patches.Count != 1 ||
                         actual.SourceKind != LoadFieldSourceKind.GoverningLoad)
                         throw new GroundInputException("SelCase");
                     if (!Positive(actual.Summary.TotalForceN) || actual.Summary.HasPartialLiftOff) throw new GroundInputException("SelLift");
                 }
-                if (field.Diagnostics.Count > 0) throw new GroundInputException("GroundCalcReview");
-                var (bores, settings) = b.Geology();
-                if (bores.Count == 0 || bores.Any(m => m.Layers.Count == 0)) throw new GroundInputException("GroundCalcDepth");
                 target = 0;
-                var column = b.Columns(input.Options.VariantId, bores, settings, b.AllFoundations);
-                if (c == cases[0] && input.Options.VariantId is Guid variantId)
+                if (field.Diagnostics.Count > 0) throw new GroundInputException("GroundCalcReview");
+                if (column == null)
                 {
-                    var model = b.Design(b.Variants.Single(v => v.Id == variantId));
-                    var survey = model.WorkVolumes(settings.Prepare(bores), input.SurveyStep, token);
-                    foreach (var issue in survey.Errors.DistinctBy(x => x.Key))
-                        lines.Add(new("", 0, null, issue.Key, Status: LayoutStatus.Unresolved));
-                    foreach (var row in survey.Rows)
-                        lines.Add(new("", 0, null, "SelVolume", row.Volume, Step: input.SurveyStep, Work: row.Kind, Material: row.Material));
+                    var (bores, settings) = b.Geology();
+                    if (bores.Count == 0 || bores.Any(m => m.Layers.Count == 0)) throw new GroundInputException("GroundCalcDepth");
+                    column = b.Columns(input.Options.VariantId, bores, settings, b.AllFoundations, token);
+                    if (input.Options.VariantId is Guid variantId)
+                    {
+                        var model = b.Design(b.Variants.Single(v => v.Id == variantId));
+                        var survey = model.WorkVolumes(settings.Prepare(bores), input.SurveyStep, token);
+                        foreach (var issue in survey.Errors.DistinctBy(x => x.Key))
+                            lines.Add(new("", 0, null, issue.Key, Status: LayoutStatus.Unresolved));
+                        foreach (var row in survey.Rows)
+                            lines.Add(new("", 0, null, "SelVolume", row.Volume, Step: input.SurveyStep, Work: row.Kind, Material: row.Material));
+                    }
                 }
                 int caseStart = lines.Count;
                 var steps = input.Options.BackfillStep is double h ? new double?[] { h, h / 2 } : [null];
+                pending = steps.Length == 2 ? caseStart : -1;
+                SiteLoadField? shifted = null, rp = null;
                 foreach (var grid in steps)
                 {
                     step = grid;
                     var settlements = new Dictionary<int, double>();
-                    SiteLoadField? shifted = null;
+
                     foreach (var f in b.AllFoundations)
                     {
                         token.ThrowIfCancellationRequested();
@@ -261,7 +294,7 @@ public sealed class GroundSelection
                         var vertices = b.PlanningByStructure[st.Id];
                         if (grid == steps[0])
                         {
-                            var rp = ContactField(b, field, ro, GroundCalcKind.Sp22RP);
+                            rp ??= ContactField(b, field, ro, GroundCalcKind.Sp22RP);
                             var report = ShallowCalculation.Run(GroundCalcKind.Sp22RP, f, st, rp, b.Iges, column, vertices, ro, token: token);
                             var r = report.Resistance!;
                             if (!Positive(r.R) || !r.FullContact) throw new GroundInputException("SelLift");
@@ -286,13 +319,15 @@ public sealed class GroundSelection
                             if (weak.Status == WeakStatus.NotApplicable) Record("SelWeakAbsent");
                             foreach (var row in weak.Rows)
                             {
-                                Record("SelRoof", row.Z);
+                                string layer = $"{row.Name} · z={row.Z:G9}";
+                                lines.Add(new(situation, target, null, "SelRoof", row.Z, Step: step, Material: layer));
                                 Record("SelWeak", row.SigmaZ, row.Rz, row.Status switch
                                 {
                                     WeakStatus.Passed when row.Rz is > 0 => LayoutStatus.Passed,
                                     WeakStatus.Failed => LayoutStatus.Failed,
                                     _ => LayoutStatus.Unresolved
                                 });
+                                lines[^1] = lines[^1] with { Material = layer };
                             }
                             if (weak.Status is WeakStatus.Missing or WeakStatus.Review)
                                 Record("SelWeak", status: LayoutStatus.Unresolved);
@@ -309,28 +344,40 @@ public sealed class GroundSelection
                 }
                 if (steps.Length == 2)
                 {
-                    var current = lines.Skip(caseStart).Where(l => l.Key is "SelS" or "SelI" or "SelDiff" or "SelWeak")
-                        .GroupBy(l => (l.Id, l.Other, l.Key));
-                    if (current.Any(g => !g.Where(l => l.Step == steps[0]).Select(l => l.Status)
-                        .SequenceEqual(g.Where(l => l.Step == steps[1]).Select(l => l.Status))))
+                    // Сравниваем одну и ту же проверку на обеих сетках. Независимые
+                    // нарушения сохраняют силу даже при смене вывода по другой опоре.
+                    var checks = lines.Skip(caseStart).Where(GridCheck)
+                        .GroupBy(l => (l.Id, l.Other, l.Key, l.Material)).ToArray();
+                    foreach (var check in checks)
                     {
-                        for (int i = caseStart; i < lines.Count; i++)
-                            if (lines[i].Status == LayoutStatus.Failed && lines[i].Key is "SelS" or "SelI" or "SelDiff" or "SelWeak")
-                                lines[i] = lines[i] with { Status = LayoutStatus.Unresolved };
-                        target = 0;
-                        Record("SelGridProblem", status: LayoutStatus.Unresolved);
+                        var coarse = check.Where(l => l.Step == steps[0]).Select(l => l.Status).ToArray();
+                        var fine = check.Where(l => l.Step == steps[1]).Select(l => l.Status);
+                        if (coarse.SequenceEqual(fine))
+                        {
+                            failed |= coarse.Contains(LayoutStatus.Failed);
+                            continue;
+                        }
+                        lines.Add(new(situation, check.Key.Id, check.Key.Other, "SelGridProblem",
+                            Status: LayoutStatus.Unresolved, Material: check.Key.Material));
                     }
+                    pending = -1;
                 }
             }
         }
         catch (GroundInputException e)
         {
+            if (e.Data["Foundation"] is int id) target = id;
+            if (pending >= 0 && lines.Skip(pending).Any(l => GridCheck(l) && l.Status == LayoutStatus.Failed))
+                Record("SelGridMissing", status: LayoutStatus.Unresolved);
             Record(e.Message, status: LayoutStatus.Unresolved);
             if (e.ContactError is { } issue)
                 lines.Add(new(situation, target, null, "SelPoint", null, Status: LayoutStatus.Unresolved,
                     Material: $"X={issue.Point.X:G9}, Y={issue.Point.Y:G9}"));
         }
-        var status = lines.Any(l => l.Status == LayoutStatus.Failed) ? LayoutStatus.Failed :
+        // При незавершённом уточнении превышение на одной сетке остаётся в
+        // ведомости, но не доказывает невозможность раскладки.
+        failed |= lines.Any(l => l.Status == LayoutStatus.Failed && (!input.Options.BackfillStep.HasValue || !GridCheck(l)));
+        var status = failed ? LayoutStatus.Failed :
             lines.Any(l => l.Status == LayoutStatus.Unresolved) ? LayoutStatus.Unresolved : LayoutStatus.Passed;
         return new(status, [.. lines]);
     }

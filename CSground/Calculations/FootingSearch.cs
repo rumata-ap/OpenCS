@@ -14,7 +14,10 @@ public sealed record LayoutCheck<T>(LayoutStatus Status, T Details);
 public sealed record CheckedLayout<T>(Layout Layout, LayoutCheck<T> Check);
 public sealed record SearchProgress(long Tested, long Rejected, long Unresolved, decimal Total);
 public sealed record LayoutResults<T>(CheckedLayout<T>?[] Best, CheckedLayout<T>[] Examples,
-    SearchProgress Progress, bool Complete, long LowerArea);
+    SearchProgress Progress, bool Complete, long LowerArea)
+{
+    public bool BudgetReached { get; init; }
+}
 
 /// <summary>Один поиск для всех пределов числа типоразмеров. Порядок размеров в ответе совпадает со входом.</summary>
 public static class FootingSearch
@@ -32,6 +35,7 @@ public static class FootingSearch
             group.Any(g => g.Allowed.Length == 0 || g.Allowed.Any(s => s.B is <= 0 or > 1000000 || s.L is <= 0 or > 1000000)))
             throw new ArgumentException(nameof(group));
         var order = Enumerable.Range(0, group.Length).OrderBy(i => group[i].Allowed.Length).ThenBy(i => group[i].Id).ToArray();
+        var byId = order.OrderBy(i => group[i].Id).ToArray();
         var lists = order.Select(i => group[i].Allowed.Distinct().OrderBy(s => s.Area).ThenBy(s => s.B).ThenBy(s => s.L).ToArray()).ToArray();
         var suffix = new long[group.Length + 1];
         decimal total = 1;
@@ -45,14 +49,14 @@ public static class FootingSearch
         var current = new FootSize[group.Length];
         var used = new HashSet<FootSize>();
         long tested = 0, rejected = 0, unresolved = 0;
-        bool stopped = false;
+        bool stopped = false, budgetReached = false;
         SearchProgress State() => new(tested, rejected, unresolved, total);
         bool Better(Layout x, Layout? y)
         {
             if (y == null || x.Area != y.Area) return y == null || x.Area < y.Area;
             if (x.Types != y.Types) return x.Types < y.Types;
             if (x.Changes != y.Changes) return x.Changes < y.Changes;
-            foreach (int i in order)
+            foreach (int i in byId)
             {
                 if (x.Sizes[i] != y.Sizes[i])
                     return (x.Sizes[i].B, x.Sizes[i].L).CompareTo((y.Sizes[i].B, y.Sizes[i].L)) < 0;
@@ -85,7 +89,14 @@ public static class FootingSearch
             var seeds = new List<FootSize[]>();
             if (total > 16)
             {
-                var common = lists[0].Where(s => lists.All(list => list.Contains(s))).ToArray();
+                var shared = lists[0].ToHashSet();
+                foreach (var list in lists.Skip(1))
+                {
+                    token.ThrowIfCancellationRequested();
+                    shared.IntersectWith(list);
+                    if (shared.Count == 0) break;
+                }
+                var common = lists[0].Where(shared.Contains).ToArray();
                 var minima = new FootSize[group.Length];
                 for (int i = 0; i < order.Length; i++) minima[order[i]] = lists[i][0];
                 if (minima.Distinct().Count() <= maxTypes) seeds.Add(minima);
@@ -113,7 +124,7 @@ public static class FootingSearch
             {
                 var batch = new List<Layout>();
                 while (batch.Count < 16 && tested + batch.Count < budget && source.MoveNext()) batch.Add(source.Current);
-                if (batch.Count == 0) { stopped = tested == budget && source.MoveNext(); break; }
+                if (batch.Count == 0) { stopped = budgetReached = tested == budget && source.MoveNext(); break; }
                 var results = new LayoutCheck<T>?[batch.Count];
                 try { Parallel.For(0, batch.Count, options, i => results[i] = evaluate(batch[i], token)); }
                 finally
@@ -137,6 +148,6 @@ public static class FootingSearch
             }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { stopped = true; }
-        return new(best, [.. examples], State(), !stopped && unresolved == 0, suffix[0]);
+        return new(best, [.. examples], State(), !stopped && unresolved == 0, suffix[0]) { BudgetReached = budgetReached };
     }
 }

@@ -56,8 +56,36 @@ public class FootingSearchTests
         LayoutCheck<int> Check(Layout l, CancellationToken t) => new(LayoutStatus.Passed, 0);
         var limited = FootingSearch.Run(Group(), 4, 1, Check);
         Assert.False(limited.Complete);
+        Assert.True(limited.BudgetReached);
         Assert.NotNull(limited.Best[3]);
         Assert.False(FootingSearch.Run(Group(), 4, 10, Check, new CancellationToken(true)).Complete);
         Assert.False(FootingSearch.Run<int>(Group(), 4, 10, (_, _) => new(LayoutStatus.Unresolved, 0)).Complete);
+    }
+
+    [Fact]
+    public void TiesUseIdEvenWhenTheLargerCatalogueIsVisitedLast()
+    {
+        FootChoices[] group = [new(2, S(3), [S(1), S(2)]), new(1, S(3), [S(1), S(2), S(3)])];
+        var r = FootingSearch.Run<int>(group, 2, 10, (l, _) =>
+            new(l.Area == 5 ? LayoutStatus.Passed : LayoutStatus.Failed, 0));
+        Assert.Equal(S(1), r.Best[1]!.Layout.Sizes[1]);
+    }
+
+    [Fact]
+    public void LargeGroupCancellationKeepsOnlyFinishedLayouts()
+    {
+        var group = Enumerable.Range(1, 256).Select(i => new FootChoices(i, S(3), [S(1), S(2), S(3)])).ToArray();
+        using var stop = new CancellationTokenSource();
+        int calls = 0;
+        var result = FootingSearch.Run<int>(group, 256, 1000, (l, token) =>
+        {
+            if (++calls == 3) stop.Cancel();
+            token.ThrowIfCancellationRequested();
+            return new(LayoutStatus.Passed, calls);
+        }, stop.Token, workers: 1);
+        Assert.False(result.Complete);
+        Assert.False(result.BudgetReached);
+        Assert.Equal(2, result.Progress.Tested);
+        Assert.All(result.Best, item => Assert.Equal(256, item!.Layout.Area));
     }
 }

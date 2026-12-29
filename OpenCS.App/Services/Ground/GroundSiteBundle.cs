@@ -39,7 +39,7 @@ public sealed class GroundSiteBundle
 
     internal Func<double, double, VirtualBorehole> Columns(Guid? variantId,
         IReadOnlyList<InterpolationBorehole> bores, InterpolationSettings settings,
-        IEnumerable<GroundFoundation>? checkContact = null)
+        IEnumerable<GroundFoundation>? checkContact = null, CancellationToken token = default)
     {
         var interpolate = settings.Prepare(bores);
         if (variantId == null) return interpolate;
@@ -49,8 +49,9 @@ public sealed class GroundSiteBundle
         var model = Design(variant);
         foreach (var f in checkContact ?? [])
         {
+            token.ThrowIfCancellationRequested();
             if (model.CheckWorks(f,interpolate).FirstOrDefault() is { } issue)
-                throw new CSground.Calculations.Sp22.GroundInputException(issue.Key) { ContactError = issue };
+                throw new CSground.Calculations.Sp22.GroundInputException(issue.Key) { ContactError = issue, Data = { ["Foundation"] = f.Id } };
         }
         return (x,y) => model.Evaluate(interpolate(x,y)).Final;
     }

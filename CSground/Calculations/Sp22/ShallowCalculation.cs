@@ -259,7 +259,7 @@ public static class ShallowCalculation
             }
             // П. 5.6.27. Полный контакт ещё не гарантирует допустимый эксцентриситет.
             if (rect && field.SourceKind == LoadFieldSourceKind.GoverningLoad && r.R < 150 &&
-                (!r.FullContact || r.Min < .25 * r.Max))
+                (!r.FullContact || r.Min < (.25 - 1e-12) * r.Max))
                 warnings.Add("GeoLowRatio");
             return (new(options, r, [], 0, 0, null, null, [], warnings.ToArray())
                 { PreparationThickness = prepared ? pad : null, ResistanceWidth = resistanceWidth }, null);

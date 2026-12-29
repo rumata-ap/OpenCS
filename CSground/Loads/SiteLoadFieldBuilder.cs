@@ -301,16 +301,18 @@ public static class SiteLoadFieldBuilder
             ForceN: sol.PressureAvg * sol.ActiveArea,
             HasPartialLiftOff: sol.HasPartialLiftOff);
 
+        // Сводка участвует в проверках пределов и вычислении крена.
+        // Округление равнодействующей здесь создавало фиктивный эксцентриситет.
         var summary = new LoadFieldSummary(
             PatchCount: 1,
-            FootprintArea: Math.Round(props.Area, 6),
-            ActiveArea: Math.Round(sol.ActiveArea, 6),
-            TotalForceN: Math.Round(patch.ForceN, 4),
-            AvgPressureQ: Math.Round(props.Area > 1e-9 ? patch.ForceN / props.Area : 0.0, 4),
-            MinPressureQ: Math.Round(sol.PressureMin, 4),
-            MaxPressureQ: Math.Round(sol.PressureMax, 4),
-            ResultantX: Math.Round(sol.ResultantX, 4),
-            ResultantY: Math.Round(sol.ResultantY, 4),
+            FootprintArea: props.Area,
+            ActiveArea: sol.ActiveArea,
+            TotalForceN: patch.ForceN,
+            AvgPressureQ: props.Area > 1e-9 ? patch.ForceN / props.Area : 0.0,
+            MinPressureQ: sol.PressureMin,
+            MaxPressureQ: sol.PressureMax,
+            ResultantX: sol.ResultantX,
+            ResultantY: sol.ResultantY,
             BaseElevationZ: baseZ,
             HasPartialLiftOff: sol.HasPartialLiftOff);
 
@@ -447,14 +449,13 @@ public static class SiteLoadFieldBuilder
 
         if (foundation.B is > 0 && foundation.L is > 0)
         {
-            return SldSiteMapper.BuildRectangleContour(
-                foundation.X ?? 0.0,
-                foundation.Y ?? 0.0,
-                foundation.B.Value,
-                foundation.L.Value,
-                foundation.AlfaDeg ?? 0.0)
-                .Select(p => new Point2d(p.X, p.Y))
-                .ToArray();
+            // Контур формата SLD округляется до float. Для расчёта сохраняем точность исходных размеров.
+            double x = foundation.X ?? 0, y = foundation.Y ?? 0;
+            double angle = (foundation.AlfaDeg ?? 0) * Math.PI / 180;
+            double c = Math.Cos(angle), s = Math.Sin(angle);
+            double u = foundation.B.Value / 2, v = foundation.L.Value / 2;
+            Point2d Point(double a, double b) => new(x + (a * c - b * s), y + (a * s + b * c));
+            return [Point(-u, -v), Point(u, -v), Point(u, v), Point(-u, v)];
         }
 
         return [];

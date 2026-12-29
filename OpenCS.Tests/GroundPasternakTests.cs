@@ -471,6 +471,7 @@ public class GroundPasternakTests
 
     [Theory]
     [InlineData(60, false)]
+    [InlineData(60.00001, true)]
     [InlineData(61, true)]
     public void Preparation_LowResistanceRequiresPressureRatio(double moment, bool failed)
     {
@@ -963,6 +964,10 @@ public class GroundPasternakTests
         load.InFoot=false;
         load.Q=183;
         Assert.Equal("SelLoad",Assert.Throws<GroundInputException>(Model).Message);
+        load.Q=.0001;
+        load.N=0;
+        c=c with { DerivedPressure=[1] };
+        Assert.Equal("SelLoad",Assert.Throws<GroundInputException>(Model).Message);
         load.InFoot=true;
         load.N=900;
         load.Q=225;
@@ -1020,6 +1025,146 @@ public class GroundPasternakTests
         Assert.Equal(new double?[]{.7,.35},rows.Where(l=>l.Key=="SelS").Select(l=>l.Step));
         Assert.All(rows.Where(l=>l.Key=="SelBackfill"),l=>Assert.Equal(396,l.Value!.Value,6));
         Assert.All(result.Original.Check.Details.Where(l=>l.Key=="SelBackfill"),l=>Assert.Equal(432,l.Value!.Value,6));
+    }
+
+    [Fact]
+    public void Selection_CoarseFailureWithoutRefinementDoesNotProveInfeasibility()
+    {
+        var f = Square();
+        f.D1 = 2;
+        var site = MakeBundle([f], new() { [1] = [new() { FoundationId = 1, Id = 4, N = 520 }] });
+        var id = Guid.NewGuid();
+        CSground.Geometry.Point2d[] ring = [new(-2,-2), new(2,-2), new(2,2), new(-2,2)];
+        site.Variants.Add(new(id, "A", [new(GroundWorkKind.Excavation, Outline: ring, Bottom: 0),
+            new(GroundWorkKind.Backfill, Outline: ring, Top: 2, MaterialId: 1)]));
+        var options = new Sp22Options(PitMargin: 1) { VariantId = id, BackfillStep = .025, SideGamma = 18 };
+        var result = new GroundSelection(site, [new(1, new(2000,2000), [new(2000,2000)])],
+            [new("A", new() { [1] = 4 })], new(options, .01, .1, 0, [], [], [])).Run(1);
+        Assert.Contains(result.Original.Check.Details, l => l.Key == "SelS" && l.Status == LayoutStatus.Failed);
+        Assert.Contains(result.Original.Check.Details, l => l.Key == "GeoGrid" && l.Step == .0125);
+        Assert.Equal(LayoutStatus.Unresolved, result.Original.Check.Status);
+        Assert.False(result.Search.Complete);
+        Assert.False(result.Search.BudgetReached);
+    }
+
+    [Fact]
+    public void Selection_ChangingVerdictKeepsBothGridReadings()
+    {
+        var f = Square();
+        f.D1 = 2;
+        var source = MakeBundle([f], new() { [1] = [new() { Id = 4, FoundationId = 1, N = 520 }] });
+        CSground.Geometry.Point2d[] ring = [new(-4,-4), new(4,-4), new(4,4), new(-4,4)];
+        var site = new GroundSiteBundle
+        {
+            Site = source.Site, Bores = source.Bores, Iges = source.Iges, Structures = source.Structures,
+            FoundationsByStructure = source.FoundationsByStructure, LoadsByFoundation = source.LoadsByFoundation,
+            PlanningByStructure = source.PlanningByStructure, Pits = [new(1,1,"A",false,0,0,1,1)],
+            NaturalSurvey = CSground.Geometry.FanTriangulator.Triangulate(ring, [3,3,3,3])
+        };
+        foreach (var (x,y) in new[] { (-1,-1),(1,-1),(1,1),(-1,1) })
+            site.PlanningByStructure[1].Add(new() { StructureId = 1, X = x, Y = y, Z = 3 });
+        var id = Guid.NewGuid();
+        site.Variants.Add(new(id, "A", [new(GroundWorkKind.Excavation, PitId: 1),
+            new(GroundWorkKind.Backfill, Outline: ring, Top: 3, MaterialId: 1)]));
+        var opt = new Sp22Options(PitMargin: 3) { VariantId = id, BackfillStep = .5, SideGamma = 18 };
+        var pair = GroundCalculationService.CompareBackfill(site, 1, opt);
+        var limit = (pair.CoarseMm!.Value + pair.FineMm!.Value) / 2;
+        var result = new GroundSelection(site, [new(1, new(2000,2000), [new(2000,2000)])],
+            [new("A", new() { [1] = 4 })], new(opt, limit, .1, 0, [], [], [])).Run(1);
+        var rows = result.Original.Check.Details;
+        Assert.Contains(rows, l => l.Key == "SelGridProblem" && l.Id == 1);
+        Assert.Contains(rows, l => l.Key == "SelS" && l.Status == LayoutStatus.Failed);
+        Assert.Contains(rows, l => l.Key == "SelS" && l.Status == LayoutStatus.Passed);
+        Assert.Equal(LayoutStatus.Unresolved, result.Original.Check.Status);
+        Assert.False(result.Search.Complete);
+    }
+
+    [Fact]
+    public void Selection_RotatedMixedSiteMatchesIndependentBaseLoads()
+    {
+        var a = Square();
+        var b = Square();
+        a.AlfaDeg = 90;
+        a.H = 1;
+        a.D1 = b.D1 = 2;
+        b.Id = 2;
+        b.X = 6;
+        var id = Guid.NewGuid();
+        var pad = new GeologyVariant(id, "A", [new(GroundWorkKind.Preparation, FoundationId: 1, Thickness: .1, Grade: "X")]);
+        var site = MakeBundle([a, b], new()
+        {
+            [1] = [new() { Id = 1, FoundationId = 1, N = 600, Q = 150, Qx = 40, Qy = 20 }],
+            [2] = [new() { Id = 2, FoundationId = 2, N = 500, InFoot = true }]
+        });
+        site.Variants.Add(pad);
+        var opt = new Sp22Options { VariantId = id, ContactAtPreparation = true, SideGamma = 19 };
+        var result = new GroundSelection(site, [new(1, new(2000,2000), [new(3000,2000)])],
+            [new("A", new() { [1] = 1, [2] = 2 }, DerivedPressure: [1])],
+            new(opt, 200, .1, 0, new() { [1] = 20 }, new() { [1] = PreparationMaterial.Concrete },
+                [new(1, 2, .1)])).Run(1);
+        var rows = Assert.Single(result.Search.Best)!.Check.Details;
+        double Value(int fid, string key) => rows.Single(r => r.Id == fid && r.Key == key).Value!.Value;
+        // В глобальных осях 2 × 3 м. N = 600 + 6·42, Mx = 22, My = 44.
+        Assert.Equal(142, Value(1, "SelMean"), 7);
+        Assert.Equal(164, Value(1, "SelEdge"), 7);
+        Assert.Equal(164 + 22d / 3, Value(1, "SelCorner"), 7);
+        Assert.Equal(125, Value(2, "SelMean"), 7);
+        var resized = Square();
+        resized.D1 = 2;
+        resized.B = 3;
+        resized.AlfaDeg = 90;
+        var reference = MakeBundle([resized, b], new()
+        {
+            [1] = [new() { N = 852, Mx = 22, My = 44, InFoot = true }],
+            [2] = [new() { N = 500, InFoot = true }]
+        });
+        reference.Variants.Add(pad);
+        foreach (int fid in new[] { 1, 2 })
+        {
+            var options = opt with { Preparation = fid == 1 ? PreparationMaterial.Concrete : PreparationMaterial.Unspecified };
+            var r = GroundCalculationService.Calculate(reference, fid, GroundCalcKind.Sp22RP, options).Report;
+            var t = GroundCalculationService.Calculate(reference, fid, GroundCalcKind.Sp22Settlement, options).Report;
+            Assert.Equal(r.Resistance!.R, rows.Single(x => x.Id == fid && x.Key == "SelMean").Limit!.Value, 7);
+            Assert.Equal(t.Smm, Value(fid, "SelS"), 7);
+            Assert.Equal(t.Hc, Value(fid, "SelHc"), 7);
+            Assert.Equal(Math.Sqrt(Math.Pow(t.TiltX!.Value, 2) + Math.Pow(t.TiltY!.Value, 2)), Value(fid, "SelI"), 9);
+        }
+    }
+
+    [Fact]
+    public void Selection_OriginalRotatedFootprintRetainsMillimetresAwayFromOrigin()
+    {
+        var f = Square();
+        f.X = 1200;
+        f.Y = 900;
+        f.AlfaDeg = 37;
+        f.B = 2.123;
+        var ring = SiteLoadFieldBuilder.ResolveShallowFootprint(f, null, out _);
+        Assert.Equal(2.123, Math.Sqrt(Math.Pow(ring[1].X - ring[0].X, 2) + Math.Pow(ring[1].Y - ring[0].Y, 2)), 9);
+    }
+
+    [Fact]
+    public void Selection_SharedReplacementReportsUncoveredFootingById()
+    {
+        var a = Square();
+        var b = Square();
+        a.D1 = b.D1 = 2;
+        b.Id = 2;
+        b.X = 6;
+        var site = MakeBundle([a,b], new()
+        {
+            [1] = [new() { FoundationId = 1, Id = 1, N = 400 }],
+            [2] = [new() { FoundationId = 2, Id = 2, N = 400 }]
+        });
+        var id = Guid.NewGuid();
+        var work = new GroundWork(GroundWorkKind.Replace, Top: 0, Bottom: -1, MaterialId: 1,
+            Outline: [new(-1,-1),new(7,-1),new(7,1),new(-1,1)]) { RequiredIds = [1,2] };
+        site.Variants.Add(new(id, "A", [work]));
+        var result = new GroundSelection(site, [new(2, new(2000,2000), [new(2100,2000)])],
+            [new("A", new() { [1] = 1, [2] = 2 })], new(new() { VariantId = id, SideGamma = 18 }, 200, .1, 0, [], [], [])).Run(1);
+        Assert.True(result.Original.Check.Status == LayoutStatus.Passed, string.Join(",", result.Original.Check.Details.Select(x => x.Key)));
+        Assert.False(result.Search.Complete);
+        Assert.Contains(Assert.Single(result.Search.Examples).Check.Details, l => l.Key == "GeoUncovered" && l.Id == 2);
     }
 
     [Fact]

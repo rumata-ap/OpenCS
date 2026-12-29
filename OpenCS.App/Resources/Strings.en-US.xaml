@@ -11088,7 +11088,7 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="SelRun">Run search</system:String>
    <system:String x:Key="SelStop">Stop</system:String>
    <system:String x:Key="SelExport">Export CSV</system:String>
-   <system:String x:Key="SelRunning">Checked {0:N0} of at most {1:N0}. Failed {2:N0}, unresolved {3:N0}.</system:String>
+   <system:String x:Key="SelRunning">Checked {0:N0} of {1}. Failed {2:N0}, unresolved {3:N0}.</system:String>
    <system:String x:Key="SelPartial">Incomplete search. Best checked options shown. Area lower bound {0:F3} m².</system:String>
    <system:String x:Key="SelComplete">Search complete within the specified catalogue and checks.</system:String>
    <system:String x:Key="SelPassed">Passed</system:String>
@@ -11124,7 +11124,12 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="SelSurvey">Work survey step, m</system:String>
    <system:String x:Key="SelValueError">Invalid input for footing {0}, case {1}. {2}</system:String>
    <system:String x:Key="SelPoint">Check point</system:String>
-   <system:String x:Key="SelProgress">Estimated seconds at current rate before pruning • {0:N0}</system:String>
+   <system:String x:Key="SelLoadId">Load ID</system:String>
+   <system:String x:Key="SelCancelled">Search stopped.</system:String>
+   <system:String x:Key="SelBudgetReached">Evaluation limit reached.</system:String>
+   <system:String x:Key="SelReviewNeeded">Some checks remain unresolved.</system:String>
+   <system:String x:Key="SelGridMissing">Refinement incomplete. Review the violation on a single grid.</system:String>
+   <system:String x:Key="SelProgress">Seconds to limit before pruning • {0:N0}</system:String>
    <system:String x:Key="SelGridProblem">Refining the grid changed the verdict. Refine the mesh.</system:String>
    <system:String x:Key="SelWeakAbsent">No applicable layer boundaries within Hc</system:String>
    <system:String x:Key="SelCompared">Δ vs best, m²</system:String>
