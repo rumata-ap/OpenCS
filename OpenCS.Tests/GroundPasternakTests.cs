@@ -996,6 +996,8 @@ public class GroundPasternakTests
             new(new(),200,.1,0,[],[],[new(1,2,1e-8)]));
         var result=model.Run(10);
         Assert.Null(result.Search.Best[0]);
+        Assert.True(result.Search.Limits[0].Complete);
+        Assert.Equal(2, result.Issues.Count(x => x.Key.Key == "SelDiff" && x.Key.Other == 2 && x.Value == 1));
         var rows=result.Original.Check.Details;
         Assert.Equal(2,rows.Count(x=>x.Key=="SelDiff"));
         foreach(var diff in rows.Where(l=>l.Key=="SelDiff"))

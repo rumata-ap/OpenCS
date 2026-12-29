@@ -38,7 +38,9 @@ public partial class SelectionWindow : Window
     }
 
     sealed record Option(string Title, CheckedLayout<SelectionLine[]>? Data, string Status, string Sizes,
-        int? K, decimal? Area, decimal? Delta, decimal? Extra);
+        int? K, decimal? Area, decimal? Delta, decimal? Extra, string Proof = "", decimal? Bound = null, decimal? Gap = null);
+    sealed record IssueRow(SelectionIssue Source, long Count, string Situation, string Name, string Check, string Status, double? Step);
+    IssueRow[] issues = [];
     sealed record Detail(SelectionLine Line, string Name, string Check, string Status, string Value, string Limit);
     sealed record Item(int Id, string Name, FootSize Original, FootSize Size, int Count);
     readonly GroundSiteBundle site;
@@ -77,7 +79,7 @@ public partial class SelectionWindow : Window
             col.MinWidth = 50;
             col.IsReadOnly = !edit;
             col.Binding = new Binding(path) { Mode = edit ? BindingMode.TwoWay : BindingMode.OneWay, UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged };
-            if (grid == Checks || grid == Options)
+            if (grid == Checks || grid == Options || grid == Issues)
             {
                 var style = new Style(typeof(TextBlock));
                 style.Setters.Add(new Setter(TextBlock.ToolTipProperty, new Binding(path)));
@@ -109,13 +111,22 @@ public partial class SelectionWindow : Window
         Col(Loads, "SelAdjust", "Adjust", 113, true, true);
         Col(Loads, "SelDerived", "Derived", 70, true, true);
         foreach (string field in new[] { "N", "Mx", "My", "Qx", "Qy", "Q" }) Col(Loads, field == "Q" ? "q" : field, "Load." + field, 73);
-        Col(Options, "SelOption", "Title", 128);
-        Col(Options, "SelStatus", "Status", 165);
+        Col(Options, "SelOption", "Title", 112);
+        Col(Options, "SelStatus", "Status", 107);
+        Col(Options, "SelProof", "Proof", 155);
         Col(Options, "K", "K", 52);
-        Col(Options, "SelArea", "Area", 105);
-        Col(Options, "SelDelta", "Delta", 160);
-        Col(Options, "SelCompared", "Extra", 143);
-        Col(Options, "SelSizes", "Sizes", 0);
+        Col(Options, "SelArea", "Area", 82);
+        Col(Options, "SelBound", "Bound", 105);
+        Col(Options, "SelAreaGap", "Gap", 92);
+        Col(Options, "SelDelta", "Delta", 126);
+        Col(Options, "SelCompared", "Extra", 120);
+        Col(Options, "SelSizes", "Sizes", 208);
+        Col(Issues, "SelFrequency", "Count", 100);
+        Col(Issues, "SelSituation", "Situation", 86);
+        Col(Issues, "SelName", "Name", 135);
+        Col(Issues, "SelStatus", "Status", 125);
+        Col(Issues, "SelCheck", "Check", 0);
+        Col(Issues, "h", "Step", 54);
         Col(Checks, "SelSituation", "Line.Situation", 74);
         Col(Checks, "SelName", "Name", 90);
         Col(Checks, "SelStatus", "Status", 116);
@@ -328,12 +339,26 @@ public partial class SelectionWindow : Window
             if (!search.Complete)
                 Status.Text += " " + T(cancel.IsCancellationRequested ? "SelCancelled" :
                     search.BudgetReached ? "SelBudgetReached" : "SelReviewNeeded");
-            Verdict.Text = (search.Complete ? T("SelComplete") : F("SelPartial", search.LowerArea / 1e6)) +
+            Verdict.Text = (search.Complete ? T("SelComplete") : F("SelPartial", search.Limits.Count(l => l.Complete), search.Limits.Length)) +
                 (string.IsNullOrWhiteSpace(Pairs.Text) ? "   •   " + T("SelNoPairs") : "");
             var bestArea = search.Best.LastOrDefault()?.Layout.Area;
+            Option LimitRow(CheckedLayout<SelectionLine[]>? item, int index)
+            {
+                var limit = search.Limits[index];
+                var row = Row($"K ≤ {index + 1}", item);
+                string proof = limit.CatalogueImpossible ? "SelIncompatible" :
+                    limit.Complete ? (item == null ? "SelExcluded" : "SelMinimum") :
+                    limit.PendingChecks ? "SelPending" : "SelOpen";
+                decimal? bound = limit.LowerArea / 1000000m;
+                return row with
+                {
+                    Status = item == null ? T(limit.Complete ? "SelNone" : "SelUnknown") : row.Status,
+                    Proof = T(proof), Bound = bound, Gap = row.Area - bound
+                };
+            }
             Option Row(string title, CheckedLayout<SelectionLine[]>? item)
             {
-                if (item == null) return new(title, null, T(search.Complete ? "SelNone" : "SelUnknown"), "", null, null, null, null);
+                if (item == null) return new(title, null, T("SelUnknown"), "", null, null, null, null);
                 var layout = item.Layout;
                 return new(title, item, State(item.Check.Status),
                     string.Join("   ", layout.Sizes.GroupBy(s => s).Select(g => $"{g.Key} ({g.Count()})")),
@@ -341,8 +366,12 @@ public partial class SelectionWindow : Window
                     item.Check.Status == LayoutStatus.Passed ? (layout.Area - bestArea) / 1000000m : null);
             }
             options = [Row(T("SelOriginal"),data.Original),
-                ..search.Best.Select((item,i)=>Row($"K ≤ {i+1}",item)),
-                ..search.Examples.Select(item=>Row(T("SelExample"),item))];
+                ..search.Best.Select(LimitRow),
+                ..search.Examples.Select((item,i)=>Row($"{T("SelExample")} {i+1}",item))];
+            issues = data.Issues.OrderByDescending(x => x.Value).Select(x =>
+                new IssueRow(x.Key, x.Value, x.Key.Situation, Label(x.Key.Id) +
+                    (x.Key.Other is int id ? " / " + Label(id) : ""), T(x.Key.Key), State(x.Key.Status), x.Key.Step)).ToArray();
+            Issues.ItemsSource = issues;
             Options.ItemsSource = options;
             Results.IsEnabled = Export.IsEnabled = true;
             Tabs.SelectedItem = Results;
@@ -397,6 +426,7 @@ public partial class SelectionWindow : Window
     {
         if (sender == Checks && Checks.SelectedItem is Detail d) Draw(d.Line.Id, d.Line.Other);
         if (sender == Schedule && Schedule.SelectedItem is Item item) Draw(item.Id);
+        if (sender == Issues && Issues.SelectedItem is IssueRow issue) Draw(issue.Source.Id, issue.Source.Other);
     }
 
     void Draw(int? selected = null, int? other = null)
@@ -465,8 +495,11 @@ public partial class SelectionWindow : Window
         Row(Verdict.Text);
         Row(Status.Text);
         Row(snapshot);
-        Row(T("SelOption"), T("SelStatus"), "K", T("SelArea"), T("SelDelta"), T("SelCompared"), T("SelSizes"));
-        foreach (var r in options) Row(r.Title, r.Status, r.K, r.Area, r.Delta, r.Extra, r.Sizes);
+        Row(T("SelOption"), T("SelStatus"), T("SelProof"), "K", T("SelArea"), T("SelBound"), T("SelAreaGap"), T("SelDelta"), T("SelCompared"), T("SelSizes"));
+        foreach (var r in options) Row(r.Title, r.Status, r.Proof, r.K, r.Area, r.Bound, r.Gap, r.Delta, r.Extra, r.Sizes);
+        Row(T("SelIssues"), T("SelIssueHelp"));
+        Row(T("SelFrequency"), T("SelSituation"), T("SelName"), T("SelStatus"), T("SelCheck"), "h");
+        foreach (var issue in issues) Row(issue.Count, issue.Situation, issue.Name, issue.Status, issue.Check, issue.Step);
         foreach (var r in options.Where(r => r.Data != null))
         {
             Row(r.Title, r.Status);

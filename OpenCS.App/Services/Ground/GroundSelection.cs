@@ -18,7 +18,9 @@ public sealed record SelectionSettings(Sp22Options Options, double SettlementMm,
     SettlementPair[] Pairs, double SurveyStep = .5);
 public sealed record SelectionLine(string Situation, int Id, int? Other, string Key, double? Value = null,
     double? Limit = null, LayoutStatus Status = LayoutStatus.Passed, double? Step = null, GroundWorkKind? Work = null, string? Material = null);
-public sealed record SelectionResult(CheckedLayout<SelectionLine[]> Original, LayoutResults<SelectionLine[]> Search);
+public sealed record SelectionIssue(string Situation, int Id, int? Other, string Key, LayoutStatus Status, double? Step);
+public sealed record SelectionResult(CheckedLayout<SelectionLine[]> Original, LayoutResults<SelectionLine[]> Search,
+    IReadOnlyDictionary<SelectionIssue, long> Issues);
 
 /// <summary>Проверка полных раскладок на отдельных снимках площадки без обращения к БД.</summary>
 public sealed class GroundSelection
@@ -198,9 +200,22 @@ public sealed class GroundSelection
         token.ThrowIfCancellationRequested();
         var original = FootingSearch.Describe(group, group.Select(g => g.Original).ToArray());
         var baseline = new CheckedLayout<SelectionLine[]>(original, Check(original, token));
+        // По одной записи на раскладку и признак. Превышение на одной сетке
+        // ещё не доказывает отказ всей раскладки.
+        var issues = new Dictionary<SelectionIssue, long>();
+        IEnumerable<int> Problems(CheckedLayout<SelectionLine[]> item)
+        {
+            var lines = item.Check.Details.Where(l => l.Status != LayoutStatus.Passed);
+            foreach (var issue in lines.Select(l => new SelectionIssue(l.Situation, l.Id, l.Other, l.Key, l.Status, l.Step)).Distinct())
+            {
+                issues[issue] = issues.GetValueOrDefault(issue) + 1;
+                yield return issue.Id;
+                if (issue.Other.HasValue) yield return issue.Other.Value;
+            }
+        }
         var result = FootingSearch.Run<SelectionLine[]>(group, group.Length, budget,
-            (layout, ct) => layout.Changes == 0 ? baseline.Check : Check(layout, ct), token, progress);
-        return new(baseline, result);
+            (layout, ct) => layout.Changes == 0 ? baseline.Check : Check(layout, ct), token, progress, problemIds: Problems);
+        return new(baseline, result, issues);
     }
 
     LayoutCheck<SelectionLine[]> Check(Layout layout, CancellationToken token)

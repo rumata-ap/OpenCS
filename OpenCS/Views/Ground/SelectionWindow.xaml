@@ -107,6 +107,12 @@
                         <TabControl Grid.Column="1" Margin="6,0,0,0">
                             <TabItem Header="{DynamicResource SelDetail}"><DataGrid Name="Checks" IsReadOnly="True" SelectionChanged="Highlight"/></TabItem>
                             <TabItem Header="{DynamicResource SelList}"><DataGrid Name="Schedule" IsReadOnly="True" SelectionChanged="Highlight"/></TabItem>
+                            <TabItem Header="{DynamicResource SelIssues}">
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Top" Text="{DynamicResource SelIssueHelp}" TextWrapping="Wrap" Margin="4"/>
+                                    <DataGrid Name="Issues" IsReadOnly="True" SelectionChanged="Highlight"/>
+                                </DockPanel>
+                            </TabItem>
                         </TabControl>
                     </Grid>
                 </Grid>

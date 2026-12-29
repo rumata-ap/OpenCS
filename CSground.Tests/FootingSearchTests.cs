@@ -45,6 +45,15 @@ public class FootingSearchTests
                 new(l.Sizes[0].B + l.Sizes[3].B >= 3000 && l.Sizes[2] != l.Sizes[5] ? LayoutStatus.Passed : LayoutStatus.Failed, true),
                 workers: workers);
             var one = Run(1);
+            Assert.True(one.Complete);
+            Assert.Equal(oracle, one.Limits.Select(l => l.LowerArea));
+            var partial = FootingSearch.Run<bool>(choices, 6, 12, (l, _) =>
+                new(l.Sizes[0].B + l.Sizes[3].B >= 3000 && l.Sizes[2] != l.Sizes[5] ? LayoutStatus.Passed : LayoutStatus.Failed, true));
+            for (int k = 0; k < 6; k++)
+            {
+                if (oracle[k].HasValue) Assert.True(partial.Limits[k].LowerArea <= oracle[k]);
+                if (partial.Limits[k].Complete) Assert.Equal(oracle[k], partial.Best[k]?.Layout.Area);
+            }
             Assert.Equal(oracle, one.Best.Select(x => x?.Layout.Area));
             Assert.Equal(one.Best.Select(x => x?.Layout.Sizes), Run(4).Best.Select(x => x?.Layout.Sizes));
         }
@@ -87,5 +96,85 @@ public class FootingSearchTests
         Assert.False(result.BudgetReached);
         Assert.Equal(2, result.Progress.Tested);
         Assert.All(result.Best, item => Assert.Equal(256, item!.Layout.Area));
+    }
+
+    [Fact]
+    public void SeparateLimitsWithFixedFooting()
+    {
+        var limited = FootingSearch.Run<int>(Group(), 4, 1, (l, _) => new(LayoutStatus.Failed, 0));
+        Assert.True(limited.Limits[0].CatalogueImpossible);
+        Assert.True(limited.Limits[0].Complete);
+        Assert.Equal(18000000, limited.Limits[1].LowerArea);
+        Assert.Equal(16650000, limited.Limits[2].LowerArea);
+        Assert.False(limited.Limits[1].Complete);
+    }
+
+    [Fact]
+    public void OnlyCompetitiveUnknownsBlockProof()
+    {
+        FootChoices[] group = [new(1,S(1),[S(1),S(2)]), new(2,S(2),[S(1),S(2)])];
+        var result = FootingSearch.Run<int>(group, 2, 10, (l, _) =>
+            new(l.Area == 2 ? LayoutStatus.Failed : l.Area == 5 ? LayoutStatus.Unresolved : LayoutStatus.Passed, 0));
+        Assert.True(result.Limits[0].Complete);
+        Assert.Equal(8, result.Limits[0].LowerArea);
+        Assert.True(result.Limits[1].PendingChecks);
+        Assert.Equal(5, result.Limits[1].LowerArea);
+        Assert.False(result.Limits[1].Complete);
+        Assert.True(FootingSearch.Run<int>(group, 2, 10, (l, _) =>
+            new(l.Area == 2 ? LayoutStatus.Passed : LayoutStatus.Unresolved, 0)).Complete);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void GuidedTrialsAreRepeatableAndNeverExcludeSizes(bool mixed)
+    {
+        var sizes = Enumerable.Range(1,5).Select(S).ToArray();
+        var group = Enumerable.Range(0,10).Select(i => new FootChoices(i,S(4),
+            !mixed ? sizes : i == 9 ? [S(4)] : i % 2 == 0 ? sizes[..4] : sizes[1..])).ToArray();
+        LayoutResults<int[]> Run(int workers) => FootingSearch.Run<int[]>(group, 10, 16, (layout, _) =>
+        {
+            var ids = Enumerable.Range(0,10).Where(i => layout.Sizes[i].B < (i == 0 ? 1 : i == 2 ? 3 : 2)).ToArray();
+            return new(ids.Length == 0 ? LayoutStatus.Passed : LayoutStatus.Failed, ids);
+        }, workers: workers, problemIds: item => item.Check.Details);
+        var a = Run(1);
+        var b = Run(4);
+        Assert.Equal(a.Progress,b.Progress);
+        Assert.Equal(a.Best.Select(x => x?.Layout.Sizes), b.Best.Select(x => x?.Layout.Sizes));
+        Assert.True(a.Limits[0].Complete);
+        Assert.False(a.Limits[^1].Complete);
+        Assert.Equal(mixed ? 54 : 42, a.Best[^1]!.Layout.Area);
+    }
+
+    [Fact]
+    public void WideCataloguesRespectMandatorySizesAndEqualAreaTies()
+    {
+        FootSize a = new(1, 4), b = new(2, 2);
+        var many = Enumerable.Range(3, 11).Select(S).ToArray();
+        FootChoices[] tied = [new(1,b,[a,b,..many]), new(2,b,[a,b,..many])];
+        var r = FootingSearch.Run<int>(tied, 2, 1, (_,_) => new(LayoutStatus.Passed,0));
+        Assert.Equal(b, r.Best[0]!.Layout.Sizes[0]);
+        Assert.True(r.Limits[0].Complete);
+        FootChoices[] group = [new(1,a,[a]), new(2,b,[b]), new(3,S(3),many), new(4,S(4),many[1..])];
+        var limited = FootingSearch.Run<int>(group,4,1,(_,_) => new(LayoutStatus.Failed,0));
+        Assert.True(limited.Limits[0].CatalogueImpossible);
+        Assert.Equal(40, limited.Limits[2].LowerArea);
+        Assert.Equal(33, limited.Limits[3].LowerArea);
+    }
+
+    [Fact]
+    public void MisleadingHintsCannotPruneInteractingLayouts()
+    {
+        FootChoices[] group = Enumerable.Range(1, 5).Select(i =>
+            new FootChoices(i, S(2), [S(1), S(2), S(3)])).ToArray();
+        var seen = new HashSet<string>();
+        var result = FootingSearch.Run<int>(group, 5, 500, (l, _) =>
+        {
+            Assert.True(seen.Add(string.Join(",", l.Sizes)));
+            return new(l.Sizes[0] == S(1) && l.Sizes[1] == S(3) ? LayoutStatus.Passed : LayoutStatus.Failed, 0);
+        }, workers: 1, problemIds: _ => [1]);
+        Assert.True(result.Complete);
+        Assert.Null(result.Best[0]);
+        Assert.Equal(13, result.Best[1]!.Layout.Area);
     }
 }

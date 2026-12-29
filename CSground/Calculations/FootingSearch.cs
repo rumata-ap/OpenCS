@@ -13,9 +13,12 @@ public enum LayoutStatus { Passed, Failed, Unresolved }
 public sealed record LayoutCheck<T>(LayoutStatus Status, T Details);
 public sealed record CheckedLayout<T>(Layout Layout, LayoutCheck<T> Check);
 public sealed record SearchProgress(long Tested, long Rejected, long Unresolved, decimal Total);
+/// <summary>Граница в мм². Пустая граница при доказанном отсутствии решения.</summary>
+public sealed record TypeLimitResult(long? LowerArea, bool Complete, bool CatalogueImpossible, bool PendingChecks);
 public sealed record LayoutResults<T>(CheckedLayout<T>?[] Best, CheckedLayout<T>[] Examples,
     SearchProgress Progress, bool Complete, long LowerArea)
 {
+    public required TypeLimitResult[] Limits { get; init; }
     public bool BudgetReached { get; init; }
 }
 
@@ -28,7 +31,8 @@ public static class FootingSearch
 
     public static LayoutResults<T> Run<T>(FootChoices[] group, int maxTypes, long budget,
         Func<Layout, CancellationToken, LayoutCheck<T>> evaluate, CancellationToken token = default,
-        IProgress<SearchProgress>? progress = null, int workers = 0)
+        IProgress<SearchProgress>? progress = null, int workers = 0,
+        Func<CheckedLayout<T>, IEnumerable<int>>? problemIds = null)
     {
         if (group.Length is 0 or > 256 || maxTypes < 1 || maxTypes > group.Length || budget < 1 ||
             group.Select(g => g.Id).Distinct().Count() != group.Length ||
@@ -44,7 +48,21 @@ public static class FootingSearch
             suffix[i] = suffix[i + 1] + lists[i][0].Area;
             total = total > decimal.MaxValue / lists[i].Length ? decimal.MaxValue : total * lists[i].Length;
         }
+        // Если из самых дешёвых размеров приходится исключить m−K типов,
+        // каждая затронутая опора платит как минимум разницу до второго варианта.
+        var cheapest = lists.GroupBy(c => c[0]).ToArray();
+        var penalties = cheapest.Where(g => g.All(c => c.Length > 1))
+            .Select(g => g.Sum(c => c[1].Area - c[0].Area)).Order().ToArray();
+        int mandatory = cheapest.Length - penalties.Length;
+        var bounds = Enumerable.Range(1, maxTypes)
+            .Select(k => suffix[0] + penalties.Take(cheapest.Length - k).Sum()).ToArray();
         var best = new CheckedLayout<T>?[maxTypes];
+        var pending = new Layout?[maxTypes];
+        var floor = new Layout?[maxTypes];
+        var indices = group.Select((g,i) => (g.Id,i)).ToDictionary(x => x.Id, x => x.i);
+        var discouraged = group.Select(_ => new HashSet<FootSize>()).ToArray();
+        int uniformCount = -1, uniformTested = 0;
+        bool exact = false;
         var examples = new List<CheckedLayout<T>>();
         var current = new FootSize[group.Length];
         var used = new HashSet<FootSize>();
@@ -68,7 +86,16 @@ public static class FootingSearch
             token.ThrowIfCancellationRequested();
             if (used.Count > maxTypes) yield break;
             long bound = area + suffix[depth];
-            if (best.Skip(Math.Max(0, used.Count - 1)).All(b => b != null && b.Layout.Area < bound)) yield break;
+            bool useful = false;
+            for (int k = Math.Max(0, used.Count - 1); k < maxTypes; k++)
+            {
+                if (k + 1 < mandatory || (exact && floor[k] == null) || (k == 0 && uniformTested == uniformCount)) continue;
+                if (best[k] is { } known && (known.Layout.Area < bound ||
+                    floor[k] is { } min && !Better(min, known.Layout))) continue;
+                useful = true;
+                break;
+            }
+            if (!useful) yield break;
             if (depth == group.Length)
             {
                 yield return Describe(group, [.. current]);
@@ -83,32 +110,95 @@ public static class FootingSearch
             }
         }
 
-        // При небольшом бюджете дадим шанс общей номенклатуре ещё до обхода глубоких ветвей.
+        // Для каждой номенклатуры независимо выбираем минимум по опорам.
+        // Подмножества меньшего размера также перебираются, включая случаи равных площадей.
+        var catalogues = group.Select(g => g.Allowed.Distinct().OrderBy(s => s.Area)
+            .ThenBy(s => s != g.Original).ThenBy(s => s.B).ThenBy(s => s.L).ToArray()).ToArray();
+        void CatalogueMinima(Layout?[] minima, bool guided)
+        {
+            var types = lists.SelectMany(l => l).Distinct().Take(11).ToArray();
+            if (types.Length > 10) return;
+            var masks = types.Select((s, i) => (s, bit: 1 << i)).ToDictionary(x => x.s, x => x.bit);
+            for (int mask = 1; mask < 1 << types.Length; mask++)
+            {
+                token.ThrowIfCancellationRequested();
+                int count = System.Numerics.BitOperations.PopCount((uint)mask);
+                if (count > maxTypes) continue;
+                var sizes = new FootSize[group.Length];
+                for (int i = 0; i < sizes.Length; i++)
+                {
+                    foreach (var s in catalogues[i])
+                        if ((mask & masks[s]) != 0 && (!guided || !discouraged[i].Contains(s)))
+                        {
+                            sizes[i] = s;
+                            break;
+                        }
+                    if (sizes[i] == default) break;
+                }
+                if (sizes[^1] == default) continue;
+                var layout = Describe(group, sizes);
+                if (Better(layout, minima[count - 1])) minima[count - 1] = layout;
+            }
+            for (int k = 1; k < maxTypes; k++)
+                if (minima[k - 1] is { } prev && Better(prev, minima[k])) minima[k] = prev;
+            if (!guided) exact = true;
+        }
+
+        // Пробы по уровням каталогов затрагивают сразу всю группу, включая разные списки и закрепления.
+        var seeds = new List<Layout>();
+        void Seed(Layout layout)
+        {
+            if (layout.Types <= maxTypes && !seeds.Any(a => a.Sizes.SequenceEqual(layout.Sizes))) seeds.Add(layout);
+        }
+        void Prepare()
+        {
+            token.ThrowIfCancellationRequested();
+            var shared = lists[0].ToHashSet();
+            foreach (var list in lists.Skip(1))
+            {
+                token.ThrowIfCancellationRequested();
+                shared.IntersectWith(list);
+                if (shared.Count == 0) break;
+            }
+            var common = lists[0].Where(shared.Contains).ToArray();
+            uniformCount = common.Length;
+            if (uniformCount > 0)
+            {
+                var frequencies = group.CountBy(g => g.Original).ToDictionary();
+                var first = common.TakeWhile(s => s.Area == common[0].Area)
+                    .OrderByDescending(s => frequencies.GetValueOrDefault(s)).First();
+                floor[0] = Describe(group, Enumerable.Repeat(first, group.Length).ToArray());
+            }
+            var minima = new Layout?[maxTypes];
+            CatalogueMinima(minima, false);
+            if (exact) floor = minima;
+            if (total <= 16) return;
+            void Level(double fraction) => Seed(Describe(group, catalogues.Select(c => c[(int)Math.Round(fraction * (c.Length - 1))]).ToArray()));
+            Level(0);
+            Level(1);
+            foreach (var s in common.TakeLast(1).Concat(common.Take(6)))
+                Seed(Describe(group, Enumerable.Repeat(s, group.Length).ToArray()));
+            Level(.5);
+            Level(.25);
+            Level(.75);
+            foreach (var layout in floor.OfType<Layout>().Distinct().Take(5)) Seed(layout);
+        }
+
         IEnumerable<Layout> Candidates()
         {
-            var seeds = new List<FootSize[]>();
-            if (total > 16)
+            // Отказы подсказывают порядок проб. Дерево и доказательные границы от них не зависят.
+            if (discouraged.Any(d => d.Count > 0))
             {
-                var shared = lists[0].ToHashSet();
-                foreach (var list in lists.Skip(1))
-                {
-                    token.ThrowIfCancellationRequested();
-                    shared.IntersectWith(list);
-                    if (shared.Count == 0) break;
-                }
-                var common = lists[0].Where(shared.Contains).ToArray();
-                var minima = new FootSize[group.Length];
-                for (int i = 0; i < order.Length; i++) minima[order[i]] = lists[i][0];
-                if (minima.Distinct().Count() <= maxTypes) seeds.Add(minima);
-                foreach (var s in common.TakeLast(1).Concat(common.Take(30)))
-                {
-                    var uniform = Enumerable.Repeat(s, group.Length).ToArray();
-                    if (!seeds.Any(a => a.SequenceEqual(uniform))) seeds.Add(uniform);
-                }
-                foreach (var seed in seeds) yield return Describe(group, seed);
+                int start = seeds.Count;
+                var guided = new Layout?[maxTypes];
+                CatalogueMinima(guided, true);
+                Seed(Describe(group, catalogues.Select((c, i) =>
+                    c.FirstOrDefault(s => !discouraged[i].Contains(s), c[^1])).ToArray()));
+                foreach (var layout in guided.OfType<Layout>().Distinct()) Seed(layout);
+                foreach (var layout in seeds.Skip(start)) yield return layout;
             }
             foreach (var layout in Branch(0, 0))
-                if (!seeds.Any(a => a.SequenceEqual(layout.Sizes))) yield return layout;
+                if (!seeds.Any(a => a.Sizes.SequenceEqual(layout.Sizes))) yield return layout;
         }
 
         // Состав пакетов и порядок редукции не зависят от числа потоков.
@@ -120,11 +210,22 @@ public static class FootingSearch
         };
         try
         {
+            Prepare();
+            int nextSeed = 0;
             while (true)
             {
                 var batch = new List<Layout>();
-                while (batch.Count < 16 && tested + batch.Count < budget && source.MoveNext()) batch.Add(source.Current);
-                if (batch.Count == 0) { stopped = budgetReached = tested == budget && source.MoveNext(); break; }
+                if (nextSeed < seeds.Count)
+                {
+                    while (nextSeed < seeds.Count && batch.Count < 16 && tested + batch.Count < budget)
+                        batch.Add(seeds[nextSeed++]);
+                }
+                else
+                {
+                    while (batch.Count < 16 && tested + batch.Count < budget && source.MoveNext()) batch.Add(source.Current);
+                    nextSeed = seeds.Count;
+                }
+                if (batch.Count == 0) { stopped = budgetReached = tested == budget && (nextSeed < seeds.Count || source.MoveNext()); break; }
                 var results = new LayoutCheck<T>?[batch.Count];
                 try { Parallel.For(0, batch.Count, options, i => results[i] = evaluate(batch[i], token)); }
                 finally
@@ -134,9 +235,16 @@ public static class FootingSearch
                         if (results[i] is not { } check) continue;
                         tested++;
                         var item = new CheckedLayout<T>(batch[i], check);
+                        if (item.Layout.Types == 1) uniformTested++;
+                        if (check.Status == LayoutStatus.Unresolved)
+                            for (int k = item.Layout.Types - 1; k < maxTypes; k++)
+                                if (Better(item.Layout, pending[k])) pending[k] = item.Layout;
                         if (check.Status != LayoutStatus.Passed)
                         {
                             if (check.Status == LayoutStatus.Failed) rejected++; else unresolved++;
+                            if (problemIds != null)
+                                foreach (int id in problemIds(item))
+                                    if (indices.TryGetValue(id, out int index)) discouraged[index].Add(item.Layout.Sizes[index]);
                             if (examples.Count < 20) examples.Add(item);
                             continue;
                         }
@@ -148,6 +256,18 @@ public static class FootingSearch
             }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { stopped = true; }
-        return new(best, [.. examples], State(), !stopped && unresolved == 0, suffix[0]) { BudgetReached = budgetReached };
+        var limits = new TypeLimitResult[maxTypes];
+        for (int k = 0; k < maxTypes; k++)
+        {
+            var winner = best[k]?.Layout;
+            bool open = pending[k] is { } unknown && Better(unknown, winner);
+            bool impossible = k + 1 < mandatory || (exact && floor[k] == null) || (k == 0 && uniformCount == 0);
+            bool exhausted = !stopped || (k == 0 && uniformTested == uniformCount);
+            bool complete = !open && (exhausted || impossible || (floor[k] is { } min && !Better(min, winner)));
+            long? lower = complete ? winner?.Area : exhausted ? pending[k]?.Area : floor[k]?.Area ?? bounds[k];
+            limits[k] = new(lower, complete, impossible, open);
+        }
+        return new(best, [.. examples], State(), !token.IsCancellationRequested && limits.All(l => l.Complete), suffix[0])
+            { BudgetReached = budgetReached, Limits = limits };
     }
 }
