@@ -214,7 +214,7 @@ public sealed class GroundSelection
             }
         }
         var result = FootingSearch.Run<SelectionLine[]>(group, group.Length, budget,
-            (layout, ct) => layout.Changes == 0 ? baseline.Check : Check(layout, ct), token, progress, problemIds: Problems);
+            Check, token, progress, problemIds: Problems, originalCheck: baseline.Check);
         return new(baseline, result, issues);
     }
 

@@ -32,7 +32,7 @@ public static class FootingSearch
     public static LayoutResults<T> Run<T>(FootChoices[] group, int maxTypes, long budget,
         Func<Layout, CancellationToken, LayoutCheck<T>> evaluate, CancellationToken token = default,
         IProgress<SearchProgress>? progress = null, int workers = 0,
-        Func<CheckedLayout<T>, IEnumerable<int>>? problemIds = null)
+        Func<CheckedLayout<T>, IEnumerable<int>>? problemIds = null, LayoutCheck<T>? originalCheck = null)
     {
         if (group.Length is 0 or > 256 || maxTypes < 1 || maxTypes > group.Length || budget < 1 ||
             group.Select(g => g.Id).Distinct().Count() != group.Length ||
@@ -42,12 +42,14 @@ public static class FootingSearch
         var byId = order.OrderBy(i => group[i].Id).ToArray();
         var lists = order.Select(i => group[i].Allowed.Distinct().OrderBy(s => s.Area).ThenBy(s => s.B).ThenBy(s => s.L).ToArray()).ToArray();
         var suffix = new long[group.Length + 1];
-        decimal total = 1;
+        UInt128 combinations = 1;
         for (int i = group.Length - 1; i >= 0; i--)
         {
             suffix[i] = suffix[i + 1] + lists[i][0].Area;
-            total = total > decimal.MaxValue / lists[i].Length ? decimal.MaxValue : total * lists[i].Length;
+            // Округление decimal.MaxValue / 2 вверх опасно при 2^96 сочетаниях.
+            combinations = UInt128.Min((UInt128)decimal.MaxValue, combinations * (uint)lists[i].Length);
         }
+        decimal total = (decimal)combinations;
         // Если из самых дешёвых размеров приходится исключить m−K типов,
         // каждая затронутая опора платит как минимум разницу до второго варианта.
         var cheapest = lists.GroupBy(c => c[0]).ToArray();
@@ -58,6 +60,18 @@ public static class FootingSearch
             .Select(k => suffix[0] + penalties.Take(cheapest.Length - k).Sum()).ToArray();
         var best = new CheckedLayout<T>?[maxTypes];
         var pending = new Layout?[maxTypes];
+        // Исходная проверка сделана до поиска. Даже при малом бюджете
+        // нельзя предлагать заведомо худший вариант из того же каталога.
+        if (originalCheck != null && group.All(g => g.Allowed.Contains(g.Original)))
+        {
+            var original = Describe(group, group.Select(g => g.Original).ToArray());
+            var item = new CheckedLayout<T>(original, originalCheck);
+            for (int k = original.Types - 1; k < maxTypes; k++)
+            {
+                if (originalCheck.Status == LayoutStatus.Passed) best[k] = item;
+                if (originalCheck.Status == LayoutStatus.Unresolved) pending[k] = original;
+            }
+        }
         var floor = new Layout?[maxTypes];
         var indices = group.Select((g,i) => (g.Id,i)).ToDictionary(x => x.Id, x => x.i);
         var discouraged = group.Select(_ => new HashSet<FootSize>()).ToArray();
@@ -81,6 +95,30 @@ public static class FootingSearch
             }
             return false;
         }
+        // После последнего пакета продолжаем тот же обход без расчёта площадки.
+        // В остаток входят также ещё не выданные пробы. Для листьев учитываем
+        // все критерии, для целых поддеревьев оставляем равенство открытым.
+        var remaining = new long?[maxTypes];
+        bool collecting = false;
+        int expansions = 4096;
+        void Include(Layout layout)
+        {
+            for (int k = layout.Types - 1; k < maxTypes; k++)
+                if (Better(layout, best[k]?.Layout) && layout.Area < (remaining[k] ?? long.MaxValue))
+                    remaining[k] = layout.Area;
+        }
+
+        bool CanImprove(int k, long bound)
+        {
+            if (k + 1 < mandatory || (exact && floor[k] == null) ||
+                (k == 0 && uniformTested == uniformCount)) return false;
+            if (best[k] is { } known && (known.Layout.Area < bound ||
+                floor[k] is { } min && !Better(min, known.Layout))) return false;
+            return !collecting || bound < (remaining[k] ?? long.MaxValue);
+        }
+
+        long Lower(int k, long branch) => Math.Max(branch, floor[k]?.Area ?? bounds[k]);
+
         IEnumerable<Layout> Branch(int depth, long area)
         {
             token.ThrowIfCancellationRequested();
@@ -89,9 +127,7 @@ public static class FootingSearch
             bool useful = false;
             for (int k = Math.Max(0, used.Count - 1); k < maxTypes; k++)
             {
-                if (k + 1 < mandatory || (exact && floor[k] == null) || (k == 0 && uniformTested == uniformCount)) continue;
-                if (best[k] is { } known && (known.Layout.Area < bound ||
-                    floor[k] is { } min && !Better(min, known.Layout))) continue;
+                if (!CanImprove(k, Lower(k, bound))) continue;
                 useful = true;
                 break;
             }
@@ -103,6 +139,18 @@ public static class FootingSearch
             }
             foreach (var size in lists[depth])
             {
+                if (collecting && expansions-- <= 0)
+                {
+                    // Списки упорядочены по площади. Одна оценка покрывает
+                    // этот размер и всех его ещё не посещённых соседей.
+                    long tail = area + size.Area + suffix[depth + 1];
+                    for (int k = Math.Max(0, used.Count - 1); k < maxTypes; k++)
+                    {
+                        long lower = Lower(k, tail);
+                        if (CanImprove(k, lower)) remaining[k] = lower;
+                    }
+                    yield break;
+                }
                 current[order[depth]] = size;
                 bool added = used.Add(size);
                 foreach (var layout in Branch(depth + 1, area + size.Area)) yield return layout;
@@ -174,6 +222,7 @@ public static class FootingSearch
             if (exact) floor = minima;
             if (total <= 16) return;
             void Level(double fraction) => Seed(Describe(group, catalogues.Select(c => c[(int)Math.Round(fraction * (c.Length - 1))]).ToArray()));
+            if (floor[0] is { } uniform && (maxTypes == 1 || uniform.Area == suffix[0])) Seed(uniform);
             Level(0);
             Level(1);
             foreach (var s in common.TakeLast(1).Concat(common.Take(6)))
@@ -225,9 +274,20 @@ public static class FootingSearch
                     while (batch.Count < 16 && tested + batch.Count < budget && source.MoveNext()) batch.Add(source.Current);
                     nextSeed = seeds.Count;
                 }
-                if (batch.Count == 0) { stopped = budgetReached = tested == budget && (nextSeed < seeds.Count || source.MoveNext()); break; }
+                if (batch.Count == 0)
+                {
+                    if (tested == budget)
+                    {
+                        collecting = true;
+                        while (nextSeed < seeds.Count) Include(seeds[nextSeed++]);
+                        while (source.MoveNext()) Include(source.Current);
+                        stopped = budgetReached = remaining.Any(a => a.HasValue);
+                    }
+                    break;
+                }
                 var results = new LayoutCheck<T>?[batch.Count];
-                try { Parallel.For(0, batch.Count, options, i => results[i] = evaluate(batch[i], token)); }
+                try { Parallel.For(0, batch.Count, options, i =>
+                    results[i] = originalCheck != null && batch[i].Changes == 0 ? originalCheck : evaluate(batch[i], token)); }
                 finally
                 {
                     for (int i = 0; i < batch.Count; i++)
@@ -262,9 +322,13 @@ public static class FootingSearch
             var winner = best[k]?.Layout;
             bool open = pending[k] is { } unknown && Better(unknown, winner);
             bool impossible = k + 1 < mandatory || (exact && floor[k] == null) || (k == 0 && uniformCount == 0);
-            bool exhausted = !stopped || (k == 0 && uniformTested == uniformCount);
+            bool exhausted = !stopped || (budgetReached && remaining[k] == null) ||
+                (k == 0 && uniformTested == uniformCount);
             bool complete = !open && (exhausted || impossible || (floor[k] is { } min && !Better(min, winner)));
             long? lower = complete ? winner?.Area : exhausted ? pending[k]?.Area : floor[k]?.Area ?? bounds[k];
+            if (!complete && budgetReached)
+                lower = Math.Min(winner?.Area ?? long.MaxValue,
+                    Math.Min(pending[k]?.Area ?? long.MaxValue, remaining[k] ?? long.MaxValue));
             limits[k] = new(lower, complete, impossible, open);
         }
         return new(best, [.. examples], State(), !token.IsCancellationRequested && limits.All(l => l.Complete), suffix[0])

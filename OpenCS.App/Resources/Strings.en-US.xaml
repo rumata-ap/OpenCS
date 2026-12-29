@@ -11089,7 +11089,7 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="SelStop">Stop</system:String>
    <system:String x:Key="SelExport">Export CSV</system:String>
    <system:String x:Key="SelRunning">Checked {0:N0} of {1}. Failed {2:N0}, unresolved {3:N0}.</system:String>
-   <system:String x:Key="SelPartial">Incomplete search. Proven for {0} of {1} K limits. Gap is area above the lower bound.</system:String>
+   <system:String x:Key="SelPartial">Incomplete search. Proven for {0} of {1} K limits. Gap is area above the lower bound. A zero gap can still leave equal-area layouts to compare. See the conclusion for each K.</system:String>
    <system:String x:Key="SelProof">Conclusion for limit</system:String>
    <system:String x:Key="SelBound">Lower bound, m²</system:String>
    <system:String x:Key="SelAreaGap">Gap, m²</system:String>

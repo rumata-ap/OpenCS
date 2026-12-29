@@ -1030,6 +1030,68 @@ public class GroundPasternakTests
     }
 
     [Fact]
+    public void Selection_HeterogeneousSiteMatchesIndividualTrialsWithOutsidePairAndBothSteps()
+    {
+        var a = Square(); var b = Square(); var outside = Square();
+        b.Id = 2; b.X = 6; outside.Id = 3; outside.X = 12;
+        a.D1 = b.D1 = outside.D1 = 2;
+        var site = MakeBundle([a,b,outside], new()
+        {
+            [1] = [new() { FoundationId=1, Id=1, N=470 }, new() { FoundationId=1, Id=2, N=310 }],
+            [2] = [new() { FoundationId=2, Id=3, N=310 }, new() { FoundationId=2, Id=4, N=470 }],
+            [3] = [new() { FoundationId=3, Id=5, N=520 }, new() { FoundationId=3, Id=6, N=350 }]
+        });
+        site.Iges.Add(new() { Id=2, SiteId=1, Num=2, E=12, Nu=.3, RoII=18, FiII=20, CII=15, GroundTypeIdx=2 });
+        foreach (int i in new[] { 2, 3 })
+            site.Bores.Add(new() { Id=i, SiteId=1, Num=i, X=(i-1)*6, ZTop=3,
+                Layers=[new() { Id=i, BoreId=i, IgeId=i == 2 ? 2 : 1, DepthFrom=0, DepthTo=50 }] });
+        var id = Guid.NewGuid();
+        CSground.Geometry.Point2d[] ring = [new(-2,-2),new(14,-2),new(14,2),new(-2,2)];
+        site.Variants.Add(new(id, "A", [new(GroundWorkKind.Excavation, Outline:ring, Bottom:0),
+            new(GroundWorkKind.Backfill, Outline:ring, Top:2, MaterialId:1)]));
+        foreach (var point in ring)
+            site.PlanningByStructure[1].Add(new() { StructureId=1, X=point.X, Y=point.Y, Z=2 });
+        site.Pits.Add(new(1,1,"A",false,0,0,0,1));
+        var opt = new Sp22Options { PitIds=[1], VariantId=id, BackfillStep=1, SideGamma=18 };
+        SelectionCase[] cases = [new("A", new() { [1]=1,[2]=3,[3]=5 }), new("B", new() { [1]=2,[2]=4,[3]=6 })];
+        FootSize original = new(2000,2000);
+        FootSize[] left = [new(1200,1200),new(1400,1400),new(1600,1800),new(1800,1600),original,new(2200,2200)];
+        FootSize[] right = [new(1300,1300),new(1500,1500),new(1700,1700),new(1900,1900),original,new(2100,2100)];
+        LayoutResults<SelectionLine[]> Run(FootSize[] x, FootSize[] y, int budget) =>
+            new GroundSelection(site, [new(1,original,x),new(2,original,y)], cases,
+                new(opt,200,.1,0,[],[],[new(2,3,.003)])).Run(budget).Search;
+
+        var rows = (from x in left from y in right select (x,y)).AsParallel().AsOrdered()
+            .WithDegreeOfParallelism(4).Select(pair => Run([pair.x],[pair.y],1)).ToArray();
+        Assert.Contains(rows, r => r.Progress.Rejected == 1);
+        var passed = rows.Select(r => r.Best[1]).OfType<CheckedLayout<SelectionLine[]>>()
+            .OrderBy(v => v.Layout.Area).ThenBy(v => v.Layout.Types).ThenBy(v => v.Layout.Changes)
+            .ThenBy(v => v.Layout.Sizes[0].B).ThenBy(v => v.Layout.Sizes[1].B).ToArray();
+        Assert.NotEmpty(passed);
+        var full = Run(left, right, 36);
+        var partial = Run(left, right, 7);
+        var first = Run(left, right, 1);
+        Assert.All(first.Best, item => Assert.Equal(0, item!.Layout.Changes));
+        for (int k = 1; k <= 2; k++)
+        {
+            var expected = passed.First(v => v.Layout.Types <= k);
+            Assert.Equal(expected.Layout.Sizes, full.Best[k-1]!.Layout.Sizes);
+            Assert.True(full.Limits[k-1].Complete);
+            Assert.True(partial.Limits[k-1].LowerArea <= expected.Layout.Area);
+            if (partial.Limits[k-1].Complete) Assert.Equal(expected.Layout.Sizes, partial.Best[k-1]!.Layout.Sizes);
+        }
+        var lines = full.Best[1]!.Check.Details;
+        var pairs = lines.Where(l => l.Key == "SelDiff").ToArray();
+        Assert.Equal(4, pairs.Length);
+        foreach (var pair in pairs)
+        {
+            var values = lines.Where(l => l.Key == "SelS" && l.Situation == pair.Situation && l.Step == pair.Step)
+                .ToDictionary(l => l.Id, l => l.Value!.Value);
+            Assert.Equal(Math.Abs(values[2]-values[3])/6000, pair.Value!.Value, 12);
+        }
+    }
+
+    [Fact]
     public void Selection_CoarseFailureWithoutRefinementDoesNotProveInfeasibility()
     {
         var f = Square();

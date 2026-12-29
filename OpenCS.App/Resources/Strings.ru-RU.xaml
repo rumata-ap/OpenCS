@@ -11089,7 +11089,7 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="SelStop">Остановить</system:String>
    <system:String x:Key="SelExport">Экспорт CSV</system:String>
    <system:String x:Key="SelRunning">Проверено {0:N0} из {1}. Нарушений {2:N0}, требуют оценки {3:N0}.</system:String>
-   <system:String x:Key="SelPartial">Поиск неполный. Итог доказан для {0} из {1} лимитов K. Разрыв — площадь сверх нижней границы.</system:String>
+   <system:String x:Key="SelPartial">Поиск неполный. Итог доказан для {0} из {1} лимитов K. Разрыв — площадь сверх нижней границы. При нулевом разрыве возможны другие раскладки той же площади. См. вывод для каждого K.</system:String>
    <system:String x:Key="SelProof">Вывод по лимиту</system:String>
    <system:String x:Key="SelBound">Ниж. грань, м²</system:String>
    <system:String x:Key="SelAreaGap">Разрыв, м²</system:String>
