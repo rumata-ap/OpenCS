@@ -10987,4 +10987,24 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="GeoDraftBlocked">Черновик недоступен для расчёта.</system:String>
     <system:String x:Key="GeoFixed">Общий контур</system:String>
     <system:String x:Key="GeoExcludeMember">Исключить эту опору из выбранной операции? Остальные участники группы сохранят свои параметры.</system:String>
+    <system:String x:Key="GeoSurvey">Прослои и объёмы</system:String>
+    <system:String x:Key="GeoInterval">Задайте глубины от контакта в метрах. Начало ≥ 0, конец больше начала.</system:String>
+    <system:String x:Key="GeoSurveyHint">Выберите нежелательный ИГЭ. Проверка выборочная по пятну с выпуском подготовки. Отсутствие находок не доказывает полное удаление. Уточнения h и S3 независимы. Минимальный шаг S3 равен 0,01 м.</system:String>
+    <system:String x:Key="GeoSurveyDepth">Глубина от контакта, м</system:String>
+    <system:String x:Key="GeoSurveyStep">Шаг в плане h, м</system:String>
+    <system:String x:Key="GeoSurveyOne">Проверить опору</system:String>
+    <system:String x:Key="GeoSurveyVolumes">Объёмы всего варианта</system:String>
+    <system:String x:Key="GeoSurveySection">Разрез через точку</system:String>
+    <system:String x:Key="GeoSurveyZero">Нулевая замена</system:String>
+    <system:String x:Key="GeoSurveyScope">{0}   ·   Опора {1}   ·   В группе или выборке {2}</system:String>
+    <system:String x:Key="GeoSurveyRow">{0}  {1}   ·   работы № {2}   ·   ID опор {3}   ·   {4:F4} м³   Δ {5}</system:String>
+    <system:String x:Key="GeoSurveyArea">h={0:G} м   ·   область {1:F5} м²   ·   учтено {2:F5} м²   ·   ошибки и пробелы {3:F5} м²</system:String>
+    <system:String x:Key="GeoSurveyResult">{0} #{1}   h={2:G} м   S3={3} м   макс. {4:F2} мм   ·   остаток {5:F4} м²   ·   ошибки {6:F4} м² ({8} точек)   ·   нулевая замена {7:F4} м²</system:String>
+    <system:String x:Key="GeoSurveyChanged">⚠ Изменение</system:String>
+    <system:String x:Key="GeoSurveyVolumeHint">Оценка по ячейкам. Участки с ошибками исключены. Общие участки учтены один раз. Δ от исходного шага. Ведомость не добавляет нагрузок.</system:String>
+    <system:String x:Key="GeoSurveyLayers">Выберите строку и точку для разреза. Кровля → подошва в пределах интервала, м (мощность, мм). Оценки площадей могут пересекаться. Граничные точки не добавляют площади.</system:String>
+    <system:String x:Key="GeoSurveyStation">{0}   X={1:F5}   Y={2:F5}   ·   станция {3:F4} м   ·   FL {4:F3} м   ·   контакт {5:F3} м</system:String>
+    <system:String x:Key="GeoSurveyTerrain">Нет отметки включённой природной съёмки.</system:String>
+    <system:String x:Key="GeoSurveyTotal">Итого по учтённым участкам · {0} {1} · {2:F4} м³   Δ {3}</system:String>
+    <system:String x:Key="GeoSurveyProblem">{0}   {1:F5} м²   X={2:F5} Y={3:F5}</system:String>
 </ResourceDictionary>

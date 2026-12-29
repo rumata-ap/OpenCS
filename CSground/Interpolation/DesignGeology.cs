@@ -16,6 +16,7 @@ public sealed partial class DesignGeology
 {
     const double Eps = 1e-7;
     readonly List<Area> areas = [];
+    readonly List<Polygon2d> slopes = [];
     readonly List<Polygon2d> foundations = [];
     readonly SurfaceMesh? design;
     sealed record Area(GroundWork Work, Polygon2d Boundary, Func<Vec2d, double?>? Cut,
@@ -76,7 +77,7 @@ public sealed partial class DesignGeology
             InterpolationLayer? material = null;
             if (w.Kind == GroundWorkKind.Excavation)
                 cut = Earthworks.CutSurface(floor, pit?.Bottom ?? w.Bottom!.Value, pit?.Slope ?? 0,
-                    pit?.Design == true ? terrain.Design : terrain.Natural);
+                    pit?.Design == true ? terrain.Design : terrain.Natural, slopes);
             else if (w.Kind != GroundWorkKind.Preparation)
             {
                 var soil = soils.FirstOrDefault(s => s.Id == w.MaterialId) ?? throw new GroundInputException("GeoInvalid");
@@ -112,7 +113,7 @@ public sealed partial class DesignGeology
 
     public DesignColumn Evaluate(VirtualBorehole source) => Evaluate(source, null);
 
-    DesignColumn Evaluate(VirtualBorehole source, Action<int, VirtualLayer>? placed)
+    DesignColumn Evaluate(VirtualBorehole source, Action<int, VirtualLayer>? placed, Action<Area, double>? volume = null)
     {
         var p = new Vec2d(source.X, source.Y);
         double bottom = source.ZTop;
@@ -194,6 +195,7 @@ public sealed partial class DesignGeology
                 AbsTop = top, AbsBot = level, DepthFrom = 0, DepthTo = top-level });
             if (area.Work.Kind == GroundWorkKind.Backfill)
                 placed?.Invoke(areas.IndexOf(area) + 1, added[^1]);
+            volume?.Invoke(area,top-level);
             level = top;
         }
         if (replacement != null) Place(replacement);

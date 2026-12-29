@@ -53,34 +53,8 @@ public sealed partial class DesignGeology
         var pits = unloading.Select(r => new Polygon2d(r, null, true)).ToArray();
         var cuts = Boundaries.Concat(foundations).Concat(pits).ToArray();
         var excluded = new List<Polygon2d>(foundations);
-        const int limit = 50000;
-        int Parts(double span) => span / step > limit ? throw new GroundInputException("GeoGrid")
-            : Math.Max(1, (int)Math.Ceiling(span / step));
-        var mesh = new List<(Point2d[] Ring, PolygonSectionProps Shape, bool Inside)>();
-        foreach (var area in areas.Where(a => a.Work.Kind == GroundWorkKind.Backfill))
-        {
-            foreach (var (point, lo, hi, l, r) in InteriorCells(area.Boundary, cuts))
-            {
-                if (excluded.Any(p => p.ContainsInterior(point))) continue;
-                bool inside = pits.Any(p => p.ContainsInterior(point));
-                int nx = Parts(Math.Max(r-l, Math.Max(Math.Abs(lo.Y(r)-lo.Y(l)), Math.Abs(hi.Y(r)-hi.Y(l)))));
-                for (int i = 0; i < nx; i++)
-                {
-                    double a = l + (r-l)*i/nx, b = l + (r-l)*(i+1)/nx;
-                    int ny = Parts(Math.Max(hi.Y(a)-lo.Y(a), hi.Y(b)-lo.Y(b)));
-                    Point2d At(double x, int j) => new(x, lo.Y(x) + (hi.Y(x)-lo.Y(x))*j/ny);
-                    for (int j = 0; j < ny; j++)
-                    {
-                        if ((mesh.Count & 255) == 0) token.ThrowIfCancellationRequested();
-                        if (mesh.Count >= limit) throw new GroundInputException("GeoGrid");
-                        Point2d[] ring = [At(a,j), At(b,j), At(b,j+1), At(a,j+1)];
-                        var shape = PolygonMoments.Compute(ring);
-                        if (shape.Area > 0) mesh.Add((ring, shape, inside));
-                    }
-                }
-            }
-            excluded.Add(area.Boundary);
-        }
+        var mesh = Mesh(areas.Where(a => a.Work.Kind == GroundWorkKind.Backfill).Select(a => a.Boundary),
+            cuts, excluded, pits, step, token);
         var cells = new BackfillCell[mesh.Count];
         var errors = new GroundInputException?[mesh.Count];
         Parallel.For(0, mesh.Count, new ParallelOptions { CancellationToken = token }, i =>
@@ -115,5 +89,41 @@ public sealed partial class DesignGeology
         static Point2d[] Ring(Vec2d[] r) => r.Select(v => new Point2d(v.X,v.Y)).ToArray();
         return new(contact, step, unloading.Select(Ring).ToArray(),
             foundations.SelectMany(p => p.AllRings()).Select(Ring).ToArray(), cells);
+    }
+
+    static List<(Point2d[] Ring, PolygonSectionProps Shape, bool Inside)> Mesh(
+        IEnumerable<Polygon2d> polygons, Polygon2d[] cuts, List<Polygon2d> excluded,
+        Polygon2d[] pits, double step, CancellationToken token)
+    {
+        if (!(step > 0 && double.IsFinite(step))) throw new GroundInputException("GeoGrid");
+        const int limit = 50000;
+        int Parts(double span) => span / step > limit ? throw new GroundInputException("GeoGrid")
+            : Math.Max(1, (int)Math.Ceiling(span / step));
+        var mesh = new List<(Point2d[] Ring, PolygonSectionProps Shape, bool Inside)>();
+        foreach (var polygon in polygons)
+        {
+            foreach (var (point, lo, hi, l, r) in InteriorCells(polygon, cuts))
+            {
+                if (excluded.Any(p => p.ContainsInterior(point))) continue;
+                bool inside = pits.Any(p => p.ContainsInterior(point));
+                int nx = Parts(Math.Max(r-l, Math.Max(Math.Abs(lo.Y(r)-lo.Y(l)), Math.Abs(hi.Y(r)-hi.Y(l)))));
+                for (int i = 0; i < nx; i++)
+                {
+                    double a = l + (r-l)*i/nx, b = l + (r-l)*(i+1)/nx;
+                    int ny = Parts(Math.Max(hi.Y(a)-lo.Y(a), hi.Y(b)-lo.Y(b)));
+                    Point2d At(double x, int j) => new(x, lo.Y(x) + (hi.Y(x)-lo.Y(x))*j/ny);
+                    for (int j = 0; j < ny; j++)
+                    {
+                        if ((mesh.Count & 255) == 0) token.ThrowIfCancellationRequested();
+                        if (mesh.Count >= limit) throw new GroundInputException("GeoGrid");
+                        Point2d[] ring = [At(a,j), At(b,j), At(b,j+1), At(a,j+1)];
+                        var shape = PolygonMoments.Compute(ring);
+                        if (shape.Area > 0) mesh.Add((ring, shape, inside));
+                    }
+                }
+            }
+            excluded.Add(polygon);
+        }
+        return mesh;
     }
 }

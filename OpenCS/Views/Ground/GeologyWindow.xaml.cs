@@ -244,7 +244,37 @@ public partial class GeologyWindow : Window
             && (CoordX.Text != p.X.ToString("F6") || CoordY.Text != p.Y.ToString("F6"))) Places.SelectedIndex = -1;
     }
 
-    static double Number(string value) =>
+    GroundFoundation? ActiveBase => (ContactBase.SelectedItem as ComboBoxItem)?.Tag as GroundFoundation;
+
+    void Survey(object sender, RoutedEventArgs e)
+    {
+        if (Index < 0) return;
+        try
+        {
+            var group = SelectedWork?.Group;
+            var ids = group == null ? SelectedWork?.RequiredIds ?? selection : Current.Works
+                .Where(w => w.Group?.Id == group.Id).Select(w => w.FoundationId!.Value).Distinct().ToArray();
+            new WorkSurveyWindow(bundle,Current,ActiveBase,ids) { Owner=this }.ShowDialog();
+        }
+        catch (GroundInputException ex) { Error.Text = GroundCalculationService.FormatError(ex); }
+    }
+
+    void IssueSection(object sender, RoutedEventArgs e)
+    {
+        if (Index < 0) return;
+        try
+        {
+            var f = checkedModel != null && issueIndex >= 0 && issueIndex < issueOwners.Length
+                ? issueOwners[issueIndex] : ActiveBase;
+            if (f == null) throw new GroundInputException("GroundCalcGeometry");
+            var point = new CSgeometry.Vec2d(Number(CoordX.Text),Number(CoordY.Text));
+            var (bores,settings) = bundle.Geology();
+            WorkSurveyWindow.ShowSection(this,bundle.Design(Current),bores,settings,f,point);
+        }
+        catch (GroundInputException ex) { Error.Text = GroundCalculationService.FormatError(ex); }
+    }
+
+    internal static double Number(string value) =>
         double.TryParse(value.Trim().Replace(',','.'), NumberStyles.Float, CultureInfo.InvariantCulture, out double d)
             && double.IsFinite(d) ? d : throw new GroundInputException("GeoNumber");
 

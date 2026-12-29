@@ -83,6 +83,161 @@ public class InterpolationTests
         Assert.Equal(9.3,Build(group.For(2)).Evaluate(Original()).Final.ZTop,8);
     }
 
+    static VirtualBorehole Sample(double x, double y)
+    {
+        var b = Original(x);
+        b.Y = y;
+        return b;
+    }
+
+    [Fact]
+    public void Residuals_ZeroReplacementRepeatedLayersClippedAndMissingDepth()
+    {
+        var f = new GroundFoundation { Id=1, B=2,L=2,Fl=9.5 };
+        var model = Design(new GroundWork(GroundWorkKind.ReplaceToLayer, Outline:Boundary,
+            Top:9.5, TargetId:1, MaterialId:3));
+        var scan = model.Residuals(f, Sample, 1, .1, 2, .5);
+        Assert.Equal(4, scan.ZeroArea, 8);
+        Assert.Equal(4, scan.FoundArea, 8);
+        Assert.Equal(.5, scan.Maximum, 8);
+        Assert.Equal(new[] {(9.4,9d),(8d,7.5)}, scan.Points.First().Layers.Select(l => (l.Top,l.Bottom)));
+        var partial = model.Residuals(f, Sample, 1, 0, 10, .5);
+        Assert.Equal(4,partial.UnknownArea,8);
+        Assert.Equal(2,partial.Maximum,8);
+    }
+
+    [Fact]
+    public void Residuals_PadProjectionAndIndependentRefinement()
+    {
+        var f = new GroundFoundation { Id=1,B=2,L=2,Fl=9.1 };
+        var model = new DesignGeology(new(Guid.NewGuid(),"A",[
+            new(GroundWorkKind.Preparation, FoundationId:1, Thickness:.1, Grade:"B", Margin:.5)]),
+            [],[],new Dictionary<int,List<GroundPlanningVertex>>(),[f],new(null,null));
+        VirtualBorehole Lens(double x,double y)
+        {
+            var b=Sample(x,y);
+            if (x < -1) b.Layers.Clear();
+            else if (x is > 1 and < 1.4) b.Layers.Clear();
+            return b;
+        }
+        var coarse=model.Residuals(f,Lens,2,0,.5,1);
+        var fine=model.Residuals(f,Lens,2,0,.5,.5);
+        Assert.Equal(9,coarse.FoundArea,8);
+        Assert.Equal(3,fine.UnknownArea,8);
+        Assert.Equal(6,fine.FoundArea,8);
+        Assert.Equal(0,model.Residuals(f,Sample,1,0,.5,1).FoundArea);
+    }
+
+
+    [Fact]
+    public void SurveySection_RotatedPointIsExplicitStation()
+    {
+        var f = new GroundFoundation { Id=1,B=2,L=4,Fl=9,AlfaDeg=90 };
+        var line = Design(new GroundWork(GroundWorkKind.Excavation,Outline:Boundary,Bottom:9))
+            .SurveyLine(f,new(.3,.4),false);
+        Assert.Equal(new Point2d(.3,.4),line[1]);
+        Assert.Equal(.3,line[0].X,8);
+        Assert.True(line[0].Y < 0 && line[2].Y > 1);
+    }
+
+    [Theory]
+    [InlineData(1.5,3,7,0,2.8)]
+    [InlineData(1.5,2,7,1,2.4)]
+    [InlineData(2,2,8,0,3.2)]
+    public void WorkVolumes_UnionConflictsAndTouch(double x,int material,double area,double conflict,double volume)
+    {
+        var a = new GroundFoundation { Id=1,B=2,L=2,Fl=10 };
+        var b = new GroundFoundation { Id=2,B=2,L=2,Fl=10,X=x };
+        var group = new WorkGroup(Guid.NewGuid(),"A",new(GroundWorkKind.Replace,Top:10,Bottom:9.6,MaterialId:3));
+        var model = new DesignGeology(new(Guid.NewGuid(),"A",[group.For(1),group.For(2) with { MaterialId=material }]),
+            [new() { Id=3 },new() { Id=2 }],[],new Dictionary<int,List<GroundPlanningVertex>>(),[a,b],new(null,null));
+        var result = model.WorkVolumes(Sample,.35);
+        Assert.Equal(area,result.Area,8);
+        Assert.Equal(conflict,result.Errors.Sum(e => e.Area),8);
+        Assert.Equal(volume,result.Rows.Where(r => r.Kind==GroundWorkKind.Replace).Sum(r => r.Volume),8);
+        Assert.Equal(volume,result.Rows.Where(r => r.Kind==GroundWorkKind.Excavation).Sum(r => r.Volume),8);
+        if (conflict == 0 && x < 2)
+            Assert.Contains(result.Rows,r => r.Owners=="1, 2" && Math.Abs(r.Volume-.4)<1e-8);
+    }
+
+    [Fact]
+    public void WorkVolumes_OrderedFillMissingAndConcrete()
+    {
+        var f = new GroundFoundation { Id=1,B=2,L=2,Fl=10 };
+        var model = new DesignGeology(new(Guid.NewGuid(),"A",[
+            new(GroundWorkKind.Excavation,Outline:Boundary,Bottom:8),
+            new(GroundWorkKind.Fill,Outline:Boundary,MaterialId:2,Top:9),
+            new(GroundWorkKind.Fill,Outline:Boundary,MaterialId:3,Top:9.9),
+            new(GroundWorkKind.Preparation, FoundationId:1, Thickness:.1, Grade:"B")]),
+            [new() { Id=3 },new() { Id=2 }],[],new Dictionary<int,List<GroundPlanningVertex>>(),[f],new(null,null));
+        var result = model.WorkVolumes((x,y) => x<0 ? new() : Sample(x,y),.5);
+        Assert.Equal(2,result.Errors.Sum(e => e.Area),8);
+        Assert.Equal(new double[] {.2,1.8,2,4},result.Rows.Select(r=>Math.Round(r.Volume,6)).Order());
+    }
+
+
+    [Fact]
+    public void Residuals_ThinLensAppearsOnlyAfterS3Refinement()
+    {
+        var f = new GroundFoundation { Id=1,B=2,L=2,Fl=10 };
+        var model = Design(new GroundWork(GroundWorkKind.Excavation,Outline:Boundary,Bottom:10));
+        InterpolationLayer Layer(int id,double a,double b) => new()
+            { IgeId=id,Name="A",Color="",DepthFrom=a,DepthTo=b };
+        InterpolationBorehole[] bores = [new() { BoreId=1,Name="A",X=3,Y=0,ZTop=10,
+            Layers=[Layer(1,0,.32),Layer(2,.32,.38),Layer(1,.38,3)] }];
+        var settings = new InterpolationSettings(GroundInterpStrategy.S3,S3Dz:.1);
+        var original = model.Residuals(f,settings.Prepare(bores),2,0,1,.5);
+        var horizontal = model.Residuals(f,settings.Prepare(bores),2,0,1,.25);
+        var vertical = model.Residuals(f,(settings with { S3Dz=.05 }).Prepare(bores),2,0,1,.5);
+        Assert.Equal(0, original.Maximum);
+        Assert.False(original.Changed(horizontal));
+        Assert.True(original.Changed(vertical));
+        Assert.Equal(4,vertical.FoundArea,8);
+    }
+
+
+    [Fact]
+    public void Survey_MissingNaturalSurfaceDoesNotUseBoreElevationAsSurvey()
+    {
+        var f = new GroundFoundation { Id=1,B=2,L=2,Fl=9 };
+        var terrain = new SiteTerrain(FanTriangulator.Triangulate(
+            [new(0,-1),new(1,-1),new(1,1),new(0,1)], [10,10,10,10]),null);
+        var settings = new InterpolationSettings(Terrain:terrain);
+        var source = settings.Prepare([new() { BoreId=1,Name="A",X=3,Y=0,ZTop=10,
+            Layers=[new() { IgeId=1,Name="A",Color="",DepthFrom=0,DepthTo=10 }] }]);
+        var model = Design(new GroundWork(GroundWorkKind.Excavation,Outline:Boundary,Bottom:9));
+        Assert.Equal(2,model.Residuals(f,source,1,0,1,.25).UnknownArea,8);
+        var result = model.WorkVolumes(source,.25);
+        Assert.Equal(2,result.Errors.Sum(e=>e.Area),8);
+        Assert.Equal(2,Assert.Single(result.Rows).Volume,8);
+    }
+
+    [Fact]
+    public void WorkVolumes_SlopedExcavationIncludesFacesOutsideFloor()
+    {
+        var mesh = FanTriangulator.Triangulate([new(-4,-4),new(4,-4),new(4,4),new(-4,4)],[10,10,10,10]);
+        var model = new DesignGeology(new(Guid.NewGuid(),"A",[new(GroundWorkKind.Excavation,PitId:1)]),
+            [],[new(1,1,"A",false,7,0,1,1)],new Dictionary<int,List<GroundPlanningVertex>>
+            { [1]=Boundary.Select(p=>new GroundPlanningVertex { StructureId=1,X=p.X,Y=p.Y,Z=10 }).ToList() },
+            [],new(mesh,null));
+        var result = model.WorkVolumes(Sample,.5);
+        Assert.Empty(result.Errors);
+        Assert.Equal(64,result.Area,7);
+        Assert.Equal(84,Assert.Single(result.Rows).Volume,7);
+    }
+
+    [Fact]
+    public void Residuals_TargetMissingIsNotZeroReplacement()
+    {
+        var model = Design(new GroundWork(GroundWorkKind.ReplaceToLayer, Outline:Boundary,
+            Top:9.5, TargetId:3, MaterialId:2));
+        var result = model.Residuals(new() { Id=1,B=2,L=2,Fl=9.5 },Sample,1,0,2,.25);
+        Assert.Equal(0,result.ZeroArea);
+        Assert.Equal(4,result.UnknownArea,8);
+        Assert.All(result.Points,p => Assert.Equal("GeoTarget",p.Error));
+    }
+
+
     static readonly Point2d[] Boundary = [new(-1,-1),new(1,-1),new(1,1),new(-1,1)];
 
     static DesignGeology Design(params GroundWork[] operations) =>

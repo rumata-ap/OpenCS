@@ -36,6 +36,7 @@ public sealed record InterpolationSettings(
             if (Terrain is not null)
             {
                 column.Surface = Terrain.Sample(x, y);
+                column.MissingNaturalSurface = Terrain.Natural != null && column.Surface.Natural == null;
                 if (column.Surface.Natural is double z)
                     column.FitSurface(z);
             }
@@ -137,6 +138,7 @@ public sealed class VirtualBorehole
     [System.Text.Json.Serialization.JsonIgnore]
     public VirtualBorehole? NaturalColumn { get; init; }
     public Geometry.TerrainSample Surface { get; set; }
+    internal bool MissingNaturalSurface { get; set; }
 
     /// <summary>Сохраняет абсолютные границы ниже рельефа и пересчитывает глубины от поверхности.</summary>
     internal void FitSurface(double z)

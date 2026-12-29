@@ -76,6 +76,8 @@
                         </WrapPanel>
                         <WrapPanel>
                             <ComboBox Name="ContactBase" SelectionChanged="ClearContact" MinWidth="130" MaxWidth="220" Margin="0,0,8,6"/>
+                            <Button Content="{DynamicResource GeoSurvey}" Click="Survey"/>
+                            <Button Content="{DynamicResource GeoSurveySection}" Click="IssueSection"/>
                             <Button Name="CheckBase" Content="{DynamicResource GeoCheckContact}" Click="CheckContact"/>
                             <Button Name="NextIssue" Content="{DynamicResource GeoNextIssue}" Click="NextContact" Visibility="Collapsed"/>
                             <Button Name="FullPlan" Content="{DynamicResource GeoFullPlan}" Click="ClearContact" Visibility="Collapsed"/>

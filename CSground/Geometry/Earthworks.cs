@@ -64,11 +64,13 @@ public static class Earthworks
         => Calculate(source, null, Floor(limit, margin, slope), bottom, step, slope, footprintOnly);
 
     /// <summary>Отметка границы выемки по тем же граням, что и на картограмме.</summary>
-    internal static Func<Vec2d, double?> CutSurface(Polygon2d floor, double bottom, double slope, SurfaceMesh? source)
+    internal static Func<Vec2d, double?> CutSurface(Polygon2d floor, double bottom, double slope, SurfaceMesh? source,
+        List<Polygon2d> slopes)
     {
         if (slope == 0) return p => floor.Covers(p) ? bottom : null;
         if (source == null) throw new ArgumentException(nameof(source));
         var faces = Faces(floor, Reach(source, bottom, slope)).ToArray();
+        slopes.AddRange(faces.Select(f => new Polygon2d(f.Ring,null,true)));
         return p =>
         {
             if (floor.Covers(p)) return bottom;

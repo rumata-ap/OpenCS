@@ -13,6 +13,7 @@ namespace OpenCS.Views.Ground.Controls;
 public partial class GroundSectionView : UserControl
 {
     SectionProfile? _profile;
+    (double Distance, double Contact, ResidualLayer[] Layers)? _survey;
     TerrainSegment[] _natural = [], _design = [];
     public sealed record PitOverlay(string Label, TerrainSegment[] Lines, (double D, double Z)[] Crests);
     IReadOnlyList<PitOverlay> _pits = [];
@@ -24,9 +25,11 @@ public partial class GroundSectionView : UserControl
     }
 
     public void SetProfile(SectionProfile? profile, TerrainSegment[]? natural = null, TerrainSegment[]? design = null,
-        bool hasBores = true, IReadOnlyList<PitOverlay>? pits = null)
+        bool hasBores = true, IReadOnlyList<PitOverlay>? pits = null,
+        (double Distance, double Contact, ResidualLayer[] Layers)? survey = null)
     {
         _profile = profile;
+        _survey = survey;
         _natural = natural ?? [];
         _design = design ?? [];
         _pits = pits ?? [];
@@ -68,6 +71,11 @@ public partial class GroundSectionView : UserControl
         {
             maxZ = Math.Max(maxZ, Math.Max(segment.Z0, segment.Z1));
             minZ = Math.Min(minZ, Math.Min(segment.Z0, segment.Z1));
+        }
+        if (_survey is { } marker)
+        {
+            maxZ = Math.Max(maxZ,marker.Contact);
+            minZ = Math.Min(minZ,marker.Contact);
         }
         double spanZ = Math.Max(1.0, maxZ - minZ);
 
@@ -200,6 +208,19 @@ public partial class GroundSectionView : UserControl
             double bx = X(pb.Distance);
             SecCanvas.Children.Add(new Line { X1 = bx, Y1 = Y(pb.ZTop), X2 = bx, Y2 = padT + plotH, Stroke = Brushes.Black, StrokeThickness = 1.3 });
             AddClampedText($"{pb.Name} ({pb.ZTop:F2})", bx, Math.Max(4, Y(pb.ZTop) - 16), 3, Brushes.Black, 9.5, true, w, h, centerX: false, occupied: boreLabels);
+        }
+
+        if (_survey is { } target)
+        {
+            double x = X(target.Distance);
+            SecCanvas.Children.Add(new Line { X1=x, X2=x, Y1=padT, Y2=padT+plotH,
+                Stroke=Brushes.DarkRed, StrokeThickness=1.5, StrokeDashArray=new() { 4,3 } });
+            SecCanvas.Children.Add(new Line { X1=x-12, X2=x+12, Y1=Y(target.Contact), Y2=Y(target.Contact),
+                Stroke=Brushes.DarkRed, StrokeThickness=2 });
+            foreach (var layer in target.Layers)
+                SecCanvas.Children.Add(new Line { X1=x, X2=x, Y1=Y(layer.Top), Y2=Y(layer.Bottom),
+                    Stroke=Brushes.Crimson, StrokeThickness=6, StrokeStartLineCap=PenLineCap.Round,
+                    StrokeEndLineCap=PenLineCap.Round, ToolTip=$"{layer.Top:F4} → {layer.Bottom:F4}" });
         }
 
         Brush[] colors = [Brushes.MediumBlue, Brushes.DarkGreen, Brushes.DarkViolet, Brushes.DarkOrange];

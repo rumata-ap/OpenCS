@@ -10987,4 +10987,24 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="GeoDraftBlocked">Draft variants cannot be calculated.</system:String>
     <system:String x:Key="GeoFixed">Shared outline</system:String>
     <system:String x:Key="GeoExcludeMember">Exclude this foundation from the operation? Other group members will keep their settings.</system:String>
+    <system:String x:Key="GeoSurvey">Layers and volumes</system:String>
+    <system:String x:Key="GeoInterval">Enter depths below contact in metres. Start ≥ 0 and end greater than start.</system:String>
+    <system:String x:Key="GeoSurveyHint">Select the unwanted soil. Sampling includes the blinding projection. No findings do not prove complete removal. Plan and S3 refinements are independent. Minimum S3 step is 0.01 m.</system:String>
+    <system:String x:Key="GeoSurveyDepth">Depth below contact, m</system:String>
+    <system:String x:Key="GeoSurveyStep">Plan step h, m</system:String>
+    <system:String x:Key="GeoSurveyOne">Check foundation</system:String>
+    <system:String x:Key="GeoSurveyVolumes">Whole variant volumes</system:String>
+    <system:String x:Key="GeoSurveySection">Section through point</system:String>
+    <system:String x:Key="GeoSurveyZero">Zero replacement</system:String>
+    <system:String x:Key="GeoSurveyScope">{0}   ·   Foundation {1}   ·   Group or selection size {2}</system:String>
+    <system:String x:Key="GeoSurveyRow">{0}  {1}   ·   works #{2}   ·   foundation IDs {3}   ·   {4:F4} m³   Δ {5}</system:String>
+    <system:String x:Key="GeoSurveyArea">h={0:G} m   ·   domain {1:F5} m²   ·   included {2:F5} m²   ·   errors and gaps {3:F5} m²</system:String>
+    <system:String x:Key="GeoSurveyResult">{0} #{1}   h={2:G} m   S3={3} m   max {4:F2} mm   ·   residual {5:F4} m²   ·   errors {6:F4} m² ({8} points)   ·   zero replacement {7:F4} m²</system:String>
+    <system:String x:Key="GeoSurveyChanged">⚠ Changed</system:String>
+    <system:String x:Key="GeoSurveyVolumeHint">Cell estimates exclude errors. Shared areas are counted once. Δ from initial step. This schedule adds no loads.</system:String>
+    <system:String x:Key="GeoSurveyLayers">Select a row and point for a section. Top → bottom within interval, m (thickness, mm). Estimated areas can overlap. Boundary points add no area.</system:String>
+    <system:String x:Key="GeoSurveyStation">{0}   X={1:F5}   Y={2:F5}   ·   station {3:F4} m   ·   FL {4:F3} m   ·   contact {5:F3} m</system:String>
+    <system:String x:Key="GeoSurveyTerrain">Outside the enabled natural survey.</system:String>
+    <system:String x:Key="GeoSurveyTotal">Totals for included areas · {0} {1} · {2:F4} m³   Δ {3}</system:String>
+    <system:String x:Key="GeoSurveyProblem">{0}   {1:F5} m²   X={2:F5} Y={3:F5}</system:String>
 </ResourceDictionary>
