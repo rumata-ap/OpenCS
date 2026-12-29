@@ -17,6 +17,7 @@
             <Button Style="{StaticResource GroundButton}" Content="{StaticResource GroundIconExportCsv}" ToolTip="{DynamicResource GroundExportCsv}" Click="ExportCsv_Click"/>
             <Separator/>
             <Button Content="{DynamicResource GeoSelectAll}" Click="SelectAll_Click"/>
+            <Button Content="{DynamicResource DefTitle}" Click="Deformation_Click"/>
             <Button Name="SelectSizes" IsEnabled="False" Content="{DynamicResource SelTitle}" Click="Size_Click"/>
             <Button Name="Assign" IsEnabled="False" Content="{DynamicResource GeoAssign}" Click="Assign_Click"/>
             <TextBlock Name="SelectedCount" Margin="8,0" VerticalAlignment="Center"/>

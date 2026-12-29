@@ -11037,6 +11037,29 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="GeoSurveyTerrain">Outside the enabled natural survey.</system:String>
     <system:String x:Key="GeoSurveyTotal">Totals for included areas · {0} {1} · {2:F4} m³   Δ {3}</system:String>
     <system:String x:Key="GeoSurveyProblem">{0}   {1:F5} m²   X={2:F5} Y={3:F5}</system:String>
+   <system:String x:Key="DefGroup">1   Group</system:String>
+   <system:String x:Key="DefMember">In group</system:String>
+   <system:String x:Key="DefGroupHelp">Select at least one footing for settlement and tilt. Loads from the entire site are included. Missing pairs are counted within the group. Specify boundary pairs explicitly with one footing in the group. The last saved group is restored when available.</system:String>
+   <system:String x:Key="DefDistance">Centre spacing, m</system:String>
+   <system:String x:Key="DefOutside">Outside settlement, mm</system:String>
+   <system:String x:Key="DefTitle">Deformation check</system:String>
+   <system:String x:Key="DefRun">Check and save</system:String>
+   <system:String x:Key="DefScope">SP 22 §5.6. All rectangular isolated footings on site, full contact, no basement or mesh. Variable surfaces are sampled. Building average settlement, frame interaction and §5.7 require separate analysis. Running replaces the previous site check.</system:String>
+   <system:String x:Key="DefLoads">Skipped rows and incomplete cases leave the check open. Confirm derived q = N/A. Base actions already include weight.</system:String>
+   <system:String x:Key="DefSources">Enter positive limits and individual references per §§5.6.46–50. Verify applicability to centre settlement and tilt magnitude. Annex G is not applied automatically.</system:String>
+   <system:String x:Key="DefSettlement">Centre settlement limit reference</system:String>
+   <system:String x:Key="DefTilt">Tilt limit reference</system:String>
+   <system:String x:Key="DefBasis">Load case basis</system:String>
+   <system:String x:Key="DefPairHelp">One pair per line, e.g. 1;2;0.002;Brief §3. To exclude enter 1;2;-;reason. No duplicates. Omitted and excluded pairs are unchecked.</system:String>
+   <system:String x:Key="DefExcluded">Pair excluded, Δs/L unchecked</system:String>
+   <system:String x:Key="DefNoPair">Pair omitted</system:String>
+   <system:String x:Key="DefSkipped">Load omitted</system:String>
+   <system:String x:Key="DefMissing">Missing case load</system:String>
+   <system:String x:Key="DefDuplicate">Multiple loads on footing</system:String>
+   <system:String x:Key="DefGov">Governing cases</system:String>
+   <system:String x:Key="DefSaved">Check saved. {0}</system:String>
+   <system:String x:Key="DefStale">Inputs changed. Review loads, geology variant and pits, confirm and rerun.</system:String>
+   <system:String x:Key="DefCoverage">Skipped loads — {0}. Active pairs — {1}, excluded — {2}, omitted — {3} (first 100 shown). Maxima per footing and pair cover calculated cases and steps only. Review diagnostics and convergence.</system:String>
    <system:String x:Key="SelTitle">Footing sizes</system:String>
    <system:String x:Key="SelShape">Provide a rectangular column footing without basement or mesh, with X, Y, FL, whole mm dimensions and matching outline.</system:String>
    <system:String x:Key="SelInput">Check sizes, deformation limits and calculation settings.</system:String>

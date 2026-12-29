@@ -140,6 +140,13 @@ public partial class GroundFoundationsPage : UserControl
         SelectSizes.IsEnabled = Assign.IsEnabled = selected.Length > 0;
     }
 
+    void Deformation_Click(object sender, RoutedEventArgs e)
+    {
+        if (GroundSiteBundle.Load(_vm.GroundDb, _siteId) is not { } site) return;
+        var ids = FoundGrid.SelectedItems.Cast<FoundationRow>().Select(r => r.Model.Id).ToHashSet();
+        new SelectionWindow(site, ids, _vm.GroundDb) { Owner = Window.GetWindow(this) }.ShowDialog();
+    }
+
     void Size_Click(object sender, RoutedEventArgs e)
     {
         if (GroundSiteBundle.Load(_vm.GroundDb,_siteId) is not { } site) return;

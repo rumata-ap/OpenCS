@@ -58,18 +58,35 @@ public sealed class GroundDatabaseTests : IDisposable
     }
 
     [Fact]
-    public void NewDatabase_HasSchemaVersion117AndAll12GroundTables()
+    public void NewDatabase_HasSchemaVersion118AndAll12GroundTables()
     {
         var dbPath = PathOf("fresh.ocs");
         using (var db = new DatabaseService(dbPath))
         {
-            Assert.Equal(117, DatabaseService.SchemaVersion);
+            Assert.Equal(118, DatabaseService.SchemaVersion);
             db.LoadAll();
             Assert.Empty(db.GroundSites);
         }
 
         foreach (var t in GroundTables)
             Assert.True(TableExists(dbPath, t), $"Отсутствует таблица {t}");
+    }
+
+    [Fact]
+    public void DeformationCheck_PersistsPerSite()
+    {
+        string path = PathOf("deformation.ocs");
+        int id;
+        using (var db = new DatabaseService(path))
+        {
+            id = db.InsertGroundSite(new GroundSite { Num=1 });
+            int other = db.InsertGroundSite(new GroundSite { Num=2 });
+            db.SaveDeformationCheck(id, "[]");
+            db.SaveDeformationCheck(id, "{}");
+            Assert.Null(db.GetDeformationCheck(other));
+        }
+        using var reopened = new DatabaseService(path);
+        Assert.Equal("{}", reopened.GetDeformationCheck(id));
     }
 
     [Fact]

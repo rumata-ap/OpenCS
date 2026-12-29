@@ -11037,6 +11037,29 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
     <system:String x:Key="GeoSurveyTerrain">Нет отметки включённой природной съёмки.</system:String>
     <system:String x:Key="GeoSurveyTotal">Итого по учтённым участкам · {0} {1} · {2:F4} м³   Δ {3}</system:String>
     <system:String x:Key="GeoSurveyProblem">{0}   {1:F5} м²   X={2:F5} Y={3:F5}</system:String>
+   <system:String x:Key="DefGroup">1   Группа</system:String>
+   <system:String x:Key="DefMember">В группе</system:String>
+   <system:String x:Key="DefGroupHelp">Отметьте хотя бы одну опору для проверки осадки и крена. Учитываются нагрузки всей площадки. Пропуски пар считаются внутри группы. Внешнюю пару задайте явно с одной опорой из группы. При открытии восстановлена последняя сохранённая группа, если она есть.</system:String>
+   <system:String x:Key="DefDistance">Между центрами, м</system:String>
+   <system:String x:Key="DefOutside">Осадка внешней опоры, мм</system:String>
+   <system:String x:Key="DefTitle">Поверка деформаций</system:String>
+   <system:String x:Key="DefRun">Проверить и сохранить</system:String>
+   <system:String x:Key="DefScope">СП 22, разд. 5.6. Все отдельные прямоугольные опоры площадки, полный контакт, без подвала и сетки. Переменные поверхности проверяются выборочно. Средняя осадка здания, взаимодействие с каркасом и разд. 5.7 требуют отдельного расчёта. Запуск заменяет предыдущую поверку площадки.</system:String>
+   <system:String x:Key="DefLoads">Пропущенные строки и неполные ситуации оставляют проверку открытой. Подтвердите производное q = N/A. Для готовых усилий по низу вес уже включён.</system:String>
+   <system:String x:Key="DefSources">Укажите положительные пределы и отдельные источники по пп. 5.6.46–50. Проверьте применимость к осадке центра и модулю крена. Приложение Г автоматически не применяется.</system:String>
+   <system:String x:Key="DefSettlement">Источник предела осадки центра</system:String>
+   <system:String x:Key="DefTilt">Источник предела крена</system:String>
+   <system:String x:Key="DefBasis">Основание расчётных ситуаций</system:String>
+   <system:String x:Key="DefPairHelp">Одна пара на строку, например 1;2;0,002;Задание п. 3. Для исключения введите 1;2;-;причина. Повторы запрещены. Пропущенные и исключённые пары не проверяются.</system:String>
+   <system:String x:Key="DefExcluded">Пара исключена, Δs/L не проверено</system:String>
+   <system:String x:Key="DefNoPair">Пара не задана</system:String>
+   <system:String x:Key="DefSkipped">Пропуск нагрузки</system:String>
+   <system:String x:Key="DefMissing">Нет нагрузки в ситуации</system:String>
+   <system:String x:Key="DefDuplicate">Несколько нагрузок на опору</system:String>
+   <system:String x:Key="DefGov">Определяющие ситуации</system:String>
+   <system:String x:Key="DefSaved">Поверка сохранена. {0}</system:String>
+   <system:String x:Key="DefStale">Данные изменились. Сверьте нагрузки, вариант геологии и котлованы, подтвердите ввод и повторите поверку.</system:String>
+   <system:String x:Key="DefCoverage">Пропусков нагрузок — {0}. Пар задано — {1}, исключено — {2}, пропущено — {3} (показаны первые 100). Максимумы по опорам и парам относятся только к рассчитанным ситуациям и шагам. Сверьте замечания и сходимость.</system:String>
    <system:String x:Key="SelTitle">Подбор размеров</system:String>
    <system:String x:Key="SelShape">Нужна прямоугольная столбчатая опора без подвала и сетки, с X, Y, FL, целыми размерами в мм и согласованным контуром.</system:String>
    <system:String x:Key="SelInput">Проверьте размеры, пределы деформаций и параметры расчёта.</system:String>

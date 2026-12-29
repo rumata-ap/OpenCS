@@ -22,6 +22,7 @@ public partial class SelectionWindow : Window
     {
         public int Id => f.Id;
         public string Name => f.Name;
+        public bool Included { get; set; }
         public bool Fixed { get; set; }
         public string Original => Size(f);
         public string Allowed { get; set; } = Size(f);
@@ -57,11 +58,15 @@ public partial class SelectionWindow : Window
     static string Number(double? x) => x?.ToString("G8") ?? "—";
     static string State(LayoutStatus status) => T("Sel" + status);
 
-    public SelectionWindow(GroundSiteBundle b, HashSet<int> ids)
+    public SelectionWindow(GroundSiteBundle b, HashSet<int> ids) : this(b, ids, null) { }
+
+    internal SelectionWindow(GroundSiteBundle b, HashSet<int> ids, DatabaseService? db)
     {
+        database = db;
         site = b;
         all = b.AllFoundations.ToDictionary(f => f.Id);
-        members = all.Values.Where(f => ids.Contains(f.Id)).OrderBy(f => f.Id).Select(f => new Member(f)).ToArray();
+        members = all.Values.Where(f => db != null || ids.Contains(f.Id)).OrderBy(f => f.Id)
+            .Select(f => new Member(f) { Included = ids.Count == 0 || ids.Contains(f.Id) }).ToArray();
         loads = all.Values.OrderBy(f => f.Id).SelectMany(f => (b.LoadsByFoundation.GetValueOrDefault(f.Id) ?? [])
             .DefaultIfEmpty().Select(l => new LoadRow(f, l))).ToArray();
         InitializeComponent();
@@ -79,7 +84,7 @@ public partial class SelectionWindow : Window
             col.MinWidth = 50;
             col.IsReadOnly = !edit;
             col.Binding = new Binding(path) { Mode = edit ? BindingMode.TwoWay : BindingMode.OneWay, UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged };
-            if (grid == Checks || grid == Options || grid == Issues)
+            if (grid == Governing || grid == DetailsGrid || grid == Checks || grid == Options || grid == Issues)
             {
                 var style = new Style(typeof(TextBlock));
                 style.Setters.Add(new Setter(TextBlock.ToolTipProperty, new Binding(path)));
@@ -102,13 +107,17 @@ public partial class SelectionWindow : Window
             Col(grid, "SelName", "Name", grid == Loads ? 100 : 155);
         }
         Col(Members, "SelOriginal", "Original", 130);
-        Col(Members, "SelFixed", "Fixed", 112, true, true);
-        Col(Members, "SelAllowed", "Allowed", 0, true);
+        if (db == null)
+        {
+            Col(Members, "SelFixed", "Fixed", 112, true, true);
+            Col(Members, "SelAllowed", "Allowed", 0, true);
+        }
+        else Col(Members, "DefMember", "Included", 150, true, true);
         Col(Loads, "SelSituation", "Situation", 100, true);
         Col(Loads, "SelLoadId", "Load.Id", 85);
         Col(Loads, "SelLoadName", "Load.Name", 100);
         Col(Loads, "SelFoot", "Load.InFoot", 89, false, true);
-        Col(Loads, "SelAdjust", "Adjust", 113, true, true);
+        if (db == null) Col(Loads, "SelAdjust", "Adjust", 113, true, true);
         Col(Loads, "SelDerived", "Derived", 70, true, true);
         foreach (string field in new[] { "N", "Mx", "My", "Qx", "Qy", "Q" }) Col(Loads, field == "Q" ? "q" : field, "Load." + field, 73);
         Col(Options, "SelOption", "Title", 112);
@@ -146,7 +155,7 @@ public partial class SelectionWindow : Window
         Variant.SelectedIndex = 0;
         PitPanel.Visibility = b.Pits.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         foreach (var pit in b.Pits) Pits.Children.Add(new CheckBox { Tag = pit.Id, Content = pit.Name });
-        Confirm.Unchecked += (_, _) => { Results.IsEnabled = Export.IsEnabled = false; };
+        Confirm.Unchecked += (_, _) => { Verification.IsEnabled = Results.IsEnabled = Export.IsEnabled = false; };
         Settings.AddHandler(TextBox.TextChangedEvent, new TextChangedEventHandler((_, _) => Invalidate()));
         Settings.AddHandler(System.Windows.Controls.Primitives.Selector.SelectionChangedEvent, new SelectionChangedEventHandler((_, _) => Invalidate()));
         Settings.AddHandler(System.Windows.Controls.Primitives.ButtonBase.ClickEvent, new RoutedEventHandler((_, e) =>
@@ -154,10 +163,26 @@ public partial class SelectionWindow : Window
             if (e.OriginalSource is CheckBox box && box != Confirm) Invalidate();
         }));
         EstimateCount();
+        if (db != null)
+        {
+            foreach (var grid in new[] { Governing, DetailsGrid })
+            {
+                Col(grid, "SelSituation", "Line.Situation", 105);
+                Col(grid, "SelName", "Name", 155);
+                Col(grid, "SelStatus", "Status", 125);
+                Col(grid, "SelCheck", "Check", 215);
+                Col(grid, "SelValue", "Value", 100);
+                Col(grid, "SelCap", "Limit", 90);
+                Col(grid, "h", "Line.Step", 60);
+                Col(grid, "SelSources", "Source", 240);
+            }
+            InitVerification(db);
+        }
     }
 
     void Invalidate()
     {
+        Verification.IsEnabled = false;
         Confirm.IsChecked = false;
         Export.IsEnabled = Results.IsEnabled = false;
         Status.Text = "";
@@ -198,7 +223,7 @@ public partial class SelectionWindow : Window
     void Edited(object sender, DataGridCellEditEndingEventArgs e)
     {
         Invalidate();
-        Dispatcher.InvokeAsync(EstimateCount);
+        if (database == null) Dispatcher.InvokeAsync(EstimateCount);
     }
 
     void Fill(object sender, RoutedEventArgs e)
@@ -277,6 +302,21 @@ public partial class SelectionWindow : Window
             }
             pairs.Add(new(a, b, limit));
         }
+        var settings = ReadSettings([.. pairs]);
+        var opt = settings.Options;
+        snapshot = JsonSerializer.Serialize(new { Source = GroundCalculationService.Snapshot(site, opt), group, cases, settings, budget, Basis = Basis.Text });
+        try { return new(site, group, [.. cases], settings); }
+        catch (GroundInputException ex) when (ex.Data["Foundation"] is int id && ex.Data["Case"] is string name)
+        {
+            Tabs.SelectedItem = LoadsTab;
+            Loads.SelectedItem = loads.First(l => l.Id == id && l.Situation.Trim() == name);
+            Loads.ScrollIntoView(Loads.SelectedItem);
+            throw new FormatException(F("SelValueError", id, name, T(ex.Message)));
+        }
+    }
+
+    SelectionSettings ReadSettings(SettlementPair[] pairs)
+    {
         var padIds = Selected?.Works.Where(w => w.Kind == GroundWorkKind.Preparation && w.FoundationId.HasValue)
             .Select(w => w.FoundationId!.Value).Distinct().ToArray() ?? [];
         if (padIds.Length > 0 && Material.SelectedIndex < 0) throw new FormatException(T("GeoPreparationInvalid"));
@@ -289,18 +329,9 @@ public partial class SelectionWindow : Window
             SideGamma = Selected != null && (Step.IsEnabled || padIds.Length > 0 || !string.IsNullOrWhiteSpace(Gamma.Text)) ? Read(Gamma) : null,
             BackfillStep = Step.IsEnabled ? Read(Step) : null
         };
-        var settings = new SelectionSettings(opt, Read(Settlement), Read(Tilt), Read(Gap, true),
+        return new SelectionSettings(opt, Read(Settlement), Read(Tilt), Read(Gap, true),
             padIds.ToDictionary(id => id, _ => Read(Weight)), padIds.ToDictionary(id => id, _ => Material.SelectedIndex == 0 ?
-                PreparationMaterial.Concrete : PreparationMaterial.CrushedStone), [.. pairs], Selected == null ? .5 : Read(Survey));
-        snapshot = JsonSerializer.Serialize(new { Source = GroundCalculationService.Snapshot(site, opt), group, cases, settings, budget, Basis = Basis.Text });
-        try { return new(site, group, [.. cases], settings); }
-        catch (GroundInputException ex) when (ex.Data["Foundation"] is int id && ex.Data["Case"] is string name)
-        {
-            Tabs.SelectedItem = LoadsTab;
-            Loads.SelectedItem = loads.First(l => l.Id == id && l.Situation.Trim() == name);
-            Loads.ScrollIntoView(Loads.SelectedItem);
-            throw new FormatException(F("SelValueError", id, name, T(ex.Message)));
-        }
+                PreparationMaterial.Concrete : PreparationMaterial.CrushedStone), pairs, Selected == null ? .5 : Read(Survey));
     }
 
     void Cancel(object sender, RoutedEventArgs e) => active?.Cancel();
@@ -320,6 +351,11 @@ public partial class SelectionWindow : Window
         Export.IsEnabled = Results.IsEnabled = false;
         try
         {
+            if (database != null)
+            {
+                await Verify(database);
+                return;
+            }
             var model = Prepare(out long budget);
             using var cancel = new CancellationTokenSource();
             active = cancel;
@@ -491,6 +527,11 @@ public partial class SelectionWindow : Window
             return "\"" + s.Replace("\"", "\"\"") + "\"";
         }
         void Row(params object?[] values) => writer.WriteLine(string.Join(";", values.Select(Escape)));
+        if (database != null)
+        {
+            ExportVerification(Row);
+            return;
+        }
         Row(T("SelScope"));
         Row(Verdict.Text);
         Row(Status.Text);

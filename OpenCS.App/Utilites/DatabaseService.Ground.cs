@@ -629,6 +629,23 @@ namespace OpenCS.Utilites
             return Convert.ToBoolean(cmd.ExecuteScalar());
         }
 
+        public string? GetDeformationCheck(int siteId)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "SELECT deformation_check FROM ground_sites WHERE id=$id";
+            cmd.Parameters.AddWithValue("$id", siteId);
+            return cmd.ExecuteScalar() as string;
+        }
+
+        public void SaveDeformationCheck(int siteId, string json)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "UPDATE ground_sites SET deformation_check=$data WHERE id=$id";
+            cmd.Parameters.AddWithValue("$id", siteId);
+            cmd.Parameters.AddWithValue("$data", json);
+            if (cmd.ExecuteNonQuery() != 1) throw new InvalidOperationException(nameof(siteId));
+        }
+
         public List<GeologyVariant> GetGeologyVariants(int siteId)
         {
             using var cmd = _connection.CreateCommand();

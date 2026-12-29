@@ -22,7 +22,7 @@
     </Window.Resources>
     <DockPanel Margin="16">
         <StackPanel DockPanel.Dock="Bottom">
-            <TextBlock Text="{DynamicResource SelScope}" TextWrapping="Wrap" Foreground="#526779" Margin="0,9"/>
+            <TextBlock Name="SelScopeLabel" Text="{DynamicResource SelScope}" TextWrapping="Wrap" Foreground="#526779" Margin="0,9"/>
             <DockPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                     <Button Name="Export" IsEnabled="False" Content="{DynamicResource SelExport}" Click="Save"/>
@@ -35,7 +35,7 @@
         <TabControl Name="Tabs">
             <TabItem Header="{DynamicResource SelGroup}" Name="GroupTab">
                 <DockPanel Margin="12">
-                    <TextBlock DockPanel.Dock="Top" Text="{DynamicResource SelHelp}" TextWrapping="Wrap"/>
+                    <TextBlock DockPanel.Dock="Top" Name="GroupHelp" Text="{DynamicResource SelHelp}" TextWrapping="Wrap"/>
                     <DockPanel DockPanel.Dock="Top" Margin="0,12">
                         <Button DockPanel.Dock="Right" Content="{DynamicResource SelSet}" Click="Fill"/>
                         <TextBox Name="Catalog" Padding="5"/>
@@ -47,7 +47,7 @@
             <TabItem Header="{DynamicResource SelLoads}" Name="LoadsTab">
                 <DockPanel Margin="12">
                     <TextBlock DockPanel.Dock="Top" Text="{DynamicResource SelCaseHelp}" TextWrapping="Wrap" Margin="0,0,0,8"/>
-                    <TextBlock DockPanel.Dock="Top" Text="{DynamicResource SelLoadRule}" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                    <TextBlock DockPanel.Dock="Top" Name="SelLoadRuleLabel" Text="{DynamicResource SelLoadRule}" TextWrapping="Wrap" Margin="0,0,0,10"/>
                     <TextBlock DockPanel.Dock="Bottom" Text="{DynamicResource SelUnits}" Margin="0,8"/>
                     <DataGrid Name="Loads" CellEditEnding="Edited"/>
                 </DockPanel>
@@ -84,14 +84,30 @@
                             </ComboBox>
                         </WrapPanel>
                         <Expander Name="PitPanel" Header="{DynamicResource SelPit}" Margin="0,6"><StackPanel Name="Pits"/></Expander>
-                        <TextBlock Text="{DynamicResource SelPairHelp}" TextWrapping="Wrap" Margin="0,8,0,4"/>
+                        <StackPanel Name="Sources" Visibility="Collapsed">
+                            <TextBlock Text="{DynamicResource DefSources}" TextWrapping="Wrap" Margin="0,6"/>
+                            <TextBlock Text="{DynamicResource DefSettlement}"/>
+                            <TextBox Name="SettlementSource" Padding="4"/>
+                            <TextBlock Text="{DynamicResource DefTilt}"/>
+                            <TextBox Name="TiltSource" Padding="4"/>
+                        </StackPanel>
+                        <TextBlock Name="SelPairHelpLabel" Text="{DynamicResource SelPairHelp}" TextWrapping="Wrap" Margin="0,8,0,4"/>
                         <TextBox Name="Pairs" Height="64" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" Padding="5"/>
-                        <StackPanel Margin="0,3,14,7"><TextBlock Text="{DynamicResource SelSources}" Margin="0,0,0,3"/><TextBox Name="Basis" Text="" MinWidth="180" Padding="4"/></StackPanel>
+                        <StackPanel Margin="0,3,14,7"><TextBlock Name="SelSourcesLabel" Text="{DynamicResource SelSources}" Margin="0,0,0,3"/><TextBox Name="Basis" Text="" MinWidth="180" Padding="4"/></StackPanel>
                         <CheckBox Name="Confirm" Margin="0,10">
                             <TextBlock Text="{DynamicResource SelConfirm}" TextWrapping="Wrap"/>
                         </CheckBox>
                     </StackPanel>
                 </ScrollViewer>
+            </TabItem>
+            <TabItem Name="Verification" Header="{DynamicResource SelResults}" Visibility="Collapsed" IsEnabled="False">
+                <DockPanel Margin="10">
+                    <TextBlock Name="Coverage" DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                    <TabControl Name="VerificationTabs">
+                        <TabItem Header="{DynamicResource DefGov}"><DataGrid Name="Governing" IsReadOnly="True"/></TabItem>
+                        <TabItem Header="{DynamicResource SelChecks}"><DataGrid Name="DetailsGrid" IsReadOnly="True"/></TabItem>
+                    </TabControl>
+                </DockPanel>
             </TabItem>
             <TabItem Name="Results" Header="{DynamicResource SelResults}" IsEnabled="False">
                 <Grid Margin="8">

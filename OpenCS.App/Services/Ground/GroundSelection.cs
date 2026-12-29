@@ -25,6 +25,7 @@ public sealed record SelectionResult(CheckedLayout<SelectionLine[]> Original, La
 /// <summary>Проверка полных раскладок на отдельных снимках площадки без обращения к БД.</summary>
 public sealed class GroundSelection
 {
+    readonly IReadOnlySet<int>? verificationGroup;
     readonly GroundSiteBundle source;
     readonly FootChoices[] group;
     readonly SelectionCase[] cases;
@@ -93,7 +94,12 @@ public sealed class GroundSelection
     }
 
     public GroundSelection(GroundSiteBundle site, FootChoices[] choices, SelectionCase[] situations, SelectionSettings settings)
+        : this(site, choices, situations, settings, null) { }
+
+    GroundSelection(GroundSiteBundle site, FootChoices[] choices, SelectionCase[] situations, SelectionSettings settings,
+        IReadOnlySet<int>? verificationGroup)
     {
+        this.verificationGroup = verificationGroup;
         source = site;
         all = site.AllFoundations.ToDictionary(f => f.Id);
         group = choices;
@@ -101,7 +107,7 @@ public sealed class GroundSelection
         input = settings;
         indices = group.Select((g, i) => (g.Id, i)).ToDictionary(x => x.Id, x => x.i);
         var o = input.Options;
-        if (group.Length is 0 or > 256 || group.Any(g => !all.ContainsKey(g.Id) || g.Allowed.Length == 0 || g.Allowed.Any(s => s.B is <= 0 or > 1000000 || s.L is <= 0 or > 1000000) ||
+        if ((verificationGroup == null && group.Length is 0 or > 256) || group.Any(g => !all.ContainsKey(g.Id) || g.Allowed.Length == 0 || g.Allowed.Any(s => s.B is <= 0 or > 1000000 || s.L is <= 0 or > 1000000) ||
             g.Original != Original(all[g.Id])) || !Positive(input.SurveyStep) || !Positive(input.SettlementMm) || !Positive(input.Tilt) ||
             !double.IsFinite(input.Clearance) || input.Clearance < 0 ||
             o.ReactionsFrom.HasValue || o.SettlementModel != SettlementModel.Sp22 ||
@@ -194,6 +200,10 @@ public sealed class GroundSelection
         }
         return site;
     }
+
+    internal static LayoutCheck<SelectionLine[]> CheckOriginal(GroundSiteBundle site, SelectionCase situation,
+        SelectionSettings settings, IReadOnlySet<int> members, CancellationToken token) =>
+        new GroundSelection(site, [], [situation], settings, members).Check(new([], 0, 0, 0), token);
 
     public SelectionResult Run(long budget, CancellationToken token = default, IProgress<SearchProgress>? progress = null)
     {
@@ -298,6 +308,8 @@ public sealed class GroundSelection
                     foreach (var f in b.AllFoundations)
                     {
                         token.ThrowIfCancellationRequested();
+                        if (verificationGroup != null && !verificationGroup.Contains(f.Id) &&
+                            !input.Pairs.Any(p => p.A == f.Id || p.B == f.Id)) continue;
                         target = f.Id;
                         var st = b.Structures.Single(s => s.Id == f.StructureId);
                         var opt = input.Options with
@@ -348,13 +360,25 @@ public sealed class GroundSelection
                                 Record("SelWeak", status: LayoutStatus.Unresolved);
                         }
                         settlements[f.Id] = s.Smm;
+                        if (verificationGroup != null && !verificationGroup.Contains(f.Id))
+                        {
+                            Record("DefOutside", s.Smm, status: s.Smm < 0 ? LayoutStatus.Unresolved : LayoutStatus.Passed);
+                            continue;
+                        }
                         Record("SelS", s.Smm, input.SettlementMm, s.Smm < 0 ? LayoutStatus.Unresolved : LayoutStatus.Passed);
+                        if (verificationGroup != null && s.Warnings.Any(k => k is "GroundCalcFit" or "GroundCalcNoTilt"))
+                        {
+                            Record("SelI", status: LayoutStatus.Unresolved);
+                            continue;
+                        }
                         Record("SelI", Math.Sqrt((s.TiltX ?? double.NaN) * (s.TiltX ?? double.NaN) + (s.TiltY ?? double.NaN) * (s.TiltY ?? double.NaN)), input.Tilt);
                     }
                     foreach (var pair in input.Pairs)
                     {
                         target = pair.A;
-                        Record("SelDiff", Math.Abs(settlements[target] - settlements[pair.B]) / (1000 * Distance(pair)), pair.Limit, other: pair.B);
+                        double distance = Distance(pair);
+                        if (verificationGroup != null) Record("DefDistance", distance, other: pair.B);
+                        Record("SelDiff", Math.Abs(settlements[target] - settlements[pair.B]) / (1000 * distance), pair.Limit, other: pair.B);
                     }
                 }
                 if (steps.Length == 2)

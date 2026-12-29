@@ -983,6 +983,92 @@ public class GroundPasternakTests
         Assert.Equal("SelCase",Assert.Throws<GroundInputException>(Model).Message);
     }
 
+    static (GroundSiteBundle, DeformationInput) DeformationExample()
+    {
+        var a = Square(); var b = Square();
+        a.D1 = b.D1 = 2; b.Id = 2; b.X = 6;
+        var site = MakeBundle([a,b], new()
+        {
+            [1] = [new() { FoundationId=1, Id=1, N=600 }, new() { FoundationId=1, Id=2, N=500, My=35 }],
+            [2] = [new() { FoundationId=2, Id=3, N=600 }, new() { FoundationId=2, Id=4, N=250 }]
+        });
+        return (site, new(new(new(), 200, .1, 0, [], [], []),
+            [new(1,1,"A",false), new(1,2,"B",false), new(2,3,"A",false), new(2,4,"B",false)],
+            [new(1,2,.01,"D")], "S", "I", "AB"));
+    }
+
+    [Fact]
+    public void Deformation_GoverningCasesAndSnapshot()
+    {
+        var (site, input) = DeformationExample();
+        var report = GroundDeformation.Run(site, input);
+        Assert.Equal(LayoutStatus.Passed, report.Status);
+        Assert.Equal(5, report.Governing.Length);
+        Assert.All(report.Governing.Where(x => x.Key == "SelS"), x => Assert.Equal("A", x.Situation));
+        Assert.Equal("B", report.Governing.Single(x => x.Key == "SelI" && x.Id == 1).Situation);
+        var pair = report.Governing.Single(x => x.Key == "SelDiff");
+        Assert.Equal("B", pair.Situation);
+        Assert.Equal("D", report.Source(pair));
+        var s = report.Lines.Where(x => x.Key == "SelS" && x.Situation == "B").ToArray();
+        Assert.Equal(Math.Abs(s[0].Value!.Value - s[1].Value!.Value)/6000, pair.Value!.Value, 12);
+        Assert.Equal(0, report.Lines.Single(x => x.Key == "SelDiff" && x.Situation == "A").Value!.Value, 10);
+        var saved = JsonSerializer.Deserialize<DeformationReport>(JsonSerializer.Serialize(report))!;
+        Assert.True(saved.Current(site));
+        Assert.Equal(report.Governing, saved.Governing);
+        site.LoadsByFoundation[2][1].N++;
+        Assert.False(saved.Current(site));
+    }
+
+    [Fact]
+    public void Deformation_ExternalPairUsesActualDistanceAndNeighbourLoad()
+    {
+        var (site, input) = DeformationExample();
+        var report = GroundDeformation.Run(site, input with { Members = [1] });
+        Assert.Equal(0, report.MissingPairs);
+        Assert.Equal(3, report.Governing.Length);
+        Assert.DoesNotContain(report.Governing, l => l.Id == 2);
+        Assert.All(report.Lines.Where(l => l.Key == "DefDistance"), l => Assert.Equal(6d, l.Value));
+        Assert.Contains(report.Lines, l => l.Key == "DefOutside" && l.Id == 2);
+        Assert.Equal(GroundDeformation.Run(site, input).Governing.Single(l => l.Key == "SelDiff"),
+            report.Governing.Single(l => l.Key == "SelDiff"));
+        Assert.Throws<GroundInputException>(() => GroundDeformation.Run(site, input with { Members = [] }));
+    }
+
+    [Fact]
+    public void Deformation_ExclusionNeverKeepsPairOrPass()
+    {
+        var (site, input) = DeformationExample();
+        var failed = GroundDeformation.Run(site, input with { Pairs = [new(1,2,1e-9,"D")] });
+        Assert.Equal(LayoutStatus.Failed, failed.Status);
+        var excluded = GroundDeformation.Run(site, input with { Pairs = [new(1,2,null,"X")] });
+        Assert.Equal(LayoutStatus.Unresolved, excluded.Status);
+        Assert.Contains(excluded.Lines, l => l.Key == "DefExcluded");
+        Assert.DoesNotContain(excluded.Lines, l => l.Key == "SelDiff");
+        var missing = GroundDeformation.Run(site, input with { Pairs = [] });
+        Assert.Equal(1, missing.MissingPairs);
+        Assert.Contains(missing.Lines, l => l.Key == "DefNoPair");
+        Assert.Throws<GroundInputException>(() => GroundDeformation.Run(site, input with { TiltSource = " " }));
+        Assert.Throws<GroundInputException>(() => GroundDeformation.Run(site, input with { Pairs = [new(1,2,.1,"")] }));
+        Assert.Throws<GroundInputException>(() => GroundDeformation.Run(site, input with { Pairs = [..input.Pairs,new(2,1,null,"X")] }));
+    }
+
+    [Fact]
+    public void Deformation_IncompleteSituationNeverUsesFallback()
+    {
+        var (site, input) = DeformationExample();
+        input.Loads[3] = new(2,4,"",false);
+        var report = GroundDeformation.Run(site, input);
+        Assert.Equal(1, report.SkippedLoads);
+        Assert.Equal(LayoutStatus.Unresolved, report.Status);
+        Assert.Contains(report.Lines, l => l.Key == "DefMissing" && l.Situation == "B" && l.Id == 2);
+        Assert.All(report.Governing, l => Assert.Equal("A", l.Situation));
+        input.Loads[3] = new(2,4," a ",false);
+        var duplicate = GroundDeformation.Run(site, input);
+        Assert.Contains(duplicate.Lines, l => l.Key == "DefDuplicate");
+        Assert.Empty(duplicate.Governing);
+        Assert.Throws<OperationCanceledException>(() => GroundDeformation.Run(site, input, new(true)));
+    }
+
     [Fact]
     public void Selection_OutsidePairUsesSameCase()
     {
