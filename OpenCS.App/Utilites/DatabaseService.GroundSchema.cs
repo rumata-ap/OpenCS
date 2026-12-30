@@ -2,6 +2,21 @@ namespace OpenCS.Utilites
 {
     public partial class DatabaseService
     {
+        void MigrateV119()
+        {
+            MigExec("""
+                CREATE TABLE IF NOT EXISTS ground_bearing (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    site_id INTEGER NOT NULL REFERENCES ground_sites(id) ON DELETE CASCADE,
+                    structure_id INTEGER NOT NULL,
+                    study_id TEXT NOT NULL,
+                    is_run INTEGER NOT NULL,
+                    payload TEXT NOT NULL
+                )
+                """);
+            MigExec("CREATE INDEX IF NOT EXISTS bearing_scope ON ground_bearing(site_id,structure_id,id)");
+        }
+
         void MigrateV118()
         {
             if (!ColumnExists("ground_sites", "deformation_check"))

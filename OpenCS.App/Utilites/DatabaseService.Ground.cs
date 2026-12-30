@@ -231,6 +231,7 @@ namespace OpenCS.Utilites
                 """, siteId, tx);
             ExecNonQuery("DELETE FROM ground_bores WHERE site_id = $id", siteId, tx);
             ExecNonQuery("DELETE FROM ground_iges WHERE site_id = $id", siteId, tx);
+            ExecNonQuery("DELETE FROM ground_bearing WHERE site_id = $id", siteId, tx);
             ExecNonQuery("DELETE FROM ground_sites WHERE id = $id", siteId, tx);
             tx.Commit();
 
@@ -627,6 +628,36 @@ namespace OpenCS.Utilites
             cmd.Parameters.AddWithValue("$foundation", (object?)foundation ?? DBNull.Value);
             cmd.Parameters.AddWithValue("$structure", (object?)structure ?? DBNull.Value);
             return Convert.ToBoolean(cmd.ExecuteScalar());
+        }
+
+        public void SaveBearing(int site, int structure, Guid study, bool run, string payload)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = """
+                INSERT INTO ground_bearing(site_id,structure_id,study_id,is_run,payload)
+                VALUES($site,$structure,$study,$run,$payload)
+                """;
+            cmd.Parameters.AddWithValue("$site", site);
+            cmd.Parameters.AddWithValue("$structure", structure);
+            cmd.Parameters.AddWithValue("$study", study.ToString());
+            cmd.Parameters.AddWithValue("$run", run);
+            cmd.Parameters.AddWithValue("$payload", payload);
+            cmd.ExecuteNonQuery();
+        }
+
+        public List<string> BearingHistory(int site, int structure)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = """
+                SELECT payload FROM ground_bearing
+                WHERE site_id=$site AND structure_id=$structure ORDER BY id DESC
+                """;
+            cmd.Parameters.AddWithValue("$site", site);
+            cmd.Parameters.AddWithValue("$structure", structure);
+            using var reader = cmd.ExecuteReader();
+            var history = new List<string>();
+            while (reader.Read()) history.Add(reader.GetString(0));
+            return history;
         }
 
         public string? GetDeformationCheck(int siteId)

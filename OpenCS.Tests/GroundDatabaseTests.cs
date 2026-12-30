@@ -1,4 +1,6 @@
 using System.IO;
+using System.Text.Json;
+using OpenCS.Services.Ground;
 using OpenCS.ViewModels.Ground;
 using CSground.Domain;
 using Microsoft.Data.Sqlite;
@@ -7,7 +9,7 @@ using Xunit;
 
 namespace OpenCS.Tests;
 
-/// <summary>Проверка миграции v109 → v110, CRUD всех 12 таблиц ground_* и явного каскадного удаления.</summary>
+/// <summary>Проверка миграции v109 → v110, CRUD всех 13 таблиц ground_* и явного каскадного удаления.</summary>
 public sealed class GroundDatabaseTests : IDisposable
 {
     readonly string _dir = Path.Combine(Path.GetTempPath(), $"opencs_ground_db_{Guid.NewGuid():N}");
@@ -25,7 +27,8 @@ public sealed class GroundDatabaseTests : IDisposable
         "ground_foundations",
         "ground_foundation_loads",
         "ground_piles",
-        "ground_calc_results"
+        "ground_calc_results",
+        "ground_bearing"
     ];
 
     public GroundDatabaseTests() => Directory.CreateDirectory(_dir);
@@ -58,18 +61,69 @@ public sealed class GroundDatabaseTests : IDisposable
     }
 
     [Fact]
-    public void NewDatabase_HasSchemaVersion118AndAll12GroundTables()
+    public void NewDatabase_HasSchemaVersion119AndAll13GroundTables()
     {
         var dbPath = PathOf("fresh.ocs");
         using (var db = new DatabaseService(dbPath))
         {
-            Assert.Equal(118, DatabaseService.SchemaVersion);
+            Assert.Equal(119, DatabaseService.SchemaVersion);
             db.LoadAll();
             Assert.Empty(db.GroundSites);
         }
 
         foreach (var t in GroundTables)
             Assert.True(TableExists(dbPath, t), $"Отсутствует таблица {t}");
+    }
+
+    [Fact]
+    public void Bearing_HistoryIndependentOfDraftAndSecondGroup()
+    {
+        string path=PathOf("bearing.ocs");
+        int id;
+        var variant=Guid.NewGuid();
+        var study=new BearingStudy { Structure=4, Members=[7], Stages=[new() { Stage="A",Variant=variant }] };
+        using (var db=new DatabaseService(path))
+        {
+            id=db.InsertGroundSite(new GroundSite { Num=1 });
+            db.SaveGeologyVariants(id,[new(variant,"V",[])]);
+            db.SaveDeformationCheck(id,"II");
+            var site=GroundSiteBundle.Load(db,id)!;
+            var run=GroundBearing.Capture(site,study,true);
+            db.SaveBearing(id,4,study.Id,true,JsonSerializer.Serialize(run));
+            study.Category=3;
+            Assert.False(run.Current(site,study));
+            db.SaveBearing(id,4,study.Id,false,JsonSerializer.Serialize(GroundBearing.Capture(site,study,false)));
+        }
+        using (var db=new DatabaseService(path))
+        {
+            var history=db.BearingHistory(id,4).Select(x=>JsonSerializer.Deserialize<BearingRevision>(x)!).ToArray();
+            Assert.Equal(2,history.Length);
+            Assert.Null(history[0].Lines);
+            Assert.Equal(3,history[0].Restore().Category);
+            var prior=history[1];
+            Assert.Null(prior.Restore().Category);
+            var site=GroundSiteBundle.Load(db,id)!;
+            Assert.True(prior.Current(site,prior.Restore()));
+            Assert.Equal("II",db.GetDeformationCheck(id));
+            Assert.Empty(db.BearingHistory(id,5));
+            site.Variants.Clear();
+            Assert.False(prior.Current(site,prior.Restore()));
+            Assert.Contains("Variant",Assert.Single(GroundBearing.Capture(site,study,true).Lines!).Gaps);
+            db.DeleteGroundSite(id);
+            Assert.Empty(db.BearingHistory(id,4));
+        }
+    }
+
+    [Fact]
+    public void Bearing_TabularInputRequiresKnownUnitsAndPreservesBlanks()
+    {
+        const string header="N\tID\tQy\tQx\tMx\tMy\tMz\n";
+        var row=Assert.Single(GroundBearing.Parse(header+"200\t7\t0\t99,98\t\t0\t0","A","B"));
+        Assert.Null(row.Mx);
+        Assert.Equal(99.98,row.Qx);
+        Assert.Equal(Answer.Unknown,row.Complete);
+        Assert.Throws<FormatException>(()=>GroundBearing.Parse(header.Replace("Qx","Qx kg")+"1","A","B"));
+        Assert.Throws<FormatException>(()=>GroundBearing.Parse(header+"NaN\t7\t0\t0\t0\t0\t0","A","B"));
     }
 
     [Fact]
@@ -191,7 +245,7 @@ public sealed class GroundDatabaseTests : IDisposable
     }
 
     [Fact]
-    public void MigrateFromV109_CreatesAll12GroundTablesPreservingExistingData()
+    public void MigrateFromV109_CreatesAll13GroundTablesPreservingExistingData()
     {
         var dbPath = PathOf("v109.ocs");
         using (var db = new DatabaseService(dbPath))
