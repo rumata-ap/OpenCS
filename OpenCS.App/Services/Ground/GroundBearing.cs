@@ -20,9 +20,9 @@ public sealed record BearingRevision(int Format, int Method, DateTimeOffset Save
 /// <summary>Снимок именно исходных данных. Задания и результаты второй группы в него не входят.</summary>
 public static class GroundBearing
 {
-    public const int Format = 1, Method = 1;
+    public const int Format = 1, Method = 2;
 
-    internal static string Snapshot(GroundSiteBundle site, BearingStudy study)
+    public static string Snapshot(GroundSiteBundle site, BearingStudy study)
     {
         var variants = study.Stages.Select(s=>s.Variant).ToHashSet();
         return JsonSerializer.Serialize(new
@@ -35,18 +35,73 @@ public static class GroundBearing
 
     public static BearingRevision Capture(GroundSiteBundle site, BearingStudy study, bool run)
     {
-        var ids = site.AllFoundations.Where(f=>f.StructureId==study.Structure).Select(f=>f.Id).ToHashSet();
+        var feet = site.AllFoundations.Where(f=>f.StructureId==study.Structure).ToDictionary(f=>f.Id);
+        BearingFoot? Geometry(BearingStage stage,int id)
+        {
+            if (!feet.TryGetValue(id,out var f)) return null;
+            try
+            {
+                GroundSelection.Original(f);
+                if (stage.Variant is Guid key)
+                {
+                    var variant=site.Variants.FirstOrDefault(x=>x.Id==key && !x.Draft);
+                    if (variant==null || GroundCalculationService.PreparationDepths(variant).ContainsKey(id)) return null;
+                }
+                return new(f.B!.Value,f.L!.Value,f.AlfaDeg??0);
+            }
+            catch (GroundInputException) { return null; }
+        }
         var invalid = study.Stages.Where(s=>s.Variant is Guid id && !site.Variants.Any(v=>v.Id==id && !v.Draft))
             .Select(s=>s.Stage).ToHashSet();
         BearingLine Validate(BearingLine line)
         {
             List<string> gaps = [..line.Gaps];
-            if (!ids.Contains(line.Member)) gaps.Add("Members");
+            if (!feet.ContainsKey(line.Member)) gaps.Add("Members");
             if (invalid.Contains(line.Stage)) gaps.Add("Variant");
             return line with { Gaps=gaps.Distinct().ToArray() };
         }
         return new(Format, Method, DateTimeOffset.Now, JsonSerializer.Serialize(study), Snapshot(site,study),
-            run ? BearingReview.Check(study).Select(Validate).ToArray() : null);
+            run ? BearingReview.Check(study,Geometry).Select(Validate).ToArray() : null);
+    }
+
+    /// <summary>Вставка в подготовленные строки. Сначала проверяем всю пачку, чтобы не потерять ручной ввод.</summary>
+    public static void Merge(BearingStudy study, List<BearingLoad> incoming)
+    {
+        var ids=study.Members.ToHashSet();
+        var existing=study.Loads.ToLookup(x=>(x.Stage,x.Member,x.Case));
+        var seen=new HashSet<(string,int,string)>();
+        foreach (var row in incoming)
+        {
+            var key=(row.Stage,row.Member,row.Case);
+            var prior=existing[key].ToArray();
+            if (!ids.Contains(row.Member) || !seen.Add(key) || prior.Length>1 ||
+                prior.Any(l=>new[]{l.N,l.Qx,l.Qy,l.Mx,l.My,l.Mz}.Any(v=>v.HasValue) ||
+                    l.Phi!=null && row.Phi!=null || l.WaterPressure!=null && row.WaterPressure!=null ||
+                    l.ActiveForce!=null && row.ActiveForce!=null || l.ActiveHeight!=null && row.ActiveHeight!=null ||
+                    l.PassiveForce!=null && row.PassiveForce!=null || l.PassiveHeight!=null && row.PassiveHeight!=null ||
+                    l.Direction!=Motion.Unknown && row.Direction!=Motion.Unknown ||
+                    l.Source.Length>0 && row.Source.Length>0 || l.SideSource.Length>0 && row.SideSource.Length>0))
+                throw new InvalidOperationException(row.Member.ToString(CultureInfo.InvariantCulture));
+        }
+        foreach (var row in incoming)
+        {
+            var old=existing[(row.Stage,row.Member,row.Case)].SingleOrDefault();
+            if (old==null) study.Loads.Add(row);
+            else
+            {
+                (old.N,old.Qx,old.Qy,old.Mx,old.My,old.Mz)=(row.N,row.Qx,row.Qy,row.Mx,row.My,row.Mz);
+                old.Phi??=row.Phi;
+                old.WaterPressure??=row.WaterPressure;
+                old.ActiveForce??=row.ActiveForce;
+                old.ActiveHeight??=row.ActiveHeight;
+                old.PassiveForce??=row.PassiveForce;
+                old.PassiveHeight??=row.PassiveHeight;
+                if (old.Direction==Motion.Unknown) old.Direction=row.Direction;
+                if (old.Source.Length==0) old.Source=row.Source;
+                if (old.SideSource.Length==0) old.SideSource=row.SideSource;
+                old.Complete=Answer.Unknown;
+            }
+        }
     }
 
     /// <summary>TSV из таблицы. Заголовки задают порядок, единицы и состав фиксированы.</summary>
@@ -55,25 +110,35 @@ public static class GroundBearing
         var lines=text.Replace("\r","").TrimEnd('\n').Split('\n');
         var columns=lines[0].Split('\t').Select(x=>x.Trim()).ToArray();
         string[] required=["ID","N","Qx","Qy","Mx","My","Mz"];
-        if (lines.Length<2 || columns.Length!=required.Length || required.Except(columns,StringComparer.OrdinalIgnoreCase).Any())
+        string[] optional=["Phi","u","A","hA","P","hP","Direction","Source","SideSource"];
+        var comparer=StringComparer.OrdinalIgnoreCase;
+        if (lines.Length<2 || columns.Distinct(comparer).Count()!=columns.Length ||
+            required.Except(columns,comparer).Any() || columns.Except(required.Concat(optional),comparer).Any())
             throw new FormatException("1");
-        var map=required.Select(k=>Array.FindIndex(columns,x=>string.Equals(x,k,StringComparison.OrdinalIgnoreCase))).ToArray();
+        var map=required.Concat(optional).Select(k=>Array.FindIndex(columns,x=>string.Equals(x,k,StringComparison.OrdinalIgnoreCase))).ToArray();
         var result=new List<BearingLoad>();
         for (int i=1;i<lines.Length;i++)
         {
             var fields=lines[i].Split('\t');
             FormatException Invalid() => new((i+1).ToString(CultureInfo.InvariantCulture));
             if (fields.Length!=columns.Length || !int.TryParse(fields[map[0]],out var id)) throw Invalid();
+            string Field(int n) => map[n]<0 ? "" : fields[map[n]].Trim();
             double? Number(int index)
             {
-                string raw=fields[map[index]].Trim();
+                string raw=Field(index);
                 if (raw=="") return null;
                 if (!double.TryParse(raw.Replace(',','.'),NumberStyles.Float,CultureInfo.InvariantCulture,out double value)
                     || !double.IsFinite(value)) throw Invalid();
                 return value;
             }
             result.Add(new() { Stage=stage, Case=combination, Member=id, N=Number(1), Qx=Number(2),
-                Qy=Number(3), Mx=Number(4), My=Number(5), Mz=Number(6) });
+                Qy=Number(3), Mx=Number(4), My=Number(5), Mz=Number(6), Phi=Number(7), WaterPressure=Number(8),
+                ActiveForce=Number(9), ActiveHeight=Number(10), PassiveForce=Number(11), PassiveHeight=Number(12),
+                Direction=Field(13).ToUpperInvariant() switch
+                {
+                    ""=>Motion.Unknown, "+X"=>Motion.PlusX, "-X"=>Motion.MinusX, "+Y"=>Motion.PlusY,
+                    "-Y"=>Motion.MinusY, _=>throw Invalid()
+                }, Source=Field(14), SideSource=Field(15) });
         }
         return result;
     }

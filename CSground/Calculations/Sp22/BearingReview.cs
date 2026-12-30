@@ -4,15 +4,30 @@ namespace CSground.Calculations.Sp22;
 
 public enum Need { Open, Required, Clear, Exception }
 public sealed record BearingLine(string Stage, int Member, string Case, Need Deformation, Need Bearing,
-    Need Sliding, double? H, double? Ratio, double? Limit, string[] Reasons, string[] Triggers, string[] Gaps);
+    Need Sliding, double? H, double? Ratio, double? Limit, string[] Reasons, string[] Triggers, string[] Gaps, SlidingCheck? Check=null);
 
-/// <summary>Маршрутизация по СП 22. Не вычисляет сопротивление и не подтверждает устойчивость.</summary>
+/// <summary>Маршрутизация по СП 22. Локальный сдвиг не подтверждает общую устойчивость.</summary>
 public static class BearingReview
 {
     static bool Blank(string? value) => string.IsNullOrWhiteSpace(value);
     static bool Angle(double? value) => value is >= 0 and < 90;
 
-    public static IEnumerable<BearingLine> Check(BearingStudy study)
+    static bool Complete(BearingLoad row) => row.Complete==Answer.Yes && !Blank(row.Source) &&
+        new[]{row.N,row.Qx,row.Qy,row.Mx,row.My,row.Mz}.All(v=>v is double n && double.IsFinite(n));
+
+    static bool Defined(BearingCase c) => c.Combination!=Combination.Unknown && c.Frame!=LoadFrame.Unknown && !Blank(c.Source) &&
+        !Blank(c.Axes) && !Blank(c.Point) && !Blank(c.Duration) && !Blank(c.Factors) && !Blank(c.Composition);
+
+    static bool ConstructionLoad(BearingCase c,BearingLoad row) =>
+        Complete(row) && row.Horizontal!=Answer.Unknown && c.Passive==Inclusion.Absent &&
+        new[]{c.FootWeight,c.SoilWeight,c.Links}.All(m=>m is Inclusion.Absent or Inclusion.Included) &&
+        c.Active!=Inclusion.Unknown && c.Uplift!=Inclusion.Unknown &&
+        (c.Uplift==Inclusion.Separate ? row.WaterPressure>=0 : row.WaterPressure==null) &&
+        (c.Active==Inclusion.Separate ? row.ActiveForce>=0 && row.ActiveHeight>=0 &&
+            row.Direction!=Motion.Unknown && !Blank(row.SideSource) : row.ActiveForce==null && row.ActiveHeight==null);
+
+    public static IEnumerable<BearingLine> Check(BearingStudy study,
+        Func<BearingStage,int,BearingFoot?>? geometry=null)
     {
         var stages = study.Stages.ToLookup(x => x.Stage);
         var cases = study.Cases.ToLookup(x => x.Stage);
@@ -39,7 +54,7 @@ public static class BearingReview
         {
             var reasons = new List<string>();
             var gaps = new List<string>(global);
-            bool open = !category || Blank(s.Source) || Blank(s.Stage) || stages[s.Stage].Count()!=1;
+            bool open = members.Count==0 || s.Kind==StageKind.Unknown || !category || Blank(s.Source) || Blank(s.Stage) || stages[s.Stage].Count()!=1;
             if (Blank(s.Source) || Blank(s.Stage) || stages[s.Stage].Count()!=1 || s.Kind==StageKind.Unknown)
                 gaps.Add("Stage");
             if (s.Natural != (s.Variant.HasValue ? Answer.No : Answer.Yes)) gaps.Add("Variant");
@@ -50,7 +65,9 @@ public static class BearingReview
             Answer Get(Func<BearingAnswers,Answer> read)
             {
                 var values = overrides.Select(read).Where(x=>x!=Answer.Unknown).Distinct().ToArray();
-                return values.Contains(Answer.Yes) ? Answer.Yes : values.FirstOrDefault(read(s));
+                if (values.Contains(Answer.Yes)) return Answer.Yes;
+                if (overrides.Length!=1 || Blank(overrides[0].Source)) return read(s);
+                return values.FirstOrDefault(read(s));
             }
             void Rule(Answer answer, string code, string field, bool evidence=false)
             {
@@ -77,21 +94,31 @@ public static class BearingReview
                 if (!organic && t.Kind!=SoilFamily.Clay) continue;
                 if (t.Saturated==Answer.Unknown || t.Slow==Answer.Unknown || t.Sr==null || t.Cv==null)
                     gaps.Add("Consolidation");
-                if (t.Saturated==Answer.Yes && t.Slow==Answer.Yes && t.Sr>=.85 && t.Cv<=1e7)
+                if (t.Saturated==Answer.No && t.Sr>=.85 || t.Saturated==Answer.Yes && t.Sr<.85)
+                    { gaps.Add("Conflict"); open=true; }
+                if (t.Saturated==Answer.Yes && t.Slow==Answer.Yes && t.Sr is >=.85 and <=1 && t.Cv is >=0 and <=1e7)
                 {
                     slow=true;
                     reasons.Add("5.7.5");
                     if (t.U==null || t.Cu==null) gaps.Add("Pore");
                 }
             }
+            bool rockContact=s.Material is BearingMaterial.SoundRock or BearingMaterial.WeatheredRock or
+                BearingMaterial.HighlyWeatheredRock;
+            if (s.Material!=BearingMaterial.Unknown && ((rock || Get(x=>x.Rock)==Answer.Yes) && !rockContact ||
+                s.Material==BearingMaterial.StableClay && Get(x=>x.Unstable)==Answer.Yes ||
+                rockContact && Get(x=>x.Rock)==Answer.No))
+                gaps.Add("MaterialConflict");
             Rule(Get(x=>x.SlowLayer),"5.1.9г","SlowLayer",slow);
-            Rule(Get(x=>x.Rock),"5.1.9д","Rock",rock);
+            Rule(Get(x=>x.Rock),"5.1.9д","Rock",rock || rockContact);
             if (study.Category==3) reasons.Add("5.1.9е");
             Rule(Get(x=>x.Reconstruction),"5.1.9ж","Reconstruction");
             Rule(s.BeforeFill,"5.1.9","BeforeFill",s.Kind==StageKind.OpenPit);
-            if (s.BeforeFill==Answer.Yes && !study.Stages.Any(x=>x.Kind==StageKind.OpenPit &&
+            if ((s.BeforeFill==Answer.Yes || s.Kind==StageKind.OpenPit) && !study.Stages.Any(x=>x.Kind==StageKind.OpenPit &&
+                (s.Kind!=StageKind.OpenPit || s==x) && !Blank(x.Stage) && !Blank(x.Source) && stages[x.Stage].Count()==1 &&
                 cases[x.Stage].Any(c=>c.Combination==Combination.Basic && !Blank(c.Case) &&
-                    loads[(x.Stage,id,c.Case)].Any(l=>l.N.HasValue && l.Qx.HasValue && l.Qy.HasValue))))
+                    Defined(c) && cases[x.Stage].Count(y=>y.Case==c.Case)==1 &&
+                    loads[(x.Stage,id,c.Case)].Count()==1 && loads[(x.Stage,id,c.Case)].All(l=>ConstructionLoad(c,l)))))
                 gaps.Add("Construction");
             if (!Blank(s.OtherRule) || overrides.Any(o=>!Blank(o.OtherRule))) reasons.Add("OtherRule");
             var registry=cases[s.Stage].ToLookup(x=>x.Case);
@@ -114,30 +141,37 @@ public static class BearingReview
                 if (rows.Length==0) errors.Add("Missing");
                 foreach (var c in entries)
                 {
-                    if (c.Combination==Combination.Unknown || Blank(c.Source) || Blank(c.Axes) || Blank(c.Point) ||
-                        Blank(c.Duration) || Blank(c.Factors) || Blank(c.Composition)) errors.Add("CaseData");
+                    if (!Defined(c)) errors.Add("CaseData");
                     var modes=new[]{c.FootWeight,c.SoilWeight,c.Uplift,c.Active,c.Passive,c.Links};
                     if (modes.Contains(Inclusion.Unknown)) errors.Add("Composition");
-                    if (modes.Contains(Inclusion.Separate) || c.Passive==Inclusion.Included) errors.Add("Separate");
+                    if (new[]{c.FootWeight,c.SoilWeight,c.Links}.Contains(Inclusion.Separate) ||
+                        c.Passive==Inclusion.Included) errors.Add("Separate");
                     if (s.Kind==StageKind.OpenPit && c.Passive!=Inclusion.Absent) errors.Add("Passive");
                 }
                 foreach (var row in rows.DefaultIfEmpty(new BearingLoad()))
                 {
                     var issues=new List<string>(errors);
                     var triggers=new List<string>();
-                    if (Blank(row.Source) || row.Complete!=Answer.Yes ||
-                        new[]{row.N,row.Qx,row.Qy,row.Mx,row.My,row.Mz}.Any(v=>v==null || !double.IsFinite(v.Value)))
+                    if (!Complete(row))
                         issues.Add("LoadData");
-                    if (row.Mz is not null and not 0) issues.Add("Mz");
+
                     double? h=row.Qx is double x && row.Qy is double y ? double.Hypot(x,y) : null;
-                    bool horizontal=h>0 || row.Horizontal==Answer.Yes;
+                    double? v=row.N;
+                    SlidingCheck? check=null;
+                    if (entries.Length==1)
+                        check=Sliding.Evaluate(study,s,entries[0],row,geometry?.Invoke(s,id),Get(a=>a.Unstable),issues,out h,out v);
+                    if (h is double total && !double.IsFinite(total)) { h=null; issues.Add("LoadData"); }
+                    if (v is double normal && !double.IsFinite(normal)) { v=null; issues.Add("LoadData"); }
+                    bool horizontal=row.ActiveForce>0 || h>0 || row.Qx is not null and not 0 || row.Qy is not null and not 0 || row.Horizontal==Answer.Yes;
                     if (row.Horizontal==Answer.Unknown) issues.Add("Horizontal");
-                    if (h>0 && row.Horizontal==Answer.No) issues.Add("Conflict");
-                    if (row.N<=0) issues.Add("Compression");
-                    bool ready=row.Complete==Answer.Yes && !Blank(row.Source) && !errors.Contains("Separate");
-                    double? ratio=ready && row.N>0 ? h/row.N : null;
+                    if (horizontal && row.Horizontal==Answer.No) issues.Add("Conflict");
+                    if (v<=0) issues.Add("Compression");
+                    bool ready=row.Complete==Answer.Yes && !Blank(row.Source) && stages[s.Stage].Count()==1 &&
+                        !errors.Any(e=>e is "Separate" or "Composition" or "Undeclared" or "CaseData" or "Duplicate");
+                    double? ratio=ready && v>0 ? h/v : null;
+                    if (ratio is double k && !double.IsFinite(k)) { issues.Add("LoadData"); ratio=null; }
                     double? limit=Angle(row.Phi) ? Math.Sin(row.Phi!.Value*Math.PI/180) : null;
-                    bool resolved=ready && h==0 && row.Horizontal==Answer.No;
+                    bool resolved=ready && v>0 && h==0 && row.Horizontal==Answer.No;
                     if (horizontal)
                     {
                         if (h==0) issues.Add("Balance");
@@ -150,17 +184,17 @@ public static class BearingReview
                         if (entries.Any(c=>c.Combination==Combination.Earthquake)) triggers.Add("6.13");
                         if (Get(a=>a.Weak)==Answer.Unknown) issues.Add("Weak");
                         if (Get(a=>a.Unstable)==Answer.Unknown) issues.Add("Unstable");
-                        resolved=h>0 && strict && Get(a=>a.Weak)==Answer.No && Get(a=>a.Unstable)==Answer.No
+                        resolved=row.Horizontal==Answer.Yes && h>0 && strict && Get(a=>a.Weak)==Answer.No && Get(a=>a.Unstable)==Answer.No
                             && !Blank(s.Source) && !issues.Contains("Override") &&
                             (s.Seismic==Answer.No || entries is [{ Combination: Combination.Basic }]);
                         if (s.Mu==null) issues.Add("Mu");
                     }
-                    if (issues.Any(x=>x is "Undeclared" or "Duplicate" or "CaseData" or "Composition" or "Balance"))
+                    if (stages[s.Stage].Count()!=1 || issues.Any(x=>x is "Undeclared" or "Duplicate" or "CaseData" or "Composition" or "Balance"))
                         resolved=false;
                     yield return new(s.Stage,id,name,exception ? Need.Exception : Need.Required,
                         reasons.Count>0 ? Need.Required : open ? Need.Open : Need.Clear,
                         triggers.Count>0 ? Need.Required : resolved ? Need.Clear : Need.Open,
-                        h,ratio,limit,reasons.Distinct().ToArray(),triggers.ToArray(),issues.Distinct().ToArray());
+                        h,ratio,limit,reasons.Distinct().ToArray(),triggers.ToArray(),issues.Distinct().ToArray(),check);
                 }
             }
         }

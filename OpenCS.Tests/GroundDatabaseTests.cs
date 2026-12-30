@@ -115,10 +115,33 @@ public sealed class GroundDatabaseTests : IDisposable
     }
 
     [Fact]
+    public void Bearing_BulkPasteIsAtomicAndReusesPlaceholders()
+    {
+        var s=new BearingStudy { Members=[1,2],Loads=[new(){Member=1,Phi=31,Complete=Answer.Yes}] };
+        var first=new BearingLoad { Member=1,N=12 };
+        Assert.Throws<InvalidOperationException>(()=>GroundBearing.Merge(s,[first,first]));
+        Assert.Throws<InvalidOperationException>(()=>GroundBearing.Merge(s,[first,new(){Member=3}]));
+        Assert.Null(s.Loads[0].N);
+        GroundBearing.Merge(s,[first,new(){Member=2,N=17}]);
+        Assert.Equal(2,s.Loads.Count);
+        Assert.Equal(31,s.Loads[0].Phi);
+        Assert.Equal(Answer.Unknown,s.Loads[0].Complete);
+        Assert.Throws<InvalidOperationException>(()=>GroundBearing.Merge(s,[first]));
+    }
+
+    [Fact]
     public void Bearing_TabularInputRequiresKnownUnitsAndPreservesBlanks()
     {
         const string header="N\tID\tQy\tQx\tMx\tMy\tMz\n";
         var row=Assert.Single(GroundBearing.Parse(header+"200\t7\t0\t99,98\t\t0\t0","A","B"));
+        var extended=header.TrimEnd() + "\tA\thA\tP\thP\tu\tDirection\tPhi\tSideSource\n" +
+            "300\t7\t0\t110\t0\t0\t0\t10\t0.4\t30\t0,4\t10\t+X\t30\tAP";
+        var side=Assert.Single(GroundBearing.Parse(extended,"A","B"));
+        Assert.Equal(Motion.PlusX,side.Direction);
+        Assert.Equal(30,side.PassiveForce);
+        Assert.Equal(.4,side.ActiveHeight);
+        Assert.Equal("AP",side.SideSource);
+        Assert.Throws<FormatException>(()=>GroundBearing.Parse(extended.Replace("+X","XYZ"),"A","B"));
         Assert.Null(row.Mx);
         Assert.Equal(99.98,row.Qx);
         Assert.Equal(Answer.Unknown,row.Complete);

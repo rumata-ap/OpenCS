@@ -1,5 +1,8 @@
 namespace CSground.Domain;
 
+public enum BearingMaterial { Unknown, Sand, SiltySand, StableClay, SoundRock, WeatheredRock, HighlyWeatheredRock }
+public enum Motion { Unknown, PlusX, MinusX, PlusY, MinusY }
+public enum LoadFrame { Unknown, LocalActions, GlobalActions, LocalReactions, GlobalReactions }
 public enum Answer { Unknown, Yes, No }
 public enum SoilFamily { Unknown, Clay, Organic, OrganoMineral, Rock, Other }
 public enum Combination { Unknown, Basic, Special, Earthquake }
@@ -61,6 +64,7 @@ public sealed class BearingStage : BearingAnswers
     public string Water { get; set; } = "";
     public string Interaction { get; set; } = "";
     public string Contact { get; set; } = "";
+    public BearingMaterial Material { get; set; }
     public double? Mu { get; set; }
 }
 
@@ -74,6 +78,11 @@ public class BearingCase
     public string Source { get; set; } = "";
     public string Axes { get; set; } = "";
     public string Point { get; set; } = "";
+    public LoadFrame Frame { get; set; }
+    public double? OffsetX { get; set; }
+    public double? OffsetY { get; set; }
+    public double? Height { get; set; }
+    public Answer StaticScheme { get; set; }
     public Inclusion FootWeight { get; set; }
     public Inclusion SoilWeight { get; set; }
     public Inclusion Uplift { get; set; }
@@ -83,7 +92,7 @@ public class BearingCase
     public string Composition { get; set; } = "";
 }
 
-/// <summary>Согласованные действия в кН и кН·м. Complete подтверждает итог на подошве без отпора.</summary>
+/// <summary>Согласованные действия в кН и кН·м. Complete подтверждает состав и точку приложения без отпора.</summary>
 public sealed class BearingLoad
 {
     public string Stage { get; set; } = "";
@@ -95,10 +104,17 @@ public sealed class BearingLoad
     public double? Mx { get; set; }
     public double? My { get; set; }
     public double? Mz { get; set; }
+    public Motion Direction { get; set; }
+    public double? ActiveForce { get; set; }
+    public double? ActiveHeight { get; set; }
+    public double? PassiveForce { get; set; }
+    public double? PassiveHeight { get; set; }
+    public string SideSource { get; set; } = "";
+    public double? WaterPressure { get; set; }
     public Answer Horizontal { get; set; }
-    public Answer Complete { get; set; }
     public double? Phi { get; set; }
     public string Source { get; set; } = "";
+    public Answer Complete { get; set; }
 }
 
 public sealed class BearingSoil

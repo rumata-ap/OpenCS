@@ -31,7 +31,7 @@ public class BearingTests
         stage.Source = "S";
         stage.Weak = stage.Unstable = stage.Seismic = Answer.No;
         study.Cases.Add(new() { Stage="A",Case="1",Combination=Combination.Basic,Source="R",Axes="X",
-            Point="base",Duration="short",Factors="I",Composition="design",
+            Frame=LoadFrame.LocalActions,Point="base",Duration="short",Factors="I",Composition="design",
             FootWeight=Inclusion.Included, SoilWeight=Inclusion.Included, Uplift=Inclusion.Absent,
             Active=Inclusion.Absent, Passive=Inclusion.Absent, Links=Inclusion.Absent });
         study.Loads.Add(new() { Stage="A", Member=7, Case="1", N=200, Qx=h, Qy=0,
@@ -54,6 +54,7 @@ public class BearingTests
         Assert.Equal(Need.Open,Row().Bearing);
         Assert.Equal(Need.Required,Row().Deformation);
         s.Source="A";
+        s.Kind=StageKind.Service;
         study.Proof="P";
         Assert.Equal(Need.Exception,Row().Deformation);
         Assert.Equal(Need.Clear,Row().Bearing);
@@ -90,7 +91,8 @@ public class BearingTests
         var rows=BearingReview.Check(study).ToArray();
         Assert.Contains("Missing",rows.Single(r=>r.Case=="B").Gaps);
         var diagonal=rows.Single(r=>r.H>100);
-        Assert.Equal(Need.Required,diagonal.Sliding);
+        Assert.Equal(Need.Open,diagonal.Sliding);
+        Assert.Null(diagonal.Ratio);
         Assert.Contains("Duplicate",diagonal.Gaps);
         Assert.Contains("Undeclared",diagonal.Gaps);
         Assert.Null(rows.Single(r=>r.H==1).Ratio);
@@ -124,7 +126,7 @@ public class BearingTests
         study.Soils.Add(new() { Stage="A",Kind=SoilFamily.Other,Layer="S",Top=0,Bottom=-8,State="dry",
             Gamma=18,Phi=30,C=0,Bound="min",Source="G1" });
         study.Cases.Add(new() { Stage="A",Case="B",Combination=Combination.Basic,Source="R",Axes="X",
-            Point="base",Duration="short",Factors="I",Composition="design",
+            Frame=LoadFrame.LocalActions,Point="base",Duration="short",Factors="I",Composition="design",
             FootWeight=Inclusion.Included, SoilWeight=Inclusion.Included, Uplift=Inclusion.Absent,
             Active=Inclusion.Absent, Passive=Inclusion.Absent, Links=Inclusion.Absent });
         study.Loads.Add(new() { Stage="A",Case="B",Member=7,N=300,Qx=0,Qy=0,Mx=0,My=0,Mz=0,
@@ -138,7 +140,7 @@ public class BearingTests
         study.Loads[0].Qx=0;
         study.Cases[0].Uplift=Inclusion.Separate;
         Assert.Equal(Need.Open,Row().Sliding);
-        Assert.Contains("Separate",Row().Gaps);
+        Assert.Contains("WaterData",Row().Gaps);
     }
 
     [Fact]
@@ -151,5 +153,203 @@ public class BearingTests
         Assert.Contains("Construction", Row().Gaps);
         study.Soils[0].Cv++;
         Assert.DoesNotContain("5.7.5", Row().Reasons);
+    }
+
+    [Fact]
+    public void Incomplete_force_inventory_cannot_decide_the_angle()
+    {
+        Strict_boundary(100,Need.Required);
+        var l=study.Loads.Single();
+        l.Phi=30;
+        study.Cases[0].Active=Inclusion.Unknown;
+        Assert.Null(Row().Ratio);
+        Assert.Contains("5.7.13",Row().Triggers);
+        study.Cases[0].Active=Inclusion.Absent;
+        study.Cases[0].Passive=Inclusion.Separate;
+        Assert.Contains("(5.35)",Row().Triggers);
+        l.Qy=null;
+        Assert.Contains("5.7.13",Row().Triggers);
+    }
+
+    [Fact]
+    public void Construction_requires_confirmed_actions_and_sources()
+    {
+        var s=study.Stages.Single();
+        s.BeforeFill=Answer.Yes;
+        s.Kind=StageKind.OpenPit;
+        study.Cases.Add(new(){ Stage="A", Case="B", Combination=Combination.Basic });
+        study.Loads.Add(new(){ Stage="A", Case="B",Member=7,N=300,Qx=0,Qy=0 });
+        Assert.Contains("Construction",Row().Gaps);
+    }
+
+    [Fact]
+    public void Unsourced_override_cannot_cancel_requirement()
+    {
+        study.Stages.Single().Slope=Answer.Yes;
+        study.Overrides.Add(new(){ Stage="A",Member=7,Slope=Answer.No });
+        Assert.Contains("5.1.9б",Row().Reasons);
+    }
+
+    static (BearingStudy study,BearingStage stage,BearingCase combination,BearingLoad row) Example()
+    {
+        BearingStage s=new(){Stage="S",Kind=StageKind.Service,Source="R",Material=BearingMaterial.Sand,
+            Weak=Answer.No,Unstable=Answer.No,Seismic=Answer.No,Natural=Answer.Yes,Mu=.4,
+            Contact="C",Water="W",Interaction="I",Works="G"};
+        BearingCase c=new(){Stage="S",Case="B",Combination=Combination.Basic,Source="R",Axes="X",
+            Point="top",Duration="short",Factors="I",Composition="design",StaticScheme=Answer.Yes,
+            Frame=LoadFrame.LocalActions,OffsetX=0,OffsetY=0,Height=.5,
+            FootWeight=Inclusion.Included, SoilWeight=Inclusion.Included,Uplift=Inclusion.Absent,
+            Active=Inclusion.Absent, Passive=Inclusion.Absent, Links=Inclusion.Absent};
+        BearingLoad l=new(){Stage="S",Member=7,Case="B",N=300,Qx=110,Qy=0,Mx=0,My=0,Mz=0,
+            Horizontal=Answer.Yes,Complete=Answer.Yes,Source="R",Phi=30};
+        return (new(){Category=2,CategorySource="G",Edition="22",Members=[7],Stages=[s],Cases=[c],Loads=[l]},s,c,l);
+    }
+
+    static BearingLine Calculate(BearingStudy s,double rotation=0) =>
+        BearingReview.Check(s,(_,_)=>new BearingFoot(2,2,rotation)).Single();
+
+    [Fact]
+    public void Friction_only_rotation_diagonal_and_uplift()
+    {
+        var (s,_,c,l)=Example();
+        var result=Calculate(s);
+        Assert.Equal(Need.Clear,result.Sliding);
+        var f=Assert.IsType<SlidingCheck>(result.Check);
+        Assert.False(f.Passed);
+        Assert.Equal(120/1.15,f.Capacity,9);
+        Assert.Equal(33.75,f.Minimum,9);
+        Assert.Equal(6.5,f.RequiredPassive,9);
+        c.Frame=LoadFrame.GlobalReactions;
+        l.N=-300;l.Qx=0;l.Qy=-110;
+        Assert.Equal(f.Minimum,Calculate(s,90).Check!.Minimum,8);
+        c.Frame=LoadFrame.LocalActions;
+        l.N=300;l.Qx=l.Qy=80;c.Height=0;
+        Assert.Equal(Math.Sqrt(12800),Calculate(s).Check!.Demand,9);
+        Assert.False(Calculate(s).Check!.Passed);
+        c.Uplift=Inclusion.Separate;l.WaterPressure=10;
+        var water=Calculate(s).Check!;
+        Assert.Equal(260,water.Vertical);
+        c.Uplift=Inclusion.Included;
+        Assert.Null(Calculate(s).Check);
+        l.WaterPressure=null;l.N=260;
+        Assert.Equal(water.Capacity,Calculate(s).Check!.Capacity);
+    }
+
+    [Fact]
+    public void Equality_and_contact_limits()
+    {
+        var (s,stage,c,l)=Example();
+        stage.Mu=.5;l.N=230;l.Qx=100;
+        Assert.True(Calculate(s).Check!.Passed);
+        l.Qx=100.01;
+        Assert.False(Calculate(s).Check!.Passed);
+        l.Qx=100;l.N=300;c.Height=1;
+        Assert.Contains("Edge",Calculate(s).Gaps);
+        Assert.Null(Calculate(s).Check);
+        c.Height=1.1;
+        Assert.Contains("Lift",Calculate(s).Gaps);
+        c.Height=0;c.OffsetY=.1;
+        Assert.Contains("Twist",Calculate(s).Gaps);
+        l.Mz=10;
+        Assert.Equal(52.5,Calculate(s).Check!.Minimum,8);
+        l.N=0;
+        Assert.Null(Calculate(s).Check);
+    }
+
+    [Theory]
+    [InlineData(0,30.75,39.75,150,true)]
+    [InlineData(10,20.75,29.75,134,false)]
+    public void Side_forces_have_separate_arms(double u,double p0,double p1,double resistance,bool pass)
+    {
+        var (s,_,c,l)=Example();
+        c.Active=c.Passive=c.Uplift=Inclusion.Separate;
+        l.SideSource="A/P";l.Direction=Motion.PlusX;
+        l.ActiveForce=10;l.PassiveForce=30;l.ActiveHeight=l.PassiveHeight=.4;
+        l.WaterPressure=u;
+        var line=Calculate(s);
+        var f=line.Check!;
+        Assert.Equal(120/(300-u*4),line.Ratio!.Value,9);
+        Assert.Equal(resistance/1.15,f.Capacity,9);
+        Assert.Equal(p0,f.Minimum,9);
+        Assert.Equal(p1,f.MinimumPassive,9);
+        Assert.Equal(pass,f.Passed);
+        Assert.Equal(59,f.MomentY,9);
+        Assert.Equal(47,f.FinalY,9);
+        if (!pass) Assert.Equal(34,f.RequiredPassive,9);
+        l.Qx=-110;
+        Assert.Null(Calculate(s).Check);
+        l.Direction=Motion.MinusX;
+        Assert.Equal(-47,Calculate(s).Check!.FinalY,9);
+        l.Qy=.01;
+        Assert.Null(Calculate(s).Check);
+    }
+
+    [Fact]
+    public void Passive_on_right_only_and_both_contact_endpoints()
+    {
+        var (s,stage,c,l)=Example();
+        c.Passive=Inclusion.Separate;l.SideSource="P";l.Direction=Motion.MinusY;
+        l.Qx=0;l.Qy=-114;l.PassiveForce=10;l.PassiveHeight=.4;
+        Assert.False(Calculate(s).Check!.Passed);
+        l.PassiveHeight=16;
+        Assert.Contains("Lift",Calculate(s).Gaps);
+        l.PassiveHeight=.4;
+        stage.Kind=StageKind.OpenPit;
+        Assert.Null(Calculate(s).Check);
+        stage.Kind=StageKind.Service;
+        c.Height=.9;
+        Assert.Contains("Lift",Calculate(s).Gaps);
+    }
+
+    [Fact]
+    public void Missing_arm_keeps_angle_and_contradiction_cannot_grant_a_pass()
+    {
+        var (s,stage,c,l)=Example();
+        c.Active=Inclusion.Separate;
+        l.Direction=Motion.PlusX;
+        l.ActiveForce=40;
+        l.SideSource="A";
+        var line=Calculate(s);
+        Assert.Contains("(5.35)",line.Triggers);
+        Assert.Contains("Side",line.Gaps);
+        Assert.Null(line.Check);
+        l.ActiveHeight=0;
+        l.Phi=null;
+        Assert.False(Calculate(s).Check!.Passed);
+        stage.Rock=Answer.No;
+        stage.Material=BearingMaterial.SoundRock;
+        line=Calculate(s);
+        Assert.Contains("5.1.9д",line.Reasons);
+        Assert.Contains("MaterialConflict",line.Gaps);
+        Assert.Null(line.Check);
+        stage.Material=BearingMaterial.Sand;
+        c.Frame=LoadFrame.Unknown;
+        Assert.Null(Calculate(s).Check);
+        Assert.Null(Calculate(s).Ratio);
+    }
+
+    [Fact]
+    public void Method_limits_and_zero_friction()
+    {
+        var (s,stage,c,l)=Example();
+        stage.Mu=0;
+        var check=Calculate(s).Check!;
+        Assert.False(check.Passed);
+        Assert.Null(check.Utilization);
+        stage.Material=BearingMaterial.StableClay;
+        stage.Mu=.4;
+        Assert.Equal(108/1.15,Calculate(s).Check!.Capacity,9);
+        stage.Unstable=Answer.Yes;
+        Assert.Null(Calculate(s).Check);
+        Assert.Contains("5.7.14",Calculate(s).Triggers);
+        stage.Unstable=Answer.No;
+        c.Combination=Combination.Earthquake;
+        Assert.Null(Calculate(s).Check);
+        Assert.Contains("6.13",Calculate(s).Triggers);
+        c.Combination=Combination.Basic;
+        c.Uplift=Inclusion.Separate;
+        l.WaterPressure=75;
+        Assert.Contains("Compression",Calculate(s).Gaps);
+        Assert.Null(Calculate(s).Check);
     }
 }

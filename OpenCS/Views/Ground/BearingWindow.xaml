@@ -18,10 +18,17 @@
   <WrapPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
    <Button Content="{DynamicResource BrFill}" Click="Fill_Click"/>
    <Button Content="{DynamicResource BrPaste}" Click="Paste_Click" Margin="6,0"/>
+   <Button Content="{DynamicResource BrBatch}" Click="Confirm_Click" Margin="0,0,6,0"/>
    <Button Content="{DynamicResource BrOpenPit}" Click="OpenPit_Click"/>
    <CheckBox x:Name="Filter" Content="{DynamicResource BrFilter}" VerticalAlignment="Center" Margin="12,0"/>
    <CheckBox x:Name="OnlyGaps" Content="{DynamicResource BrOnlyGaps}" VerticalAlignment="Center" Margin="12,0"/>
   </WrapPanel>
+  <ScrollViewer x:Name="DetailPanel" DockPanel.Dock="Bottom" MaxHeight="145" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+   <DockPanel>
+    <Canvas Name="Diagram" Width="305" Height="116" DockPanel.Dock="Left" ToolTip="{DynamicResource BrDiagram}"/>
+    <TextBlock Name="Detail" TextWrapping="Wrap" Margin="4,8"/>
+   </DockPanel>
+  </ScrollViewer>
   <TabControl Name="Tabs"/>
  </DockPanel>
 </Window>

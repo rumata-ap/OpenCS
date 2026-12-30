@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Markup;
+using System.Windows.Media;
 using CSground.Calculations.Sp22;
 using CSground.Domain;
 using OpenCS.Services.Ground;
@@ -23,9 +24,11 @@ public partial class BearingWindow : Window
     BearingRevision? revision;
     BearingStudy study = new();
     string baseline = "";
+    bool archived;
     int structureIndex = -1;
     int historyIndex = -1;
     bool switching;
+    DataGrid totals=null!;
     DataGrid results = null!, cases = null!, loads = null!, stages = null!;
     List<MemberRow> group = [];
     sealed class MemberRow
@@ -35,8 +38,10 @@ public partial class BearingWindow : Window
         public string Name { get; init; } = "";
     }
     sealed record Choice(object Value, string Label);
+    sealed record Totals(int Member,int Calculated,int Failures,int Pending,int Missing,double? Worst);
     sealed record Summary(string Stage, int Member, string Case, string Deformation, string Bearing,
-        string Reasons, string Sliding, string Triggers, double? H, double? Ratio, double? Limit, string Gaps);
+        string Sliding, string Verdict, double? Margin, string Reasons, string Triggers, double? H,
+        double? Ratio, double? Limit, string Gaps, string Details);
 
     string L(string key) => (string)FindResource("Br"+key);
     string Label(object? value) => value switch
@@ -60,6 +65,7 @@ public partial class BearingWindow : Window
         Filter.IsChecked=selected.Count>0;
         Filter.Click+=(_,_)=>Display();
         OnlyGaps.Click+=(_,_)=>Display();
+        Tabs.SelectionChanged+=(_,_)=>Draw();
         Closing+=(_,e)=>e.Cancel=!CanLeave();
         Structure.SelectedIndex=Math.Max(0,site.Structures.FindIndex(s=>site.AllFoundations.Any(f=>
             f.StructureId==s.Id && selected.Contains(f.Id))));
@@ -113,6 +119,9 @@ public partial class BearingWindow : Window
                 Member=id, Included=study.Members.Contains(id),
                 Name=feet.Find(f=>f.Id==id)?.Name ?? L("Deleted")
             }).ToList();
+            archived=revision!=null && (revision.Method!=GroundBearing.Method ||
+                revision.SiteData!=GroundBearing.Snapshot(site,study));
+            if (archived) Reset();
             baseline=JsonSerializer.Serialize(study);
             Build();
             Display();
@@ -143,8 +152,13 @@ public partial class BearingWindow : Window
         GridFor("Soils",study.Soils,true);
         cases=GridFor("Cases",study.Cases,true);
         loads=GridFor("Loads",study.Loads,true);
+        totals=GridFor("Totals",new List<Totals>(),false);
+        totals.IsReadOnly=true;
+        editors.Remove(totals);
         results=GridFor("Results",new List<Summary>(),false);
         results.IsReadOnly=true;
+        results.SelectionChanged+=(_,_)=>Draw();
+
         results.MouseDoubleClick+=(_,_) =>
         {
             if (results.SelectedItem is not Summary line || !Commit()) return;
@@ -161,7 +175,7 @@ public partial class BearingWindow : Window
     DataGrid GridFor<T>(string key, List<T> rows, bool add)
     {
         var grid=new DataGrid { AutoGenerateColumns=false, CanUserAddRows=add, CanUserDeleteRows=add,
-            ItemsSource=rows, FrozenColumnCount=0, MinColumnWidth=84, RowHeight=30 };
+            ItemsSource=rows, FrozenColumnCount=0, MinColumnWidth=84, MaxColumnWidth=370, RowHeight=30 };
         foreach (var p in typeof(T).GetProperties().Where(p=>!p.PropertyType.IsGenericType ||
             Nullable.GetUnderlyingType(p.PropertyType)!=null).OrderBy(p=>p.Name switch
             {
@@ -169,6 +183,7 @@ public partial class BearingWindow : Window
             }))
         {
             if (typeof(T)==typeof(BearingStudy) && p.Name is "Id" or "Structure") continue;
+            if (typeof(T)==typeof(Summary) && p.Name=="Details") continue;
             var binding=new Binding(p.Name) { ValidatesOnExceptions=true,
                 Mode=p.CanWrite && typeof(T)!=typeof(Summary) ? BindingMode.TwoWay : BindingMode.OneWay };
             DataGridColumn column;
@@ -212,13 +227,36 @@ public partial class BearingWindow : Window
                 }
                 box.Text=value.ToString("R",CultureInfo.CurrentCulture);
             }
+            if (e.EditAction==DataGridEditAction.Commit && e.Column.SortMemberPath!="Complete")
+            {
+                if (e.Row.Item is BearingLoad load) load.Complete=Answer.Unknown;
+                else if (e.Column.SortMemberPath is not ("UseException" or "AllPressures" or "Basis" or "Proof"))
+                    Reset();
+                if (e.Row.Item is BearingLoad &&
+                    grid.Columns.First(col=>col.SortMemberPath=="Complete").GetCellContent(e.Row) is ComboBox answer)
+                    answer.GetBindingExpression(System.Windows.Controls.Primitives.Selector.SelectedValueProperty)?.UpdateTarget();
+            }
         };
-        grid.PreviewKeyDown+=(_,e)=>{ if (e.Key==System.Windows.Input.Key.Delete) Invalidate(); };
+        grid.PreviewKeyDown+=(_,e)=>
+        {
+            if (add && e.Key==System.Windows.Input.Key.Delete && e.OriginalSource is not TextBox)
+            {
+                if (typeof(T)!=typeof(BearingLoad) && typeof(T)!=typeof(Summary)) Reset();
+                Invalidate();
+            }
+        };
         var panel=new DockPanel();
         var hint=new TextBlock { TextWrapping=TextWrapping.Wrap,Margin=new Thickness(6,8,6,10) };
         hint.SetResourceReference(TextBlock.TextProperty,"Br"+key+"Help");
         DockPanel.SetDock(hint,Dock.Top);
         panel.Children.Add(hint);
+        if (key=="Cases")
+        {
+            var extra=new TextBlock { TextWrapping=TextWrapping.Wrap,Margin=new Thickness(6,0,6,6) };
+            extra.SetResourceReference(TextBlock.TextProperty,"BrTsv");
+            DockPanel.SetDock(extra,Dock.Top);
+            panel.Children.Add(extra);
+        }
         panel.Children.Add(grid);
         var tab=new TabItem { Content=panel };
         tab.SetResourceReference(HeaderedContentControl.HeaderProperty,"Br"+key);
@@ -227,27 +265,142 @@ public partial class BearingWindow : Window
         return grid;
     }
 
+    void Reset()
+    {
+        foreach (var load in study.Loads) load.Complete=Answer.Unknown;
+        study.UseException=Answer.Unknown;
+    }
+
+    void Confirm_Click(object sender,RoutedEventArgs e)
+    {
+        if (!Commit()) return;
+        var rows=loads.SelectedItems.OfType<BearingLoad>().ToList();
+        if (Tabs.SelectedIndex!=editors.IndexOf(loads) || rows.Count==0 ||
+            rows.Any(l=>new[]{l.N,l.Qx,l.Qy,l.Mx,l.My,l.Mz}.Any(v=>v==null) ||
+                l.Stage!=rows[0].Stage || l.Case!=rows[0].Case))
+        {
+            MessageBox.Show(this,L("SelectBatch"));
+            return;
+        }
+        var first=rows[0];
+        if (rows.Any(r=>string.IsNullOrWhiteSpace(r.Source) && string.IsNullOrWhiteSpace(first.Source) ||
+            r.Horizontal==Answer.Unknown && first.Horizontal==Answer.Unknown))
+        {
+            MessageBox.Show(this,L("BatchData"));
+            return;
+        }
+        if (MessageBox.Show(this,string.Format(L("BatchPrompt"),rows.Count,first.Stage,first.Case,
+            first.Source,first.Phi,Label(first.Horizontal)),Title,MessageBoxButton.OKCancel)!=MessageBoxResult.OK) return;
+        foreach (var row in rows)
+        {
+            if (string.IsNullOrWhiteSpace(row.Source)) row.Source=first.Source;
+            row.Phi??=first.Phi;
+            if (row.Horizontal==Answer.Unknown) row.Horizontal=first.Horizontal;
+            row.Complete=Answer.Yes;
+        }
+        Refresh(loads);
+    }
+
     void Invalidate()
     {
+        totals.ItemsSource=null;
         results.ItemsSource=null;
         Status.Text=L("Changed");
     }
 
-    Summary ShowLine(BearingLine r) => new(r.Stage,r.Member,r.Case,Label(r.Deformation),Label(r.Bearing),
-        string.Join(", ",r.Reasons.Select(x=>x=="OtherRule" ? L(x) : x)),Label(r.Sliding),
-        string.Join(", ",r.Triggers),r.H,r.Ratio,r.Limit,string.Join(" · ",r.Gaps.Select(L)));
+    static IEnumerable<Totals> Aggregate(IEnumerable<BearingLine> lines) =>
+        lines.GroupBy(r=>r.Member).Select(g=>new Totals(g.Key,g.Count(r=>r.Check!=null),
+            g.Count(r=>r.Check?.Passed==false),g.Count(r=>r.Gaps.Length>0 || r.Sliding==Need.Open),
+            g.Count(r=>r.Gaps.Contains("Missing")),g.Min(r=>r.Check?.Margin)));
+
+    Summary ShowLine(BearingLine r)
+    {
+        var f=r.Check;
+        string verdict=f==null ? L("NotRun") : L(f.Passed ? "Pass" :
+            f.Passive==0 ? "FailBare" : "Fail");
+        var details=new StringBuilder();
+        if (r.Ratio!=null && r.Limit!=null)
+            details.AppendLine($"(5.35)  H/V = {r.Ratio:R}  {(r.Triggers.Contains("(5.35)") ? "≥" : "<")}  sin φI = {r.Limit:R}");
+        if (f!=null)
+        {
+            details.AppendLine(string.Format(L("ContactResult"),f.B,f.L,f.Rotation,f.X,f.Y,f.Vertical,f.UpliftForce,
+                f.MomentX,f.MomentY,f.FinalX,f.FinalY,f.Minimum,f.MinimumPassive,f.AlongX,f.AlongY));
+            details.Append(string.Format(L("Equation"),f.Demand,f.Passed ? "≤" : ">",f.GammaC,
+                f.Friction,f.Passive,f.GammaN,f.Capacity,f.Margin,f.Utilization,f.RequiredPassive));
+        }
+        return new(r.Stage,r.Member,r.Case,Label(r.Deformation),Label(r.Bearing),Label(r.Sliding),
+            verdict,f?.Margin,string.Join(", ",r.Reasons.Select(x=>x=="OtherRule" ? L(x) : x)),
+            string.Join(", ",r.Triggers),r.H,r.Ratio,r.Limit,string.Join(" · ",r.Gaps.Select(L)),details.ToString());
+    }
+
+    void Draw()
+    {
+        if (results==null) return;
+        DetailPanel.Visibility=Tabs.SelectedIndex==Tabs.Items.Count-1 && results.SelectedItem is Summary
+            ? Visibility.Visible : Visibility.Collapsed;
+        if (results.SelectedItem is not Summary line) return;
+        Detail.Text=line.Details+" "+line.Gaps;
+        Diagram.Children.Clear();
+        Diagram.Visibility=Visibility.Collapsed;
+        var result=revision?.Lines?.FirstOrDefault(r=>r.Stage==line.Stage && r.Member==line.Member && r.Case==line.Case);
+        if (result?.Check is not SlidingCheck f) return;
+        var load=study.Loads.First(r=>r.Stage==line.Stage && r.Member==line.Member && r.Case==line.Case);
+        Diagram.Visibility=Visibility.Visible;
+        DrawScheme(f,load);
+    }
+
+    // Слева план в местных осях, справа проекция вдоль движения. Длины стрелок условные.
+    void DrawScheme(SlidingCheck f,BearingLoad row)
+    {
+        void Place(UIElement item,double x,double y)
+        {
+            Canvas.SetLeft(item,x);
+            Canvas.SetTop(item,y);
+            Diagram.Children.Add(item);
+        }
+        void Box(double x,double y,double width,double height) =>
+            Place(new System.Windows.Shapes.Rectangle { Width=width,Height=height,
+                Stroke=Brushes.SlateGray,Fill=Brushes.AliceBlue },x,y);
+        void Arrow(double x,double y,double dx,double dy,string text,Brush color)
+        {
+            var unit=new Vector(dx,dy);
+            unit.Normalize();
+            var end=new Point(x+dx,y+dy);
+            var basePoint=end-7*unit;
+            var cross=new Vector(-unit.Y,unit.X)*4;
+            Diagram.Children.Add(new System.Windows.Shapes.Polyline { Stroke=color,StrokeThickness=2,
+                Points=[new Point(x,y),end,basePoint+cross,end,basePoint-cross] });
+            Place(new TextBlock { Text=text, Foreground=color,FontWeight=FontWeights.Bold },x-5,y-19);
+        }
+        double scale=75/Math.Max(f.B,f.L);
+        Box(52-f.B*scale/2,58-f.L*scale/2,f.B*scale,f.L*scale);
+        Arrow(52,58,43*f.AlongX,-43*f.AlongY,"t",Brushes.DarkSlateBlue);
+        Box(155,24,90,64);
+        double height=54/Math.Max(.01,Math.Max(row.ActiveHeight??0,row.PassiveHeight??0));
+        if (row.ActiveForce>0) Arrow(117,88-height*row.ActiveHeight!.Value,38,0,"A",Brushes.Firebrick);
+        if (f.Passive>0) Arrow(283,88-height*row.PassiveHeight!.Value,-38,0,"P",Brushes.Teal);
+        if (f.UpliftForce>0) Arrow(200,111,0,-23,"U",Brushes.RoyalBlue);
+        Arrow(200,22,0,45,"N",Brushes.DarkSlateBlue);
+    }
 
     void Display()
     {
         if (!Commit()) return;
+        if (JsonSerializer.Serialize(study)!=baseline) { Invalidate(); return; }
         var lines=revision?.Lines ?? [];
-        var shown=lines.Where(r=>(Filter.IsChecked!=true || selected.Contains(r.Member)) &&
-            (OnlyGaps.IsChecked!=true || r.Gaps.Length>0)).Select(ShowLine).ToList();
+        var visible=lines.Where(r=>Filter.IsChecked!=true || selected.Contains(r.Member)).ToList();
+        totals.ItemsSource=Aggregate(visible).ToList();
+        var shown=visible.Where(r=>OnlyGaps.IsChecked!=true || r.Gaps.Length>0 || r.Check?.Passed==false)
+            .Select(ShowLine).ToList();
         results.ItemsSource=shown;
+        if (shown.Count>0) results.SelectedIndex=0;
+        Draw();
         Status.Text=string.Format(L("Coverage"),study.Members.Count,site.AllFoundations.Count(f=>f.StructureId==study.Structure),shown.Count,lines.Length,
-            lines.Count(r=>r.Gaps.Length>0),revision?.Lines==null ? L("Draft") :
+            lines.Count(r=>r.Gaps.Length>0),archived ? L("Stale") : revision?.Lines==null ? L("Draft") :
             revision.Current(site,study) ? L("Current") : L("Stale"),
             study.Members.Count*study.Cases.Count,study.Loads.Count);
+        if (lines.Length>0) Status.Text+=" "+string.Format(L("Overall"),lines.Count(r=>r.Check!=null),
+            lines.Count(r=>r.Check?.Passed==false),lines.Count(r=>r.Gaps.Contains("Missing")));
     }
 
     void Save(bool run)
@@ -259,6 +412,7 @@ public partial class BearingWindow : Window
             db.SaveBearing(site.Site.Id,study.Structure,study.Id,run,JsonSerializer.Serialize(next));
             baseline=next.Input;
             revision=next;
+            archived=false;
             history.Insert(0,next);
             switching=true;
             SetHistory();
@@ -296,23 +450,28 @@ public partial class BearingWindow : Window
         int n=1;
         while (study.Stages.Any(s=>s.Stage==n.ToString())) n++;
         study.Stages.Add(new() { Stage=n.ToString(),Kind=StageKind.OpenPit,BeforeFill=Answer.Yes });
+        Reset();
         Refresh(stages);
     }
 
     void Paste_Click(object sender,RoutedEventArgs e)
     {
         if (!Commit()) return;
-        if (cases.SelectedItem is not BearingCase c) { MessageBox.Show(this,L("CasesHelp")); return; }
+        if (cases.SelectedItem is not BearingCase c || string.IsNullOrWhiteSpace(c.Case) ||
+            study.Stages.Count(s=>s.Stage==c.Stage)!=1 || study.Cases.Count(k=>k.Case==c.Case && k.Stage==c.Stage)!=1) { MessageBox.Show(this,L("CasesHelp")); return; }
         try
         {
             var rows=GroundBearing.Parse(Clipboard.GetText(),c.Stage,c.Case);
             var first=rows[0];
             if (MessageBox.Show(this,string.Format(L("Preview"),rows.Count,c.Stage,c.Case,c.Axes,c.Point,
-                first.Member,first.N,first.Qx,first.Qy,first.Mx,first.My,first.Mz),Title,
+                first.Member,first.N,first.Qx,first.Qy,first.Mx,first.My,first.Mz)+Environment.NewLine+
+                string.Format(L("ExtraPreview"),Label(c.Frame),first.ActiveForce,first.ActiveHeight,first.PassiveForce,
+                    first.PassiveHeight,first.WaterPressure,Label(first.Direction),first.Phi),Title,
                 MessageBoxButton.OKCancel)!=MessageBoxResult.OK) return;
-            study.Loads.AddRange(rows);
+            GroundBearing.Merge(study,rows);
             Refresh(loads);
         }
+        catch (InvalidOperationException ex) { MessageBox.Show(this,L("Collision")+" "+ex.Message); }
         catch (FormatException ex) { MessageBox.Show(this,L("Invalid")+" "+ex.Message); }
         catch (System.Runtime.InteropServices.COMException ex) { MessageBox.Show(this,ex.Message); }
     }
@@ -320,7 +479,7 @@ public partial class BearingWindow : Window
     void Csv_Click(object sender,RoutedEventArgs e)
     {
         if (!Commit()) return;
-        if (revision?.Lines==null || revision.Input!=JsonSerializer.Serialize(study))
+        if (revision?.Lines==null || baseline!=JsonSerializer.Serialize(study))
         {
             MessageBox.Show(this,L("Changed"));
             return;
@@ -337,6 +496,7 @@ public partial class BearingWindow : Window
         void Line(params object?[] values) => csv.AppendLine(string.Join(";",values.Select(v=>
             "\"" + Label(v).Replace("\"","\"\"") + "\"")));
         var saved=revision!;
+        var study=saved.Restore();
         Line(L("Title"),study.Id,L("Structure"),study.Structure,L("Method"),saved.Method,saved.Saved,
             saved.Current(site,study) ? L("Current") : L("Stale"));
         Line(L("Scope"));
@@ -350,9 +510,17 @@ public partial class BearingWindow : Window
             Line(fields.Select(p=>(object)L(p.Name)).ToArray());
             foreach (var row in rows) Line(fields.Select(p=>p.GetValue(row)).ToArray());
         }
+        Table("Totals",Aggregate(saved.Lines!));
         Table("Results",saved.Lines!.Select(ShowLine));
+        Table("Forces",saved.Lines!.Where(r=>r.Check!=null).Select(r=>
+        {
+            var f=r.Check!;
+            return new { r.Stage,r.Member,r.Case,f.B,f.L,f.Rotation,f.X,f.Y,f.AlongX,f.AlongY,
+                f.Vertical,f.UpliftForce,f.MomentX,f.MomentY,f.FinalX,f.FinalY,f.Minimum,f.MinimumPassive,
+                f.GammaC,f.GammaN,f.Friction,PassiveForce=f.Passive,f.Demand,f.Capacity,f.Margin,f.Utilization,f.RequiredPassive };
+        }));
         Table("Task",new[]{study});
-        Table("Group",group.Where(x=>x.Included));
+        Table("Group",study.Members.Select(id=>new MemberRow { Member=id,Included=true }));
         Table("Stages",study.Stages);
         Table("Overrides",study.Overrides);
         Table("Soils",study.Soils);
