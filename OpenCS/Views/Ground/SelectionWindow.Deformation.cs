@@ -17,6 +17,14 @@ public partial class SelectionWindow
     sealed record VerificationRow(SelectionLine Line, string Name, string Check, string Status,
         string Value, string Limit, string Source);
 
+    // Индекс 0 зарезервирован для природной геологии. Удалённый вариант требует нового выбора.
+    internal static int VariantIndex(GroundSiteBundle site, Guid? id)
+    {
+        if (id == null) return 0;
+        int index = site.Variants.FindIndex(v => v.Id == id);
+        return index < 0 ? -1 : index + 1;
+    }
+
     void InitVerification(DatabaseService db)
     {
         SetResourceReference(TitleProperty, "DefTitle");
@@ -49,7 +57,7 @@ public partial class SelectionWindow
                 row.Derived = old?.Derived == true;
             }
             Loads.Items.Refresh();
-            Variant.SelectedIndex = o.VariantId == null ? 0 : Array.FindIndex(site.Variants.ToArray(), v => v.Id == o.VariantId) + 1;
+            Variant.SelectedIndex = VariantIndex(site, o.VariantId);
             foreach (var box in Pits.Children.OfType<CheckBox>())
                 box.IsChecked = o.PitIds?.Contains((int)box.Tag) == true;
             Tabulated.IsChecked = o.TabulatedStrength;
@@ -70,7 +78,7 @@ public partial class SelectionWindow
             Basis.Text = data.CaseSource;
             Pairs.Text = string.Join(Environment.NewLine, data.Pairs.Select(p =>
                 $"{p.A};{p.B};{p.Limit?.ToString("R") ?? "-"};{p.Source}"));
-            if (saved.Current(site))
+            if (Variant.SelectedIndex >= 0 && saved.Current(site))
             {
                 Confirm.IsChecked = true;
                 ShowVerification(saved);
@@ -78,7 +86,7 @@ public partial class SelectionWindow
             else
             {
                 Status.Foreground = Brushes.Firebrick;
-                Status.Text = T("DefStale");
+                Status.Text = T(Variant.SelectedIndex < 0 ? "GeoMissing" : "DefStale");
             }
         }
         catch (Exception ex)
@@ -99,6 +107,11 @@ public partial class SelectionWindow
         }
         Tabs.SelectedItem = CheckTab;
         Verification.IsEnabled = false;
+        if (Variant.SelectedIndex < 0)
+        {
+            Variant.Focus();
+            throw new FormatException(T("GeoMissing"));
+        }
         if (Confirm.IsChecked != true) throw new FormatException(T("SelConfirmNeeded"));
         var pairs = new List<DeformationPair>();
         foreach (var line in Pairs.Text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))

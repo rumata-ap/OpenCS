@@ -76,7 +76,7 @@ public partial class SelectionWindow : Window
         void Col(DataGrid grid, string key, string path, int width = 90, bool edit = false, bool flag = false)
         {
             var header = new TextBlock();
-            if (key.StartsWith("Sel")) header.SetResourceReference(TextBlock.TextProperty, key);
+            if (key.StartsWith("Sel") || key.StartsWith("Def")) header.SetResourceReference(TextBlock.TextProperty, key);
             else header.Text = key;
             DataGridBoundColumn col = flag ? new DataGridCheckBoxColumn() : new DataGridTextColumn();
             col.Header = header;

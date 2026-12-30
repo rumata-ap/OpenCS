@@ -300,6 +300,7 @@ public sealed class GroundSelection
                 var steps = input.Options.BackfillStep is double h ? new double?[] { h, h / 2 } : [null];
                 pending = steps.Length == 2 ? caseStart : -1;
                 SiteLoadField? shifted = null, rp = null;
+                HashSet<int>? incomplete = null;
                 foreach (var grid in steps)
                 {
                     step = grid;
@@ -311,6 +312,21 @@ public sealed class GroundSelection
                         if (verificationGroup != null && !verificationGroup.Contains(f.Id) &&
                             !input.Pairs.Any(p => p.A == f.Id || p.B == f.Id)) continue;
                         target = f.Id;
+                        try { CheckSupport(f); }
+                        catch (GroundInputException e) when (verificationGroup != null)
+                        {
+                            // Общее поле уже проверено. Ошибка местной колонки не отменяет другие опоры.
+                            Record(e.Message, status: LayoutStatus.Unresolved);
+                            if (grid.HasValue && (incomplete ??= []).Add(target))
+                                Record("SelGridMissing", status: LayoutStatus.Unresolved);
+                            if (e.ContactError is { } issue)
+                                lines.Add(new(situation, target, null, "SelPoint", Status: LayoutStatus.Unresolved,
+                                    Step: step, Material: $"X={issue.Point.X:G9}, Y={issue.Point.Y:G9}"));
+                        }
+                    }
+
+                    void CheckSupport(GroundFoundation f)
+                    {
                         var st = b.Structures.Single(s => s.Id == f.StructureId);
                         var opt = input.Options with
                         {
@@ -363,13 +379,13 @@ public sealed class GroundSelection
                         if (verificationGroup != null && !verificationGroup.Contains(f.Id))
                         {
                             Record("DefOutside", s.Smm, status: s.Smm < 0 ? LayoutStatus.Unresolved : LayoutStatus.Passed);
-                            continue;
+                            return;
                         }
                         Record("SelS", s.Smm, input.SettlementMm, s.Smm < 0 ? LayoutStatus.Unresolved : LayoutStatus.Passed);
                         if (verificationGroup != null && s.Warnings.Any(k => k is "GroundCalcFit" or "GroundCalcNoTilt"))
                         {
                             Record("SelI", status: LayoutStatus.Unresolved);
-                            continue;
+                            return;
                         }
                         Record("SelI", Math.Sqrt((s.TiltX ?? double.NaN) * (s.TiltX ?? double.NaN) + (s.TiltY ?? double.NaN) * (s.TiltY ?? double.NaN)), input.Tilt);
                     }
@@ -378,7 +394,10 @@ public sealed class GroundSelection
                         target = pair.A;
                         double distance = Distance(pair);
                         if (verificationGroup != null) Record("DefDistance", distance, other: pair.B);
-                        Record("SelDiff", Math.Abs(settlements[target] - settlements[pair.B]) / (1000 * distance), pair.Limit, other: pair.B);
+                        if (settlements.TryGetValue(target, out double a) && settlements.TryGetValue(pair.B, out double other))
+                            Record("SelDiff", Math.Abs(a - other) / (1000 * distance), pair.Limit, other: pair.B);
+                        else
+                            Record("SelDiff", limit: pair.Limit, status: LayoutStatus.Unresolved, other: pair.B);
                     }
                 }
                 if (steps.Length == 2)
@@ -391,6 +410,8 @@ public sealed class GroundSelection
                     {
                         var coarse = check.Where(l => l.Step == steps[0]).Select(l => l.Status).ToArray();
                         var fine = check.Where(l => l.Step == steps[1]).Select(l => l.Status);
+                        if (incomplete?.Contains(check.Key.Id) == true && (coarse.Length == 0 || !fine.Any()))
+                            continue;
                         if (coarse.SequenceEqual(fine))
                         {
                             failed |= coarse.Contains(LayoutStatus.Failed);

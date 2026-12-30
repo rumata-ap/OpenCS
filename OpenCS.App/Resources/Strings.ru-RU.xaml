@@ -11162,7 +11162,7 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="SelCancelled">Поиск остановлен.</system:String>
    <system:String x:Key="SelBudgetReached">Достигнут лимит проверок.</system:String>
    <system:String x:Key="SelReviewNeeded">Остались незакрытые проверки.</system:String>
-   <system:String x:Key="SelGridMissing">Уточнение не завершено. Превышение на одной сетке требует оценки.</system:String>
+   <system:String x:Key="SelGridMissing">Расчёт на двух шагах не завершён. Результат одного шага требует оценки.</system:String>
    <system:String x:Key="SelProgress">До лимита без учёта отсечения, с • {0:N0}</system:String>
    <system:String x:Key="SelGridProblem">При уточнении шага изменился вывод проверки. Уточните сетку.</system:String>
    <system:String x:Key="SelWeakAbsent">Нет проверяемых кровель в Hc</system:String>

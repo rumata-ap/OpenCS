@@ -998,6 +998,89 @@ public class GroundPasternakTests
     }
 
     [Fact]
+    public void Deformation_IndependentCasesUseActualDiagonalAndLoads()
+    {
+        var (site, input) = DeformationExample();
+        site.AllFoundations.Single(f => f.Id == 2).Y = 8;
+        site.LoadsByFoundation[2][1].N = 175;
+        site.LoadsByFoundation[1][1].Mx = 22;
+        var report = GroundDeformation.Run(site, input);
+        var differences = new List<double>();
+        foreach (var name in new[] { "A", "B" })
+        {
+            var selected = input.Loads.Where(l => l.Situation == name).ToDictionary(l => l.Id,
+                l => new List<GroundFoundationLoad> { site.LoadsByFoundation[l.Id].Single(x => x.Id == l.LoadId) });
+            var reference = MakeBundle(site.AllFoundations.ToList(), selected);
+            var mm = new Dictionary<int, double>();
+            foreach (int id in selected.Keys)
+            {
+                double Reading(string key) => report.Lines.Single(l => l.Id == id && l.Situation == name && l.Key == key).Value!.Value;
+                var r = GroundCalculationService.Calculate(reference, id, GroundCalcKind.Sp22RP, new()).Report.Resistance!;
+                var s = GroundCalculationService.Calculate(reference, id, GroundCalcKind.Sp22Settlement, new()).Report;
+                Assert.Equal(r.P, Reading("SelMean"), 9);
+                Assert.Equal(s.Smm, Reading("SelS"), 9);
+                Assert.Equal(Math.Sqrt(Math.Pow(s.TiltX!.Value, 2) + Math.Pow(s.TiltY!.Value, 2)), Reading("SelI"), 12);
+                mm[id] = s.Smm;
+            }
+            differences.Add(Math.Abs(mm[1] - mm[2]) / 10000);
+            Assert.Equal(differences.Last(), report.Lines.Single(l => l.Key == "SelDiff" && l.Situation == name).Value!.Value, 12);
+        }
+        Assert.Equal(differences.Max(), report.Governing.Single(l => l.Key == "SelDiff").Value!.Value, 12);
+        Assert.Equal("B", report.Governing.Single(l => l.Key == "SelDiff").Situation);
+        Assert.All(report.Governing.Where(l => l.Key == "SelS"), l => Assert.Equal("A", l.Situation));
+    }
+
+    [Fact]
+    public void Deformation_LocalDepthErrorKeepsOtherFailuresAndIndependentPair()
+    {
+        var (site, input) = DeformationExample();
+        var deep = Square();
+        deep.Id = 3; deep.X = -6; deep.Fl = -55; deep.D1 = 2; deep.StructureId = 1;
+        site.FoundationsByStructure[1].Insert(0, deep);
+        site.PilesByFoundation[3] = [];
+        site.LoadsByFoundation[3] = [new() { FoundationId = 3, Id = 5, N = 400 }];
+        var report = GroundDeformation.Run(site, input with
+        {
+            Loads = [..input.Loads, new(3,5,"A",false)],
+            Settings = input.Settings with { SettlementMm = .01 },
+            Pairs = [..input.Pairs, new(1,3,.001,"D3")]
+        });
+        Assert.Contains(report.Lines, l => l.Id == 3 && l.Situation == "A" && l.Status == LayoutStatus.Unresolved);
+        Assert.Contains(report.Lines, l => l.Id == 2 && l.Key == "SelS" && l.Status == LayoutStatus.Failed);
+        Assert.Contains(report.Governing, l => l.Key == "SelDiff" && l.Other == 2);
+        Assert.DoesNotContain(report.Governing, l => l.Other == 3);
+        Assert.Contains(report.Lines, l => l.Key == "SelDiff" && l.Other == 3 &&
+            l.Status == LayoutStatus.Unresolved && l.Value == null);
+        Assert.Equal(LayoutStatus.Failed, report.Status);
+    }
+
+    [Fact]
+    public void Deformation_DeletedVariantAndReplacedLoadRequireNewSelection()
+    {
+        var (site, input) = DeformationExample();
+        var id = Guid.NewGuid();
+        site.Variants.Add(new(Guid.NewGuid(), "A", []));
+        site.Variants.Add(new(id, "B", []));
+        Assert.Equal(0, Views.Ground.SelectionWindow.VariantIndex(site, null));
+        Assert.Equal(2, Views.Ground.SelectionWindow.VariantIndex(site, id));
+        site.Variants.RemoveAt(1);
+        Assert.Equal(-1, Views.Ground.SelectionWindow.VariantIndex(site, id));
+
+        var saved = GroundDeformation.Run(site, input);
+        var loads = site.LoadsByFoundation[2];
+        loads.RemoveAt(1);
+        Assert.False(saved.Current(site));
+        loads.Add(new() { FoundationId = 2, Id = 5, N = 300 });
+        Assert.False(saved.Current(site));
+        Assert.Throws<GroundInputException>(() => GroundDeformation.Run(site, input));
+        var reassigned = input with { Loads = input.Loads.Select(l => l.LoadId == 4 ? l with { LoadId = 5 } : l).ToArray() };
+        var updated = GroundDeformation.Run(site, reassigned);
+        Assert.Equal(LayoutStatus.Passed, updated.Status);
+        Assert.NotEqual(saved.Governing.Single(l => l.Key == "SelDiff").Value,
+            updated.Governing.Single(l => l.Key == "SelDiff").Value);
+    }
+
+    [Fact]
     public void Deformation_GoverningCasesAndSnapshot()
     {
         var (site, input) = DeformationExample();
@@ -1014,6 +1097,7 @@ public class GroundPasternakTests
         Assert.Equal(0, report.Lines.Single(x => x.Key == "SelDiff" && x.Situation == "A").Value!.Value, 10);
         var saved = JsonSerializer.Deserialize<DeformationReport>(JsonSerializer.Serialize(report))!;
         Assert.True(saved.Current(site));
+        Assert.False((saved with { Revision = 0 }).Current(site));
         Assert.Equal(report.Governing, saved.Governing);
         site.LoadsByFoundation[2][1].N++;
         Assert.False(saved.Current(site));
@@ -1195,6 +1279,13 @@ public class GroundPasternakTests
         Assert.Equal(LayoutStatus.Unresolved, result.Original.Check.Status);
         Assert.False(result.Search.Complete);
         Assert.False(result.Search.BudgetReached);
+        var input = new DeformationInput(new(options, 200, .1, 0, [], [], []),
+            [new(1,4,"A",false)], [], "S", "I", "A");
+        var report = GroundDeformation.Run(site, input);
+        Assert.Equal(LayoutStatus.Unresolved, report.Status);
+        Assert.Contains(report.Lines, l => l.Key == "GeoGrid" && l.Step == .0125);
+        Assert.Contains(report.Lines, l => l.Key == "SelGridMissing");
+        Assert.All(report.Governing, l => Assert.Equal(.025, l.Step));
     }
 
     [Fact]

@@ -11162,7 +11162,7 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="SelCancelled">Search stopped.</system:String>
    <system:String x:Key="SelBudgetReached">Evaluation limit reached.</system:String>
    <system:String x:Key="SelReviewNeeded">Some checks remain unresolved.</system:String>
-   <system:String x:Key="SelGridMissing">Refinement incomplete. Review the violation on a single grid.</system:String>
+   <system:String x:Key="SelGridMissing">The two-step check is incomplete. Review the single-step result.</system:String>
    <system:String x:Key="SelProgress">Seconds to limit before pruning • {0:N0}</system:String>
    <system:String x:Key="SelGridProblem">Refining the grid changed the verdict. Refine the mesh.</system:String>
    <system:String x:Key="SelWeakAbsent">No applicable layer boundaries within Hc</system:String>

@@ -9,10 +9,10 @@ public sealed record DeformationPair(int A, int B, double? Limit, string Source)
 public sealed record DeformationInput(SelectionSettings Settings, DeformationLoad[] Loads,
     DeformationPair[] Pairs, string SettlementSource, string TiltSource, string CaseSource, int[]? Members = null);
 public sealed record DeformationReport(DeformationInput Input, string Snapshot, LayoutStatus Status,
-    SelectionLine[] Lines, SelectionLine[] Governing, int SkippedLoads, long MissingPairs)
+    SelectionLine[] Lines, SelectionLine[] Governing, int SkippedLoads, long MissingPairs, int Revision = 0)
 {
     public bool Current(GroundSiteBundle site) =>
-        Snapshot == GroundCalculationService.Snapshot(site, Input.Settings.Options);
+        Revision == 1 && Snapshot == GroundCalculationService.Snapshot(site, Input.Settings.Options);
 
     public string Source(SelectionLine line) => line.Key switch
     {
@@ -119,6 +119,6 @@ public static class GroundDeformation
             .Select(g => g.MaxBy(l => l.Value)!).OrderByDescending(l => l.Value / l.Limit).ToArray();
         return new(input with { Settings = cfg, Members = group }, GroundCalculationService.Snapshot(site, cfg.Options),
             failed ? LayoutStatus.Failed : open ? LayoutStatus.Unresolved : LayoutStatus.Passed,
-            [.. lines], governing, skipped, missing);
+            [.. lines], governing, skipped, missing, Revision: 1);
     }
 }
