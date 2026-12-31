@@ -245,6 +245,14 @@ public sealed class GroundDatabaseTests : IDisposable
         Assert.Equal(30,side.PassiveForce);
         Assert.Equal(.4,side.ActiveHeight);
         Assert.Equal("AP",side.SideSource);
+        var justified=GroundBearing.Parse(extended.Replace("SideSource\n","SideSource\tPhiSource\tPhiReason\n")+
+            "\tG1\tRGE","A","B");
+        var study=new BearingStudy { Members=[7],Loads=[new(){Stage="A",Member=7,Case="B",Complete=Answer.Yes}] };
+        GroundBearing.Merge(study,justified);
+        var merged=Assert.Single(study.Loads);
+        Assert.Equal("G1",merged.PhiSource);
+        Assert.Equal("RGE",merged.PhiReason);
+        Assert.Equal(Answer.Unknown,merged.Complete);
         Assert.Throws<FormatException>(()=>GroundBearing.Parse(extended.Replace("+X","XYZ"),"A","B"));
         Assert.Null(row.Mx);
         Assert.Equal(99.98,row.Qx);

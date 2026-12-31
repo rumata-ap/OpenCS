@@ -11201,7 +11201,7 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="BrOffsetX">x от центра, м</system:String>
    <system:String x:Key="BrOffsetY">y от центра, м</system:String>
    <system:String x:Key="BrHeight">z от подошвы, м</system:String>
-   <system:String x:Key="BrStaticScheme">Подтверждаю схему (5.36)</system:String>
+   <system:String x:Key="BrStaticScheme">Подтверждаю статику подошвы</system:String>
    <system:String x:Key="BrWaterPressure">Противодавление, кПа</system:String>
    <system:String x:Key="BrDirection">Движение</system:String>
    <system:String x:Key="BrPlusX">+X</system:String>
@@ -11238,7 +11238,7 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="BrBatchData">Для группы укажите источник и наличие горизонтальных действий в первой выбранной строке или во всех строках.</system:String>
    <system:String x:Key="BrDiagram">Местный план и схема вдоль движения вправо. Стрелки условные. N до отдельного вычета U.</system:String>
    <system:String x:Key="BrExtraPreview">{0}. A = {1} кН на {2} м, P = {3} кН на {4} м, u = {5} кПа, t = {6}, φI = {7}°.</system:String>
-   <system:String x:Key="BrTsv">Необязательные графы TSV · Phi (°), u (кПа), A, P (кН), hA, hP (м), Direction (+X, -X, +Y, -Y), Source, SideSource.</system:String>
+   <system:String x:Key="BrTsv">Необязательные графы TSV · Phi (°), u (кПа), A, P (кН), hA, hP (м), Direction (+X, -X, +Y, -Y), Source, SideSource, PhiSource, PhiReason.</system:String>
    <system:String x:Key="BrOverall"> · (5.36) рассчитано {0}, нарушений {1}, нет строк усилий {2}</system:String>
    <system:String x:Key="BrForces">Приведение к подошве и сдвиг</system:String>
    <system:String x:Key="BrB">B, м</system:String>
@@ -11295,9 +11295,9 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="BrSoils">Грунты I</system:String>
    <system:String x:Key="BrSoilsHelp">Верх и низ задайте абсолютными отметками в метрах. Сразу под FL программа сверяет тип ИГЭ в центре и ищет смену ИГЭ по выборочным точкам подошвы. Типы 1 и 6–8 включают крупнообломочные грунты, тип 5 не уточняет крупность песка. Состав и однородность по всей площади и глубине подтвердите по разрезам. Оставьте ID пустым для всей группы. Включите прослои. Для разных границ и состояний добавьте строки. Укажите обоснование характеристик I группы, консолидации, выветрелости и снижения после оттаивания.</system:String>
    <system:String x:Key="BrCases">Реестр сочетаний</system:String>
-   <system:String x:Key="BrCasesHelp">Вставка TSV по заголовкам ID N Qx Qy Mx My Mz в кН и кН·м. Учтите пониженный прижим. Для (5.36) подтвердите статику без γn в усилиях, прямой горизонтальный контакт, изотропное μ, отсутствие гидродинамики и неизвестных связей. x вдоль B, y вдоль L, z вверх. Точка в местных осях от центра подошвы, в центре введите три нуля.</system:String>
+   <system:String x:Key="BrCasesHelp">Вставка TSV по заголовкам ID N Qx Qy Mx My Mz в кН и кН·м. Учтите пониженный прижим. Подтвердите статику без γn в усилиях, прямой горизонтальный контакт, отсутствие гидродинамики и неизвестных связей. Для (5.36) нужно изотропное μ. x вдоль B, y вдоль L, z вверх. Точка в местных осях от центра подошвы, в центре введите три нуля.</system:String>
    <system:String x:Key="BrLoads">Усилия I</system:String>
-   <system:String x:Key="BrLoadsHelp">N вниз, правые моменты. Для реакций меняются все знаки. Укажите источник сил и φI. Отдельно вводите только равномерное противодавление и соосные силы по центрам граней. A сзади по движению, P впереди против движения, плечи от подошвы. Обоснуйте засыпку, уплотнение, сохранность и совместимость перемещений. До засыпки отпор исключите. Пустое поле не равно нулю.</system:String>
+   <system:String x:Key="BrLoadsHelp">N вниз, правые моменты. Для реакций меняются все знаки. Укажите источник сил и φI. При отличии φI от слоя под подошвой заполните источник и причину отличия. Отдельно вводите только равномерное противодавление и соосные силы по центрам граней. A сзади по движению, P впереди против движения, плечи от подошвы. Обоснуйте засыпку, уплотнение, сохранность и совместимость перемещений. До засыпки отпор исключите. Пустое поле не равно нулю.</system:String>
    <system:String x:Key="BrResults">Итоги</system:String>
    <system:String x:Key="BrResultsHelp">Нажмите на замечание для перехода к вводу. Двойной щелчок открывает исходную строку. «Не выявлено» касается только указанных оснований. Сейсмику проверить отдельно. При компенсации проверить состав и пары сил. Результат (5.36) относится только к принятой схеме.</system:String>
    <system:String x:Key="BrUnknown">Нет данных</system:String>
@@ -11371,6 +11371,20 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="BrMz">Mz, кН·м</system:String>
    <system:String x:Key="BrHorizontal">Есть горизонтальные действия</system:String>
    <system:String x:Key="BrComplete">Состав и приведение проверены</system:String>
+   <system:String x:Key="BrPhiSource">Источник φI</system:String>
+   <system:String x:Key="BrPhiReason">Причина отличия φI</system:String>
+   <system:String x:Key="BrPhiConflict">φI отличается от слоя под подошвой. Укажите источник и причину или исправьте угол</system:String>
+   <system:String x:Key="BrSlowConflict">Ответ о медленном уплотнении расходится с критерием cv ≤ 10⁷ см²/год</system:String>
+   <system:String x:Key="BrStatics">Статика подошвы без пассивного отпора</system:String>
+   <system:String x:Key="BrEffectivePhi">Принятый φI, °</system:String>
+   <system:String x:Key="BrStaticResult">Без отпора · V = {0:G8} кН, Hx, Hy = {1:G8}, {2:G8} кН, Mx, My = {3:G8}, {4:G8} кН·м. ex, ey = {5:G8}, {6:G8} м, b′ × l′ = {7:G8} × {8:G8} м, pmin, pmax = {9:G8}, {10:G8} кПа.</system:String>
+   <system:String x:Key="BrHorizontalX">Hx, кН</system:String>
+   <system:String x:Key="BrHorizontalY">Hy, кН</system:String>
+   <system:String x:Key="BrEx">ex, м</system:String>
+   <system:String x:Key="BrEy">ey, м</system:String>
+   <system:String x:Key="BrEffectiveB">b′, м</system:String>
+   <system:String x:Key="BrEffectiveL">l′, м</system:String>
+   <system:String x:Key="BrMaximum">pmax, кПа</system:String>
    <system:String x:Key="BrPhi">φI, °</system:String>
    <system:String x:Key="BrLayer">РГЭ / ИГЭ</system:String>
    <system:String x:Key="BrTop">Верх, м</system:String>

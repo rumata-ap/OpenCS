@@ -5,7 +5,7 @@ namespace CSground.Calculations.Sp22;
 public enum Need { Open, Required, Clear, Exception }
 public sealed record BearingLine(string Stage, int Member, string Case, Need Deformation, Need Bearing,
     Need Sliding, double? H, double? Ratio, double? Limit, string[] Reasons, string[] Triggers, string[] Gaps, SlidingCheck? Check=null,
-    BearingFoot? Foot=null, IReadOnlyDictionary<string,int>? SoilRows=null, int? LoadRow=null);
+    BearingFoot? Foot=null, IReadOnlyDictionary<string,int>? SoilRows=null, int? LoadRow=null, double? EffectivePhi=null, FootStatics? Statics=null);
 
 /// <summary>Маршрутизация по СП 22. Локальный сдвиг не подтверждает общую устойчивость.</summary>
 public static class BearingReview
@@ -105,7 +105,14 @@ public static class BearingReview
                     SoilIssue("Consolidation",t);
                 if (t.Saturated==Answer.No && t.Sr>=.85 || t.Saturated==Answer.Yes && t.Sr<.85)
                     { SoilIssue("Conflict",t); open=true; }
-                if (t.Saturated==Answer.Yes && t.Slow==Answer.Yes && t.Sr is >=.85 and <=1 && t.Cv is >=0 and <=1e7)
+                // Численные признаки 5.7.5 не зависят от стабилизации на данной стадии.
+                bool? wet=t.Sr is >=0 and <=1 ? t.Sr>=.85 : null;
+                bool? lowCv=t.Cv is >=0 and <double.PositiveInfinity ? t.Cv<=1e7 : null;
+                if (lowCv.HasValue && t.Slow!=Answer.Unknown && (t.Slow==Answer.Yes)!=lowCv.Value)
+                    { SoilIssue("SlowConflict",t); open=true; }
+                if ((wet!=false && lowCv!=false && (wet==null || lowCv==null)) || (organic && wet==null))
+                    open=true;
+                if (wet==true && lowCv==true)
                 {
                     slow=true;
                     reasons.Add("5.7.5");
@@ -115,10 +122,11 @@ public static class BearingReview
             bool rockContact=s.Material is BearingMaterial.SoundRock or BearingMaterial.WeatheredRock or
                 BearingMaterial.HighlyWeatheredRock;
             var foot=geometry?.Invoke(s,id);
+            BearingSoil[] contact=[];
             if (foot?.Fl is double fl)
             {
                 // На границе берём слой снизу. Глубокие прослои остаются в анкете 5.1.9.
-                var contact=layers.Where(t=>t.Top>=fl && t.Bottom<fl).ToArray();
+                contact=layers.Where(t=>t.Top>=fl && t.Bottom<fl).ToArray();
                 if (contact.Length==0 && layers.Length!=0) gaps.Add("LayerRange");
                 var conflict=contact.FirstOrDefault(t=>s.Material!=BearingMaterial.Unknown && (t.Kind switch
                 {
@@ -195,8 +203,12 @@ public static class BearingReview
                     double? h=row.Qx is double x && row.Qy is double y ? double.Hypot(x,y) : null;
                     double? v=row.N;
                     SlidingCheck? check=null;
+                    FootStatics? forces=null;
                     if (entries.Length==1)
-                        check=Sliding.Evaluate(study,s,entries[0],row,foot,Get(a=>a.Unstable),issues,out h,out v);
+                    {
+                        forces=FootStatics.Resolve(entries[0],row,foot,issues,out h,out v);
+                        check=Sliding.Evaluate(study,s,entries[0],row,foot,Get(a=>a.Unstable),issues,forces,h);
+                    }
                     if (h is double total && !double.IsFinite(total)) { h=null; issues.Add("LoadData"); }
                     if (v is double normal && !double.IsFinite(normal)) { v=null; issues.Add("LoadData"); }
                     bool horizontal=row.ActiveForce>0 || h>0 || row.Qx is not null and not 0 || row.Qy is not null and not 0 || row.Horizontal==Answer.Yes;
@@ -207,12 +219,19 @@ public static class BearingReview
                         !errors.Any(e=>e is "Separate" or "Composition" or "Undeclared" or "CaseData" or "Duplicate");
                     double? ratio=ready && v>0 ? h/v : null;
                     if (ratio is double k && !double.IsFinite(k)) { issues.Add("LoadData"); ratio=null; }
-                    double? limit=Angle(row.Phi) ? Math.Sin(row.Phi!.Value*Math.PI/180) : null;
+                    double? phi=Angle(row.Phi) ? row.Phi : null;
+                    if (phi.HasValue && contact.Any(t=>Angle(t.Phi) && t.Phi!=phi) &&
+                        (Blank(row.PhiSource) || Blank(row.PhiReason)))
+                    {
+                        issues.Add("PhiConflict");
+                        phi=null;
+                    }
+                    double? limit=phi.HasValue ? Math.Sin(phi.Value*Math.PI/180) : null;
                     bool resolved=ready && v>0 && h==0 && row.Horizontal==Answer.No;
                     if (horizontal)
                     {
                         if (h==0) issues.Add("Balance");
-                        if (limit==null) issues.Add("Phi");
+                        if (!Angle(row.Phi)) issues.Add("Phi");
                         // Равенство и ближайшее представимое число у границы не разрешают (5.32).
                         bool strict=ratio is double r && limit is double l && r<Math.BitDecrement(l);
                         if (ratio.HasValue && limit.HasValue && !strict && h>0) triggers.Add("(5.35)");
@@ -232,7 +251,7 @@ public static class BearingReview
                         reasons.Count>0 ? Need.Required : open ? Need.Open : Need.Clear,
                         triggers.Count>0 ? Need.Required : resolved ? Need.Clear : Need.Open,
                         h,ratio,limit,reasons.Distinct().ToArray(),triggers.ToArray(),issues.Distinct().ToArray(),check,
-                        foot,soilRows.Count==0 ? null : soilRows,rows.Length==0 ? null : loadIndices[row].First());
+                        foot,soilRows.Count==0 ? null : soilRows,rows.Length==0 ? null : loadIndices[row].First(),phi,forces);
                 }
             }
         }

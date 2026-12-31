@@ -220,12 +220,15 @@ public partial class BearingWindow : Window
                 Open(editors[0],group.Find(g=>g.Member==line.Member),"Member"); return;
             case "Category": case "Edition": case "Proof":
                 Open(editors[1],study,issue); return;
+            case "PhiConflict" when load!=null:
+                Open(loads,load,string.IsNullOrWhiteSpace(load.PhiSource) ? "PhiSource" : "PhiReason"); return;
             case "Conflict" when line.SoilRows?.ContainsKey("Conflict")==true:
+            case "SlowConflict":
             case "Layer": case "LayerRange": case "LayerConflict": case "SoilData": case "Consolidation": case "Pore":
                 var soil=line.SoilRows?.TryGetValue(issue,out int j)==true ? study.Soils.ElementAtOrDefault(j) :
                     study.Soils.FirstOrDefault(x=>x.Stage==line.Stage && (x.Member==null || x.Member==line.Member));
                 Open(soils,soil,issue switch { "LayerConflict"=>"Kind","LayerRange"=>"Top",
-                    "Conflict" or "Consolidation"=>"Sr","Pore"=>"U",_=>"Layer" }); return;
+                    "SlowConflict"=>"Slow","Conflict" or "Consolidation"=>"Sr","Pore"=>"U",_=>"Layer" }); return;
             case "Orphan":
                 bool Unknown(string code,int? member)=>!study.Stages.Any(x=>x.Stage==code) ||
                     member.HasValue && !study.Members.Contains(member.Value);
@@ -416,6 +419,9 @@ public partial class BearingWindow : Window
             details.AppendLine(string.Format(L("SectionPoint"),sample.X,sample.Y,sample.Ige,sample.Type));
         if (r.Foot?.Difference is { } d)
             details.AppendLine(string.Format(L("SectionPoint"),d.X,d.Y,d.Ige,d.Type));
+        if (r.Statics is { } stat)
+            details.AppendLine(string.Format(L("StaticResult"),stat.Vertical,stat.HorizontalX,stat.HorizontalY,
+                stat.MomentX,stat.MomentY,stat.Ex,stat.Ey,stat.EffectiveB,stat.EffectiveL,stat.Minimum,stat.Maximum));
         if (r.H>0 && r.Ratio!=null && r.Limit!=null)
             details.AppendLine($"(5.35)  H/V = {r.Ratio:R}  {(r.Triggers.Contains("(5.35)") ? "≥" : "<")}  sin φI = {r.Limit:R}");
         if (f!=null)
@@ -619,6 +625,12 @@ public partial class BearingWindow : Window
         }
         Table("Totals",Aggregate(saved.Lines!));
         Table("Results",saved.Lines!.Select(ShowLine));
+        Table("Statics",saved.Lines!.Where(r=>r.Statics!=null).Select(r=>
+        {
+            var f=r.Statics!;
+            return new { r.Stage,r.Member,r.Case,r.EffectivePhi,f.Vertical,f.UpliftForce,f.HorizontalX,f.HorizontalY,
+                f.MomentX,f.MomentY,f.Ex,f.Ey,f.EffectiveB,f.EffectiveL,f.Minimum,f.Maximum };
+        }));
         Table("Forces",saved.Lines!.Where(r=>r.Check!=null).Select(r=>
         {
             var f=r.Check!;

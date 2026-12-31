@@ -127,6 +127,8 @@ public sealed class BearingLoad : INotifyPropertyChanged
     public double? WaterPressure { get; set; }
     public Answer Horizontal { get; set; }
     public double? Phi { get; set; }
+    public string PhiSource { get; set; } = "";
+    public string PhiReason { get; set; } = "";
     public string Source { get; set; } = "";
     public event PropertyChangedEventHandler? PropertyChanged;
 

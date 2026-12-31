@@ -21,7 +21,7 @@ public sealed record BearingRevision(int Format, int Method, DateTimeOffset Save
 /// <summary>Снимок именно исходных данных. Задания и результаты второй группы в него не входят.</summary>
 public static class GroundBearing
 {
-    public const int Format = 1, Method = 6;
+    public const int Format = 1, Method = 7;
 
     public static string Snapshot(GroundSiteBundle site, BearingStudy study)
     {
@@ -143,6 +143,7 @@ public static class GroundBearing
                     l.ActiveForce!=null && row.ActiveForce!=null || l.ActiveHeight!=null && row.ActiveHeight!=null ||
                     l.PassiveForce!=null && row.PassiveForce!=null || l.PassiveHeight!=null && row.PassiveHeight!=null ||
                     l.Direction!=Motion.Unknown && row.Direction!=Motion.Unknown ||
+                    l.PhiSource.Length>0 && row.PhiSource.Length>0 || l.PhiReason.Length>0 && row.PhiReason.Length>0 ||
                     l.Source.Length>0 && row.Source.Length>0 || l.SideSource.Length>0 && row.SideSource.Length>0))
                 throw new InvalidOperationException(row.Member.ToString(CultureInfo.InvariantCulture));
         }
@@ -154,6 +155,8 @@ public static class GroundBearing
             {
                 (old.N,old.Qx,old.Qy,old.Mx,old.My,old.Mz)=(row.N,row.Qx,row.Qy,row.Mx,row.My,row.Mz);
                 old.Phi??=row.Phi;
+                if (old.PhiSource.Length==0) old.PhiSource=row.PhiSource;
+                if (old.PhiReason.Length==0) old.PhiReason=row.PhiReason;
                 old.WaterPressure??=row.WaterPressure;
                 old.ActiveForce??=row.ActiveForce;
                 old.ActiveHeight??=row.ActiveHeight;
@@ -173,7 +176,7 @@ public static class GroundBearing
         var lines=text.Replace("\r","").TrimEnd('\n').Split('\n');
         var columns=lines[0].Split('\t').Select(x=>x.Trim()).ToArray();
         string[] required=["ID","N","Qx","Qy","Mx","My","Mz"];
-        string[] optional=["Phi","u","A","hA","P","hP","Direction","Source","SideSource"];
+        string[] optional=["Phi","u","A","hA","P","hP","Direction","Source","SideSource","PhiSource","PhiReason"];
         var comparer=StringComparer.OrdinalIgnoreCase;
         if (lines.Length<2 || columns.Distinct(comparer).Count()!=columns.Length ||
             required.Except(columns,comparer).Any() || columns.Except(required.Concat(optional),comparer).Any())
@@ -201,7 +204,7 @@ public static class GroundBearing
                 {
                     ""=>Motion.Unknown, "+X"=>Motion.PlusX, "-X"=>Motion.MinusX, "+Y"=>Motion.PlusY,
                     "-Y"=>Motion.MinusY, _=>throw Invalid()
-                }, Source=Field(14), SideSource=Field(15) });
+                }, Source=Field(14), SideSource=Field(15), PhiSource=Field(16), PhiReason=Field(17) });
         }
         return result;
     }

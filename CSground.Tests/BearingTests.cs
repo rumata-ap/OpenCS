@@ -383,6 +383,113 @@ public class BearingTests
         Assert.Null(invalid.Check);
     }
 
+    [Theory]
+    [InlineData(Answer.No)]
+    [InlineData(Answer.Unknown)]
+    public void ConsolidationNumbersCannotBeVetoed(Answer slow)
+    {
+        var (s,a,_,_)=Example();
+        a.Significant=a.Slope=a.NearbyPit=a.SlowLayer=a.Rock=a.Reconstruction=a.BeforeFill=Answer.No;
+        var t=new BearingSoil { Stage="S",Kind=SoilFamily.Clay,Sr=.85,Cv=1e7,
+            Saturated=Answer.Yes,Slow=slow,Top=-2,Bottom=-4 };
+        s.Soils.Add(t);
+        var r=Calculate(s);
+        Assert.Equal(Need.Required,r.Bearing);
+        Assert.Contains("5.7.5",r.Reasons);
+        Assert.Contains(slow==Answer.No ? "SlowConflict" : "Consolidation",r.Gaps);
+        Assert.DoesNotContain("5.7.14",r.Triggers);
+        t.Cv=null;
+        Assert.Equal(Need.Open,Calculate(s).Bearing);
+        t.Cv=1e7+1;
+        t.Slow=Answer.No;
+        Assert.Equal(Need.Clear,Calculate(s).Bearing);
+        t.Slow=Answer.Yes;
+        Assert.Equal(Need.Open,Calculate(s).Bearing);
+        t.Saturated=Answer.No;
+        t.Cv=1e7;
+        Assert.Equal(Need.Required,Calculate(s).Bearing);
+    }
+
+    [Fact]
+    public void UnjustifiedContactAngleCannotClearSliding()
+    {
+        var (s,a,_,l)=Example();
+        l.N=200; l.Qx=60;
+        s.Soils.Add(new(){ Stage="S",Top=0,Bottom=-2,Kind=SoilFamily.Other,Phi=15 });
+        var r=Calculate(s);
+        Assert.Equal(Need.Open,r.Sliding);
+        Assert.Null(r.Limit);
+        Assert.Contains("PhiConflict",r.Gaps);
+        Assert.NotNull(r.Check);
+        a.Weak=Answer.Yes;
+        Assert.Equal(Need.Required,Calculate(s).Sliding);
+        a.Weak=Answer.No;
+        l.Phi=15;
+        Assert.Contains("(5.35)",Calculate(s).Triggers);
+        l.Phi=30;
+        l.PhiSource="G1";
+        Assert.Null(Calculate(s).EffectivePhi);
+        l.PhiReason="RGE";
+        Assert.Equal(30,Calculate(s).EffectivePhi);
+        Assert.Equal(Need.Clear,Calculate(s).Sliding);
+        l.PhiReason="";
+        s.Soils[0].Top=-1;
+        Assert.Equal(Need.Clear,Calculate(s).Sliding);
+    }
+
+    [Fact]
+    public void VerticalStaticsWithoutFrictionRetainsEccentricityAndWater()
+    {
+        var (s,a,c,l)=Example();
+        a.Mu=null;
+        l.Horizontal=Answer.No;
+        l.Qx=0;
+        c.OffsetX=.1; c.OffsetY=-.05;
+        c.Uplift=Inclusion.Separate;
+        l.WaterPressure=15;
+        var line=Calculate(s);
+        Assert.Null(line.Check);
+        var f=Assert.IsType<FootStatics>(line.Statics);
+        Assert.Equal(240,f.Vertical);
+        Assert.Equal(30,f.MomentY);
+        Assert.Equal(15,f.MomentX);
+        Assert.Equal(.125,f.Ex);
+        Assert.Equal(-.0625,f.Ey);
+        Assert.Equal(1.75,f.EffectiveB);
+        Assert.Equal(1.875,f.EffectiveL);
+        Assert.Equal(26.25,f.Minimum);
+        Assert.Equal(93.75,f.Maximum);
+        c.Frame=LoadFrame.GlobalActions;
+        l.Direction=Motion.MinusY;
+        var rotated=Calculate(s,180).Statics!;
+        Assert.False(double.IsNegative(rotated.HorizontalY));
+        c.StaticScheme=Answer.Unknown;
+        Assert.Contains("Scheme",Calculate(s).Gaps);
+        Assert.Null(Calculate(s).Statics);
+        c.StaticScheme=Answer.Yes;
+        c.OffsetX=1;
+        Assert.Contains("Lift",Calculate(s).Gaps);
+        l.Mz=1;
+        Assert.Contains("Twist",Calculate(s).Gaps);
+    }
+
+    [Fact]
+    public void PassiveResistanceIsExcludedFromBaseStatics()
+    {
+        var (s,a,c,l)=Example();
+        c.Active=c.Passive=Inclusion.Separate;
+        l.SideSource="G"; l.Direction=Motion.PlusX;
+        l.ActiveForce=10; l.ActiveHeight=.4;
+        l.PassiveForce=20; l.PassiveHeight=.3;
+        var r=Calculate(s);
+        Assert.Equal(120,r.Statics!.HorizontalX);
+        Assert.Equal(59,r.Statics.MomentY);
+        Assert.Equal(53,r.Check!.FinalY);
+        a.Mu=null;
+        Assert.Equal(r.Statics,Calculate(s).Statics);
+        Assert.Null(Calculate(s).Check);
+    }
+
     static BearingLine Calculate(BearingStudy s,double rotation=0) =>
         BearingReview.Check(s,(_,_)=>new BearingFoot(2,2,rotation,0)).Single();
 
