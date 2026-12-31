@@ -10,7 +10,7 @@ namespace CSground.Tests;
 
 public class Sp22Tests
 {
-    static VirtualLayer Soil(double top, double bottom, double e = 20) => new()
+    static VirtualLayer Soil(double top, double bottom, double e = 20, int id = 1) => new()
     {
         AbsTop = top,
         AbsBot = bottom,
@@ -18,7 +18,7 @@ public class Sp22Tests
         DepthTo = 2 - bottom,
         Name = "",
         Color = "",
-        IgeId = 1,
+        IgeId = id,
         Props = new() { ["RoII"] = 20, ["E"] = e, ["Nu"] = .3, ["CII"] = 10, ["FiII"] = 20 }
     };
 
@@ -39,6 +39,20 @@ public class Sp22Tests
         }
         Assert.Null(LayerCase(GroundCalcKind.Sp22Settlement,
             new(SettlementModel: SettlementModel.FedorovskyBezvolev), Soil(2,-40)).CollapseProfile);
+    }
+
+    [Fact]
+    public void CollapseProfilePreservesThinLensAndReturnsToSameSoil()
+    {
+        var report = LayerCase(GroundCalcKind.Sp22Settlement, new(),
+            Soil(2,-.31), Soil(-.31,-.34,id:2), Soil(-.34,-40));
+        var profile = report.CollapseProfile!;
+        Assert.Equal(40,profile[0].Gravity,9);
+        Assert.Equal(150,profile[0].Total,9);
+        Assert.Equal("1",profile[0].Soil);
+        Assert.Equal("2",profile.Single(x=>Math.Abs(x.Z-.31)<1e-9).Soil);
+        Assert.Equal("1",profile.Single(x=>Math.Abs(x.Z-.34)<1e-9).Soil);
+        Assert.All(profile,x=>Assert.Equal(40+20*x.Z,x.Gravity,8));
     }
 
     static Sp22Column Column(params VirtualLayer[] layers) => new(

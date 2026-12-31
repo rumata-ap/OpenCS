@@ -30,14 +30,39 @@
                 <RowDefinition Height="*" MinHeight="75"/>
             </Grid.RowDefinitions>
             <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
-            <DockPanel Margin="0,0,6,0">
-                <TextBlock DockPanel.Dock="Top" Text="{DynamicResource SlProfile}" TextWrapping="Wrap" Margin="0,4"/>
-                <TextBox Name="Profile" FontFamily="Consolas" AcceptsTab="True" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"/>
-            </DockPanel>
-            <DockPanel Grid.Column="1" Margin="6,0,0,0">
-                <TextBlock DockPanel.Dock="Top" Text="{DynamicResource SlTests}" TextWrapping="Wrap" Margin="0,4"/>
-                <TextBox Name="Tests" FontFamily="Consolas" AcceptsTab="True" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"/>
-            </DockPanel>
+            <TabControl Grid.ColumnSpan="2">
+                <TabItem Header="{DynamicResource SlInputTab}">
+                    <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+                        <DockPanel Margin="0,0,6,0">
+                            <TextBlock DockPanel.Dock="Top" Text="{DynamicResource SlProfile}" TextWrapping="Wrap" Margin="0,4"/>
+                            <TextBox Name="Profile" FontFamily="Consolas" AcceptsTab="True" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"/>
+                        </DockPanel>
+                        <DockPanel Grid.Column="1" Margin="6,0,0,0">
+                            <TextBlock DockPanel.Dock="Top" Text="{DynamicResource SlTests}" TextWrapping="Wrap" Margin="0,4"/>
+                            <TextBox Name="Tests" FontFamily="Consolas" AcceptsTab="True" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"/>
+                        </DockPanel>
+                    </Grid>
+                </TabItem>
+                <TabItem Header="{DynamicResource SlLayersTab}">
+                    <DockPanel Margin="6">
+                        <TextBlock DockPanel.Dock="Top" Text="{DynamicResource SlLayers}" TextWrapping="Wrap" Margin="0,0,0,5"/>
+                        <TextBox Name="Underlying" FontFamily="Consolas" AcceptsTab="True" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"/>
+                    </DockPanel>
+                </TabItem>
+                <TabItem Header="{DynamicResource SlPairTab}">
+                    <StackPanel Margin="6">
+                        <TextBlock Text="{DynamicResource SlPair}" TextWrapping="Wrap" Margin="0,0,0,5"/>
+                        <TextBox Name="Pair" FontFamily="Consolas" AcceptsTab="True"/>
+                    </StackPanel>
+                </TabItem>
+                <TabItem Header="{DynamicResource SlResistanceTab}">
+                    <StackPanel Margin="6">
+                        <TextBlock Text="{DynamicResource SlResistance}" TextWrapping="Wrap" Margin="0,0,0,5"/>
+                        <TextBox Name="WetR" FontFamily="Consolas" AcceptsTab="True"/>
+                    </StackPanel>
+                </TabItem>
+            </TabControl>
             <GridSplitter Grid.Row="1" Grid.ColumnSpan="2" HorizontalAlignment="Stretch" Background="#DBE6EC"/>
             <StackPanel Grid.Row="2" Grid.ColumnSpan="2">
                 <CheckBox Name="Confirm" Content="{DynamicResource SlConfirm}" Unchecked="Reset" Margin="0,6"/>

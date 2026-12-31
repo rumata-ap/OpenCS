@@ -68,6 +68,9 @@ public partial class CollapseWindow : Window
         }
     }
 
+    static (double WeightMm, double AdditionalMm) Layer(string[] f) =>
+        Collapse.Underlying(Number(f[0]),Number(f[1]),Number(f[2]),Number(f[3]),Number(f[4]),Number(f[5]));
+
     void Calculate(object sender, RoutedEventArgs e)
     {
         ClearResults();
@@ -85,12 +88,54 @@ public partial class CollapseWindow : Window
             }).ToArray();
             var limit = Optional(Limit);
             if (limit <= 0) throw new GroundInputException("SlData");
+            var extra = Optional(Extra);
+            string details = "";
+            if (!string.IsNullOrWhiteSpace(Underlying.Text))
+            {
+                if (extra.HasValue) throw new GroundInputException("SlConflict");
+                double weight = 0, additional = 0;
+                foreach (var f in Lines(Underlying.Text,6,6))
+                {
+                    var row = Layer(f);
+                    weight += row.WeightMm;
+                    additional += row.AdditionalMm;
+                }
+                extra = weight + additional;
+                details = Environment.NewLine + string.Format(Loc.S("SlTerms"),weight,additional,extra);
+            }
             var r = Collapse.Calculate(report.CollapseWidth!.Value,report.CollapsePressure!.Value,
                 Number(Thickness.Text),Number(Bottom.Text),Wetting.SelectedIndex == 0 ? Number(WetWidth.Text) : null,
-                report.Smm,Optional(Extra),nodes,curves);
+                report.Smm,extra,nodes,curves);
+            if (!string.IsNullOrWhiteSpace(Pair.Text))
+            {
+                if (!extra.HasValue) throw new GroundInputException("SlMissing");
+                var f = Lines(Pair.Text,4,4).ToArray();
+                if (f.Length != 1) throw new GroundInputException("SlData");
+                var v = f[0].Select(Number).ToArray();
+                double delta = Collapse.Difference(r,v[0],v[1],v[2],v[3]);
+                details += Environment.NewLine + string.Format(Loc.S("SlDelta"),report.Smm-v[0],
+                    r.LoadMm-v[1],r.GravityMm-v[2],extra.Value-v[3],delta);
+            }
+            if (!string.IsNullOrWhiteSpace(WetR.Text))
+            {
+                double resistance;
+                bool reduction = WetR.Text.Trim() == "1";
+                if (reduction) resistance = r.Rows[0].Initial;
+                else
+                {
+                    var lines = Lines(WetR.Text,7,7).ToArray();
+                    if (lines.Length != 1) throw new GroundInputException("SlData");
+                    var v = lines[0].Select(Number).ToArray();
+                    resistance = Collapse.SaturatedResistance(report.CollapseWidth.Value,v[0],v[1],v[2],v[3],
+                        v[4],v[5],v[6] == 0 ? null : v[6]);
+                }
+                double p = report.CollapsePressure.Value;
+                details += Environment.NewLine + string.Format(Loc.S(reduction ? "SlRa" : "SlRb"),
+                    p,p <= resistance ? "≤" : ">",resistance);
+            }
             Result.Text = string.Format(Loc.S("SlResult"),r.LoadMm,r.FullGravityMm,r.GravityMm,r.TypeII ? "II" : "I") + Environment.NewLine +
                 (r.TotalMm is double total ? string.Format(Loc.S("SlTotal"),total) +
-                    (limit.HasValue ? $"  {total:R} {(total <= limit ? "≤" : ">")} {limit:R}" : "") : Loc.S("SlMissing"));
+                    (limit.HasValue ? $"  {total:R} {(total <= limit ? "≤" : ">")} {limit:R}" : "") : Loc.S("SlMissing")) + details;
             result = r;
             Rows.ItemsSource = r.Rows;
             Export.IsEnabled = true;
@@ -106,7 +151,7 @@ public partial class CollapseWindow : Window
     }
 
     sealed record Input(string Identity,string Thickness,string Bottom,int Wetting,string Width,string Extra,
-        string Limit,string Source,string Profile,string Tests);
+        string Limit,string Source,string Profile,string Tests,string Layers = "",string Pair = "",string Resistance = "");
 
     void Save(object sender, RoutedEventArgs e)
     {
@@ -122,7 +167,7 @@ public partial class CollapseWindow : Window
     void WriteInputs(string path)
     {
         File.WriteAllText(path,JsonSerializer.Serialize(new Input(identity,Thickness.Text,Bottom.Text,
-                Wetting.SelectedIndex,WetWidth.Text,Extra.Text,Limit.Text,SourceBox.Text,Profile.Text,Tests.Text)));
+                Wetting.SelectedIndex,WetWidth.Text,Extra.Text,Limit.Text,SourceBox.Text,Profile.Text,Tests.Text,Underlying.Text,Pair.Text,WetR.Text)));
     }
 
     void LoadInputs(object sender, RoutedEventArgs e)
@@ -152,6 +197,9 @@ public partial class CollapseWindow : Window
         SourceBox.Text = input.Source;
         Profile.Text = input.Profile;
         Tests.Text = input.Tests;
+        Underlying.Text = input.Layers;
+        Pair.Text = input.Pair;
+        WetR.Text = input.Resistance;
     }
 
     void ExportCsv(object sender, RoutedEventArgs e)
@@ -181,6 +229,18 @@ public partial class CollapseWindow : Window
         Line(Loc.S("SlThickness"),Thickness.Text,Loc.S("SlBottom"),Bottom.Text);
         Line(Loc.S(Wetting.SelectedIndex == 0 ? "SlAbove" : "SlBelow"),WetWidth.IsEnabled ? WetWidth.Text : "");
         Line(Loc.S("SlExtra"),Extra.Text,Loc.S("SlLimit"),Limit.Text);
+        if (!string.IsNullOrWhiteSpace(Underlying.Text))
+        {
+            Line(Loc.S("SlLayers"));
+            Line(Loc.S("SlLayerHeaders").Split('|'));
+            foreach (var f in Lines(Underlying.Text,6,6))
+            {
+                var row = Layer(f);
+                Line(f[0],f[1],f[2],f[3],f[4],f[5],row.WeightMm,row.AdditionalMm);
+            }
+        }
+        if (!string.IsNullOrWhiteSpace(Pair.Text)) Line(Loc.S("SlPair"),Pair.Text);
+        if (!string.IsNullOrWhiteSpace(WetR.Text)) Line(Loc.S("SlResistance"),WetR.Text);
         Line(Result.Text);
         Line(Loc.S("SlNote"));
         Line(headers);

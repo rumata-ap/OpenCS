@@ -11430,7 +11430,20 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="BrBalance">Balanced actions · check moments</system:String>
    <system:String x:Key="SlTitle">Collapse · SP 22, §6.1</system:String>
    <system:String x:Key="SlBasis">Settlement #{0} · centre · b = {1:G6} m · p = {2:G6} kPa · sp = {3:G6} mm · Hc = {4:G6} m · FL = {5:G6} m</system:String>
-   <system:String x:Key="SlHint">Initial profile to Hc comes from settlement. σz = σzg + σzp − σzγ. Verify gravity, unloading and moisture per §6.1.12. Extend the profile to the bottom of the collapsible deposit as needed. Paste tab-separated Excel columns. Use distinct codes for different test horizons.</system:String>
+   <system:String x:Key="SlInputTab">Profile and tests</system:String>
+   <system:String x:Key="SlLayersTab">Underlying layers (6.8)</system:String>
+   <system:String x:Key="SlPairTab">Second vertical (6.3)</system:String>
+   <system:String x:Key="SlLayers">Instead of a known swl enter layers down to the justified boundary per §6.1.24. Each row has h (m), σzγ, σ′zγ, additional stress (averages, kPa), Eω, E0 (MPa). Δs = 0.8h[(σzγ + σadd)/Eω − σ′zγ/E0]. Modulus subscripts differ between (6.8) and its legend. Check the assignment against the equation and document it in the source.</system:String>
+   <system:String x:Key="SlLayerHeaders">h, m|σzγ, kPa|σ′zγ, kPa|Additional, kPa|Eω, MPa|E0, MPa|Δs weight, mm|Δs additional, mm</system:String>
+   <system:String x:Key="SlPair">Optional. For the same design situation enter four space-separated values for the second vertical in mm — sp, ssl,p, ssl,g for the specified wetting, swl. Identify both verticals in the source. Difference equals first minus second.</system:String>
+   <system:String x:Key="SlConflict">Enter either a known swl or layers for (6.8).</system:String>
+   <system:String x:Key="SlTerms">(6.8) swl, mm · weight {0:G8} · additional {1:G8} · total {2:G8}</system:String>
+   <system:String x:Key="SlDelta">(6.3) Differences, mm · Δsp {0:G8} · Δssl,p {1:G8} · Δssl,g {2:G8} · Δswl {3:G8} · Δs {4:G8}</system:String>
+   <system:String x:Key="SlResistanceTab">Wetted R</system:String>
+   <system:String x:Key="SlResistance">Optional. Mean p only. For §6.1.13a where pressure reduction prevents load collapse, enter 1 for R = psl at the base. For §6.1.13b at full saturation enter seven space-separated values — φII (°), cII (kPa), IL, γII below FL (kN/m³), d1·γ′II (kPa), k (1 or 1.1), L/H (0 for flexible). Document the choice and properties in the source.</system:String>
+   <system:String x:Key="SlRa">§6.1.13a · p = {0:R} {1} R = psl = {2:R} kPa</system:String>
+   <system:String x:Key="SlRb">§6.1.13b · p = {0:R} {1} R = {2:R} kPa</system:String>
+   <system:String x:Key="SlHint">Initial profile to Hc comes from settlement. σz = σzg + σzp − σzy. Verify gravity and unloading. Use properties at max(w, wp) for sp per §6.1.12. Extend the profile to the bottom of the collapsible deposit as needed. Paste tab-separated Excel columns. Use distinct codes for different test horizons.</system:String>
    <system:String x:Key="SlThickness">Hsl from surface, m</system:String>
    <system:String x:Key="SlBottom">Bottom below FL, m</system:String>
    <system:String x:Key="SlExtra">swl per (6.8), mm</system:String>
@@ -11444,7 +11457,7 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="SlConfirm">I confirm the profile, layer boundaries, tests, applicability of sp and additional loads.</system:String>
    <system:String x:Key="SlSave">Save inputs</system:String>
    <system:String x:Key="SlOpen">Load inputs</system:String>
-   <system:String x:Key="SlNote">p — upper zone at σz, g — lower zone at σzg, dash — neutral. Strain below 0.01 contributes zero. Type refers to this vertical. Check negative friction for type II. The centre calculation excludes differential collapse and wetted R.</system:String>
+   <system:String x:Key="SlNote">p — upper zone at σz, g — lower zone at σzg, dash — neutral. Strain below 0.01 contributes zero. Type refers to this vertical. Check negative friction for type II. The centre calculation does not check differential limits or edge pressures.</system:String>
    <system:String x:Key="SlData">Check values, units, columns and geometry. Hsl must cover the depth below FL.</system:String>
    <system:String x:Key="SlDepth">Start at z = 0 and enter increasing depths down to the deposit bottom and nonnegative stresses.</system:String>
    <system:String x:Key="SlCurve">Each soil needs a code, one positive psl and at least two εsl(p) fractions in ascending pressure order.</system:String>
@@ -11454,7 +11467,7 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="SlVerify">Provide the source and confirm the inputs.</system:String>
    <system:String x:Key="SlResult">Collapse, mm · load {0:G7} · full self-weight {1:G7}, selected wetting {2:G7} · type {3}. </system:String>
    <system:String x:Key="SlTotal">Total per (6.2) = {0:G7} mm.</system:String>
-   <system:String x:Key="SlMissing">Total per (6.2) pending. Enter independently calculated swl or justify zero.</system:String>
+   <system:String x:Key="SlMissing">Total per (6.2) pending. Enter layers for (6.8), a known swl or a justified zero.</system:String>
    <system:String x:Key="SlFormat">Collapse inputs (*.json)|*.json</system:String>
    <system:String x:Key="SlHeaders">Code|Top, m|Bottom, m|Zone|σzg, kPa|σz, kPa|psl, kPa|εsl|ksl|Δs, mm</system:String>
 </ResourceDictionary>

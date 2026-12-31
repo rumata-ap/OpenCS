@@ -11430,7 +11430,20 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="BrBalance">Компенсация сил · проверить моменты</system:String>
    <system:String x:Key="SlTitle">Просадка · СП 22, п. 6.1</system:String>
    <system:String x:Key="SlBasis">Осадка №{0} · центр · b = {1:G6} м · p = {2:G6} кПа · sp = {3:G6} мм · Hc = {4:G6} м · FL = {5:G6} м</system:String>
-   <system:String x:Key="SlHint">Профиль до Hc взят из расчёта осадки. σz = σzg + σzp − σzγ. Проверьте вес, разгрузку и влажность по п. 6.1.12. При необходимости дополните профиль до низа просадочной толщи. Вставляйте столбцы из Excel через табуляцию. Для разных горизонтов испытаний задайте разные коды.</system:String>
+   <system:String x:Key="SlInputTab">Профиль и испытания</system:String>
+   <system:String x:Key="SlLayersTab">Подстилающие слои (6.8)</system:String>
+   <system:String x:Key="SlPairTab">Вторая вертикаль (6.3)</system:String>
+   <system:String x:Key="SlLayers">Вместо готовой swl задайте слои до обоснованной границы по 6.1.24. Строка слоя — h (м), σzγ, σ′zγ, σдоп (средние, кПа), Eω, E0 (МПа). Δs = 0,8h[(σzγ + σдоп)/Eω − σ′zγ/E0]. Индексы модулей в (6.8) и пояснении расходятся. Сверьте назначение по формуле и укажите в источнике.</system:String>
+   <system:String x:Key="SlLayerHeaders">h, м|σzγ, кПа|σ′zγ, кПа|σдоп, кПа|Eω, МПа|E0, МПа|Δs вес, мм|Δs доп., мм</system:String>
+   <system:String x:Key="SlPair">Необязательно. Для той же расчётной ситуации введите через пробел четыре значения второй вертикали в мм — sp, ssl,p, ssl,g при заданном замачивании, swl. Укажите обе вертикали в источнике. Разность равна первой минус вторая.</system:String>
+   <system:String x:Key="SlConflict">Заполните либо готовую swl, либо слои (6.8).</system:String>
+   <system:String x:Key="SlTerms">(6.8) swl, мм · от веса {0:G8} · дополнительно {1:G8} · сумма {2:G8}</system:String>
+   <system:String x:Key="SlDelta">(6.3) Разности, мм · Δsp {0:G8} · Δssl,p {1:G8} · Δssl,g {2:G8} · Δswl {3:G8} · Δs {4:G8}</system:String>
+   <system:String x:Key="SlResistanceTab">R при замачивании</system:String>
+   <system:String x:Key="SlResistance">Необязательно. Только среднее p. По 6.1.13а при исключении просадки снижением давления введите 1 для R = psl у подошвы. По 6.1.13б при полном насыщении введите семь значений через пробел — φII (°), cII (кПа), IL, γII ниже FL (кН/м³), d1·γ′II (кПа), k (1 или 1,1), L/H (0 для гибкой схемы). Обоснуйте выбор и свойства в источнике.</system:String>
+   <system:String x:Key="SlRa">6.1.13а · p = {0:R} {1} R = psl = {2:R} кПа</system:String>
+   <system:String x:Key="SlRb">6.1.13б · p = {0:R} {1} R = {2:R} кПа</system:String>
+   <system:String x:Key="SlHint">Профиль до Hc взят из расчёта осадки. σz = σzg + σzp − σzy. Проверьте вес и разгрузку. Для sp нужны характеристики при max(w, wp) по 6.1.12. При необходимости дополните профиль до низа просадочной толщи. Вставляйте столбцы из Excel через табуляцию. Для разных горизонтов испытаний задайте разные коды.</system:String>
    <system:String x:Key="SlThickness">Hsl от поверхности, м</system:String>
    <system:String x:Key="SlBottom">Низ толщи от FL, м</system:String>
    <system:String x:Key="SlExtra">swl по (6.8), мм</system:String>
@@ -11444,7 +11457,7 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="SlConfirm">Подтверждаю профиль, границы слоёв, испытания, применимость sp и учёт дополнительных нагрузок.</system:String>
    <system:String x:Key="SlSave">Сохранить ввод</system:String>
    <system:String x:Key="SlOpen">Открыть ввод</system:String>
-   <system:String x:Key="SlNote">p — верхняя зона по σz, g — нижняя по σzg, прочерк — нейтральная. При εsl ниже 0,01 вклад равен нулю. Тип показан для вертикали. Для II типа проверьте негативное трение. Расчёт в центре не проверяет неравномерность просадок и R при замачивании.</system:String>
+   <system:String x:Key="SlNote">p — верхняя зона по σz, g — нижняя по σzg, прочерк — нейтральная. При εsl ниже 0,01 вклад равен нулю. Тип показан для вертикали. Для II типа проверьте негативное трение. Расчёт в центре не проверяет пределы разности и краевые давления.</system:String>
    <system:String x:Key="SlData">Проверьте числа, единицы, число колонок и размеры. Hsl не меньше глубины низа от FL.</system:String>
    <system:String x:Key="SlDepth">Начните с z = 0 и задайте возрастающие глубины до низа толщи и неотрицательные напряжения.</system:String>
    <system:String x:Key="SlCurve">Для каждого слоя нужны код, единое положительное psl и минимум две точки εsl(p) в долях по возрастанию давления.</system:String>
@@ -11454,7 +11467,7 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="SlVerify">Укажите источник и подтвердите исходные данные.</system:String>
    <system:String x:Key="SlResult">Просадка, мм · от нагрузки {0:G7} · от веса полная {1:G7}, при заданном замачивании {2:G7} · тип {3}. </system:String>
    <system:String x:Key="SlTotal">Сумма по (6.2) = {0:G7} мм.</system:String>
-   <system:String x:Key="SlMissing">Сумма по (6.2) открыта. Укажите swl из отдельного расчёта или обоснуйте ноль.</system:String>
+   <system:String x:Key="SlMissing">Сумма по (6.2) открыта. Задайте слои (6.8), готовую swl или обоснуйте ноль.</system:String>
    <system:String x:Key="SlFormat">Данные просадки (*.json)|*.json</system:String>
    <system:String x:Key="SlHeaders">Код|Верх, м|Низ, м|Зона|σzg, кПа|σz, кПа|psl, кПа|εsl|ksl|Δs, мм</system:String>
 </ResourceDictionary>
