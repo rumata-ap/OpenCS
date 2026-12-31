@@ -130,14 +130,17 @@ public static class BearingReview
                 }));
                 if (conflict!=null) SoilIssue("LayerConflict",conflict);
                 if (foot.SectionError) gaps.Add("SectionError");
-                else if (foot.ContactType is not (>=1 and <=8)) gaps.Add("SectionUnknown");
-                else if (s.Material!=BearingMaterial.Unknown && (foot.ContactType switch
+                if (foot.Difference!=null) gaps.Add("SectionMixed");
+                if (foot.Incomplete || foot.ContactType is not (>=1 and <=8)) gaps.Add("SectionUnknown");
+                var type=foot.ContactType ?? foot.Fallback?.Type;
+                if (type is >=1 and <=8 && s.Material!=BearingMaterial.Unknown && (type switch
                 {
                     1 or 2=>s.Material!=BearingMaterial.Sand,
                     3 or 4=>s.Material!=BearingMaterial.SiltySand,
                     5=>s.Material is not (BearingMaterial.Sand or BearingMaterial.SiltySand),
                     _=>s.Material!=BearingMaterial.StableClay
                 })) gaps.Add("SectionConflict");
+                else if (type is 1 or >=5 and <=8) gaps.Add("SectionAmbiguous");
             }
             if (s.Material!=BearingMaterial.Unknown && ((foot?.Fl==null && rock || Get(x=>x.Rock)==Answer.Yes) && !rockContact ||
                 s.Material==BearingMaterial.StableClay && Get(x=>x.Unstable)==Answer.Yes ||

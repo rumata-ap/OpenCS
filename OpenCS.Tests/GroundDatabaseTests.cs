@@ -133,6 +133,27 @@ public sealed class GroundDatabaseTests : IDisposable
         Assert.DoesNotContain("SectionConflict",Gaps());
         stage.Material=BearingMaterial.SiltySand;
         Assert.Contains("SectionConflict",Gaps());
+
+        // Узкая замена внутри повёрнутого пятна между линиями сетки.
+        var f=site.AllFoundations.Single();
+        f.L=4;
+        f.AlfaDeg=90;
+        site.Variants[0]=new(stage.Variant.Value,"V",[new(GroundWorkKind.Replace,
+            Outline:[new(1.1,.1),new(1.2,.1),new(1.2,.2),new(1.1,.2)],
+            Top:10,Bottom:9,MaterialId:1)]);
+        Assert.Contains("SectionMixed",Gaps());
+        f.AlfaDeg=0;
+        Assert.DoesNotContain("SectionMixed",Gaps());
+        site.Variants[0]=new(stage.Variant.Value,"V",[new(GroundWorkKind.Replace,
+            Outline:[new(1,-1),new(2,-1),new(2,1),new(1,1)],
+            Top:10,Bottom:9,MaterialId:1)]);
+        Assert.DoesNotContain("SectionMixed",Gaps()); // Только общая грань.
+
+        stage.Variant=null;
+        stage.Natural=Answer.Yes;
+        site.Bores.Add(new(){Id=2,X=.75,Y=0,ZTop=11,Layers=[
+            new(){IgeId=1,DepthFrom=0,DepthTo=8}]});
+        Assert.Contains("SectionMixed",Gaps());
     }
 
     [Fact]

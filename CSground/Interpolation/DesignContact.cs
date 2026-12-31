@@ -121,6 +121,18 @@ public sealed partial class DesignGeology
         foreach (var issue in CheckContact(plate,level,natural,foundation.AlfaDeg ?? 0)) yield return issue;
     }
 
+    /// <summary>Контрольные вертикали подошвы, включая узкие области между границами работ.</summary>
+    public static IEnumerable<Vec2d> ContactPoints(GroundFoundation foundation, DesignGeology? model)
+    {
+        var plate = Footprint(foundation);
+        var grid = Controls(plate, (foundation.AlfaDeg ?? 0) * Math.PI / 180);
+        if (model == null) return grid;
+        // Covers включает общую грань с соседней заменой. Берём след изнутри прямоугольника.
+        var center = new Vec2d(foundation.X!.Value, foundation.Y!.Value);
+        var inner = grid.Select(p => plate.ContainsInterior(p) ? p : p + (center - p) * 1e-6);
+        return InteriorSamples(plate, model.Boundaries).Concat(inner).Distinct();
+    }
+
     // Дополняем проверку областей точками на границе и сеткой в осях фундамента.
     internal static IEnumerable<Vec2d> Controls(Polygon2d plate, double angle)
     {

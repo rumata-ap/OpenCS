@@ -11179,8 +11179,11 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="BrContactType">Тип по табл. 5.4 в центре</system:String>
    <system:String x:Key="BrLayerConflict">Материал не соответствует слою I группы под FL</system:String>
    <system:String x:Key="BrLayerRange">Слои I группы не охватывают отметку под FL</system:String>
-   <system:String x:Key="BrSectionConflict">Материал противоречит типу ИГЭ в центре под FL</system:String>
-   <system:String x:Key="BrSectionUnknown">Тип ИГЭ в центре не проверен. Сверьте разрез</system:String>
+   <system:String x:Key="BrSectionConflict">Материал противоречит типу ИГЭ под FL</system:String>
+   <system:String x:Key="BrSectionUnknown">Тип ИГЭ проверен не везде. Сверьте разрез</system:String>
+   <system:String x:Key="BrSectionMixed">Разные ИГЭ под подошвой. Нужен отдельный расчёт</system:String>
+   <system:String x:Key="BrSectionAmbiguous">Тип по табл. 5.4 неоднозначен. Уточните состав грунта</system:String>
+   <system:String x:Key="BrSectionPoint">Другая вертикаль под FL при X = {0:G15} м, Y = {1:G15} м. ИГЭ ID {2}, тип по табл. 5.4 — {3}.</system:String>
    <system:String x:Key="BrSectionError">Проверьте проектный разрез и наличие контакта под FL</system:String>
    <system:String x:Key="BrMaterialConflict">Проверьте соответствие материала слоям и состоянию</system:String>
    <system:String x:Key="BrSand">Песок непылеватый</system:String>
@@ -11289,7 +11292,7 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="BrOverrides">Местные ответы</system:String>
    <system:String x:Key="BrOverridesHelp">Укажите стадию и ID опоры. «Нет данных» наследует общий ответ. Для сброса удалите строку. Меры по а–в не отменяют проверку.</system:String>
    <system:String x:Key="BrSoils">Грунты I</system:String>
-   <system:String x:Key="BrSoilsHelp">Верх и низ задайте абсолютными отметками в метрах. Программа сверяет тип ИГЭ только в центре сразу под FL. Состав и однородность по всей площади и глубине подтвердите по разрезам. Оставьте ID пустым для всей группы. Включите прослои. Для разных границ и состояний добавьте строки. Укажите обоснование характеристик I группы, консолидации, выветрелости и снижения после оттаивания.</system:String>
+   <system:String x:Key="BrSoilsHelp">Верх и низ задайте абсолютными отметками в метрах. Сразу под FL программа сверяет тип ИГЭ в центре и ищет смену ИГЭ по выборочным точкам подошвы. Типы 1 и 6–8 включают крупнообломочные грунты, тип 5 не уточняет крупность песка. Состав и однородность по всей площади и глубине подтвердите по разрезам. Оставьте ID пустым для всей группы. Включите прослои. Для разных границ и состояний добавьте строки. Укажите обоснование характеристик I группы, консолидации, выветрелости и снижения после оттаивания.</system:String>
    <system:String x:Key="BrCases">Реестр сочетаний</system:String>
    <system:String x:Key="BrCasesHelp">Вставка TSV по заголовкам ID N Qx Qy Mx My Mz в кН и кН·м. Учтите пониженный прижим. Для (5.36) подтвердите статику без γn в усилиях, прямой горизонтальный контакт, изотропное μ, отсутствие гидродинамики и неизвестных связей. x вдоль B, y вдоль L, z вверх. Точка в местных осях от центра подошвы, в центре введите три нуля.</system:String>
    <system:String x:Key="BrLoads">Усилия I</system:String>

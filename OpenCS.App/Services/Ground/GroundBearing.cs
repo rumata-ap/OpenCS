@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using CSground.Calculations.Sp22;
 using CSground.Domain;
+using CSground.Interpolation;
 
 namespace OpenCS.Services.Ground;
 
@@ -20,7 +21,7 @@ public sealed record BearingRevision(int Format, int Method, DateTimeOffset Save
 /// <summary>Снимок именно исходных данных. Задания и результаты второй группы в него не входят.</summary>
 public static class GroundBearing
 {
-    public const int Format = 1, Method = 4;
+    public const int Format = 1, Method = 5;
 
     public static string Snapshot(GroundSiteBundle site, BearingStudy study)
     {
@@ -36,7 +37,9 @@ public static class GroundBearing
     public static BearingRevision Capture(GroundSiteBundle site, BearingStudy study, bool run)
     {
         var feet = site.AllFoundations.Where(f=>f.StructureId==study.Structure).ToDictionary(f=>f.Id);
-        var columns=new Dictionary<(bool,Guid),Func<double,double,CSground.Interpolation.VirtualBorehole>>();
+        var models=new Dictionary<Guid,DesignGeology>();
+        Func<double,double,VirtualBorehole>? natural=null;
+        var contacts=new Dictionary<(Guid?,int),BearingFoot>();
         var types=site.Iges.ToDictionary(i=>i.Id,i=>i.GroundTypeIdx);
         bool hasProfile=site.Bores.Any(b=>b.Layers.Count!=0);
         BearingFoot? Geometry(BearingStage stage,int id)
@@ -54,14 +57,43 @@ public static class GroundBearing
                 if (!hasProfile) return foot;
                 try
                 {
-                    var variantKey=(stage.Variant.HasValue,stage.Variant.GetValueOrDefault());
-                    if (!columns.TryGetValue(variantKey,out var column))
-                        columns[variantKey]=column=site.Columns(stage.Variant);
-                    var profile=column(f.X!.Value,f.Y!.Value);
-                    var layer=profile.Layers.FirstOrDefault(l=>l.AbsTop>=f.Fl && l.AbsBot<f.Fl);
-                    if (layer==null)
-                        return foot with { SectionError=profile.Layers.Count>0 && profile.ZTop<f.Fl };
-                    return foot with { ContactIge=layer.IgeId,ContactType=types.GetValueOrDefault(layer.IgeId) };
+                    var keyId=(stage.Variant,id);
+                    if (contacts.TryGetValue(keyId,out var cached)) return cached;
+                    natural ??= site.Columns(null);
+                    DesignGeology? model=null;
+                    if (stage.Variant is Guid v && !models.TryGetValue(v,out model))
+                        models[v]=model=site.Design(site.Variants.Single(x=>x.Id==v));
+
+                    int? Sample(double x,double y)
+                    {
+                        var source=natural(x,y);
+                        var profile=model?.Evaluate(source).Final ?? source;
+                        if (profile.Layers.Count>0 && profile.ZTop<f.Fl-1e-6)
+                            throw new GroundInputException("GeoContactGap");
+                        return profile.Layers.FirstOrDefault(l=>l.AbsTop>=f.Fl && l.AbsBot<f.Fl)?.IgeId;
+                    }
+
+                    var center=Sample(f.X!.Value,f.Y!.Value);
+                    foot=foot with { ContactIge=center,ContactType=center is int i ? types.GetValueOrDefault(i) : null };
+                    foreach (var point in DesignGeology.ContactPoints(f,model))
+                    {
+                        var sample=Sample(point.X,point.Y);
+                        if (sample is not int soil)
+                        {
+                            foot=foot with { Incomplete=true };
+                            continue;
+                        }
+                        var first=center ?? foot.Fallback?.Ige;
+                        if (soil==first) continue;
+                        var observed=new ContactSample(point.X,point.Y,soil,types.GetValueOrDefault(soil));
+                        if (first==null) foot=foot with { Fallback=observed };
+                        else
+                        {
+                            foot=foot with { Difference=observed };
+                            break;
+                        }
+                    }
+                    return contacts[keyId]=foot;
                 }
                 catch (GroundInputException) { return foot with { SectionError=true }; }
             }

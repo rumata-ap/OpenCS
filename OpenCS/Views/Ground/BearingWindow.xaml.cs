@@ -240,6 +240,8 @@ public partial class BearingWindow : Window
                 Open(stages,study.Stages.Find(x=>x.Kind==StageKind.OpenPit)??stage,"BeforeFill"); return;
             case "Override":
                 Open(overrides,local,"Source"); return;
+            case "SectionMixed": Open(stages,stage,"Variant"); return;
+            case "SectionAmbiguous":
             case "MaterialConflict": case "SectionConflict": case "SectionUnknown": case "SectionError":
                 Open(stages,stage,issue=="SectionError" ? "Variant" : "Material"); return;
             case "Undeclared" when expected==null && load!=null:
@@ -406,6 +408,10 @@ public partial class BearingWindow : Window
         string verdict=f==null ? L("NotRun") : L(f.Passed ? "Pass" :
             f.Passive==0 ? "FailBare" : "Fail");
         var details=new StringBuilder();
+        if (r.Foot?.Fallback is { } sample)
+            details.AppendLine(string.Format(L("SectionPoint"),sample.X,sample.Y,sample.Ige,sample.Type));
+        if (r.Foot?.Difference is { } d)
+            details.AppendLine(string.Format(L("SectionPoint"),d.X,d.Y,d.Ige,d.Type));
         if (r.H>0 && r.Ratio!=null && r.Limit!=null)
             details.AppendLine($"(5.35)  H/V = {r.Ratio:R}  {(r.Triggers.Contains("(5.35)") ? "≥" : "<")}  sin φI = {r.Limit:R}");
         if (f!=null)

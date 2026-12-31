@@ -3,7 +3,11 @@ using CSground.Domain;
 namespace CSground.Calculations.Sp22;
 
 public sealed record BearingFoot(double B, double L, double Rotation, double? Fl=null,
-    int? ContactIge=null, int? ContactType=null, bool SectionError=false);
+    int? ContactIge=null, int? ContactType=null, bool SectionError=false,
+    bool Incomplete=false, ContactSample? Difference=null, ContactSample? Fallback=null);
+
+/// <summary>Контрольная вертикаль с установленным ИГЭ сразу под подошвой.</summary>
+public sealed record ContactSample(double X, double Y, int Ige, int Type);
 public sealed record SlidingCheck(double B, double L, double Rotation, double X, double Y,
     double Vertical, double UpliftForce, double MomentX, double MomentY, double Minimum,
     double GammaC, double GammaN, double Friction, double Passive, double Demand, double Capacity,
@@ -75,7 +79,7 @@ internal static class Sliding
         if (gc==0) gaps.Add("Material");
         if (foot==null || h is not >0 || v is not >0 || gc==0 || gn==0 || s.Mu is not >=0 ||
             row.Horizontal!=Answer.Yes || gaps.Any(g=>g is "Stage" or "Works" or "Variant" or "Members" or
-            "MaterialConflict" or "LayerConflict" or "SectionConflict" or "SectionError" or "Scheme" or "Category" or "Edition" or "Override" or "CaseData" or "Composition" or "LoadData" or
+            "MaterialConflict" or "LayerConflict" or "SectionConflict" or "SectionMixed" or "SectionError" or "Scheme" or "Category" or "Edition" or "Override" or "CaseData" or "Composition" or "LoadData" or
             "Side" or "Separate" or "Duplicate" or "Undeclared" or "Passive" or "Mu")) return null;
 
         double b=foot.B, l=foot.L, vertical=v.Value, demand=h.Value;

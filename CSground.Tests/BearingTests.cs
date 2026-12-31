@@ -292,6 +292,7 @@ public class BearingTests
     }
 
     [Theory]
+    [InlineData(1,true)]
     [InlineData(2,true)]
     [InlineData(3,false)]
     [InlineData(4,false)]
@@ -303,7 +304,34 @@ public class BearingTests
         var line=BearingReview.Check(s,(_,_)=>new(2,2,0,0,9,type)).Single();
         Assert.Equal(compatible,line.Check!=null);
         Assert.Equal(!compatible,line.Gaps.Contains("SectionConflict"));
+        Assert.Equal(type is 1 or 5,line.Gaps.Contains("SectionAmbiguous"));
         Assert.Equal(BearingMaterial.Sand,s.Stages[0].Material);
+    }
+
+    [Theory]
+    [InlineData(6)]
+    [InlineData(7)]
+    [InlineData(8)]
+    public void MixedUnitsBlockEvenWithSameTableType(int type)
+    {
+        var (s,stage,_,row)=Example();
+        row.Phi=10;
+        stage.Material=BearingMaterial.StableClay;
+        var foot=new BearingFoot(2,2,0,0,1,type);
+        BearingLine Review()=>BearingReview.Check(s,(_,_)=>foot).Single();
+        var uniform=Review();
+        Assert.Contains("SectionAmbiguous",uniform.Gaps);
+        Assert.NotNull(uniform.Check);
+        foot=foot with { Difference=new(.5,.2,2,type) };
+        var mixed=Review();
+        Assert.Contains("SectionMixed",mixed.Gaps);
+        Assert.Contains("(5.35)",mixed.Triggers);
+        Assert.Null(mixed.Check);
+        foot=foot with { ContactIge=null,ContactType=null,Difference=null,Fallback=new(.5,.2,2,2) };
+        var incomplete=Review();
+        Assert.Contains("SectionUnknown",incomplete.Gaps);
+        Assert.Contains("SectionConflict",incomplete.Gaps);
+        Assert.Null(incomplete.Check);
     }
 
     static BearingLine Calculate(BearingStudy s,double rotation=0) =>
