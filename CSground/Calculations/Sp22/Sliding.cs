@@ -17,8 +17,8 @@ internal static class Sliding
         bool reaction=c.Frame is LoadFrame.GlobalReactions or LoadFrame.LocalReactions;
         bool global=c.Frame is LoadFrame.GlobalActions or LoadFrame.GlobalReactions;
         double sign=reaction ? -1 : 1;
-        double angle=global ? (foot?.Rotation??0)*Math.PI/180 : 0;
-        var (sin,cos)=Math.SinCos(angle);
+        double angle=global ? Math.IEEERemainder(foot?.Rotation??0,360)/180 : 0;
+        var (sin,cos)=double.SinCosPi(angle);
         double? x=sign*(row.Qx*cos+row.Qy*sin), y=sign*(row.Qy*cos-row.Qx*sin);
         h=x.HasValue && y.HasValue ? double.Hypot(x.Value,y.Value) : null;
         v=sign*row.N;
@@ -82,7 +82,12 @@ internal static class Sliding
         double mx=sign*(row.Mx!.Value*cos+row.My!.Value*sin-dy*row.N!.Value)-z*qy;
         double my=sign*(row.My.Value*cos-row.Mx.Value*sin+dx*row.N.Value)+z*qx;
         double mz=sign*row.Mz!.Value+dx*qy-dy*qx;
-        if (Math.Abs(mz)>2e-15*(Math.Abs(dx*qy)+Math.Abs(dy*qx)+Math.Abs(row.Mz.Value)))
+        // При повороте слагаемые поперечной силы могут почти полностью сократиться.
+        // Оцениваем погрешность по исходным произведениям до вычитания.
+        double scaleX=Math.Abs(row.Qx!.Value*cos)+Math.Abs(row.Qy!.Value*sin);
+        double scaleY=Math.Abs(row.Qy.Value*cos)+Math.Abs(row.Qx.Value*sin);
+        double twistScale=Math.Abs(dx)*scaleY+Math.Abs(dy)*scaleX+Math.Abs(row.Mz.Value);
+        if (!double.IsFinite(twistScale) || Math.Abs(mz)>2e-15*twistScale)
         { gaps.Add("Twist"); return null; }
 
         // Боковые равнодействующие проходят через середины граней, плечи от подошвы.

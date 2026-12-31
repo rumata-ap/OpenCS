@@ -20,7 +20,7 @@ public sealed record BearingRevision(int Format, int Method, DateTimeOffset Save
 /// <summary>Снимок именно исходных данных. Задания и результаты второй группы в него не входят.</summary>
 public static class GroundBearing
 {
-    public const int Format = 1, Method = 2;
+    public const int Format = 1, Method = 3;
 
     public static string Snapshot(GroundSiteBundle site, BearingStudy study)
     {

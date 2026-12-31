@@ -19,7 +19,7 @@ public partial class BearingWindow : Window
     readonly GroundSiteBundle site;
     readonly HashSet<int> selected;
     readonly DatabaseService db;
-    readonly List<DataGrid> editors = [];
+    readonly List<BearingGrid> editors = [];
     readonly List<BearingRevision> history = [];
     BearingRevision? revision;
     BearingStudy study = new();
@@ -28,8 +28,8 @@ public partial class BearingWindow : Window
     int structureIndex = -1;
     int historyIndex = -1;
     bool switching;
-    DataGrid totals=null!;
-    DataGrid results = null!, cases = null!, loads = null!, stages = null!;
+    BearingGrid totals=null!;
+    BearingGrid results = null!, cases = null!, loads = null!, stages = null!;
     List<MemberRow> group = [];
     sealed class MemberRow
     {
@@ -71,10 +71,36 @@ public partial class BearingWindow : Window
             f.StructureId==s.Id && selected.Contains(f.Id))));
     }
 
+    internal sealed class BearingGrid : DataGrid
+    {
+        bool rejected;
+
+        protected override void OnCellEditEnding(DataGridCellEditEndingEventArgs e)
+        {
+            base.OnCellEditEnding(e);
+            // Команда может прийти уже после отказа в завершении ввода, при смене фокуса.
+            rejected=e.Cancel;
+        }
+
+        internal bool FinishEdit()
+        {
+            if (!CommitEdit(DataGridEditingUnit.Cell,true) || rejected ||
+                !CommitEdit(DataGridEditingUnit.Row,true) || rejected)
+                return false;
+
+            // После смены выделения у представления может остаться транзакция без активной ячейки.
+            // Refresh внутри неё запрещён даже после успешного CommitEdit у DataGrid.
+            var view=(System.ComponentModel.IEditableCollectionView)Items;
+            if (view.IsAddingNew) view.CommitNew();
+            if (view.IsEditingItem) view.CommitEdit();
+            return true;
+        }
+    }
+
     bool Commit()
     {
         foreach (var grid in editors)
-            if (!grid.CommitEdit(DataGridEditingUnit.Cell,true) || !grid.CommitEdit(DataGridEditingUnit.Row,true))
+            if (!grid.FinishEdit())
             {
                 MessageBox.Show(this,L("Invalid"));
                 return false;
@@ -172,9 +198,9 @@ public partial class BearingWindow : Window
         editors.Remove(results);
     }
 
-    DataGrid GridFor<T>(string key, List<T> rows, bool add)
+    BearingGrid GridFor<T>(string key, List<T> rows, bool add)
     {
-        var grid=new DataGrid { AutoGenerateColumns=false, CanUserAddRows=add, CanUserDeleteRows=add,
+        var grid=new BearingGrid { AutoGenerateColumns=false, CanUserAddRows=add, CanUserDeleteRows=add,
             ItemsSource=rows, FrozenColumnCount=0, MinColumnWidth=84, MaxColumnWidth=370, RowHeight=30 };
         foreach (var p in typeof(T).GetProperties().Where(p=>!p.PropertyType.IsGenericType ||
             Nullable.GetUnderlyingType(p.PropertyType)!=null).OrderBy(p=>p.Name switch
@@ -437,7 +463,7 @@ public partial class BearingWindow : Window
         Refresh(loads);
     }
 
-    void Refresh(DataGrid grid)
+    void Refresh(BearingGrid grid)
     {
         grid.Items.Refresh();
         Tabs.SelectedIndex=editors.IndexOf(grid);

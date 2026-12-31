@@ -3,11 +3,59 @@ using CSground.Domain;
 using OpenCS.Services.Ground;
 using OpenCS.ViewModels.Ground;
 using Xunit;
+using System.Windows.Controls;
+using OpenCS.Views.Ground;
 
 namespace OpenCS.Tests;
 
 public class GroundResultViewTests
 {
+    [Fact]
+    public void BearingBatch_EndsPendingViewEditBeforeRefresh()
+    {
+        Exception? error=null;
+        var thread=new Thread(() =>
+        {
+            try
+            {
+                var rows=new List<BearingLoad> { new(), new() };
+                var grid=new BearingWindow.BearingGrid { ItemsSource=rows };
+                var view=(System.ComponentModel.IEditableCollectionView)grid.Items;
+                view.EditItem(rows[0]);
+                rows[0].Complete=rows[1].Complete=Answer.Yes;
+                Assert.True(grid.FinishEdit());
+                grid.Items.Refresh();
+                Assert.False(view.IsEditingItem);
+                Assert.All(rows,r=>Assert.Equal(Answer.Yes,r.Complete));
+
+                grid.AutoGenerateColumns=false;
+                grid.Columns.Add(new DataGridTextColumn { Binding=new System.Windows.Data.Binding("N") });
+                var host=new System.Windows.Window
+                {
+                    Content=grid,Width=400,Height=200,ShowActivated=false,ShowInTaskbar=false,Opacity=0
+                };
+                try
+                {
+                    host.Show();
+                    grid.UpdateLayout();
+                    grid.CurrentCell=new DataGridCellInfo(rows[0],grid.Columns[0]);
+                    Assert.True(grid.BeginEdit());
+                    grid.CellEditEnding+=(_,e)=>e.Cancel=e.EditAction==DataGridEditAction.Commit;
+                    Assert.False(grid.FinishEdit());
+                    Assert.False(grid.FinishEdit());
+                    grid.CancelEdit();
+                    Assert.True(grid.FinishEdit());
+                }
+                finally { host.Close(); }
+            }
+            catch (Exception ex) { error=ex; }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+        Assert.Null(error);
+    }
+
     [Fact]
     public async Task Profiles_DiscardLateAAndInvalidateCacheOnReportChange()
     {

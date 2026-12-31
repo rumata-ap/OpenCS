@@ -9,6 +9,59 @@ public class BearingTests
     readonly BearingStudy study = new() { Members = [7], Stages = [new() { Stage = "A" }] };
     BearingLine Row() => Assert.Single(BearingReview.Check(study));
 
+    [Theory]
+    [InlineData(90, 0, 110)]
+    [InlineData(30, 95.26279441628826, 55)]
+    [InlineData(-90, 0, -110)]
+    public void Rotated_rectangle_axial_offset_has_no_twist(double angle, double qx, double qy)
+    {
+        var (s,_,c,l)=Example();
+        c.Frame=LoadFrame.GlobalActions;
+        c.OffsetX=.05;
+        l.Qx=qx;
+        l.Qy=qy;
+        BearingLine Run() => BearingReview.Check(s,(_,_)=>new BearingFoot(2,4,angle)).Single();
+        var check=Assert.IsType<SlidingCheck>(Run().Check);
+        Assert.Equal(70,check.MomentY,10);
+        Assert.Equal(11.25,check.Minimum,10);
+        Assert.Equal(110,check.Demand,10);
+        l.Mz=1e-8;
+        Assert.Contains("Twist",Run().Gaps);
+        l.Mz=0;
+        c.OffsetY=.001;
+        Assert.Contains("Twist",Run().Gaps);
+    }
+
+    [Theory]
+    [InlineData(2, 4, 90, Motion.PlusX, 300, 110, 30, 10.375, 14.875)]
+    [InlineData(4, 2, 180, Motion.MinusY, 400, 130, 15, 19.125, 21.375)]
+    public void Rotated_rectangle_global_actions_and_reactions(double b,double length,double angle,
+        Motion direction,double n,double q,double passive,double initial,double final)
+    {
+        var (s,_,c,l)=Example();
+        c.Active=c.Passive=c.Uplift=Inclusion.Separate;
+        l.SideSource="AP";
+        l.Direction=direction;
+        l.ActiveForce=10;
+        l.PassiveForce=passive;
+        l.ActiveHeight=l.PassiveHeight=.4;
+        l.WaterPressure=5;
+        l.Qx=0;
+        foreach (int sign in new[]{1,-1})
+        {
+            c.Frame=sign==1 ? LoadFrame.GlobalActions : LoadFrame.GlobalReactions;
+            l.N=sign*n;
+            l.Qy=sign*q;
+            var line=BearingReview.Check(s,(_,_)=>new BearingFoot(b,length,angle)).Single();
+            var f=Assert.IsType<SlidingCheck>(line.Check);
+            Assert.Equal(initial,f.Minimum,10);
+            Assert.Equal(final,f.MinimumPassive,10);
+            Assert.Equal((q+10)/(n-40),line.Ratio!.Value,10);
+            Assert.Equal((.4*(n-40)+passive)/1.15,f.Capacity,10);
+            Assert.False(f.Passed);
+        }
+    }
+
     [Fact]
     public void Empty_is_open_and_category_three_survives_gaps()
     {
