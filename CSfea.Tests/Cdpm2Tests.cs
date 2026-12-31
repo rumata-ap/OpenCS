@@ -8,6 +8,55 @@ public class Cdpm2Tests
     private static readonly Cdpm2Plasticity Grassl = new(30000, .2, 30, 3, vertexLaw: Cdpm2VertexLaw.Grassl2013);
     private static readonly Cdpm2Plasticity Relaxed = new(30000, .2, 30, 3, vertexLaw: Cdpm2VertexLaw.GrasslRelaxed);
 
+    // Собственные расчёты одного LTRSpace, OOFEM 7e2b8bbe, damflag 0, Plasticity 96.
+    [Fact]
+    public void OofemBiaxialContactHistory()
+    {
+        Cdpm2State state = default;
+        for (int i = 1; i <= 1024; i++)
+        {
+            double e = .0003 * (i / 1024.0);
+            var x = Model.Evaluate(new(0, e, e), state);
+            Assert.Equal(Status.Success, x.Status);
+            state = x.State;
+            if (i is not (824 or 825 or 1024)) continue;
+            Assert.Equal(i == 824 ? Branch.Smooth : Branch.Apex, x.Branch);
+            var (sx, sy, kp) = i switch
+            {
+                824 => (3.485238636946505, 3.4872817415359, 19.54352938470475),
+                825 => (3.488266794347313, 3.488266794347313, 19.57701399586615),
+                _ => (3.662800518965227, 3.662800518965227, 25.50995695198564)
+            };
+            Assert.InRange(Math.Abs(kp - state.Kp), 0, 4e-6);
+            Assert.InRange(Math.Abs(sx - x.Effective.Xx), 0, 1.2e-7);
+            Assert.InRange(Math.Abs(sy - x.Effective.Yy), 0, 1.2e-7);
+            Assert.InRange(Math.Abs(state.Plastic.Xx + (sx - .4 * sy) / 30000), 0, 4e-12);
+            Assert.InRange(Math.Abs(state.Plastic.Yy - e + (.8 * sy - .2 * sx) / 30000), 0, 4e-12);
+        }
+    }
+
+    [Fact]
+    public void OofemMixedHistory()
+    {
+        Strain6 end = new(.00012, -.00015, .00009, .00042, -.00023, .00037);
+        Cdpm2Result x = default;
+        for (int i = 1; i <= 120; i++)
+        {
+            x = Model.Evaluate(end * (i / 120.0), x.State);
+            Assert.Equal(Status.Success, x.Status);
+        }
+        Stress6 stress = new(-.107595830043694, -4.5835614080441, -.60492539521754,
+            3.48130657627479, -1.90642977093834, 3.06686527892269);
+        Strain6 plastic = new(8.899661564638e-5, -1.964761233605e-6, 7.888979825333e-5,
+            .000141495473898, -7.748561832493e-5, .000124650777686);
+        for (int j = 0; j < 6; j++)
+        {
+            Assert.InRange(Math.Abs(stress[j] - x.Effective[j]), 0, 5e-8);
+            Assert.InRange(Math.Abs(plastic[j] - x.State.Plastic[j]), 0, 3e-12);
+        }
+        Assert.Equal(7.332746059, x.State.Kp, 8);
+    }
+
     [Fact]
     public void HardeningAndStrengthMeridians()
     {
