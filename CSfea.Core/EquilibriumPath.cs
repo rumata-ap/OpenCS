@@ -45,18 +45,22 @@ internal readonly record struct TurnSearch(TurnStatus Status, int Probes,
 internal readonly record struct LoadTurn(double Size, double[] U, double Lambda,
     double Slope, double Width, int Probes);
 
-/// <summary>Итог шага. PredictorForceError и PredictorConstraintError — невязки
-/// до первой поправки последней попытки, NaN при отсутствии оценки прогноза.
-/// При сходимости за одну итерацию принят сам прогноз. Для дуги ConstraintError
-/// измеряется на локальном приращении, ChordError — после сложения с базой
-/// при выходе корректора по допуску. Без такой проверки ChordError равна NaN.
-/// Redirects — число смен активного набора при согласовании направления;
-/// RedirectPeriod и RedirectChanged относятся к последнему несогласованному Redirect
-/// (0 при согласовании, RedirectPeriod > 0 — ранний выход при точном повторе набора,
+/// <summary>Итог шага <see cref="EquilibriumPath.Advance"/>.
+/// <c>Status</c>, <c>Size</c>, <c>NextSize</c> (рекомендация для следующего вызова), <c>Cuts</c>, <c>Iterations</c>,
+/// <c>ForceError</c>, <c>DirectionCosine</c> и <c>Probes</c> описывают последнюю попытку.
+/// <c>PredictorForceError</c> и <c>PredictorConstraintError</c> — невязки до первой поправки последней попытки
+/// (<c>NaN</c> при отсутствии оценки прогноза). При сходимости за одну итерацию принят сам прогноз.
+/// Для дуги <c>ConstraintError</c> измеряется на локальном приращении, <c>ChordError</c> — после сложения с базой
+/// при выходе корректора по допуску (без такой проверки равна <c>NaN</c>).
+/// <c>ApproximatePredictor</c> равен <see langword="true"/>, если под управлением перемещением корректор запущен
+/// после остановки согласования <c>Redirect</c> (по циклу либо по исчерпанию бюджета).
+/// <c>Redirects</c> — число смен активного набора при согласовании направления;
+/// <c>RedirectPeriod</c> и <c>RedirectChanged</c> относятся к последнему несогласованному <c>Redirect</c>
+/// (0 при согласовании; <c>RedirectPeriod &gt; 0</c> — ранний выход при точном повторе полного набора;
 /// 0 при исчерпании лимита не-циклических переоценок);
-/// DirectionError — нормированная невязка равновесия [K_new, −P]·(t/‖t‖) до корректора
-/// (0 при согласовании, NaN если согласование не дошло до Redirect).</summary>
-internal readonly record struct PathStep(NewtonStatus Status, double Size, double NextSize,
+/// <c>DirectionError</c> — нормированная невязка равновесия <c>[K_new, −P]·(t/‖t‖)</c> до корректора
+/// (0 при согласовании, <c>NaN</c> если согласование не дошло до <c>Redirect</c>).</summary>
+public readonly record struct PathStep(NewtonStatus Status, double Size, double NextSize,
     int Cuts, int Iterations, double ForceError, double ConstraintError, double DirectionCosine,
     bool AtYield = false, int Probes = 0, bool ApproximatePredictor = false,
     double PredictorForceError = double.NaN, double PredictorConstraintError = double.NaN,
@@ -64,10 +68,16 @@ internal readonly record struct PathStep(NewtonStatus Status, double Size, doubl
     int Redirects = 0, int RedirectPeriod = 0, int RedirectChanged = 0,
     double DirectionError = double.NaN);
 
-/// <summary>Пропорциональная нагрузка λP. Начало в принятом равновесии (0,0).
-/// Размер шага безразмерный. У дуги начальное направление задаёт знак
-/// приращения выбранной координаты, затем ориентацию задаёт предыдущая хорда.</summary>
-internal sealed class EquilibriumPath
+/// <summary>Продолжение пути при пропорциональной нагрузке <c>λP</c> (управление перемещением либо сферическая дуга).
+/// Создаётся для сетки через <see cref="PlaneStrainMesh{T}.CreatePath"/>. Начало в принятом равновесии <c>(0, 0)</c>.
+/// Размер шага безразмерный. У дуги начальное направление задаёт знак приращения выбранной координаты,
+/// затем ориентацию задаёт предыдущая реализованная хорда.
+/// В отличие от допредельного <see cref="PlaneStrainMesh{T}.Advance"/> (лимит 8 переоценок без отслеживания циклов),
+/// обслуживает предельные точки, обход складок и срыв симметрии: останавливает <c>Redirect</c> сразу при точном
+/// повторе полного набора активных точек (<see cref="PathStep.RedirectPeriod"/> &gt; 0) и даёт бюджет 48 проходов
+/// для не-циклической релаксации. При остановке <c>Redirect</c> под управлением перемещением запускает корректор
+/// с <see cref="PathStep.ApproximatePredictor"/>; для дуги возвращает <see cref="NewtonStatus.SearchFailed"/>.</summary>
+public sealed class EquilibriumPath
 {
     private const int MaxRedirects = 48;
 
@@ -87,11 +97,14 @@ internal sealed class EquilibriumPath
     private double predictorForceError, predictorConstraintError;
     private int iterations;
 
+    /// <summary>Принятые свободные перемещения в физических единицах (действительны до следующего успешного шага).</summary>
     public ReadOnlySpan<double> U => u;
     internal ReadOnlySpan<double> Normalized => x;
+    /// <summary>Текущий принятый множитель нагрузки <c>λ</c>.</summary>
     public double Lambda => x[n] * units[n];
     internal int Assemblies { get; private set; }
     internal int Factorizations { get; private set; }
+    /// <summary>Максимальная покомпонентная обратная ошибка окаймлённой LU, включая отвергнутые пробы.</summary>
     public double MaxBackwardError { get; private set; }
 
     // Только для исследований. Значения CSC в порядке неизменного портрета каймы.
@@ -106,7 +119,7 @@ internal sealed class EquilibriumPath
         new(n+1,n+1,(int[])border.ColPtr.Clone(),(int[])border.RowIdx.Clone(),(double[])sample.Values.Clone());
 
     /// <summary>Масштабы координат включают λ последним. Масштабы сил задаются построчно.</summary>
-    public EquilibriumPath(IPathModel model, double[] referenceLoad, double[] coordinateUnits,
+    internal EquilibriumPath(IPathModel model, double[] referenceLoad, double[] coordinateUnits,
         double[] forceUnits, int control, bool arc, int direction = 1)
     {
         this.model = model;
@@ -155,9 +168,9 @@ internal sealed class EquilibriumPath
     }
 
     /// <summary>Сменить управление в принятой точке без изменения истории и масштабов.
-    /// Индекс относится к свободным координатам. Для дуги знак задаёт ориентацию
-    /// первого прогноза, далее её задаёт принятая хорда.</summary>
-    internal void SetControl(int coordinate, bool arc, int direction = 1)
+    /// Индекс <paramref name="coordinate"/> относится к свободным координатам (для сетки — через <see cref="PlaneStrainMesh{T}.PathCoordinate"/>).
+    /// Для дуги знак задаёт ориентацию первого прогноза, далее её задаёт принятая хорда.</summary>
+    public void SetControl(int coordinate, bool arc, int direction = 1)
     {
         if (coordinate < 0 || coordinate >= n) throw new ArgumentOutOfRangeException(nameof(coordinate));
         if (direction is not (1 or -1)) throw new ArgumentOutOfRangeException(nameof(direction));
@@ -182,7 +195,7 @@ internal sealed class EquilibriumPath
     /// <summary>Остановиться на первом выходе либо на запрошенном шаге.
     /// Требуется локально однозначная ветвь без скрытых выходов и возвратов.
     /// При криволинейном пути уточняем длину по равновесной хорде от той же базы.</summary>
-    public PathStep AdvanceToYield(double requested, double maximum, int maxCuts = 8,
+    internal PathStep AdvanceToYield(double requested, double maximum, int maxCuts = 8,
         int maxIterations = 12, double tolerance = 1e-10)
         => Step(requested, maximum, maxCuts, maxIterations, tolerance, true,
             model as IYieldPathModel ?? throw new InvalidOperationException());
@@ -264,7 +277,7 @@ internal sealed class EquilibriumPath
     /// в одном регулярном шаге. Пробы от общей базы, без фиксации.
     /// Требуется одна гладкая ветвь с изолированным поворотом внутри шага.
     /// Отсутствие скобки и неудачная проба не доказывают отсутствие экстремума.</summary>
-    public TurnSearch LocateLoadTurn(double requested, double width = 1e-9)
+    internal TurnSearch LocateLoadTurn(double requested, double width = 1e-9)
     {
         if (model is not ISmoothPathModel) return new(TurnStatus.NotApplicable,0);
         if (!(width > 0 && double.IsFinite(width))) throw new ArgumentOutOfRangeException(nameof(width));

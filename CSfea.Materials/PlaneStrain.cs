@@ -1,9 +1,12 @@
 namespace CSfea.Materials;
 
-/// <summary>Кинематическое ограничение εzz = γyz = γxz = 0. История и напряжения остаются трёхмерными.</summary>
+/// <summary>Кинематическое ограничение плоской деформации <c>εzz = γyz = γxz = 0</c>.
+/// История и напряжения остаются трёхмерными (включая <c>σzz</c> и пластическую <c>εzz</c>). Потокобезопасен, 0 аллокаций.</summary>
 public static class PlaneStrain
 {
-    /// <summary>Касательная по строкам xx, yy, xy относительно εxx, εyy, γxy.</summary>
+    /// <summary>Выполнить пробу плоской деформации.
+    /// При непустом буфере <paramref name="tangent"/> (длина 9) записывает подматрицу по строкам <c>xx, yy, xy</c>
+    /// относительно <c>εxx, εyy, γxy</c> (МПа) без конденсации.</summary>
     public static MaterialTrial<T> Evaluate<T>(IMaterial3D<T> material, in T state,
         double xx, double yy, double gamma, Span<double> tangent = default) where T : unmanaged
     {

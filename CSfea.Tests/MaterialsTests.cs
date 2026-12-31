@@ -448,6 +448,160 @@ public class MaterialsTests
     }
 
     [Fact]
+    public void MohrCoulombConversion()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => DruckerPrager.FromMohrCoulomb(30000, .25, -.01, 0, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => DruckerPrager.FromMohrCoulomb(30000, .25, Math.PI / 2, 0, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => DruckerPrager.FromMohrCoulomb(30000, .25, double.NaN, 0, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => DruckerPrager.FromMohrCoulomb(30000, .25, .2, -.01, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => DruckerPrager.FromMohrCoulomb(30000, .25, .2, Math.PI / 2, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => DruckerPrager.FromMohrCoulomb(30000, .25, .2, 0, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => DruckerPrager.FromMohrCoulomb(30000, .25, .2, 0, double.PositiveInfinity));
+        Assert.Throws<ArgumentOutOfRangeException>(() => DruckerPrager.FromMohrCoulomb(30000, .25, .2, 0, 1, (DruckerPragerMatch)99));
+
+        // Треска (φ = ψ = 0): угловые конусы имеют радиус q = 2c', вписанный — q = √3 c'.
+        var tc0 = DruckerPrager.FromMohrCoulomb(30000, .25, 0, 0, 2.5, DruckerPragerMatch.TriaxialCompression);
+        var te0 = DruckerPrager.FromMohrCoulomb(30000, .25, 0, 0, 2.5, DruckerPragerMatch.TriaxialExtension);
+        var in0 = DruckerPrager.FromMohrCoulomb(30000, .25, 0, 0, 2.5, DruckerPragerMatch.Inscribed);
+        Assert.Equal(0, tc0.Alpha);
+        Assert.Equal(0, tc0.Beta);
+        Near(5, tc0.Cohesion, 1e-13);
+        Assert.Equal(0, te0.Alpha);
+        Near(5, te0.Cohesion, 1e-13);
+        Assert.Equal(0, in0.Alpha);
+        Near(2.5 * Math.Sqrt(3), in0.Cohesion, 1e-13);
+
+        // φ = 30°, ψ = 10°, c' = 2.5 МПа.
+        double phi = Math.PI / 6, psi = Math.PI / 18, cPrime = 2.5;
+        double sinPhi = Math.Sin(phi), cosPhi = Math.Cos(phi), sinPsi = Math.Sin(psi);
+        var tc = DruckerPrager.FromMohrCoulomb(30000, .25, phi, psi, cPrime, DruckerPragerMatch.TriaxialCompression);
+        var te = DruckerPrager.FromMohrCoulomb(30000, .25, phi, psi, cPrime, DruckerPragerMatch.TriaxialExtension);
+        var ins = DruckerPrager.FromMohrCoulomb(30000, .25, phi, psi, cPrime, DruckerPragerMatch.Inscribed);
+
+        Near(6 * sinPhi / (3 - sinPhi), tc.Alpha, 1e-14);
+        Near(6 * sinPsi / (3 - sinPsi), tc.Beta, 1e-14);
+        Near(6 * cPrime * cosPhi / (3 - sinPhi), tc.Cohesion, 1e-14);
+        Near(6 * sinPhi / (3 + sinPhi), te.Alpha, 1e-14);
+        Near(6 * sinPsi / (3 + sinPsi), te.Beta, 1e-14);
+        Near(6 * cPrime * cosPhi / (3 + sinPhi), te.Cohesion, 1e-14);
+        Near(3 * sinPhi / Math.Sqrt(3 + sinPhi * sinPhi), ins.Alpha, 1e-14);
+        Near(3 * sinPsi / Math.Sqrt(3 + sinPsi * sinPsi), ins.Beta, 1e-14);
+        Near(3 * cPrime * cosPhi / Math.Sqrt(3 + sinPhi * sinPhi), ins.Cohesion, 1e-14);
+
+        // Все три конуса сходятся в гидростатической вершине c / α = c' / tan φ.
+        double apex = cPrime / Math.Tan(phi);
+        Near(apex, tc.Cohesion / tc.Alpha, 1e-12);
+        Near(apex, te.Cohesion / te.Alpha, 1e-12);
+        Near(apex, ins.Cohesion / ins.Alpha, 1e-12);
+
+        // Прямая проверка критерия МК σ₁(1 + sin φ) − σ₃(1 − sin φ) = 2c' cos φ.
+        double sigma1 = -5;
+        double sigma3 = -(2 * cPrime * cosPhi - sigma1 * (1 + sinPhi)) / (1 - sinPhi);
+        var sComp = new Stress6(sigma1, sigma1, sigma3);
+        Near(0, sComp.Q + tc.Alpha * sComp.P - tc.Cohesion, 1e-12);
+
+        double sigma3Ext = -5;
+        double sigma1Ext = (2 * cPrime * cosPhi + sigma3Ext * (1 - sinPhi)) / (1 + sinPhi);
+        var sExt = new Stress6(sigma1Ext, sigma3Ext, sigma3Ext);
+        Near(0, sExt.Q + te.Alpha * sExt.P - te.Cohesion, 1e-12);
+
+        // Вписанный конус при ψ = φ точно совпадает с ассоциированной плоской деформацией (f = 0 и dεᵖzz = 0).
+        var ps = DruckerPrager.FromMohrCoulomb(30000, .25, phi, phi, cPrime, DruckerPragerMatch.Inscribed);
+        double sigmaM = -10, radius = cPrime * cosPhi - sigmaM * sinPhi;
+        double qPs = 3 * Math.Sqrt(3) * radius / Math.Sqrt(9 - ps.Alpha * ps.Alpha);
+        double sz = -2 * ps.Alpha * qPs / 9;
+        double pPs = sigmaM + sz / 2;
+        var sPs = new Stress6(sigmaM + radius, sigmaM - radius, pPs + sz);
+        Near(0, sPs.Q + ps.Alpha * sPs.P - ps.Cohesion, 1e-12);
+        Near(0, 1.5 * sPs.Deviator.Zz / sPs.Q + ps.Beta / 3, 1e-14);
+
+        // В девиаторной плоскости p = −10: q_DP ≤ q_MC(θ) с точным касанием.
+        double qDp = ps.Cohesion - ps.Alpha * (-10);
+        double minGap = double.PositiveInfinity;
+        for (int i = 0; i <= 60; i++)
+        {
+            double gamma = -Math.PI / 6 + Math.PI / 3 * i / 60;
+            double qMc = 3 * (cPrime * cosPhi + 10 * sinPhi) / (Math.Sqrt(3) * Math.Cos(gamma) - sinPhi * Math.Sin(gamma));
+            Assert.True(qDp <= qMc + 1e-12);
+            minGap = Math.Min(minGap, qMc - qDp);
+        }
+        double gammaTouch = Math.Atan(-sinPhi / Math.Sqrt(3));
+        double qTouch = 3 * (cPrime * cosPhi + 10 * sinPhi) / (Math.Sqrt(3) * Math.Cos(gammaTouch) - sinPhi * Math.Sin(gammaTouch));
+        Near(qDp, qTouch, 1e-12);
+        Assert.InRange(minGap, 0, 1e-3);
+    }
+
+    [Fact]
+    public void BoundaryValidationAndSubstepAllocations()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new DruckerPrager(30000, .2, -.1, 0, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new DruckerPrager(30000, .2, double.NaN, 0, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new DruckerPrager(30000, .2, 0, -.1, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new DruckerPrager(30000, .2, 0, double.PositiveInfinity, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new DruckerPrager(30000, .2, 0, 0, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new DruckerPrager(30000, .2, 0, 0, double.NaN));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new DruckerPrager(30000, .2, 1e200, 1e200, 1));
+
+        // Цилиндр с дилатансией (α = 0, β > 0): q = c и tr Δεᵖ = β λ на гладкой ветви.
+        var dilatantCyl = new DruckerPrager(30000, .2, 0, .15, 2);
+        var eCyl = new Strain6(-.001, .0002, 0, .0006);
+        var rCyl = dilatantCyl.Evaluate(eCyl, default);
+        Assert.Equal(Status.Success, rCyl.Status);
+        Assert.Equal(Branch.Smooth, rCyl.Branch);
+        Near(2, rCyl.Stress.Q, 1e-12);
+        Near(.15 * rCyl.Lambda, rCyl.Plastic.Trace, 1e-14);
+        CheckColumns(dilatantCyl, eCyl, default, Branch.Smooth);
+
+        // Валидация Subdivide / Restart / PlaneStrain / Tensors.
+        var sub = Assert.IsAssignableFrom<IRestartMaterial<DruckerPrager.SubstepState>>(
+            new DruckerPrager(30000, .23, .47, .1, 1).Subdivide(4));
+        var badState = new DruckerPrager.SubstepState(default, new(double.NaN, 0, 0));
+        Assert.Equal(Status.InvalidInput, sub.Evaluate(Compression, badState).Status);
+        Assert.Equal(Status.Overflow, sub.Evaluate(new(1e308, 0, 0), new(new(-1e308, 0, 0), default)).Status);
+        var d36 = new double[36];
+        Assert.Equal(Status.InvalidInput, sub.Restart(badState, false, d36).Status);
+        Assert.Equal(Status.InvalidInput, sub.Restart(new(new(double.NaN, 0, 0), default), false, d36).Status);
+        Assert.Throws<ArgumentException>(() => sub.Restart(default, false, new double[9]));
+        Assert.Equal(Status.InvalidInput, sub.Restart(default, true, d36).Status);
+        Assert.Equal(Status.InvalidInput, sub.Restart(new(Hydro, default), false, d36).Status);
+
+        var d9 = new double[9];
+        Assert.Throws<ArgumentException>(() => PlaneStrain.Evaluate(sub, default, 0, 0, 0, new double[36]));
+        Assert.Throws<ArgumentException>(() => PlaneStrain.Restart(sub, default, false, new double[36]));
+        var psEval = PlaneStrain.Evaluate(sub, default, -.001, 0, 0, d9);
+        Assert.Equal(Status.Success, psEval.Status);
+        Assert.Equal(Status.Success, PlaneStrain.Evaluate(sub, default, -.001, 0, 0).Status);
+        Assert.Equal(Status.Success, PlaneStrain.Restart(sub, psEval.State, true, d9).Status);
+
+        var sText = new Stress6(1, 2, 3, 4, 5, 6).ToString();
+        Assert.Contains("4", sText);
+        Assert.Equal(1 + 4 + 9 + 16 + 25 + 36, new Stress6(1, 2, 3, 4, 5, 6).Work(new(1, 2, 3, 4, 5, 6)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new Strain6()[6]);
+        Assert.Throws<ArgumentOutOfRangeException>(() => new Stress6()[-1]);
+
+        // Нулевые управляемые аллокации в Subdivide / Restart / Loading / PlaneStrain.
+        Span<double> buf36 = stackalloc double[36], buf9 = stackalloc double[9];
+        var yieldState = sub.Evaluate(new(-.0001, 0, 0, .0002), default).State;
+        var dir = new Strain6(.1, -.2, .3, 1, .4, -.5);
+        double sink = 0;
+        for (int pass = 0; pass < 2; pass++)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 2000; i++)
+            {
+                var a = sub.Evaluate(Compression, default, i % 2 == 0 ? buf36 : default);
+                var b = PlaneStrain.Evaluate(sub, default, -.0001, 0, .0002, buf9);
+                bool load = sub.Loading(yieldState, dir);
+                var c = PlaneStrain.Restart(sub, yieldState, load, buf9);
+                sink += a.Stress.Xx + b.Stress.Yy + c.Stress.Xy;
+            }
+            long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+            if (pass == 1) Assert.Equal(0, bytes);
+        }
+        Assert.True(double.IsFinite(sink));
+    }
+
+    [Fact]
     public void MixedLoadingTraceAndYield()
     {
         var dp = new DruckerPrager(32000, .24, .38, .08, 2);

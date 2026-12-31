@@ -13,7 +13,12 @@ public sealed class PlaneTriangle : PlaneElement
 
     internal static int PointCount(int nodes, bool composite) => Rule(nodes).Quadrature(composite).Length;
 
-    /// <summary>Составная квадратура даёт 12 или 48 независимых точек без добавления узлов.</summary>
+    /// <summary>Создать изопараметрический треугольник T6 или T15.
+    /// <paramref name="composite"/> задаёт составную квадратуру (12 или 48 независимых точек без добавления узлов:
+    /// на каждую исходную точку идут три угловых образа A, B, C и центральный).
+    /// <paramref name="bBar"/> — экспериментальная взвешенная проекция следа на P2 для T15
+    /// в координатах эталонного треугольника; меняет <c>Total.Zz</c> материала (состояния с обычной T15 несовместимы)
+    /// и требует отдельной проверки сходимости/устойчивости перед прикладным применением.</summary>
     public PlaneTriangle(ReadOnlySpan<(double X,double Y)> nodes, bool composite = false, bool bBar = false)
         : base(2*nodes.Length,PointCount(nodes.Length,composite))
     {
@@ -130,7 +135,8 @@ public sealed class PlaneTriangle : PlaneElement
         }
     }
 
-    /// <summary>Проба из 3 или 12 принятых состояний. При отказе выходы недействительны.</summary>
+    /// <summary>Проба из принятых состояний точек интегрирования (3 или 12; при <c>composite:true</c> — 12 или 48).
+    /// При отказе выходы недействительны.</summary>
     public Status Evaluate<T>(IMaterial3D<T> material, ReadOnlySpan<double> u, ReadOnlySpan<T> accepted,
         Span<T> trial, Span<Stress6> stress, Span<double> force, Span<double> k, out int failed) where T : unmanaged
         => base.Evaluate(material,u,accepted,trial,stress,force,k,out failed,false,default);

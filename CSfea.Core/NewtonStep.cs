@@ -2,7 +2,20 @@ using CSfea.Sparse;
 
 namespace CSfea.Core;
 
-public enum NewtonStatus { Converged, IterationLimit, SearchFailed, InvalidResidual, LinearFailure }
+/// <summary>Исход одной попытки шага Ньютона.</summary>
+public enum NewtonStatus
+{
+    /// <summary>Относительная невязка стала ниже допуска.</summary>
+    Converged,
+    /// <summary>Исчерпан предел итераций без достижения допуска.</summary>
+    IterationLimit,
+    /// <summary>Поиск длины шага не нашёл допустимую точку или не выполнена проверка хорды/ориентации.</summary>
+    SearchFailed,
+    /// <summary>Вычисленная невязка или материальный отклик некорректны (неконечное значение или отказ точки).</summary>
+    InvalidResidual,
+    /// <summary>Отказ линейного решателя, невязка по обратной ошибке выше допуска или неконечная поправка.</summary>
+    LinearFailure
+}
 
 /// <summary>Одна попытка. Владелец передаёт пробные перемещения и фиксирует историю только при сходимости.</summary>
 internal static class NewtonStep

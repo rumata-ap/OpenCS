@@ -775,4 +775,85 @@ public class PlaneMeshTests(ITestOutputHelper output)
         foreach (var stress in mesh.Stresses)
             for (int i=0;i<6;i++) Assert.Equal(expected.Stress[i],stress[i],6);
     }
+
+    [Fact]
+    public void MohrCoulombBiaxialAndOedometer()
+    {
+        // 1. Ассоциированная плоская деформация (Inscribed, φ = ψ = 30°, c' = 0.5 МПа)
+        // на искажённой сетке 2×2 Q4 при пропорциональном сжатии σ_h = 0.25 σ_v.
+        // Аналитический предел МК: σ_v [ (1 − sin φ) − 0.25 (1 + sin φ) ] = 2 c' cos φ ⇒ σ_v,lim = 4√3 МПа.
+        const double w = 100, h = 100, cPrime = .5;
+        double phi = Math.PI / 6;
+        double limit = 4 * Math.Sqrt(3);
+        var law = DruckerPrager.FromMohrCoulomb(30000, .25, phi, phi, cPrime, DruckerPragerMatch.Inscribed).Subdivide(4);
+        (double X, double Y)[] nodes =
+        [
+            (0, 0), (w / 2, 0), (w, 0),
+            (0, h / 2), (.45 * w, .55 * h), (w, h / 2),
+            (0, h), (w / 2, h), (w, h)
+        ];
+        int[][] cells = [[0, 1, 4, 3], [1, 2, 5, 4], [3, 4, 7, 6], [4, 5, 8, 7]];
+        var load = new double[18];
+        // Верхняя грань (справа налево, материал слева): давление p_v = 1.
+        PlaneQ4.AddPressure(nodes, 8, 7, 1, load);
+        PlaneQ4.AddPressure(nodes, 7, 6, 1, load);
+        // Правая грань (снизу вверх, материал слева): боковое давление p_h = 0.25.
+        PlaneQ4.AddPressure(nodes, 2, 5, .25, load);
+        PlaneQ4.AddPressure(nodes, 5, 8, .25, load);
+        var bc = new Dictionary<int, double> { { 0, 0 }, { 1, 0 }, { 3, 0 }, { 5, 0 }, { 6, 0 }, { 12, 0 } };
+        var mesh = new PlaneStrainMesh<DruckerPrager.SubstepState>(law, nodes, cells, load, bc);
+        var dp = DruckerPrager.FromMohrCoulomb(30000, .25, phi, phi, cPrime, DruckerPragerMatch.Inscribed);
+        // Управляем вертикальным перемещением верхнего правого угла (DOF 17, вниз → −1).
+        var path = mesh.CreatePath(17, false, .01, limit, 10, direction: -1);
+
+        // Первый шаг упругий, затем релаксация σzz до установившегося идеально-пластического плато.
+        var step1 = path.Advance(.5, .5, maxCuts: 2);
+        Assert.Equal(NewtonStatus.Converged, step1.Status);
+        Assert.True(mesh.Factor > 0 && mesh.Factor < limit);
+        DruckerPrager.SubstepState[] beforePlateau = [];
+        for (int i = 0; i < 8; i++)
+        {
+            if (i == 7) beforePlateau = mesh.States.ToArray();
+            var step = path.Advance(i == 0 ? 2.0 : 5.0, 5.0, maxCuts: 4);
+            Assert.Equal(NewtonStatus.Converged, step.Status);
+        }
+
+        Assert.InRange(Math.Abs(mesh.Factor - limit), 0, 1e-8);
+        double ry = mesh.InternalForces[1] + mesh.InternalForces[3] + mesh.InternalForces[5];
+        Assert.InRange(Math.Abs(ry - mesh.Factor * w), 0, 1e-8);
+        for (int q = 0; q < mesh.States.Length; q++)
+        {
+            var s = mesh.Stresses[q];
+            Assert.InRange(Math.Abs(s.Q + dp.Alpha * s.P - dp.Cohesion), 0, 1e-9);
+            // На установившемся плато при ψ = φ приращение Δεᵖ_zz равно нулю.
+            Assert.InRange(Math.Abs(mesh.States[q].Plastic.Zz - beforePlateau[q].Plastic.Zz), 0, 1e-12);
+        }
+
+        // Разгрузка через Reverse(): возврат в упругость с сохранением остаточных пластических деформаций.
+        double peakLoad = mesh.Factor;
+        var plasticPeak = mesh.States[0].Plastic;
+        path.Reverse();
+        var unload = path.Advance(.5, .5, maxCuts: 0);
+        Assert.Equal(NewtonStatus.Converged, unload.Status);
+        Assert.True(mesh.Factor < peakLoad);
+        Assert.Equal(plasticPeak, mesh.States[0].Plastic);
+
+        // 2. Неассоциированное одометрическое сжатие (ψ = 0 ⇒ β = 0):
+        // при εxx = εzz = 0 давление p = K εyy не меняется пластическим течением, q = c − αp.
+        var oedoLaw = DruckerPrager.FromMohrCoulomb(30000, .25, phi, 0, cPrime, DruckerPragerMatch.Inscribed);
+        var oedo = new PlaneStrainMesh<Strain6>(oedoLaw, [(0, 0), (1, 0), (1, 1), (0, 1)], [[0, 1, 2, 3]],
+            new double[8], new Dictionary<int, double>
+            {
+                { 0, 0 }, { 1, 0 }, { 2, 0 }, { 3, 0 }, { 4, 0 }, { 5, -.0005 }, { 6, 0 }, { 7, -.0005 }
+            });
+        Assert.True(oedo.Advance(1, forceScale: 1, maxCuts: 0));
+        double pExpected = 20000 * (-.0005);
+        double qExpected = oedoLaw.Cohesion - oedoLaw.Alpha * pExpected;
+        for (int q = 0; q < 4; q++)
+        {
+            Assert.InRange(Math.Abs(oedo.States[q].Trace), 0, 1e-15);
+            Assert.InRange(Math.Abs(oedo.Stresses[q].P - pExpected), 0, 1e-10);
+            Assert.InRange(Math.Abs(oedo.Stresses[q].Q - qExpected), 0, 1e-10);
+        }
+    }
 }

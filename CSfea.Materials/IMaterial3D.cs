@@ -1,9 +1,13 @@
 namespace CSfea.Materials;
 
-/// <summary>Выбор одной из двух касательных в принятой точке на гладкой поверхности.</summary>
+/// <summary>Выбор одной из двух касательных (нагружение/разгрузка) в принятой точке на гладкой поверхности.</summary>
 public interface IRestartMaterial<T> : IMaterial3D<T> where T : unmanaged
 {
+    /// <summary>Возвращает <see langword="true"/>, если принятая точка лежит на гладкой поверхности и направление ведёт в активное нагружение.</summary>
     bool Loading(in T state, in Strain6 direction);
+
+    /// <summary>Вычислить отклик и полную касательную 6×6 (длина <paramref name="tangent"/> равна 36, МПа)
+    /// в принятой точке без продвижения истории при заданной стороне перехода.</summary>
     MaterialTrial<T> Restart(in T state, bool loading, Span<double> tangent);
 }
 

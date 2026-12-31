@@ -171,7 +171,8 @@ public class PlaneTriangleTests
 
     // n × nt макроячеек, диагональ от (0,0) к (1,1). Геометрия P1, P2 либо узлы на окружностях.
     static PlaneStrainMesh<T> Ring<T>(IMaterial3D<T> law, int p, int n, int nt, int geometry,
-        int threads, out double[] radii, Action<double[]>? capture = null, bool composite = false) where T : unmanaged
+        int threads, out double[] radii, Action<double[]>? capture = null, bool composite = false,
+        bool bBar = false) where T : unmanaged
     {
         int stride = 4*n+1;
         var nodes = new (double X,double Y)[stride*(4*nt+1)];
@@ -245,7 +246,77 @@ public class PlaneTriangleTests
         }
         radii = rs.ToArray();
         capture?.Invoke(load);
-        return new(law,nodes,cells.ToArray(),load,bc,threads:threads,compositeTriangles:composite);
+        return new(law,nodes,cells.ToArray(),load,bc,threads:threads,compositeTriangles:composite,bBar:bBar);
+    }
+
+    [Fact]
+    public void BBarMeshRedirectAndRollback()
+    {
+        var law = new DruckerPrager(30000,.23,.47,.1,1).Subdivide(4);
+        Assert.Throws<NotSupportedException>(() => Ring(law,2,1,1,2,1,out _,bBar:true));
+        Assert.Throws<NotSupportedException>(() => new PlaneStrainMesh<DruckerPrager.SubstepState>(
+            law,[(0,0),(1,0),(1,1),(0,1)],[[0,1,2,3]],new double[8],new Dictionary<int,double>(),bBar:true));
+
+        var mesh = Ring(law,4,2,4,2,1,out _,bBar:true);
+        var clean = Ring(law,4,2,4,2,1,out _,bBar:true);
+        var replay = Ring(law,4,2,4,2,1,out _,bBar:true);
+        var path = mesh.CreatePath(0,false,.004,.55,10);
+        var cleanPath = clean.CreatePath(0,false,.004,.55,10);
+
+        // Чисто упругий шаг: проекция следа уже даёт ненулевую Total.Zz.
+        var elastic = path.Advance(.5,.5,maxCuts:0);
+        Assert.Equal(NewtonStatus.Converged,elastic.Status);
+        double f1 = mesh.Factor;
+        Assert.Equal(0,elastic.Redirects);
+        Assert.Equal(0,elastic.RedirectPeriod);
+        Assert.Equal(0,elastic.RedirectChanged);
+        Assert.Equal(0,elastic.DirectionError);
+        Assert.Contains(mesh.States.ToArray(),s => Math.Abs(s.Total.Zz) > 1e-12);
+        Assert.Equal(NewtonStatus.Converged,cleanPath.Advance(.5,.5,maxCuts:0).Status);
+
+        // Выход части точек на поверхность текучести.
+        var yielded = path.Advance(.5,.5,maxCuts:2);
+        Assert.Equal(NewtonStatus.Converged,yielded.Status);
+        double f2 = mesh.Factor;
+        Assert.Contains(mesh.States.ToArray(),s => s.Plastic.Trace > 1e-14);
+        Assert.Contains(mesh.States.ToArray(),s => s.Plastic.Trace == 0);
+        Assert.Equal(NewtonStatus.Converged,cleanPath.Advance(.5,.5,maxCuts:2).Status);
+
+        // Откат на пластическом состоянии с сохранением всех принятых полей.
+        var factor = mesh.Factor;
+        var steps = mesh.Steps;
+        var u = mesh.Displacements.ToArray();
+        var states = mesh.States.ToArray();
+        var stresses = mesh.Stresses.ToArray();
+        var forces = mesh.InternalForces.ToArray();
+        var failed = path.Advance(.125,.125,maxCuts:0,maxIterations:1);
+        Assert.Equal(NewtonStatus.IterationLimit,failed.Status);
+        Assert.Equal(factor,mesh.Factor);
+        Assert.Equal(factor,path.Lambda);
+        Assert.Equal(steps,mesh.Steps);
+        Assert.Equal(u,mesh.Displacements.ToArray());
+        Assert.Equal(states,mesh.States.ToArray());
+        Assert.Equal(stresses,mesh.Stresses.ToArray());
+        Assert.Equal(forces,mesh.InternalForces.ToArray());
+
+        // Повтор сходится через Redirect, совпадает с чистым путём и с Advance(directional:true) на тех же множителях.
+        var next = path.Advance(.125,.125,maxCuts:2);
+        var cleanNext = cleanPath.Advance(.125,.125,maxCuts:2);
+        Assert.Equal(NewtonStatus.Converged,next.Status);
+        Assert.Equal(NewtonStatus.Converged,cleanNext.Status);
+        Assert.True(next.Redirects >= 1);
+        Assert.Equal(0,next.RedirectPeriod);
+        Assert.Equal(0,next.RedirectChanged);
+        Assert.Equal(0,next.DirectionError);
+        Assert.Equal(clean.Factor,mesh.Factor);
+        Assert.Equal(clean.Displacements.ToArray(),mesh.Displacements.ToArray());
+        Assert.Equal(clean.States.ToArray(),mesh.States.ToArray());
+        Assert.Equal(clean.Stresses.ToArray(),mesh.Stresses.ToArray());
+
+        foreach (double f in new[] { f1, f2, mesh.Factor })
+            Assert.True(replay.Advance(f,tolerance:1e-10,maxCuts:2,directional:true));
+        Assert.InRange(Math.Abs(replay.Displacements[0]-mesh.Displacements[0]),0,1e-11);
+        Assert.Contains(replay.States.ToArray(),s => Math.Abs(s.Total.Zz) > 1e-12);
     }
 
     [Theory]

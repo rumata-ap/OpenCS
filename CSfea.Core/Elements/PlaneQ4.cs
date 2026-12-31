@@ -69,7 +69,8 @@ public sealed class PlaneQ4 : PlaneElement
         f[2 * j + 1] += y;
     }
 
-    /// <summary>Проба из четырёх принятых состояний. При отказе все выходы недействительны.
+    /// <summary>Проба из четырёх принятых состояний в порядке (−,−), (+,−), (+,+), (−,+) при единичной толщине
+    /// и малых деформациях. При отказе все выходы недействительны.
     /// Для Мизеса допускается замена только объёмной энергии на энергию среднего следа.</summary>
     public Status Evaluate<T>(IMaterial3D<T> material, ReadOnlySpan<double> u, ReadOnlySpan<T> accepted,
         Span<T> trial, Span<Stress6> stress, Span<double> force, Span<double> k, out int failed,

@@ -8,7 +8,10 @@ namespace CSfea.Core;
 public readonly record struct PlaneAttempt(double Target, int Depth, NewtonStatus Result, int Iterations,
     double Residual, int FailedPoint, Status MaterialStatus);
 
-/// <summary>Один пропорциональный путь сил и предписанных перемещений. Экземпляр принадлежит одному расчёту.</summary>
+/// <summary>Один пропорциональный путь сил и предписанных перемещений (плоская деформация, единичная толщина).
+/// Экземпляр принадлежит одному расчёту и управляется из одного потока; материал должен допускать параллельные пробы.
+/// Для допредельного монотонного пути используется <see cref="Advance"/> (включая <c>directional:true</c>),
+/// для предельных точек, срыва симметрии и обхода складок — <see cref="CreatePath"/> (<see cref="EquilibriumPath"/>).</summary>
 public sealed class PlaneStrainMesh<T> where T : unmanaged
 {
     private readonly IMaterial3D<T> material;
@@ -40,37 +43,59 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
     private long assemblyTicks, solveTicks, factorTicks;
     private readonly List<PlaneAttempt> attempts = new();
 
+    /// <summary>Текущий принятый множитель нагрузки и предписанных перемещений.</summary>
     public double Factor { get; private set; }
+    /// <summary>Число принятых шагов.</summary>
     public int Steps { get; private set; }
+    /// <summary>Временное представление принятых перемещений (2n, мм). Для снимка до следующего шага применять <c>ToArray()</c>.</summary>
     public ReadOnlySpan<double> Displacements => u;
+    /// <summary>Временное представление принятых внутренних узловых сил (2n, Н).
+    /// Реакция на закреплённой степени <c>d</c> равна <c>InternalForces[d] − Factor * load[d]</c>.</summary>
     public ReadOnlySpan<double> InternalForces => forces;
+    /// <summary>Временное представление принятых состояний точек интегрирования с индексом <c>e · числоТочекЭлемента + q</c>.</summary>
     public ReadOnlySpan<T> States => states;
+    /// <summary>Временное представление принятых напряжений точек интегрирования (МПа, индекс <c>e · числоТочекЭлемента + q</c>).</summary>
     public ReadOnlySpan<Stress6> Stresses => stresses;
+    /// <summary>Журнал попыток методов <see cref="Advance"/> (включая отброшенные пробы при делении шага).</summary>
     public IReadOnlyList<PlaneAttempt> Attempts => attempts;
+    /// <summary>Суммарное число сборок внутренних сил.</summary>
     public int Assemblies { get; private set; }
+    /// <summary>Суммарное число сборок касательной матрицы.</summary>
     public int Tangents { get; private set; }
+    /// <summary>Суммарное число решений линейных систем.</summary>
     public int Solves { get; private set; }
+    /// <summary>Суммарное число обращений к несимметричной разреженной LU.</summary>
     public int LuSolves { get; private set; }
+    /// <summary>Суммарное время сборок, с.</summary>
     public double AssemblySeconds => (double)assemblyTicks / Stopwatch.Frequency;
+    /// <summary>Суммарное время численных факторизаций, с.</summary>
     public double FactorSeconds => (double)factorTicks / Stopwatch.Frequency;
+    /// <summary>Суммарное время решений линейных систем, с.</summary>
     public double SolveSeconds => (double)solveTicks / Stopwatch.Frequency;
 
     /// <summary>Однородная сетка Q4, T6 или T15. Порядок узлов треугольника см. <see cref="PlaneTriangle"/>.
-    /// projectVolume — только Q4 Мизеса. bBar — экспериментальная проекция следа на P2 для T15. Составная квадратура только для треугольников,
-    /// на каждую исходную точку идут три угловые и одна центральная копии.
-    /// Две степени свободы на узел. Ключи prescribed — закреплённые степени, значения при множителе 1.</summary>
+    /// <paramref name="projectVolume"/> — только для Q4 Мизеса.
+    /// <paramref name="bBar"/> — экспериментальная проекция следа на P2 для T15 (несовместима по состоянию с обычной T15;
+    /// исследовалась на задачах локализации, требует отдельной проверки сходимости/устойчивости).
+    /// <paramref name="compositeTriangles"/> — составная квадратура только для треугольников (12/48 точек вместо 3/12):
+    /// на каждую исходную точку идут три угловые (A, B, C) и одна центральная копии.
+    /// Две степени свободы на узел. Ключи <paramref name="prescribed"/> — закреплённые степени, значения при множителе 1.</summary>
     public PlaneStrainMesh(IMaterial3D<T> material, (double X, double Y)[] nodes, int[][] cells,
         double[] load, IReadOnlyDictionary<int,double> prescribed, bool projectVolume = false, int threads = -1, bool compositeTriangles = false,
         bool bBar = false)
     {
         ArgumentNullException.ThrowIfNull(material);
+        ArgumentNullException.ThrowIfNull(nodes);
+        ArgumentNullException.ThrowIfNull(cells);
+        ArgumentNullException.ThrowIfNull(load);
+        ArgumentNullException.ThrowIfNull(prescribed);
         if (projectVolume && material is not VonMises) throw new NotSupportedException();
         this.material = material;
         this.projectVolume = projectVolume;
         parallel = new() { MaxDegreeOfParallelism = threads };
         assembleElement = AssembleElement;
         int n = nodes.Length * 2, count = cells.Length;
-        if (count == 0 || load.Length != n || !load.All(double.IsFinite)) throw new ArgumentException();
+        if (count == 0 || cells[0] == null || load.Length != n || !load.All(double.IsFinite)) throw new ArgumentException();
         this.load = (double[])load.Clone();
         this.prescribed = new double[n];
         foreach (var (i, value) in prescribed)
@@ -113,7 +138,7 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
         for (int e = 0; e < count; e++)
         {
             int[] cell = cells[e];
-            if (2*cell.Length != width || cell.Any(i => (uint)i >= nodes.Length)) throw new ArgumentException(nameof(cells));
+            if (cell == null || 2*cell.Length != width || cell.Any(i => (uint)i >= nodes.Length)) throw new ArgumentException(nameof(cells));
             var coordinates = Array.ConvertAll(cell, i => nodes[i]);
             elements[e] = width == 8 ? new PlaneQ4(coordinates) : new PlaneTriangle(coordinates,compositeTriangles,bBar);
             var map = dofs[e] = cell.SelectMany(i => new[] {2*i, 2*i+1}).ToArray();
@@ -299,11 +324,14 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
         }
     }
 
-    /// <summary>Дойти до множителя (возможна разгрузка). При отказе сохраняются все сошедшиеся подшаги.
-    /// Масштаб в Н задаёт нижнюю границу знаменателя относительной невязки.
-    /// retrySecant разрешает второй старт по секущей из начала координат при
-    /// отказе поиска на первой итерации. Для монотонного пропорционального пути.
-    /// directional согласует ветви первой поправки при неподвижных опорах.</summary>
+    /// <summary>Дойти до множителя нагрузки (возможна разгрузка). При отказе сохраняются все сошедшиеся подшаги.
+    /// Масштаб <paramref name="forceScale"/> (Н) задаёт нижнюю границу знаменателя относительной невязки.
+    /// <paramref name="retrySecant"/> разрешает второй старт по секущей из начала координат при
+    /// отказе поиска на первой итерации — только для монотонного пропорционального пути.
+    /// <paramref name="directional"/> согласует ветви первой поправки через <see cref="IRestartMaterial{T}"/>
+    /// при неподвижных опорах: рассчитан строго на допредельный монотонный путь (до 8 переоценок без отслеживания циклов;
+    /// при несогласовании шаг откатывается и делится). Для предельных точек, срыва симметрии, циклических смен активного набора
+    /// и не-циклической релаксации до 48 проходов использовать <see cref="CreatePath"/> (<see cref="EquilibriumPath"/>).</summary>
     public bool Advance(double factor, int steps = 1, double tolerance = 1e-9, int maxIterations = 30,
         int searches = 15, int maxCuts = 6, double forceScale = 1, bool retrySecant = false,
         bool directional = false)
@@ -372,17 +400,20 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
         Steps++;
     }
 
-    /// <summary>Перевести полную степень свободы в индекс для EquilibriumPath.SetControl.</summary>
-    internal int PathCoordinate(int control)
+    /// <summary>Перевести полную степень свободы (0..2n−1) в индекс свободной координаты для <see cref="EquilibriumPath.SetControl"/>.</summary>
+    public int PathCoordinate(int control)
     {
         int index = Array.BinarySearch(free, control);
         return index >= 0 ? index : throw new ArgumentOutOfRangeException(nameof(control));
     }
 
-    /// <summary>Передать новую сетку одному пути. Управляющая степень в полной нумерации.
-    /// Неподвижные опоры, пропорциональные силы, без автоматического поиска событий.
-    /// При areaWeighted квадрат нормы перемещений усредняется по площади с диагональными весами.</summary>
-    internal EquilibriumPath CreatePath(int control, bool arc, double displacementUnit,
+    /// <summary>Передать новую сетку (<c>Steps == 0</c>) в исключительное владение одному <see cref="EquilibriumPath"/>
+    /// для расчёта предельных точек, обхода складок и срыва симметрии (после вызова <see cref="Advance"/> недоступен).
+    /// Управляющая степень <paramref name="control"/> задаётся в полной нумерации узловых степеней свободы.
+    /// Ограничения: неподвижные опоры (<c>prescribed == 0</c>), пропорциональные силы, без автоматического поиска первого события.
+    /// Для <see cref="IRestartMaterial{T}"/> согласование активного набора на базе (с ранним выходом по циклу и бюджетом 48) включается автоматически.
+    /// При <paramref name="areaWeighted"/> (только для Q4 в режиме дуги) квадрат нормы перемещений усредняется по площади.</summary>
+    public EquilibriumPath CreatePath(int control, bool arc, double displacementUnit,
         double loadUnit, double forceUnit, int direction = 1, bool areaWeighted = false)
     {
         if (pathOwned || Steps != 0) throw new InvalidOperationException();
