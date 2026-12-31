@@ -234,8 +234,21 @@ public partial class GroundFoundationPage
             new GroundResultsWindow(_vm, _siteId, saved) { Owner = Window.GetWindow(this) }.Show();
     }
 
+    void Collapse_Click(object sender, RoutedEventArgs e)
+    {
+        if (report?.CollapseProfile == null || CalcsGrid.SelectedItem is not GroundCalcResult saved) return;
+        var site = GroundSiteBundle.Load(_vm.GroundDb, _siteId);
+        if (site == null || GroundCalculationService.Snapshot(site, report.Options) != saved.InputSnapshotJson)
+        {
+            CalcMessage.Text = Loc.S("GroundCalcStale");
+            return;
+        }
+        new CollapseWindow(report, saved.Id) { Owner = Window.GetWindow(this) }.ShowDialog();
+    }
+
     void CalcSelected(object sender, SelectionChangedEventArgs e)
     {
+        CollapseButton.Visibility = Visibility.Collapsed;
         SavedFill.Visibility = Visibility.Collapsed;
         report = null;
         StressPlot.Visibility = ExpandStress.Visibility = Visibility.Collapsed;
@@ -257,6 +270,8 @@ public partial class GroundFoundationPage
             if (!current)
                 CalcMessage.Text = Loc.S("GroundCalcStale");
             report = data;
+            if (current && data.CollapseProfile != null && r.CalcKind == GroundCalcKind.Sp22Settlement)
+                CollapseButton.Visibility = Visibility.Visible;
             CalcSummary.Text = GroundCalculationService.Summary(data);
             ExportCalc.IsEnabled = true;
             Variants.SelectedItem = Variants.Items.Cast<ComboBoxItem>().FirstOrDefault(i =>

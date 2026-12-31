@@ -11428,4 +11428,33 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="BrLoadData">Actions, source or confirmation</system:String>
    <system:String x:Key="BrCompression">No compression · check separation and flotation</system:String>
    <system:String x:Key="BrBalance">Balanced actions · check moments</system:String>
+   <system:String x:Key="SlTitle">Collapse · SP 22, §6.1</system:String>
+   <system:String x:Key="SlBasis">Settlement #{0} · centre · b = {1:G6} m · p = {2:G6} kPa · sp = {3:G6} mm · Hc = {4:G6} m · FL = {5:G6} m</system:String>
+   <system:String x:Key="SlHint">Initial profile to Hc comes from settlement. σz = σzg + σzp − σzγ. Verify gravity, unloading and moisture per §6.1.12. Extend the profile to the bottom of the collapsible deposit as needed. Paste tab-separated Excel columns. Use distinct codes for different test horizons.</system:String>
+   <system:String x:Key="SlThickness">Hsl from surface, m</system:String>
+   <system:String x:Key="SlBottom">Bottom below FL, m</system:String>
+   <system:String x:Key="SlExtra">swl per (6.8), mm</system:String>
+   <system:String x:Key="SlLimit">Limit s, mm</system:String>
+   <system:String x:Key="SlAbove">From above at source axis</system:String>
+   <system:String x:Key="SlBelow">Rising groundwater</system:String>
+   <system:String x:Key="SlWidth">Bw, m</system:String>
+   <system:String x:Key="SlSource">Source and basis</system:String>
+   <system:String x:Key="SlProfile">Nodes top down · z below FL, m / σzg, kPa / σz, kPa / soil code below (initially unit ID). Final code optional.</system:String>
+   <system:String x:Key="SlTests">Tests · code / psl, kPa / p, kPa / εsl as fraction. Repeat code and psl for each point. At least two points in ascending p order.</system:String>
+   <system:String x:Key="SlConfirm">I confirm the profile, layer boundaries, tests, applicability of sp and additional loads.</system:String>
+   <system:String x:Key="SlSave">Save inputs</system:String>
+   <system:String x:Key="SlOpen">Load inputs</system:String>
+   <system:String x:Key="SlNote">p — upper zone at σz, g — lower zone at σzg, dash — neutral. Strain below 0.01 contributes zero. Type refers to this vertical. Check negative friction for type II. The centre calculation excludes differential collapse and wetted R.</system:String>
+   <system:String x:Key="SlData">Check values, units, columns and geometry. Hsl must cover the depth below FL.</system:String>
+   <system:String x:Key="SlDepth">Start at z = 0 and enter increasing depths down to the deposit bottom and nonnegative stresses.</system:String>
+   <system:String x:Key="SlCurve">Each soil needs a code, one positive psl and at least two εsl(p) fractions in ascending pressure order.</system:String>
+   <system:String x:Key="SlZones">Ambiguous zones. Check crossings of σz and psl and the minimum per Fig. 6.1.</system:String>
+   <system:String x:Key="SlCoefficient">Nonpositive factor (6.6). Check p and psl.</system:String>
+   <system:String x:Key="SlRange">Pressure outside test range. Extend the εsl(p) curve.</system:String>
+   <system:String x:Key="SlVerify">Provide the source and confirm the inputs.</system:String>
+   <system:String x:Key="SlResult">Collapse, mm · load {0:G7} · full self-weight {1:G7}, selected wetting {2:G7} · type {3}. </system:String>
+   <system:String x:Key="SlTotal">Total per (6.2) = {0:G7} mm.</system:String>
+   <system:String x:Key="SlMissing">Total per (6.2) pending. Enter independently calculated swl or justify zero.</system:String>
+   <system:String x:Key="SlFormat">Collapse inputs (*.json)|*.json</system:String>
+   <system:String x:Key="SlHeaders">Code|Top, m|Bottom, m|Zone|σzg, kPa|σz, kPa|psl, kPa|εsl|ksl|Δs, mm</system:String>
 </ResourceDictionary>

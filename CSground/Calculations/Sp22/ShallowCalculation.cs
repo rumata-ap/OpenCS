@@ -54,6 +54,10 @@ public sealed record GroundReport(Sp22Options Options, Resistance? Resistance, S
     public BackfillSchedule? Schedule { get; init; }
     /// <summary>У прежних отчётов напряжения на подошве неизвестны.</summary>
     public BaseStress? AtBase { get; init; }
+    /// <summary>Заготовка для п. 6.1 по центральной вертикали до Hc. Состояние грунта подтверждает инженер.</summary>
+    public CollapseNode[]? CollapseProfile { get; init; }
+    public double? CollapseWidth { get; init; }
+    public double? CollapsePressure { get; init; }
 }
 
 /// <summary>Расчёты площадки по единому снимку нагрузок, геологии и планировки.</summary>
@@ -491,7 +495,22 @@ public static class ShallowCalculation
                 (tx, ty) = FitTilt(points.Select((p, i) => (new Point2d(p.X, p.Y), p.Smm / 1000, mesh ? field.Patches[i].Area : 1)));
         }
         if (!rect || length / width > 10) warnings.Add(tx == null ? "GroundCalcNoTilt" : "GroundCalcFit");
+        CollapseNode[]? profile = null;
+        if (eligible && kind == GroundCalcKind.Sp22Settlement && !options.ContactAtPreparation &&
+            options.SettlementModel == SettlementModel.Sp22 && atBase != null)
+        {
+            var layers = centralBore.Layers.Where(l => l.AbsBot < fl).OrderByDescending(l => l.AbsTop).ToArray();
+            int layer = 0;
+            string Soil(double z)
+            {
+                while (layer < layers.Length && layers[layer].AbsBot >= fl-z-1e-8) layer++;
+                return layer < layers.Length ? layers[layer].IgeId.ToString(System.Globalization.CultureInfo.InvariantCulture) : "";
+            }
+            profile = [new(0,atBase.SigmaG,atBase.SigmaG+atBase.SigmaP-atBase.SigmaY,Soil(0)),
+                ..rows.Select(r => new CollapseNode(r.Z,r.SigmaG,r.SigmaG+r.SigmaP-r.SigmaY,Soil(r.Z)))];
+        }
         return (new(options, null, rows.ToArray(), rows.Sum(r => r.SiMm), rows[^1].Z, tx, ty, points, warnings.ToArray())
-            { PreparationThickness = prepared ? pad : null, WeakLayers=weak, AtBase=atBase, Schedule=schedule, BackfillArea=schedule?.Area ?? fillArea, FieldCells=cells?.ToArray(), FieldBoundary=boundary, Footprint=new(ring,holes) }, null);
+            { PreparationThickness = prepared ? pad : null, WeakLayers=weak, AtBase=atBase, CollapseProfile=profile,
+                CollapseWidth=profile == null ? null : width, CollapsePressure=profile == null ? null : s.AvgPressureQ, Schedule=schedule, BackfillArea=schedule?.Area ?? fillArea, FieldCells=cells?.ToArray(), FieldBoundary=boundary, Footprint=new(ring,holes) }, null);
     }
 }

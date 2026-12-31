@@ -22,6 +22,25 @@ public class Sp22Tests
         Props = new() { ["RoII"] = 20, ["E"] = e, ["Nu"] = .3, ["CII"] = 10, ["FiII"] = 20 }
     };
 
+    [Fact]
+    public void CollapseProfileUsesNetStressAndStopsAtHc()
+    {
+        var report = LayerCase(GroundCalcKind.Sp22Settlement, new(), Soil(2,-40));
+        Assert.Equal(2, report.CollapseWidth);
+        Assert.Equal(150, report.CollapsePressure);
+        var profile = report.CollapseProfile!;
+        Assert.Equal(report.Layers.Length + 1, profile.Length);
+        Assert.Equal(150, profile[0].Total, 8);
+        Assert.Equal(report.Hc, profile[^1].Z);
+        for (int i = 0; i < report.Layers.Length; i++)
+        {
+            var r = report.Layers[i];
+            Assert.Equal(r.SigmaG + r.SigmaP - r.SigmaY, profile[i+1].Total, 8);
+        }
+        Assert.Null(LayerCase(GroundCalcKind.Sp22Settlement,
+            new(SettlementModel: SettlementModel.FedorovskyBezvolev), Soil(2,-40)).CollapseProfile);
+    }
+
     static Sp22Column Column(params VirtualLayer[] layers) => new(
         new() { ZTop = 2, Layers = layers.ToList() }, 0, 2, 2, new());
 
