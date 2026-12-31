@@ -14,7 +14,7 @@ public sealed class PlaneTriangle : PlaneElement
     internal static int PointCount(int nodes, bool composite) => Rule(nodes).Quadrature(composite).Length;
 
     /// <summary>Составная квадратура даёт 12 или 48 независимых точек без добавления узлов.</summary>
-    public PlaneTriangle(ReadOnlySpan<(double X,double Y)> nodes, bool composite = false)
+    public PlaneTriangle(ReadOnlySpan<(double X,double Y)> nodes, bool composite = false, bool bBar = false)
         : base(2*nodes.Length,PointCount(nodes.Length,composite))
     {
         var rule = Rule(nodes.Length);
@@ -35,6 +35,43 @@ public sealed class PlaneTriangle : PlaneElement
                 gradients[k+1] = (xx*dy-xy*dx)/det;
             }
         }
+        if (bBar)
+        {
+            if (nodes.Length != 15) throw new NotSupportedException();
+            volumeCorrection = ProjectTrace(points);
+        }
+    }
+
+    // Взвешенная ортогонализация базиса P2 на эталонном треугольнике.
+    // Возвращает (Π div − div)/3 для каждой степени свободы и точки.
+    private double[] ProjectTrace((double X,double Y,double W)[] points)
+    {
+        int n = points.Length;
+        var basis = new double[6,n];
+        var result = new double[gradients.Length];
+        for (int i = 0; i < 6; i++)
+        {
+            for (int q = 0; q < n; q++)
+                basis[i,q] = TriangleRule.P2.Shape(i,points[q].X,points[q].Y).N;
+            for (int j = 0; j < i; j++)
+            {
+                double dot = 0;
+                for (int q = 0; q < n; q++) dot += weights[q]*basis[i,q]*basis[j,q];
+                for (int q = 0; q < n; q++) basis[i,q] -= dot*basis[j,q];
+            }
+            double norm = 0;
+            for (int q = 0; q < n; q++) norm += weights[q]*basis[i,q]*basis[i,q];
+            norm = Math.Sqrt(norm);
+            for (int q = 0; q < n; q++) basis[i,q] /= norm;
+            for (int j = 0; j < 30; j++)
+            {
+                double dot = 0;
+                for (int q = 0; q < n; q++) dot += weights[q]*basis[i,q]*gradients[30*q+j];
+                for (int q = 0; q < n; q++) result[30*q+j] += dot*basis[i,q];
+            }
+        }
+        for (int i = 0; i < result.Length; i++) result[i] = (result[i]-gradients[i])/3;
+        return result;
     }
 
     private static (double Xx,double Xy,double Yx,double Yy) Jacobian(TriangleRule rule,

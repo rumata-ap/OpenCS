@@ -7,6 +7,53 @@ public class PlaneTriangleTests
 {
     static TriangleRule Rule(int p) => p == 2 ? TriangleRule.P2 : TriangleRule.P4;
 
+    [Fact]
+    public void ProjectedTracePreservesDeviatorAndUsesFullDruckerPragerTangent()
+    {
+        var nodes = Rule(4).Nodes.Select(t => (X:t.B/4d,Y:t.C/4d)).ToArray();
+        Assert.Throws<NotSupportedException>(() => new PlaneTriangle(Rule(2).Nodes.Select(t => (t.B/2d,t.C/2d)).ToArray(),bBar:true));
+        var element = new PlaneTriangle(nodes,composite:true,bBar:true);
+        var points = Rule(4).Quadrature(true);
+        var law = (IRestartMaterial<DruckerPrager.SubstepState>)new DruckerPrager(30000,.23,.47,.1,1).Subdivide(4);
+        var zero = new DruckerPrager.SubstepState[points.Length];
+        var state = zero.ToArray();
+        var stress = new Stress6[points.Length];
+        var u = nodes.SelectMany(t => new[]{.0001*Math.Pow(t.X,4)+.0003*t.Y,0d}).ToArray();
+        double[] Eval(double[] v, double[] k)
+        {
+            var f = new double[30];
+            Assert.Equal(Status.Success,element.Evaluate(law,v,zero,state,stress,f,k,out _));
+            return f;
+        }
+        var matrix = new double[900];
+        var force = Eval(u,matrix);
+        double work = 0;
+        var moments = new double[6];
+        var active = new bool[points.Length];
+        element.Redirect(law,state,u,active);
+        for (int q = 0; q < points.Length; q++)
+        {
+            var (x,y,w) = points[q];
+            var e = state[q].Total;
+            double trace = .0004*x*x*x;
+            Assert.Equal(trace,e.Xx-e.Zz,14);
+            Assert.Equal(e.Yy,e.Zz,14);
+            Assert.Equal(.0003,e.Xy,14);
+            Assert.Equal(law.Loading(state[q],e),active[q]);
+            for (int j = 0; j < 6; j++) moments[j] += w*(trace-e.Trace)*Rule(2).Shape(j,x,y).N;
+            for (int j = 0; j < 4; j++) work += w*stress[q][j]*e[j];
+        }
+        Assert.Contains(state,a => Math.Abs(a.Total.Zz)>1e-8);
+        Assert.All(moments,a => Assert.True(Math.Abs(a)<1e-16));
+        Assert.Equal(work,u.Zip(force,(a,b)=>a*b).Sum(),13);
+        var direction = Enumerable.Range(1,30).Select(i=>Math.Sin(i)).ToArray();
+        const double h = 1e-9;
+        var plus = Eval(u.Zip(direction,(a,b)=>a+h*b).ToArray(),[]);
+        var minus = Eval(u.Zip(direction,(a,b)=>a-h*b).ToArray(),[]);
+        for (int i = 0; i < 30; i++)
+            Assert.Equal((plus[i]-minus[i])/(2*h),direction.Select((v,j)=>v*matrix[30*i+j]).Sum(),2);
+    }
+
     [Theory]
     [InlineData(2)]
     [InlineData(4)]
@@ -55,11 +102,12 @@ public class PlaneTriangleTests
     [Theory]
     [InlineData(2)]
     [InlineData(4)]
-    public void RankWorkAndTangent(int p)
+    [InlineData(4,true)]
+    public void RankWorkAndTangent(int p, bool bBar = false)
     {
         var r = Rule(p);
         var nodes = r.Nodes.Select(n => (X:(2.0*n.B+.3*n.C)/p,Y:1.5*n.C/p)).ToArray();
-        var e = new PlaneTriangle(nodes);
+        var e = new PlaneTriangle(nodes,bBar:bBar);
         int n = 2*nodes.Length, m = r.Points.Length;
         var k = new double[n*n];
         var law = new VonMises(200000,.3,250,1500);

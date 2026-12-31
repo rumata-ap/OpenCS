@@ -8,6 +8,7 @@ public abstract class PlaneElement
     private protected readonly double[] gradients, weights, flux;
     private protected double area;
     private readonly int width;
+    private protected double[]? volumeCorrection;
 
     private protected PlaneElement(int dofs, int points)
     {
@@ -15,6 +16,38 @@ public abstract class PlaneElement
         gradients = new double[dofs*points];
         weights = new double[points];
         flux = dofs == 8 ? new double[8] : [];
+    }
+
+    private double Correction(int q, ReadOnlySpan<double> v)
+    {
+        if (volumeCorrection == null) return 0;
+        double z = 0;
+        for (int i = 0; i < width; i++) z += volumeCorrection[q*width+i]*v[i];
+        return z;
+    }
+
+    // B̄ᵀσ и B̄ᵀDB̄. Физически εzz=0, но объёмная поправка действует
+    // на все три нормальные компоненты. Симметрия D не предполагается.
+    private void IntegrateProjected(ReadOnlySpan<double> g, ReadOnlySpan<double> correction,
+        double w, Stress6 s, ReadOnlySpan<double> d, Span<double> force, Span<double> k)
+    {
+        for (int i = 0; i < width; i++)
+        {
+            double z = w*correction[i], shear = w*g[i^1];
+            double x = z + (i%2 == 0 ? w*g[i] : 0);
+            double y = z + (i%2 == 1 ? w*g[i] : 0);
+            force[i] += x*s.Xx+y*s.Yy+z*s.Zz+shear*s.Xy;
+            if (k.IsEmpty) continue;
+            double a = x*d[0]+y*d[6]+z*d[12]+shear*d[18];
+            double b = x*d[1]+y*d[7]+z*d[13]+shear*d[19];
+            double c = x*d[2]+y*d[8]+z*d[14]+shear*d[20];
+            double h = x*d[3]+y*d[9]+z*d[15]+shear*d[21];
+            for (int j = 0; j < width; j += 2)
+            {
+                k[i*width+j] += a*g[j]+h*g[j+1]+(a+b+c)*correction[j];
+                k[i*width+j+1] += b*g[j+1]+h*g[j]+(a+b+c)*correction[j+1];
+            }
+        }
     }
 
     internal bool Redirect<T>(IRestartMaterial<T> material, ReadOnlySpan<T> states,
@@ -31,7 +64,8 @@ public abstract class PlaneElement
                 y += g[i+1]*direction[i+1];
                 xy += g[i+1]*direction[i]+g[i]*direction[i+1];
             }
-            bool next = material.Loading(states[q],new(x,y,0,xy));
+            double z = Correction(q,direction);
+            bool next = material.Loading(states[q],new(x+z,y+z,z,xy));
             changed |= next != active[q];
             active[q] = next;
         }
@@ -58,7 +92,8 @@ public abstract class PlaneElement
         }
         force.Clear();
         k.Clear();
-        Span<double> d = stackalloc double[9];
+        Span<double> full = stackalloc double[36];
+        Span<double> d = full[..9];
         for (int q = 0; q < weights.Length; q++)
         {
             var g = gradients.AsSpan(width * q, width);
@@ -68,6 +103,19 @@ public abstract class PlaneElement
                 xx += g[i] * u[i];
                 yy += g[i + 1] * u[i + 1];
                 gamma += g[i + 1] * u[i] + g[i] * u[i + 1];
+            }
+            if (volumeCorrection != null)
+            {
+                double z = Correction(q,u);
+                var response = active.IsEmpty
+                    ? material.Evaluate(new(xx+z,yy+z,z,gamma),accepted[q],k.IsEmpty ? default : full)
+                    : ((IRestartMaterial<T>)material).Restart(accepted[q],active[q],full);
+                if (response.Status != Status.Success) { failed = q; return response.Status; }
+                trial[q] = response.State;
+                stress[q] = response.Stress;
+                if (!stress[q].IsFinite) { failed = q; return Status.Overflow; }
+                IntegrateProjected(g,volumeCorrection.AsSpan(width*q,width),weights[q],stress[q],full,force,k);
+                continue;
             }
             var r = active.IsEmpty
                 ? PlaneStrain.Evaluate(material, accepted[q], xx, yy, gamma, k.IsEmpty ? default : d)
