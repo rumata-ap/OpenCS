@@ -13,6 +13,12 @@ internal interface IPathModel
     /// <summary>Уточнить касательную принятой точки по физическому направлению.
     /// Возвращает true при смене активного набора относительно последней сборки.</summary>
     bool Redirect(ReadOnlySpan<double> direction) => false;
+
+    /// <summary>Число точек, изменивших статус на последнем Redirect (0, если модель не ведёт учёт).</summary>
+    int RedirectChanged => 0;
+
+    /// <summary>Период точного повтора активного набора на последнем Redirect (0 при отсутствии повтора).</summary>
+    int RedirectPeriod => 0;
 }
 
 /// <summary>Модель гарантирует гладкость ветви на исследуемом участке.
@@ -43,12 +49,19 @@ internal readonly record struct LoadTurn(double Size, double[] U, double Lambda,
 /// до первой поправки последней попытки, NaN при отсутствии оценки прогноза.
 /// При сходимости за одну итерацию принят сам прогноз. Для дуги ConstraintError
 /// измеряется на локальном приращении, ChordError — после сложения с базой
-/// при выходе корректора по допуску. Без такой проверки ChordError равна NaN.</summary>
+/// при выходе корректора по допуску. Без такой проверки ChordError равна NaN.
+/// Redirects — число смен активного набора при согласовании направления;
+/// RedirectPeriod и RedirectChanged относятся к последнему несогласованному Redirect
+/// (0 при согласовании, RedirectPeriod > 0 отличает повтор набора от исчерпания лимита);
+/// DirectionError — нормированная невязка равновесия [K_new, −P]·(t/‖t‖) до корректора
+/// (0 при согласовании, NaN если согласование не дошло до Redirect).</summary>
 internal readonly record struct PathStep(NewtonStatus Status, double Size, double NextSize,
     int Cuts, int Iterations, double ForceError, double ConstraintError, double DirectionCosine,
     bool AtYield = false, int Probes = 0, bool ApproximatePredictor = false,
     double PredictorForceError = double.NaN, double PredictorConstraintError = double.NaN,
-    double ChordError = double.NaN);
+    double ChordError = double.NaN,
+    int Redirects = 0, int RedirectPeriod = 0, int RedirectChanged = 0,
+    double DirectionError = double.NaN);
 
 /// <summary>Пропорциональная нагрузка λP. Начало в принятом равновесии (0,0).
 /// Размер шага безразмерный. У дуги начальное направление задаёт знак
@@ -295,6 +308,8 @@ internal sealed class EquilibriumPath
         int probes = 0;
         bool atYield = false;
         bool approximate = false;
+        int redirects = 0, redirectPeriod = 0, redirectChanged = 0;
+        double directionError = double.NaN;
         iterations = 0;
         predictorForceError = predictorConstraintError = double.NaN;
         double chordError = double.NaN;
@@ -317,10 +332,22 @@ internal sealed class EquilibriumPath
                 return Result(NewtonStatus.LinearFailure, 0, double.NaN);
             for (int i = 0; i <= n; i++) predictor[i] = arc ? solution[i] / length : solution[i];
             for (int i = 0; i < n; i++) trialU[i] = predictor[i] * units[i];
-            try { if (!model.Redirect(trialU)) break; }
+            bool redirected;
+            try { redirected = model.Redirect(trialU); }
             catch (InvalidOperationException) { return Result(NewtonStatus.InvalidResidual,0,double.NaN); }
+            if (!redirected)
+            {
+                redirectPeriod = 0;
+                redirectChanged = 0;
+                directionError = 0;
+                break;
+            }
+            redirects++;
+            redirectPeriod = model.RedirectPeriod;
+            redirectChanged = model.RedirectChanged;
             if (pass >= 7)
             {
+                directionError = DirectionResidual(length);
                 // Наборы могут циклически сменяться независимо от размера шага.
                 // При заданном перемещении последняя касательная даёт старт
                 // корректору. Для ориентации дуги и поиска событий она ненадёжна.
@@ -397,8 +424,31 @@ internal sealed class EquilibriumPath
                 iterations <= 4 && cuts == 0 ? 1.25 : 1;
             return new(status, size, Math.Min(size * factor, maximum), cuts, iterations,
                 forceError, constraintError, cosine, atYield, probes, approximate,
-                predictorForceError, predictorConstraintError, chordError);
+                predictorForceError, predictorConstraintError, chordError,
+                redirects, redirectPeriod, redirectChanged, directionError);
         }
+    }
+
+    // Нормированная невязка [K_new, −P]·(t/‖t‖) по касательной после Redirect.
+    private double DirectionResidual(double length)
+    {
+        var k = model.Tangent;
+        Array.Clear(residual, 0, n);
+        for (int j = 0; j < n; j++)
+        {
+            double xj = solution[j] * units[j] / length;
+            for (int p = k.ColPtr[j]; p < k.ColPtr[j+1]; p++)
+                residual[k.RowIdx[p]] += k.Values[p] * xj;
+        }
+        double dl = solution[n] * units[n] / length;
+        double max = 0;
+        for (int i = 0; i < n; i++)
+        {
+            double value = Math.Abs((residual[i] - load[i] * dl) / forceUnits[i]);
+            if (!double.IsFinite(value)) return double.NaN;
+            if (value > max) max = value;
+        }
+        return max;
     }
 
     /// <summary>Поиск в порядке роста шага на однозначной ветви. Датчик должен

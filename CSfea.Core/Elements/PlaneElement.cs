@@ -50,10 +50,10 @@ public abstract class PlaneElement
         }
     }
 
-    internal bool Redirect<T>(IRestartMaterial<T> material, ReadOnlySpan<T> states,
+    internal int Redirect<T>(IRestartMaterial<T> material, ReadOnlySpan<T> states,
         ReadOnlySpan<double> direction, Span<bool> active) where T : unmanaged
     {
-        bool changed = false;
+        int changed = 0;
         for (int q = 0; q < weights.Length; q++)
         {
             var g = gradients.AsSpan(width*q,width);
@@ -66,7 +66,7 @@ public abstract class PlaneElement
             }
             double z = Correction(q,direction);
             bool next = material.Loading(states[q],new(x+z,y+z,z,xy));
-            changed |= next != active[q];
+            if (next != active[q]) changed++;
             active[q] = next;
         }
         return changed;

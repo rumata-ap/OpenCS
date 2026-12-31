@@ -391,4 +391,29 @@ public class PlaneTriangleTests
         Assert.Equal(-6000,x,5);
         Assert.Equal(-6000,y,5);
     }
+
+    [Fact]
+    public void RedirectDiagnosticsOnDruckerPragerRing()
+    {
+        var law = new DruckerPrager(30000,.23,.47,.1,1).Subdivide(4);
+        var mesh = Ring(law,4,2,4,2,1,out _,composite:true);
+        var path = mesh.CreatePath(0,false,.004,.55,10);
+        // Первый шаг из нуля чисто упругий: активных точек нет.
+        var elastic = path.Advance(.5,.5,maxCuts:0);
+        Assert.Equal(NewtonStatus.Converged,elastic.Status);
+        Assert.Equal(0,elastic.Redirects);
+        Assert.Equal(0,elastic.RedirectPeriod);
+        Assert.Equal(0,elastic.RedirectChanged);
+        Assert.Equal(0,elastic.DirectionError);
+        // После выхода части точек на поверхность текучести следующий шаг требует Redirect.
+        var yielded = path.Advance(.5,.5,maxCuts:2);
+        Assert.Equal(NewtonStatus.Converged,yielded.Status);
+        Assert.Contains(mesh.States.ToArray(),s=>s.Plastic.Trace > 1e-14);
+        var next = path.Advance(.125,.125,maxCuts:2);
+        Assert.Equal(NewtonStatus.Converged,next.Status);
+        Assert.True(next.Redirects >= 1);
+        Assert.Equal(0,next.RedirectPeriod);
+        Assert.Equal(0,next.RedirectChanged);
+        Assert.Equal(0,next.DirectionError);
+    }
 }

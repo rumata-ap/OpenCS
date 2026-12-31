@@ -231,17 +231,17 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
         return max*Math.Sqrt(sum);
     }
 
-    private bool Redirect(ReadOnlySpan<double> direction)
+    private int Redirect(ReadOnlySpan<double> direction)
     {
         var law = (IRestartMaterial<T>)material;
         // На неподвижных опорах компоненты направления нулевые.
         for (int i = 0; i < free.Length; i++) candidate[free[i]] = direction[i];
-        bool changed = false;
+        int changed = 0;
         Span<double> v = stackalloc double[width];
         for (int e = 0; e < elements.Length; e++)
         {
             for (int i = 0; i < width; i++) v[i] = candidate[dofs[e][i]];
-            changed |= elements[e].Redirect(law,states.AsSpan(points*e,points),v,active.AsSpan(points*e,points));
+            changed += elements[e].Redirect(law,states.AsSpan(points*e,points),v,active.AsSpan(points*e,points));
         }
         u.CopyTo(candidate,0);
         return changed;
@@ -255,7 +255,7 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
             for (int pass = 0; pass < 8; pass++)
             {
                 var du = SolveLinear();
-                if (!Redirect(du)) return du;
+                if (Redirect(du) == 0) return du;
                 if (!double.IsFinite(Evaluate(true))) break;
             }
             throw new InvalidOperationException("Не удалось согласовать направление нагружения.");
@@ -413,8 +413,36 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
 
     private sealed class PathModel(PlaneStrainMesh<T> mesh) : IPathModel
     {
+        private ulong[]? history;
+        private int words, historyCount, changed, period;
+
         public CscMatrix Tangent => mesh.matrix;
+        public int RedirectChanged => changed;
+        public int RedirectPeriod => period;
         public void Commit(double lambda) => mesh.Commit(lambda);
+
+        private int RecordMask()
+        {
+            var bits = mesh.active!;
+            words = (bits.Length + 63) >> 6;
+            int need = (historyCount + 1) * words;
+            if (history == null || history.Length < need)
+                Array.Resize(ref history, Math.Max(need, 9 * words));
+            int offset = historyCount * words;
+            Array.Clear(history, offset, words);
+            for (int i = 0; i < bits.Length; i++)
+                if (bits[i]) history[offset + (i >> 6)] |= 1UL << (i & 63);
+            var current = history.AsSpan(offset, words);
+            int found = 0;
+            for (int prev = historyCount - 1; prev >= 0; prev--)
+                if (current.SequenceEqual(history.AsSpan(prev * words, words)))
+                {
+                    found = historyCount - prev;
+                    break;
+                }
+            historyCount++;
+            return found;
+        }
 
         public bool Trial(ReadOnlySpan<double> point, Span<double> forces, bool tangent)
         {
@@ -426,7 +454,14 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
                 atBase &= point[i] == mesh.u[d];
             }
             mesh.restarting = atBase;
-            if (atBase) Array.Clear(mesh.active ??= new bool[mesh.states.Length]);
+            if (atBase)
+            {
+                Array.Clear(mesh.active ??= new bool[mesh.states.Length]);
+                historyCount = 0;
+                changed = 0;
+                period = 0;
+                RecordMask();
+            }
             if (!mesh.Assemble(tangent)) return false;
             for (int i = 0; i < mesh.free.Length; i++) forces[i] = mesh.trialForces[mesh.free[i]];
             return true;
@@ -434,7 +469,14 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
 
         public bool Redirect(ReadOnlySpan<double> direction)
         {
-            if (!mesh.restarting || !mesh.Redirect(direction)) return false;
+            if (!mesh.restarting) return false;
+            changed = mesh.Redirect(direction);
+            if (changed == 0)
+            {
+                period = 0;
+                return false;
+            }
+            period = RecordMask();
             if (!mesh.Assemble(true)) throw new InvalidOperationException();
             return true;
         }

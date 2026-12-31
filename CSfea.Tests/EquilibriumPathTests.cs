@@ -10,27 +10,50 @@ public partial class EquilibriumPathTests
     // Две внешние касательные предсказывают попеременно y=±3x.
     private sealed class SwitchingPoint : IPathModel
     {
+        private readonly List<double> seen = [];
+        private int changed, period;
+
         public CscMatrix Tangent { get; } = new(2, 2, [0,2,3], [0,1,1], [1,3,1]);
+        public int RedirectChanged => changed;
+        public int RedirectPeriod => period;
         public int Commits;
         public void Commit(double lambda) => Commits++;
 
-        private bool Select(double x, double y)
+        private bool Select(double x, double y, bool track)
         {
             double slope = y >= x ? 3 : y <= -x ? -3 : 0;
-            bool changed = Tangent.Values[1] != slope;
+            bool flipped = Tangent.Values[1] != slope;
             Tangent.Values[1] = slope;
             Tangent.Values[2] = slope == 0 ? 4 : 1;
-            return changed;
+            if (track)
+            {
+                changed = flipped ? 1 : 0;
+                period = 0;
+                if (flipped)
+                {
+                    for (int i = seen.Count - 1; i >= 0; i--)
+                        if (seen[i] == slope) { period = seen.Count - i; break; }
+                    seen.Add(slope);
+                }
+            }
+            return flipped;
         }
 
-        public bool Redirect(ReadOnlySpan<double> direction) => Select(direction[0], direction[1]);
+        public bool Redirect(ReadOnlySpan<double> direction) => Select(direction[0], direction[1], true);
 
         public bool Trial(ReadOnlySpan<double> u, Span<double> forces, bool tangent)
         {
             if (u[0] < 0) return false;
             forces[0] = u[0];
             forces[1] = u[1] + 3 * Math.Clamp(u[1], -u[0], u[0]);
-            if (tangent) Select(u[0], u[1]);
+            if (tangent)
+            {
+                Select(u[0], u[1], false);
+                seen.Clear();
+                seen.Add(Tangent.Values[1]);
+                changed = 0;
+                period = 0;
+            }
             return true;
         }
     }
@@ -40,15 +63,24 @@ public partial class EquilibriumPathTests
     {
         var model = new SwitchingPoint();
         EquilibriumPath Create(bool arc) => new(model,[1,0],[1,1,1],[1,1],0,arc);
+        double expectedDir = 6 / Math.Sqrt(11);
         var arc = Create(true).Advance(1,1);
         Assert.Equal(NewtonStatus.SearchFailed, arc.Status);
         Assert.False(arc.ApproximatePredictor);
         Assert.True(double.IsNaN(arc.PredictorForceError));
         Assert.True(double.IsNaN(arc.PredictorConstraintError));
+        Assert.Equal(8, arc.Redirects);
+        Assert.Equal(2, arc.RedirectPeriod);
+        Assert.Equal(1, arc.RedirectChanged);
+        Assert.Equal(expectedDir, arc.DirectionError, 13);
         var path = Create(false);
         var failed = path.Advance(1,1,maxCuts:0,maxIterations:1);
         Assert.True(failed.ApproximatePredictor);
         Assert.Equal(NewtonStatus.IterationLimit, failed.Status);
+        Assert.Equal(8, failed.Redirects);
+        Assert.Equal(2, failed.RedirectPeriod);
+        Assert.Equal(1, failed.RedirectChanged);
+        Assert.Equal(expectedDir, failed.DirectionError, 13);
         Assert.Equal(0, model.Commits);
         Assert.Equal(0, path.Lambda);
         Assert.Equal(new double[2], path.U.ToArray());
@@ -57,11 +89,103 @@ public partial class EquilibriumPathTests
         Assert.True(step.ApproximatePredictor);
         Assert.Equal(6, step.PredictorForceError);
         Assert.Equal(0, step.PredictorConstraintError);
+        Assert.Equal(8, step.Redirects);
+        Assert.Equal(2, step.RedirectPeriod);
+        Assert.Equal(1, step.RedirectChanged);
+        Assert.Equal(expectedDir, step.DirectionError, 13);
         Assert.Equal(0, step.ForceError);
         Assert.Equal(NewtonStatus.Converged, step.Status);
         Assert.Equal(1, model.Commits);
         Assert.Equal(1, path.Lambda);
         Assert.Equal(new double[] { 1, 0 }, path.U.ToArray());
+    }
+
+    private sealed class SlopeSequence(double[] sequence, int changedPerStep = 1) : IPathModel
+    {
+        private readonly List<double> seen = [];
+        private int index, changed, period;
+        public CscMatrix Tangent { get; } = new(2, 2, [0,2,3], [0,1,1], [1,sequence[0],1]);
+        public int RedirectChanged => changed;
+        public int RedirectPeriod => period;
+        public void Commit(double lambda) { }
+
+        public bool Trial(ReadOnlySpan<double> u, Span<double> forces, bool tangent)
+        {
+            forces[0] = u[0];
+            forces[1] = u[1];
+            if (tangent)
+            {
+                Tangent.Values[1] = u[0] == 0 && u[1] == 0 ? sequence[0] : 0;
+                index = 0;
+                seen.Clear();
+                seen.Add(Tangent.Values[1]);
+                changed = 0;
+                period = 0;
+            }
+            return true;
+        }
+
+        public bool Redirect(ReadOnlySpan<double> direction)
+        {
+            double next = sequence[Math.Min(index + 1, sequence.Length - 1)];
+            index++;
+            bool flipped = next != Tangent.Values[1];
+            Tangent.Values[1] = next;
+            changed = flipped ? changedPerStep : 0;
+            period = 0;
+            if (flipped)
+            {
+                for (int i = seen.Count - 1; i >= 0; i--)
+                    if (seen[i] == next) { period = seen.Count - i; break; }
+                seen.Add(next);
+            }
+            return flipped;
+        }
+    }
+
+    [Fact]
+    public void RedirectDiagnosticsDistinguishesCycleFromLimitAndConvergence()
+    {
+        // Согласование после двух переоценок: невязка направления и период равны нулю.
+        var okPath = new EquilibriumPath(new SlopeSequence([3, 1, 0, 0]), [1, 0], [2, 3, 5], [7, 11], 0, false);
+        var ok = okPath.Advance(1, 1, maxCuts: 0);
+        Assert.Equal(NewtonStatus.Converged, ok.Status);
+        Assert.False(ok.ApproximatePredictor);
+        Assert.Equal(2, ok.Redirects);
+        Assert.Equal(0, ok.RedirectPeriod);
+        Assert.Equal(0, ok.RedirectChanged);
+        Assert.Equal(0, ok.DirectionError);
+
+        // Цикл периода 3 при неединичных масштабах: точная нормированная невязка [K_new, -P]*(t/||t||).
+        double[] cyc = [0, 3, 1, -2, 3, 1, -2, 3, 1];
+        double[] units = [2, 3, 5], fUnits = [7, 11];
+        // На pass=7 решаем с s_old = cyc[7] = 3, после Redirect s_new = cyc[8] = 1.
+        // K_old = [[1,0],[3,1]], t = [1, -2*3/3, 2/5] = [1, -2, 0.4], ||t|| = sqrt(1+4+0.16).
+        // r_dir[1] = ((1 - 3) * (1 * 2 / ||t||)) / 11 = 4 / (11 * ||t||).
+        double expectedCyc = 4 / (11 * Math.Sqrt(1 + 4 + 0.16));
+        foreach (bool arc in new[] { true, false })
+        {
+            var path = new EquilibriumPath(new SlopeSequence(cyc, changedPerStep: 5), [1, 0], units, fUnits, 0, arc);
+            var step = path.Advance(1, 1, maxCuts: 0);
+            Assert.Equal(arc ? NewtonStatus.SearchFailed : NewtonStatus.Converged, step.Status);
+            Assert.Equal(!arc, step.ApproximatePredictor);
+            Assert.Equal(8, step.Redirects);
+            Assert.Equal(3, step.RedirectPeriod);
+            Assert.Equal(5, step.RedirectChanged);
+            Assert.Equal(expectedCyc, step.DirectionError, 13);
+        }
+
+        // Простое исчерпание лимита 8 проходов без повтора набора: период равен нулю.
+        double[] lim = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+        // На pass=7: s_old = 7, s_new = 8, t = [1, -2*7/3, 0.4], r_dir[1] = (8-7)*(2/||t||)/11.
+        double expectedLim = 2 / (11 * Math.Sqrt(1 + Math.Pow(14d / 3, 2) + 0.16));
+        var limPath = new EquilibriumPath(new SlopeSequence(lim, changedPerStep: 12), [1, 0], units, fUnits, 0, true);
+        var limStep = limPath.Advance(1, 1, maxCuts: 0);
+        Assert.Equal(NewtonStatus.SearchFailed, limStep.Status);
+        Assert.Equal(8, limStep.Redirects);
+        Assert.Equal(0, limStep.RedirectPeriod);
+        Assert.Equal(12, limStep.RedirectChanged);
+        Assert.Equal(expectedLim, limStep.DirectionError, 13);
     }
 
     // Два стержня, свободная вершина (x,w), w вниз. Длины в мм, силы в Н.
