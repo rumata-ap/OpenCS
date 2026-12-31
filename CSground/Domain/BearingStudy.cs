@@ -1,3 +1,5 @@
+using System.ComponentModel;
+
 namespace CSground.Domain;
 
 public enum BearingMaterial { Unknown, Sand, SiltySand, StableClay, SoundRock, WeatheredRock, HighlyWeatheredRock }
@@ -11,14 +13,26 @@ public enum StageKind { Unknown, Service, Construction, OpenPit }
 public enum ExceptionBasis { Unknown, Variability, StandardProject, Table511 }
 
 /// <summary>Задание первой группы на одно сооружение. Ссылки на опоры по ID площадки.</summary>
-public sealed class BearingStudy
+public sealed class BearingStudy : INotifyPropertyChanged
 {
     public Guid Id { get; set; } = Guid.NewGuid();
     public int Structure { get; set; }
     public int? Category { get; set; }
     public string CategorySource { get; set; } = "";
     public string Edition { get; set; } = "";
-    public Answer UseException { get; set; }
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    /// <summary>Сброс подтверждения должен быть виден и в уже открытой таблице.</summary>
+    public Answer UseException
+    {
+        get;
+        set
+        {
+            if (field==value) return;
+            field=value;
+            PropertyChanged?.Invoke(this,new(nameof(UseException)));
+        }
+    }
     public Answer AllPressures { get; set; }
     public ExceptionBasis Basis { get; set; }
     public string Proof { get; set; } = "";
@@ -93,7 +107,7 @@ public class BearingCase
 }
 
 /// <summary>Согласованные действия в кН и кН·м. Complete подтверждает состав и точку приложения без отпора.</summary>
-public sealed class BearingLoad
+public sealed class BearingLoad : INotifyPropertyChanged
 {
     public string Stage { get; set; } = "";
     public int Member { get; set; }
@@ -114,7 +128,19 @@ public sealed class BearingLoad
     public Answer Horizontal { get; set; }
     public double? Phi { get; set; }
     public string Source { get; set; } = "";
-    public Answer Complete { get; set; }
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    /// <summary>Сброс подтверждения должен быть виден и в уже открытой таблице.</summary>
+    public Answer Complete
+    {
+        get;
+        set
+        {
+            if (field==value) return;
+            field=value;
+            PropertyChanged?.Invoke(this,new(nameof(Complete)));
+        }
+    }
 }
 
 public sealed class BearingSoil

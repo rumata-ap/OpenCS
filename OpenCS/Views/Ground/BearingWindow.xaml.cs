@@ -321,9 +321,6 @@ public partial class BearingWindow : Window
                 if (e.Row.Item is BearingLoad load) load.Complete=Answer.Unknown;
                 else if (e.Column.SortMemberPath is not ("UseException" or "AllPressures" or "Basis" or "Proof"))
                     Reset();
-                if (e.Row.Item is BearingLoad &&
-                    grid.Columns.First(col=>col.SortMemberPath=="Complete").GetCellContent(e.Row) is ComboBox answer)
-                    answer.GetBindingExpression(System.Windows.Controls.Primitives.Selector.SelectedValueProperty)?.UpdateTarget();
             }
         };
         grid.PreviewKeyDown+=(_,e)=>
@@ -408,6 +405,13 @@ public partial class BearingWindow : Window
         string verdict=f==null ? L("NotRun") : L(f.Passed ? "Pass" :
             f.Passive==0 ? "FailBare" : "Fail");
         var details=new StringBuilder();
+        if (r.Foot?.Issue is { } issue)
+        {
+            details.AppendLine(string.Format(L("ContactIssue"),issue.Point.X,issue.Point.Y,
+                TryFindResource(issue.Key) ?? L("SectionError")));
+            if (issue.Gap is double gap)
+                details.AppendLine(string.Format((string)FindResource("GeoGapMm"),1000*gap));
+        }
         if (r.Foot?.Fallback is { } sample)
             details.AppendLine(string.Format(L("SectionPoint"),sample.X,sample.Y,sample.Ige,sample.Type));
         if (r.Foot?.Difference is { } d)

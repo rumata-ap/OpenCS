@@ -156,6 +156,68 @@ public sealed class GroundDatabaseTests : IDisposable
         Assert.Contains("SectionMixed",Gaps());
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Bearing_RequiredCoverageAndExcavationAreLocalToStageAndSupport(bool profile)
+    {
+        var site=new GroundSiteBundle { Site=new(), FoundationsByStructure={ [4]=[
+            new(){ Id=7,StructureId=4,X=0,Y=0,B=2,L=2,Fl=10 },
+            new(){ Id=8,StructureId=4,X=5,Y=0,B=2,L=2,Fl=10 }] },
+            Iges=[new(){Id=1,GroundTypeIdx=2}] };
+        if (profile) site.Bores.Add(new(){Id=1,X=0,Y=0,ZTop=11,Layers=[
+            new(){IgeId=1,DepthFrom=0,DepthTo=6}]});
+        var key=Guid.NewGuid();
+        var study=new BearingStudy { Structure=4,Members=[7,8],Stages=[
+            new(){Stage="A",Natural=Answer.Yes},new(){Stage="B",Variant=key,Natural=Answer.No}] };
+        var work=new GroundWork(GroundWorkKind.Replace,Top:10,Bottom:9,MaterialId:1,
+            Outline:[new(-1,-1),new(.99,-1),new(.99,1),new(-1,1)]) { RequiredIds=[7] };
+        site.Variants.Add(new(key,"V",[work]));
+        void Check(string? reason)
+        {
+            var lines=GroundBearing.Capture(site,study,true).Lines!;
+            Assert.Equal(4,lines.Length);
+            var blocked=Assert.Single(lines,l=>l.Gaps.Contains("SectionError"));
+            Assert.Equal(("B",7),(blocked.Stage,blocked.Member));
+            Assert.Equal(reason,blocked.Foot!.Issue?.Key);
+            if (reason=="GeoContactGap") Assert.Equal(.02,blocked.Foot.Issue!.Gap!.Value,9);
+        }
+        Check("GeoUncovered");
+        site.Variants[0]=new(key,"V",[new(GroundWorkKind.Excavation,Bottom:9.98,
+            Outline:[new(.11,.1),new(.12,.1),new(.12,.2),new(.11,.2)])]);
+        Check(profile ? "GeoContactGap" : "GroundCalcDepth");
+    }
+
+    [Fact]
+    public void Bearing_ShallowCenterKeepsObservedSoilSeparateAndFindsLaterGap()
+    {
+        var site=new GroundSiteBundle { Site=new(), FoundationsByStructure={ [4]=[
+            new(){ Id=7,StructureId=4,X=0,Y=0,B=2,L=2,Fl=10 }] },
+            Iges=[new(){Id=1,GroundTypeIdx=3},new(){Id=2,GroundTypeIdx=3}],
+            Bores=[new(){Id=1,X=0,Y=0,ZTop=11,Layers=[new(){IgeId=1,DepthFrom=0,DepthTo=.5}]},
+                new(){Id=2,X=.75,Y=0,ZTop=11,Layers=[new(){IgeId=1,DepthFrom=0,DepthTo=6}]}] };
+        var stage=new BearingStage {Stage="A",Material=BearingMaterial.Sand,Natural=Answer.Yes};
+        var study=new BearingStudy { Structure=4,Members=[7],Stages=[stage] };
+        var line=Assert.Single(GroundBearing.Capture(site,study,true).Lines!);
+        Assert.Null(line.Foot!.ContactIge);
+        Assert.Equal(1,line.Foot.Fallback!.Ige);
+        Assert.Contains("SectionUnknown",line.Gaps);
+        Assert.Contains("SectionConflict",line.Gaps);
+
+        site.Bores[0].Layers[0].DepthTo=6;
+        stage.Variant=Guid.NewGuid();
+        stage.Natural=Answer.No;
+        site.Variants.Add(new(stage.Variant.Value,"V",[
+            new(GroundWorkKind.Replace,Top:10,Bottom:9,MaterialId:2,
+                Outline:[new(-.8,.1),new(-.7,.1),new(-.7,.2),new(-.8,.2)]),
+            new(GroundWorkKind.Excavation,Bottom:9.98,
+                Outline:[new(.11,.1),new(.12,.1),new(.12,.2),new(.11,.2)])]));
+        line=Assert.Single(GroundBearing.Capture(site,study,true).Lines!);
+        Assert.Contains("SectionMixed",line.Gaps);
+        Assert.Contains("SectionError",line.Gaps);
+        Assert.Equal(.115,line.Foot!.Issue!.Point.X,8);
+    }
+
     [Fact]
     public void Bearing_BulkPasteIsAtomicAndReusesPlaceholders()
     {

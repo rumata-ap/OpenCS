@@ -11184,6 +11184,7 @@ R ({5} rad): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="BrSectionMixed">Different soil units under the base. Separate assessment required</system:String>
    <system:String x:Key="BrSectionAmbiguous">Ambiguous Table 5.4 type. Verify soil composition</system:String>
    <system:String x:Key="BrSectionPoint">Another point below FL at X = {0:G15} m, Y = {1:G15} m. Soil unit ID {2}, Table 5.4 type {3}.</system:String>
+   <system:String x:Key="BrContactIssue">Contact at X = {0:G15} m, Y = {1:G15} m. {2}</system:String>
    <system:String x:Key="BrSectionError">Check design section and contact below FL</system:String>
    <system:String x:Key="BrMaterialConflict">Check material against strata and state</system:String>
    <system:String x:Key="BrSand">Non-silty sand</system:String>

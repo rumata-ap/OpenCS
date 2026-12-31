@@ -4,7 +4,8 @@ namespace CSground.Calculations.Sp22;
 
 public sealed record BearingFoot(double B, double L, double Rotation, double? Fl=null,
     int? ContactIge=null, int? ContactType=null, bool SectionError=false,
-    bool Incomplete=false, ContactSample? Difference=null, ContactSample? Fallback=null);
+    bool Incomplete=false, ContactSample? Difference=null, ContactSample? Fallback=null,
+    CSground.Interpolation.ContactIssue? Issue=null);
 
 /// <summary>Контрольная вертикаль с установленным ИГЭ сразу под подошвой.</summary>
 public sealed record ContactSample(double X, double Y, int Ige, int Type);

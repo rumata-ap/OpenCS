@@ -21,7 +21,7 @@ public sealed record BearingRevision(int Format, int Method, DateTimeOffset Save
 /// <summary>Снимок именно исходных данных. Задания и результаты второй группы в него не входят.</summary>
 public static class GroundBearing
 {
-    public const int Format = 1, Method = 5;
+    public const int Format = 1, Method = 6;
 
     public static string Snapshot(GroundSiteBundle site, BearingStudy study)
     {
@@ -54,25 +54,40 @@ public static class GroundBearing
                     if (variant==null || GroundCalculationService.PreparationDepths(variant).ContainsKey(id)) return null;
                 }
                 var foot=new BearingFoot(f.B!.Value,f.L!.Value,f.AlfaDeg??0,f.Fl);
-                if (!hasProfile) return foot;
+                if (!hasProfile && stage.Variant==null) return foot;
+                var keyId=(stage.Variant,id);
+                if (contacts.TryGetValue(keyId,out var cached)) return cached;
+                CSgeometry.Vec2d? pointInReview=null;
                 try
                 {
-                    var keyId=(stage.Variant,id);
-                    if (contacts.TryGetValue(keyId,out var cached)) return cached;
-                    natural ??= site.Columns(null);
                     DesignGeology? model=null;
                     if (stage.Variant is Guid v && !models.TryGetValue(v,out model))
                         models[v]=model=site.Design(site.Variants.Single(x=>x.Id==v));
 
                     int? Sample(double x,double y)
                     {
-                        var source=natural(x,y);
-                        var profile=model?.Evaluate(source).Final ?? source;
-                        if (profile.Layers.Count>0 && profile.ZTop<f.Fl-1e-6)
-                            throw new GroundInputException("GeoContactGap");
+                        pointInReview=new(x,y);
+                        var source=natural?.Invoke(x,y);
+                        if (source==null || source.Layers.Count==0)
+                        {
+                            if (model?.RequiresProfile(new(x,y))==true)
+                                throw new GroundInputException("GroundCalcDepth");
+                            return null;
+                        }
+                        var column=model?.Evaluate(source);
+                        if (column?.Preparation!=null)
+                            throw new GroundInputException("GeoPreparation");
+                        var profile=column?.Final ?? source;
+                        if (f.Fl-profile.ZTop is double gap && gap>1e-6)
+                            throw new GroundInputException("GeoContactGap")
+                                { ContactError=new(new(x,y),"GeoContactGap",gap) };
                         return profile.Layers.FirstOrDefault(l=>l.AbsTop>=f.Fl && l.AbsBot<f.Fl)?.IgeId;
                     }
 
+                    if (model?.CheckCoverage(f).FirstOrDefault() is { } uncovered)
+                        return contacts[keyId]=foot with { SectionError=true,Issue=uncovered };
+
+                    if (hasProfile) natural ??= site.Columns(null);
                     var center=Sample(f.X!.Value,f.Y!.Value);
                     foot=foot with { ContactIge=center,ContactType=center is int i ? types.GetValueOrDefault(i) : null };
                     foreach (var point in DesignGeology.ContactPoints(f,model))
@@ -84,18 +99,18 @@ public static class GroundBearing
                             continue;
                         }
                         var first=center ?? foot.Fallback?.Ige;
-                        if (soil==first) continue;
+                        if (soil==first || foot.Difference!=null) continue;
                         var observed=new ContactSample(point.X,point.Y,soil,types.GetValueOrDefault(soil));
                         if (first==null) foot=foot with { Fallback=observed };
-                        else
-                        {
-                            foot=foot with { Difference=observed };
-                            break;
-                        }
+                        else foot=foot with { Difference=observed };
                     }
                     return contacts[keyId]=foot;
                 }
-                catch (GroundInputException) { return foot with { SectionError=true }; }
+                catch (GroundInputException ex)
+                {
+                    var issue=ex.ContactError ?? (pointInReview is { } p ? new ContactIssue(p,ex.Message,null) : null);
+                    return contacts[keyId]=foot with { SectionError=true,Issue=issue };
+                }
             }
             catch (GroundInputException) { return null; }
         }

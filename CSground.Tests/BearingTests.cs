@@ -9,6 +9,15 @@ public class BearingTests
     readonly BearingStudy study = new() { Members = [7], Stages = [new() { Stage = "A" }] };
     BearingLine Row() => Assert.Single(BearingReview.Check(study));
 
+    [Fact]
+    public void RevokingConfirmationNotifiesBoundTables()
+    {
+        var row=new BearingLoad { Complete=Answer.Yes };
+        study.UseException=Answer.Yes;
+        Assert.PropertyChanged(row,nameof(row.Complete),()=>row.Complete=Answer.Unknown);
+        Assert.PropertyChanged(study,nameof(study.UseException),()=>study.UseException=Answer.Unknown);
+    }
+
     [Theory]
     [InlineData(90, 0, 110)]
     [InlineData(30, 95.26279441628826, 55)]
@@ -332,6 +341,23 @@ public class BearingTests
         Assert.Contains("SectionUnknown",incomplete.Gaps);
         Assert.Contains("SectionConflict",incomplete.Gaps);
         Assert.Null(incomplete.Check);
+    }
+
+    [Fact]
+    public void MissingSectionAloneAllowsManualJustificationButFailedContactBlocksSliding()
+    {
+        var (s,_,_,row)=Example();
+        row.Phi=10;
+        var foot=new BearingFoot(2,2,0,0,Incomplete:true);
+        BearingLine Review()=>BearingReview.Check(s,(_,_)=>foot).Single();
+        var unknown=Review();
+        Assert.Contains("SectionUnknown",unknown.Gaps);
+        Assert.NotNull(unknown.Check);
+        foot=foot with { SectionError=true };
+        var invalid=Review();
+        Assert.Contains("SectionError",invalid.Gaps);
+        Assert.Contains("(5.35)",invalid.Triggers);
+        Assert.Null(invalid.Check);
     }
 
     static BearingLine Calculate(BearingStudy s,double rotation=0) =>

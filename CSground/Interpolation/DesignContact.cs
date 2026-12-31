@@ -108,9 +108,18 @@ public sealed partial class DesignGeology
     {
         var (_,level) = Contact(foundation);
         var plate = WorkPlate(foundation);
+        foreach (var issue in CheckCoverage(foundation)) yield return issue;
+        foreach (var issue in CheckContact(plate,level,natural,foundation.AlfaDeg ?? 0)) yield return issue;
+    }
+
+    /// <summary>Покрытие обязательными работами независимо от наличия скважин.</summary>
+    public IEnumerable<ContactIssue> CheckCoverage(GroundFoundation foundation)
+    {
         var required = areas.Where(a => a.Work.RequiredIds?.Contains(foundation.Id) == true ||
             a.Work.FoundationId == foundation.Id && a.Work.Group != null &&
             a.Work.Kind is GroundWorkKind.Replace or GroundWorkKind.ReplaceToLayer or GroundWorkKind.Fill).ToArray();
+        if (required.Length == 0) yield break;
+        var plate = WorkPlate(foundation);
         foreach (var a in required)
         {
             var members = a.Work.Group is { } group ? areas.Where(b => b.Work.Group?.Id == group.Id).ToArray() : [a];
@@ -118,8 +127,12 @@ public sealed partial class DesignGeology
                 if (!members.Any(b => b.Boundary.Covers(point)))
                     yield return new(point,"GeoUncovered",null);
         }
-        foreach (var issue in CheckContact(plate,level,natural,foundation.AlfaDeg ?? 0)) yield return issue;
     }
+
+    /// <summary>Есть ли на вертикали подошвы работы, для проверки которых нужна исходная колонка.</summary>
+    public bool RequiresProfile(Vec2d point) => areas.Any(a => a.Cut != null
+        ? a.Cut(point).HasValue
+        : a.Work.Kind != GroundWorkKind.Backfill && a.Boundary.Covers(point));
 
     /// <summary>Контрольные вертикали подошвы, включая узкие области между границами работ.</summary>
     public static IEnumerable<Vec2d> ContactPoints(GroundFoundation foundation, DesignGeology? model)

@@ -11184,6 +11184,7 @@ R ({5} рад): Rx={6:G4}; Ry={7:G4}; Rz={8:G4}</system:String>
    <system:String x:Key="BrSectionMixed">Разные ИГЭ под подошвой. Нужен отдельный расчёт</system:String>
    <system:String x:Key="BrSectionAmbiguous">Тип по табл. 5.4 неоднозначен. Уточните состав грунта</system:String>
    <system:String x:Key="BrSectionPoint">Другая вертикаль под FL при X = {0:G15} м, Y = {1:G15} м. ИГЭ ID {2}, тип по табл. 5.4 — {3}.</system:String>
+   <system:String x:Key="BrContactIssue">Контакт при X = {0:G15} м, Y = {1:G15} м. {2}</system:String>
    <system:String x:Key="BrSectionError">Проверьте проектный разрез и наличие контакта под FL</system:String>
    <system:String x:Key="BrMaterialConflict">Проверьте соответствие материала слоям и состоянию</system:String>
    <system:String x:Key="BrSand">Песок непылеватый</system:String>
