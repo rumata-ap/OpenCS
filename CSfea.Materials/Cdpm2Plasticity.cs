@@ -28,6 +28,9 @@ public sealed class Cdpm2Plasticity
     private readonly double fc, t, eccentricity, m0, q0, hp, df, ah, bh, ch, dh;
     private const double Root6 = 2.449489742783178;
     private const double Tolerance = 1e-11;
+    internal double PeakStrain { get; }
+    internal double TensileStrength => fc * t;
+    internal double Dilation => df;
 
     /// <summary>Прочности задаются положительными. Отношение двухосной прочности к fc и
     /// значения параметров по умолчанию взяты из §5.</summary>
@@ -43,6 +46,7 @@ public sealed class Cdpm2Plasticity
         if (!(ft > 0 && ft < fc)) throw new ArgumentOutOfRangeException(nameof(ft));
         this.fc = fc;
         t = ft / fc;
+        PeakStrain = ft / e;
         double z = t * (biaxialRatio - 1 / biaxialRatio) / (1 - t * t);
         eccentricity = (1 + z) / (2 - z);
         if (!(biaxialRatio > 1 && eccentricity > .5 && eccentricity <= 1)) throw new ArgumentOutOfRangeException(nameof(biaxialRatio));
@@ -104,6 +108,18 @@ public sealed class Cdpm2Plasticity
         var dev = stress.Deviator;
         double rho = Math.Sqrt(dev.NormSquared);
         return Surface(stress.P / fc, rho / fc, Radius(CosTheta(dev, rho)), a, h);
+    }
+
+    /// <summary>Эквивалентная деформация (37). При отрицательном среднем
+    /// члене используем сопряжённое выражение для малого корня.</summary>
+    public double EquivalentStrain(Stress6 stress)
+    {
+        var dev = stress.Deviator;
+        double rho = Math.Sqrt(dev.NormSquared);
+        double b = .5 * m0 * (stress.P + rho * Radius(CosTheta(dev, rho)) / Root6) / fc;
+        double q = 1.5 * (rho / fc) * (rho / fc);
+        double root = Math.Sqrt(b * b + q);
+        return PeakStrain * (b < 0 ? q / (root - b) : root + b);
     }
 
     private double Ductility(double p)
