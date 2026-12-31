@@ -258,8 +258,56 @@ public class BearingTests
         return (new(){Category=2,CategorySource="G",Edition="22",Members=[7],Stages=[s],Cases=[c],Loads=[l]},s,c,l);
     }
 
+    [Fact]
+    public void ContactContradictionBlocksFrictionButPreservesSlidingTrigger()
+    {
+        var (s,stage,_,row)=Example();
+        row.Phi=10;
+        s.Soils.Add(new(){ Stage="S",Kind=SoilFamily.Clay,Top=0,Bottom=-2 });
+        var line=Calculate(s);
+        Assert.Contains("LayerConflict",line.Gaps);
+        Assert.Null(line.Check);
+        Assert.Contains("(5.35)",line.Triggers);
+        stage.Material=BearingMaterial.StableClay;
+        Assert.NotNull(Calculate(s).Check);
+        stage.Material=BearingMaterial.Sand;
+        s.Soils[0].Member=8;
+        Assert.NotNull(Calculate(s).Check);
+    }
+
+    [Fact]
+    public void ContactSeparatesDeepRockAndIdentifiesLocalInputRows()
+    {
+        var (s,_,_,_)=Example();
+        s.Soils.Add(new(){ Stage="S",Kind=SoilFamily.Rock,Top=-5,Bottom=-8 });
+        var line=Calculate(s);
+        Assert.Contains("5.1.9д",line.Reasons);
+        Assert.Contains("LayerRange",line.Gaps);
+        Assert.NotNull(line.Check);
+        s.Soils.Add(new(){ Stage="S",Member=7,Kind=SoilFamily.Organic,Top=0,Bottom=-5 });
+        s.Loads.Add(new(){ Stage="S",Member=7,Case="B" });
+        var lines=BearingReview.Check(s,(_,_)=>new(2,2,0,0)).ToArray();
+        Assert.Equal(new int?[]{0,1},lines.Select(x=>x.LoadRow));
+        Assert.All(lines,x=>Assert.Equal(1,x.SoilRows!["LayerConflict"]));
+    }
+
+    [Theory]
+    [InlineData(2,true)]
+    [InlineData(3,false)]
+    [InlineData(4,false)]
+    [InlineData(5,true)]
+    [InlineData(6,false)]
+    public void SectionMismatchBlocksOnlyConflictingMember(int type,bool compatible)
+    {
+        var (s,_,_,_)=Example();
+        var line=BearingReview.Check(s,(_,_)=>new(2,2,0,0,9,type)).Single();
+        Assert.Equal(compatible,line.Check!=null);
+        Assert.Equal(!compatible,line.Gaps.Contains("SectionConflict"));
+        Assert.Equal(BearingMaterial.Sand,s.Stages[0].Material);
+    }
+
     static BearingLine Calculate(BearingStudy s,double rotation=0) =>
-        BearingReview.Check(s,(_,_)=>new BearingFoot(2,2,rotation)).Single();
+        BearingReview.Check(s,(_,_)=>new BearingFoot(2,2,rotation,0)).Single();
 
     [Fact]
     public void Friction_only_rotation_diagonal_and_uplift()

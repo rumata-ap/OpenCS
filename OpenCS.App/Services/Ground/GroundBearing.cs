@@ -20,7 +20,7 @@ public sealed record BearingRevision(int Format, int Method, DateTimeOffset Save
 /// <summary>Снимок именно исходных данных. Задания и результаты второй группы в него не входят.</summary>
 public static class GroundBearing
 {
-    public const int Format = 1, Method = 3;
+    public const int Format = 1, Method = 4;
 
     public static string Snapshot(GroundSiteBundle site, BearingStudy study)
     {
@@ -36,6 +36,9 @@ public static class GroundBearing
     public static BearingRevision Capture(GroundSiteBundle site, BearingStudy study, bool run)
     {
         var feet = site.AllFoundations.Where(f=>f.StructureId==study.Structure).ToDictionary(f=>f.Id);
+        var columns=new Dictionary<(bool,Guid),Func<double,double,CSground.Interpolation.VirtualBorehole>>();
+        var types=site.Iges.ToDictionary(i=>i.Id,i=>i.GroundTypeIdx);
+        bool hasProfile=site.Bores.Any(b=>b.Layers.Count!=0);
         BearingFoot? Geometry(BearingStage stage,int id)
         {
             if (!feet.TryGetValue(id,out var f)) return null;
@@ -47,7 +50,20 @@ public static class GroundBearing
                     var variant=site.Variants.FirstOrDefault(x=>x.Id==key && !x.Draft);
                     if (variant==null || GroundCalculationService.PreparationDepths(variant).ContainsKey(id)) return null;
                 }
-                return new(f.B!.Value,f.L!.Value,f.AlfaDeg??0);
+                var foot=new BearingFoot(f.B!.Value,f.L!.Value,f.AlfaDeg??0,f.Fl);
+                if (!hasProfile) return foot;
+                try
+                {
+                    var variantKey=(stage.Variant.HasValue,stage.Variant.GetValueOrDefault());
+                    if (!columns.TryGetValue(variantKey,out var column))
+                        columns[variantKey]=column=site.Columns(stage.Variant);
+                    var profile=column(f.X!.Value,f.Y!.Value);
+                    var layer=profile.Layers.FirstOrDefault(l=>l.AbsTop>=f.Fl && l.AbsBot<f.Fl);
+                    if (layer==null)
+                        return foot with { SectionError=profile.Layers.Count>0 && profile.ZTop<f.Fl };
+                    return foot with { ContactIge=layer.IgeId,ContactType=types.GetValueOrDefault(layer.IgeId) };
+                }
+                catch (GroundInputException) { return foot with { SectionError=true }; }
             }
             catch (GroundInputException) { return null; }
         }

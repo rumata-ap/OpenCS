@@ -115,6 +115,27 @@ public sealed class GroundDatabaseTests : IDisposable
     }
 
     [Fact]
+    public void Bearing_ContactUsesStageAndLayerImmediatelyBelowBase()
+    {
+        var site=new GroundSiteBundle { Site=new(), FoundationsByStructure={ [4]=[new()
+            { Id=7,StructureId=4,X=0,Y=0,B=2,L=2,Fl=10 }] },
+            Iges=[new(){Id=1,GroundTypeIdx=2},new(){Id=2,GroundTypeIdx=3}],
+            Bores=[new(){Id=1,X=0,Y=0,ZTop=11,Layers=[
+                new(){IgeId=1,DepthFrom=0,DepthTo=1},new(){IgeId=2,DepthFrom=1,DepthTo=8}]}] };
+        var stage=new BearingStage {Stage="A",Material=BearingMaterial.Sand,Natural=Answer.Yes};
+        var study=new BearingStudy { Structure=4,Members=[7],Stages=[stage] };
+        string[] Gaps()=>Assert.Single(GroundBearing.Capture(site,study,true).Lines!).Gaps;
+        Assert.Contains("SectionConflict",Gaps());
+        stage.Natural=Answer.No;
+        stage.Variant=Guid.NewGuid();
+        site.Variants.Add(new(stage.Variant.Value,"V",[new(GroundWorkKind.Replace,FoundationId:7,
+            Top:10,Bottom:9,MaterialId:1)]));
+        Assert.DoesNotContain("SectionConflict",Gaps());
+        stage.Material=BearingMaterial.SiltySand;
+        Assert.Contains("SectionConflict",Gaps());
+    }
+
+    [Fact]
     public void Bearing_BulkPasteIsAtomicAndReusesPlaceholders()
     {
         var s=new BearingStudy { Members=[1,2],Loads=[new(){Member=1,Phi=31,Complete=Answer.Yes}] };

@@ -26,7 +26,10 @@
   <ScrollViewer x:Name="DetailPanel" DockPanel.Dock="Bottom" MaxHeight="145" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
    <DockPanel>
     <Canvas Name="Diagram" Width="305" Height="116" DockPanel.Dock="Left" ToolTip="{DynamicResource BrDiagram}"/>
-    <TextBlock Name="Detail" TextWrapping="Wrap" Margin="4,8"/>
+    <StackPanel>
+     <TextBlock Name="Detail" TextWrapping="Wrap" Margin="4,8"/>
+     <WrapPanel Name="IssueLinks"/>
+    </StackPanel>
    </DockPanel>
   </ScrollViewer>
   <TabControl Name="Tabs"/>

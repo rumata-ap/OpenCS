@@ -4,7 +4,8 @@ namespace CSground.Calculations.Sp22;
 
 public enum Need { Open, Required, Clear, Exception }
 public sealed record BearingLine(string Stage, int Member, string Case, Need Deformation, Need Bearing,
-    Need Sliding, double? H, double? Ratio, double? Limit, string[] Reasons, string[] Triggers, string[] Gaps, SlidingCheck? Check=null);
+    Need Sliding, double? H, double? Ratio, double? Limit, string[] Reasons, string[] Triggers, string[] Gaps, SlidingCheck? Check=null,
+    BearingFoot? Foot=null, IReadOnlyDictionary<string,int>? SoilRows=null, int? LoadRow=null);
 
 /// <summary>Маршрутизация по СП 22. Локальный сдвиг не подтверждает общую устойчивость.</summary>
 public static class BearingReview
@@ -35,6 +36,8 @@ public static class BearingReview
         var loads = study.Loads.ToLookup(x => (x.Stage,x.Member,x.Case));
         var local = study.Overrides.ToLookup(x => (x.Stage,x.Member));
         var soils = study.Soils.ToLookup(x => x.Stage);
+        var soilIndices=study.Soils.Select((row,i)=>(row,i)).ToLookup(x=>x.row,x=>x.i);
+        var loadIndices=study.Loads.Select((row,i)=>(row,i)).ToLookup(x=>x.row,x=>x.i);
         var members = study.Members.ToHashSet();
         var global = new List<string>();
         if (members.Count == 0 || members.Count != study.Members.Count) global.Add("Members");
@@ -81,6 +84,12 @@ public static class BearingReview
             if (reasons.Count>0 && Blank(s.Measures) && overrides.All(o=>Blank(o.Measures))) gaps.Add("Measures");
             var layers = soils[s.Stage].Where(x=>x.Member==null || x.Member==id).ToArray();
             if (layers.Length==0) gaps.Add("Layer");
+            var soilRows=new Dictionary<string,int>();
+            void SoilIssue(string code,BearingSoil soil)
+            {
+                gaps.Add(code);
+                soilRows.TryAdd(code,soilIndices[soil].First());
+            }
             bool slow=false, rock=false;
             foreach (var t in layers)
             {
@@ -89,23 +98,48 @@ public static class BearingReview
                 if (Blank(t.Layer) || Blank(t.Source) || Blank(t.Bound) || Blank(t.State) ||
                     !(t.Top>t.Bottom) || t.Kind==SoilFamily.Unknown || !(t.Gamma>0) ||
                     (t.Kind==SoilFamily.Rock ? !(t.Rc>0) : !Angle(t.Phi) || !(t.C>=0)) ||
-                    t.Cu<0 || t.Sr is <0 or >1 || t.Cv<0) gaps.Add("SoilData");
+                    t.Cu<0 || t.Sr is <0 or >1 || t.Cv<0) SoilIssue("SoilData",t);
                 if (organic && t.Saturated==Answer.Yes) reasons.Add("6.4.16");
                 if (!organic && t.Kind!=SoilFamily.Clay) continue;
                 if (t.Saturated==Answer.Unknown || t.Slow==Answer.Unknown || t.Sr==null || t.Cv==null)
-                    gaps.Add("Consolidation");
+                    SoilIssue("Consolidation",t);
                 if (t.Saturated==Answer.No && t.Sr>=.85 || t.Saturated==Answer.Yes && t.Sr<.85)
-                    { gaps.Add("Conflict"); open=true; }
+                    { SoilIssue("Conflict",t); open=true; }
                 if (t.Saturated==Answer.Yes && t.Slow==Answer.Yes && t.Sr is >=.85 and <=1 && t.Cv is >=0 and <=1e7)
                 {
                     slow=true;
                     reasons.Add("5.7.5");
-                    if (t.U==null || t.Cu==null) gaps.Add("Pore");
+                    if (t.U==null || t.Cu==null) SoilIssue("Pore",t);
                 }
             }
             bool rockContact=s.Material is BearingMaterial.SoundRock or BearingMaterial.WeatheredRock or
                 BearingMaterial.HighlyWeatheredRock;
-            if (s.Material!=BearingMaterial.Unknown && ((rock || Get(x=>x.Rock)==Answer.Yes) && !rockContact ||
+            var foot=geometry?.Invoke(s,id);
+            if (foot?.Fl is double fl)
+            {
+                // На границе берём слой снизу. Глубокие прослои остаются в анкете 5.1.9.
+                var contact=layers.Where(t=>t.Top>=fl && t.Bottom<fl).ToArray();
+                if (contact.Length==0 && layers.Length!=0) gaps.Add("LayerRange");
+                var conflict=contact.FirstOrDefault(t=>s.Material!=BearingMaterial.Unknown && (t.Kind switch
+                {
+                    SoilFamily.Clay=>s.Material!=BearingMaterial.StableClay,
+                    SoilFamily.Rock=>!rockContact,
+                    SoilFamily.Organic or SoilFamily.OrganoMineral=>true,
+                    SoilFamily.Other=>rockContact || s.Material==BearingMaterial.StableClay,
+                    _=>false
+                }));
+                if (conflict!=null) SoilIssue("LayerConflict",conflict);
+                if (foot.SectionError) gaps.Add("SectionError");
+                else if (foot.ContactType is not (>=1 and <=8)) gaps.Add("SectionUnknown");
+                else if (s.Material!=BearingMaterial.Unknown && (foot.ContactType switch
+                {
+                    1 or 2=>s.Material!=BearingMaterial.Sand,
+                    3 or 4=>s.Material!=BearingMaterial.SiltySand,
+                    5=>s.Material is not (BearingMaterial.Sand or BearingMaterial.SiltySand),
+                    _=>s.Material!=BearingMaterial.StableClay
+                })) gaps.Add("SectionConflict");
+            }
+            if (s.Material!=BearingMaterial.Unknown && ((foot?.Fl==null && rock || Get(x=>x.Rock)==Answer.Yes) && !rockContact ||
                 s.Material==BearingMaterial.StableClay && Get(x=>x.Unstable)==Answer.Yes ||
                 rockContact && Get(x=>x.Rock)==Answer.No))
                 gaps.Add("MaterialConflict");
@@ -159,7 +193,7 @@ public static class BearingReview
                     double? v=row.N;
                     SlidingCheck? check=null;
                     if (entries.Length==1)
-                        check=Sliding.Evaluate(study,s,entries[0],row,geometry?.Invoke(s,id),Get(a=>a.Unstable),issues,out h,out v);
+                        check=Sliding.Evaluate(study,s,entries[0],row,foot,Get(a=>a.Unstable),issues,out h,out v);
                     if (h is double total && !double.IsFinite(total)) { h=null; issues.Add("LoadData"); }
                     if (v is double normal && !double.IsFinite(normal)) { v=null; issues.Add("LoadData"); }
                     bool horizontal=row.ActiveForce>0 || h>0 || row.Qx is not null and not 0 || row.Qy is not null and not 0 || row.Horizontal==Answer.Yes;
@@ -194,7 +228,8 @@ public static class BearingReview
                     yield return new(s.Stage,id,name,exception ? Need.Exception : Need.Required,
                         reasons.Count>0 ? Need.Required : open ? Need.Open : Need.Clear,
                         triggers.Count>0 ? Need.Required : resolved ? Need.Clear : Need.Open,
-                        h,ratio,limit,reasons.Distinct().ToArray(),triggers.ToArray(),issues.Distinct().ToArray(),check);
+                        h,ratio,limit,reasons.Distinct().ToArray(),triggers.ToArray(),issues.Distinct().ToArray(),check,
+                        foot,soilRows.Count==0 ? null : soilRows,rows.Length==0 ? null : loadIndices[row].First());
                 }
             }
         }

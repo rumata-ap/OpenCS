@@ -28,6 +28,7 @@ public partial class BearingWindow : Window
     int structureIndex = -1;
     int historyIndex = -1;
     bool switching;
+    BearingGrid overrides=null!, soils=null!;
     BearingGrid totals=null!;
     BearingGrid results = null!, cases = null!, loads = null!, stages = null!;
     List<MemberRow> group = [];
@@ -41,7 +42,10 @@ public partial class BearingWindow : Window
     sealed record Totals(int Member,int Calculated,int Failures,int Pending,int Missing,double? Worst);
     sealed record Summary(string Stage, int Member, string Case, string Deformation, string Bearing,
         string Sliding, string Verdict, double? Margin, string Reasons, string Triggers, double? H,
-        double? Ratio, double? Limit, string Gaps, string Details);
+        double? Ratio, double? Limit, string Gaps, string Details, double? Fl, int? ContactIge, int? ContactType)
+    {
+        internal required BearingLine Source { get; init; }
+    }
 
     string L(string key) => (string)FindResource("Br"+key);
     string Label(object? value) => value switch
@@ -174,8 +178,8 @@ public partial class BearingWindow : Window
         GridFor("Group",group,false);
         GridFor("Task",new List<BearingStudy>{study},false);
         stages=GridFor("Stages",study.Stages,true);
-        GridFor("Overrides",study.Overrides,true);
-        GridFor("Soils",study.Soils,true);
+        overrides=GridFor("Overrides",study.Overrides,true);
+        soils=GridFor("Soils",study.Soils,true);
         cases=GridFor("Cases",study.Cases,true);
         loads=GridFor("Loads",study.Loads,true);
         totals=GridFor("Totals",new List<Totals>(),false);
@@ -187,15 +191,72 @@ public partial class BearingWindow : Window
 
         results.MouseDoubleClick+=(_,_) =>
         {
-            if (results.SelectedItem is not Summary line || !Commit()) return;
-            var load=study.Loads.FirstOrDefault(x=>x.Member==line.Member && x.Stage==line.Stage && x.Case==line.Case);
-            var expected=study.Cases.FirstOrDefault(x=>x.Stage==line.Stage && x.Case==line.Case);
-            var grid=load!=null ? loads : expected!=null ? cases : stages;
-            Tabs.SelectedIndex=editors.IndexOf(grid);
-            grid.SelectedItem=(object?)load ?? (object?)expected ?? study.Stages.FirstOrDefault(x=>x.Stage==line.Stage);
-            if (grid.SelectedItem!=null) grid.ScrollIntoView(grid.SelectedItem);
+            if (results.SelectedItem is Summary line) Navigate(line.Source,null);
         };
         editors.Remove(results);
+    }
+
+    void Navigate(BearingLine line,string? issue)
+    {
+        if (!Commit()) return;
+        var stage=study.Stages.FirstOrDefault(x=>x.Stage==line.Stage);
+        var local=study.Overrides.FirstOrDefault(x=>x.Stage==line.Stage && x.Member==line.Member);
+        var expected=study.Cases.FirstOrDefault(x=>x.Stage==line.Stage && x.Case==line.Case);
+        var load=line.LoadRow is int i ? study.Loads.ElementAtOrDefault(i) :
+            study.Loads.FirstOrDefault(x=>x.Stage==line.Stage && x.Member==line.Member && x.Case==line.Case);
+        void Open(BearingGrid grid,object? row,string? field)
+        {
+            Tabs.SelectedIndex=editors.IndexOf(grid);
+            grid.SelectedItem=row;
+            if (row==null) return;
+            var col=grid.Columns.FirstOrDefault(c=>c.SortMemberPath==field)??grid.Columns[0];
+            grid.CurrentCell=new DataGridCellInfo(row,col);
+            grid.ScrollIntoView(row,col);
+            grid.Focus();
+        }
+        switch (issue)
+        {
+            case "Members": case "Shape":
+                Open(editors[0],group.Find(g=>g.Member==line.Member),"Member"); return;
+            case "Category": case "Edition": case "Proof":
+                Open(editors[1],study,issue); return;
+            case "Conflict" when line.SoilRows?.ContainsKey("Conflict")==true:
+            case "Layer": case "LayerRange": case "LayerConflict": case "SoilData": case "Consolidation": case "Pore":
+                var soil=line.SoilRows?.TryGetValue(issue,out int j)==true ? study.Soils.ElementAtOrDefault(j) :
+                    study.Soils.FirstOrDefault(x=>x.Stage==line.Stage && (x.Member==null || x.Member==line.Member));
+                Open(soils,soil,issue switch { "LayerConflict"=>"Kind","LayerRange"=>"Top",
+                    "Conflict" or "Consolidation"=>"Sr","Pore"=>"U",_=>"Layer" }); return;
+            case "Orphan":
+                bool Unknown(string code,int? member)=>!study.Stages.Any(x=>x.Stage==code) ||
+                    member.HasValue && !study.Members.Contains(member.Value);
+                if (study.Overrides.Find(x=>Unknown(x.Stage,x.Member)) is { } o) Open(overrides,o,"Stage");
+                else if (study.Soils.Find(x=>Unknown(x.Stage,x.Member)) is { } t) Open(soils,t,"Stage");
+                else if (study.Cases.Find(x=>Unknown(x.Stage,null)) is { } c) Open(cases,c,"Stage");
+                else Open(loads,study.Loads.Find(x=>Unknown(x.Stage,x.Member)),"Stage");
+                return;
+            case "Conflict" when load?.Horizontal!=Answer.No:
+                Open(stages,stage,"Stage"); return;
+            case "Construction":
+                Open(stages,study.Stages.Find(x=>x.Kind==StageKind.OpenPit)??stage,"BeforeFill"); return;
+            case "Override":
+                Open(overrides,local,"Source"); return;
+            case "MaterialConflict": case "SectionConflict": case "SectionUnknown": case "SectionError":
+                Open(stages,stage,issue=="SectionError" ? "Variant" : "Material"); return;
+            case "Undeclared" when expected==null && load!=null:
+                Open(loads,load,"Case"); return;
+            case "Basic": case "SpecialCase": case "Undeclared": case "CaseData": case "Composition":
+            case "Separate": case "Passive": case "Scheme": case "Missing":
+                Open(cases,expected,issue switch { "Scheme"=>"StaticScheme","Composition"=>"Composition",
+                    "Passive"=>"Passive",_=>"Case" }); return;
+        }
+        if (issue=="Conflict") issue="Horizontal";
+        if (issue!=null && stages.Columns.Any(c=>c.SortMemberPath==issue))
+            Open(stages,stage,issue);
+        else if (load!=null)
+            Open(loads,load,issue switch { "Side"=>"Direction","WaterData"=>"WaterPressure","Twist"=>"Mz",
+                "Compression"=>"N","LoadData"=>load.N==null ? "N" : "Complete",_=>issue });
+        else if (expected!=null) Open(cases,expected,"Case");
+        else Open(stages,stage,"Stage");
     }
 
     BearingGrid GridFor<T>(string key, List<T> rows, bool add)
@@ -345,7 +406,7 @@ public partial class BearingWindow : Window
         string verdict=f==null ? L("NotRun") : L(f.Passed ? "Pass" :
             f.Passive==0 ? "FailBare" : "Fail");
         var details=new StringBuilder();
-        if (r.Ratio!=null && r.Limit!=null)
+        if (r.H>0 && r.Ratio!=null && r.Limit!=null)
             details.AppendLine($"(5.35)  H/V = {r.Ratio:R}  {(r.Triggers.Contains("(5.35)") ? "≥" : "<")}  sin φI = {r.Limit:R}");
         if (f!=null)
         {
@@ -356,7 +417,8 @@ public partial class BearingWindow : Window
         }
         return new(r.Stage,r.Member,r.Case,Label(r.Deformation),Label(r.Bearing),Label(r.Sliding),
             verdict,f?.Margin,string.Join(", ",r.Reasons.Select(x=>x=="OtherRule" ? L(x) : x)),
-            string.Join(", ",r.Triggers),r.H,r.Ratio,r.Limit,string.Join(" · ",r.Gaps.Select(L)),details.ToString());
+            string.Join(", ",r.Triggers),r.H,r.Ratio,r.Limit,string.Join(" · ",r.Gaps.Select(L)),details.ToString(),
+            r.Foot?.Fl,r.Foot?.ContactIge,r.Foot?.ContactType) { Source=r };
     }
 
     void Draw()
@@ -365,11 +427,19 @@ public partial class BearingWindow : Window
         DetailPanel.Visibility=Tabs.SelectedIndex==Tabs.Items.Count-1 && results.SelectedItem is Summary
             ? Visibility.Visible : Visibility.Collapsed;
         if (results.SelectedItem is not Summary line) return;
-        Detail.Text=line.Details+" "+line.Gaps;
+        Detail.Text=line.Details;
+        IssueLinks.Children.Clear();
+        foreach (string gap in line.Source.Gaps)
+        {
+            var link=new Button { Margin=new Thickness(3), Padding=new Thickness(5,2,5,2) };
+            link.SetResourceReference(ContentControl.ContentProperty,"Br"+gap);
+            link.Click+=(_,_)=>Navigate(line.Source,gap);
+            IssueLinks.Children.Add(link);
+        }
         Diagram.Children.Clear();
         Diagram.Visibility=Visibility.Collapsed;
-        var result=revision?.Lines?.FirstOrDefault(r=>r.Stage==line.Stage && r.Member==line.Member && r.Case==line.Case);
-        if (result?.Check is not SlidingCheck f) return;
+        var result=line.Source;
+        if (result.Check is not SlidingCheck f) return;
         var load=study.Loads.First(r=>r.Stage==line.Stage && r.Member==line.Member && r.Case==line.Case);
         Diagram.Visibility=Visibility.Visible;
         DrawScheme(f,load);
@@ -526,6 +596,7 @@ public partial class BearingWindow : Window
         Line(L("Title"),study.Id,L("Structure"),study.Structure,L("Method"),saved.Method,saved.Saved,
             saved.Current(site,study) ? L("Current") : L("Stale"));
         Line(L("Scope"));
+        Line(L("SoilsHelp"));
         Line(L("LoadsHelp"));
         Line(L("CasesHelp"));
         void Table<T>(string key,IEnumerable<T> rows)
