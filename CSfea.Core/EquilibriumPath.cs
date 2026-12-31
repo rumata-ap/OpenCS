@@ -39,9 +39,13 @@ internal readonly record struct TurnSearch(TurnStatus Status, int Probes,
 internal readonly record struct LoadTurn(double Size, double[] U, double Lambda,
     double Slope, double Width, int Probes);
 
+/// <summary>Итог шага. PredictorForceError и PredictorConstraintError — невязки
+/// до первой поправки последней попытки, NaN при отсутствии оценки прогноза.
+/// При сходимости за одну итерацию принят сам прогноз.</summary>
 internal readonly record struct PathStep(NewtonStatus Status, double Size, double NextSize,
     int Cuts, int Iterations, double ForceError, double ConstraintError, double DirectionCosine,
-    bool AtYield = false, int Probes = 0, bool ApproximatePredictor = false);
+    bool AtYield = false, int Probes = 0, bool ApproximatePredictor = false,
+    double PredictorForceError = double.NaN, double PredictorConstraintError = double.NaN);
 
 /// <summary>Пропорциональная нагрузка λP. Начало в принятом равновесии (0,0).
 /// Размер шага безразмерный. У дуги начальное направление задаёт знак
@@ -61,6 +65,7 @@ internal sealed class EquilibriumPath
     private readonly Func<bool, double> evaluate;
     private readonly Func<double[]> solve;
     private double size, forceError, constraintError;
+    private double predictorForceError, predictorConstraintError;
     private int iterations;
 
     public ReadOnlySpan<double> U => u;
@@ -287,6 +292,7 @@ internal sealed class EquilibriumPath
         bool atYield = false;
         bool approximate = false;
         iterations = 0;
+        predictorForceError = predictorConstraintError = double.NaN;
         size = requested;
         x.CopyTo(trial, 0);
         if (!double.IsFinite(Evaluate(true)) || forceError >= (commit ? tolerance : 1e-10))
@@ -376,7 +382,8 @@ internal sealed class EquilibriumPath
             double factor = status != NewtonStatus.Converged || iterations >= 7 || (arc && cosine < .92) ? .5 :
                 iterations <= 4 && cuts == 0 ? 1.25 : 1;
             return new(status, size, Math.Min(size * factor, maximum), cuts, iterations,
-                forceError, constraintError, cosine, atYield, probes, approximate);
+                forceError, constraintError, cosine, atYield, probes, approximate,
+                predictorForceError, predictorConstraintError);
         }
     }
 
@@ -464,7 +471,13 @@ internal sealed class EquilibriumPath
         if (arc) residual.CopyTo(chord, 0);
     }
 
-    private void Record(int iteration, double norm, bool converged) => iterations = iteration;
+    private void Record(int iteration, double norm, bool converged)
+    {
+        iterations = iteration;
+        if (iteration != 1) return;
+        predictorForceError = forceError;
+        predictorConstraintError = constraintError;
+    }
 
     private double Evaluate(bool tangent)
     {

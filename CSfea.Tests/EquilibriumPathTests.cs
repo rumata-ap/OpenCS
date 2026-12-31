@@ -43,6 +43,8 @@ public partial class EquilibriumPathTests
         var arc = Create(true).Advance(1,1);
         Assert.Equal(NewtonStatus.SearchFailed, arc.Status);
         Assert.False(arc.ApproximatePredictor);
+        Assert.True(double.IsNaN(arc.PredictorForceError));
+        Assert.True(double.IsNaN(arc.PredictorConstraintError));
         var path = Create(false);
         var failed = path.Advance(1,1,maxCuts:0,maxIterations:1);
         Assert.True(failed.ApproximatePredictor);
@@ -53,6 +55,9 @@ public partial class EquilibriumPathTests
 
         var step = path.Advance(1,1,maxCuts:0);
         Assert.True(step.ApproximatePredictor);
+        Assert.Equal(6, step.PredictorForceError);
+        Assert.Equal(0, step.PredictorConstraintError);
+        Assert.Equal(0, step.ForceError);
         Assert.Equal(NewtonStatus.Converged, step.Status);
         Assert.Equal(1, model.Commits);
         Assert.Equal(1, path.Lambda);
@@ -353,7 +358,9 @@ public partial class EquilibriumPathTests
         Assert.Equal(NewtonStatus.Converged, path.Advance(1,1).Status);
         Assert.Equal(0, model.Tangent.Values[0]);
         model.Limit = 1.3;
-        Assert.Equal(NewtonStatus.InvalidResidual, path.Advance(1,1,maxCuts:1).Status);
+        var failed = path.Advance(1,1,maxCuts:1);
+        Assert.Equal(NewtonStatus.InvalidResidual, failed.Status);
+        Assert.True(double.IsNaN(failed.PredictorForceError));
         Assert.Equal(1, model.Commits);
         Assert.Equal(1, path.U[0]);
         Assert.Equal(1, path.Lambda);
@@ -361,6 +368,9 @@ public partial class EquilibriumPathTests
         var result = path.Advance(1,1);
         Assert.Equal(NewtonStatus.Converged, result.Status);
         Assert.Equal(2, result.Cuts);
+        Assert.Equal(.0625, result.PredictorForceError);
+        Assert.Equal(0, result.PredictorConstraintError);
+        Assert.Equal(0, result.ForceError);
         Assert.Equal(2, model.Commits);
         Assert.Equal(1.25, model.History);
         Assert.Equal(.9375, path.Lambda);
