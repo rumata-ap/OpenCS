@@ -69,7 +69,7 @@ public partial class EquilibriumPathTests
         Assert.False(arc.ApproximatePredictor);
         Assert.True(double.IsNaN(arc.PredictorForceError));
         Assert.True(double.IsNaN(arc.PredictorConstraintError));
-        Assert.Equal(8, arc.Redirects);
+        Assert.Equal(2, arc.Redirects);
         Assert.Equal(2, arc.RedirectPeriod);
         Assert.Equal(1, arc.RedirectChanged);
         Assert.Equal(expectedDir, arc.DirectionError, 13);
@@ -77,7 +77,7 @@ public partial class EquilibriumPathTests
         var failed = path.Advance(1,1,maxCuts:0,maxIterations:1);
         Assert.True(failed.ApproximatePredictor);
         Assert.Equal(NewtonStatus.IterationLimit, failed.Status);
-        Assert.Equal(8, failed.Redirects);
+        Assert.Equal(2, failed.Redirects);
         Assert.Equal(2, failed.RedirectPeriod);
         Assert.Equal(1, failed.RedirectChanged);
         Assert.Equal(expectedDir, failed.DirectionError, 13);
@@ -89,7 +89,7 @@ public partial class EquilibriumPathTests
         Assert.True(step.ApproximatePredictor);
         Assert.Equal(6, step.PredictorForceError);
         Assert.Equal(0, step.PredictorConstraintError);
-        Assert.Equal(8, step.Redirects);
+        Assert.Equal(2, step.Redirects);
         Assert.Equal(2, step.RedirectPeriod);
         Assert.Equal(1, step.RedirectChanged);
         Assert.Equal(expectedDir, step.DirectionError, 13);
@@ -156,33 +156,44 @@ public partial class EquilibriumPathTests
         Assert.Equal(0, ok.RedirectChanged);
         Assert.Equal(0, ok.DirectionError);
 
-        // Цикл периода 3 при неединичных масштабах: точная нормированная невязка [K_new, -P]*(t/||t||).
+        // Цикл периода 3 при неединичных масштабах: ранний выход при первом повторе (pass=3, redirects=4).
         double[] cyc = [0, 3, 1, -2, 3, 1, -2, 3, 1];
         double[] units = [2, 3, 5], fUnits = [7, 11];
-        // На pass=7 решаем с s_old = cyc[7] = 3, после Redirect s_new = cyc[8] = 1.
-        // K_old = [[1,0],[3,1]], t = [1, -2*3/3, 2/5] = [1, -2, 0.4], ||t|| = sqrt(1+4+0.16).
-        // r_dir[1] = ((1 - 3) * (1 * 2 / ||t||)) / 11 = 4 / (11 * ||t||).
-        double expectedCyc = 4 / (11 * Math.Sqrt(1 + 4 + 0.16));
+        // На pass=3 решаем с s_old = cyc[3] = -2, после Redirect s_new = cyc[4] = 3 (повтор cyc[1]).
+        // K_old = [[1,0],[-2,1]], t = [1, 4/3, 0.4], ||t|| = sqrt(1+16/9+0.16).
+        // r_dir[1] = ((3 - (-2)) * (1 * 2 / ||t||)) / 11 = 10 / (11 * ||t||).
+        double expectedCyc = 10 / (11 * Math.Sqrt(1 + 16d / 9 + 0.16));
         foreach (bool arc in new[] { true, false })
         {
             var path = new EquilibriumPath(new SlopeSequence(cyc, changedPerStep: 5), [1, 0], units, fUnits, 0, arc);
             var step = path.Advance(1, 1, maxCuts: 0);
             Assert.Equal(arc ? NewtonStatus.SearchFailed : NewtonStatus.Converged, step.Status);
             Assert.Equal(!arc, step.ApproximatePredictor);
-            Assert.Equal(8, step.Redirects);
+            Assert.Equal(4, step.Redirects);
             Assert.Equal(3, step.RedirectPeriod);
             Assert.Equal(5, step.RedirectChanged);
             Assert.Equal(expectedCyc, step.DirectionError, 13);
         }
 
-        // Простое исчерпание лимита 8 проходов без повтора набора: период равен нулю.
-        double[] lim = [0, 1, 2, 3, 4, 5, 6, 7, 8];
-        // На pass=7: s_old = 7, s_new = 8, t = [1, -2*7/3, 0.4], r_dir[1] = (8-7)*(2/||t||)/11.
-        double expectedLim = 2 / (11 * Math.Sqrt(1 + Math.Pow(14d / 3, 2) + 0.16));
+        // Не-циклическая релаксация длиннее прежнего лимита 8 (12 смен набора) успешно сходится.
+        double[] conv12 = [13, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 0, 0];
+        var convPath = new EquilibriumPath(new SlopeSequence(conv12, changedPerStep: 3), [1, 0], units, fUnits, 0, true);
+        var convStep = convPath.Advance(1, 1, maxCuts: 0);
+        Assert.Equal(NewtonStatus.Converged, convStep.Status);
+        Assert.False(convStep.ApproximatePredictor);
+        Assert.Equal(12, convStep.Redirects);
+        Assert.Equal(0, convStep.RedirectPeriod);
+        Assert.Equal(0, convStep.RedirectChanged);
+        Assert.Equal(0, convStep.DirectionError);
+
+        // Простое исчерпание расширенного лимита 48 проходов без повтора набора: период равен нулю.
+        double[] lim = Enumerable.Range(0, 49).Select(i => (double)i).ToArray();
+        // На pass=47: s_old = 47, s_new = 48, t = [1, -94/3, 0.4], r_dir[1] = (48-47)*(2/||t||)/11.
+        double expectedLim = 2 / (11 * Math.Sqrt(1 + Math.Pow(94d / 3, 2) + 0.16));
         var limPath = new EquilibriumPath(new SlopeSequence(lim, changedPerStep: 12), [1, 0], units, fUnits, 0, true);
         var limStep = limPath.Advance(1, 1, maxCuts: 0);
         Assert.Equal(NewtonStatus.SearchFailed, limStep.Status);
-        Assert.Equal(8, limStep.Redirects);
+        Assert.Equal(48, limStep.Redirects);
         Assert.Equal(0, limStep.RedirectPeriod);
         Assert.Equal(12, limStep.RedirectChanged);
         Assert.Equal(expectedLim, limStep.DirectionError, 13);

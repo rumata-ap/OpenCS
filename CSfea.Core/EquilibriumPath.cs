@@ -52,7 +52,8 @@ internal readonly record struct LoadTurn(double Size, double[] U, double Lambda,
 /// при выходе корректора по допуску. Без такой проверки ChordError равна NaN.
 /// Redirects — число смен активного набора при согласовании направления;
 /// RedirectPeriod и RedirectChanged относятся к последнему несогласованному Redirect
-/// (0 при согласовании, RedirectPeriod > 0 отличает повтор набора от исчерпания лимита);
+/// (0 при согласовании, RedirectPeriod > 0 — ранний выход при точном повторе набора,
+/// 0 при исчерпании лимита не-циклических переоценок);
 /// DirectionError — нормированная невязка равновесия [K_new, −P]·(t/‖t‖) до корректора
 /// (0 при согласовании, NaN если согласование не дошло до Redirect).</summary>
 internal readonly record struct PathStep(NewtonStatus Status, double Size, double NextSize,
@@ -68,6 +69,8 @@ internal readonly record struct PathStep(NewtonStatus Status, double Size, doubl
 /// приращения выбранной координаты, затем ориентацию задаёт предыдущая хорда.</summary>
 internal sealed class EquilibriumPath
 {
+    private const int MaxRedirects = 48;
+
     private readonly IPathModel model;
     private readonly int n;
     private int control;
@@ -345,10 +348,12 @@ internal sealed class EquilibriumPath
             redirects++;
             redirectPeriod = model.RedirectPeriod;
             redirectChanged = model.RedirectChanged;
-            if (pass >= 7)
+            if (redirectPeriod > 0 || pass >= MaxRedirects - 1)
             {
                 directionError = DirectionResidual(length);
-                // Наборы могут циклически сменяться независимо от размера шага.
+                // Наборы могут циклически сменяться независимо от размера шага;
+                // при подтверждённом повторе дальнейшие переоценки только повторяют цикл.
+                // Для не-циклической релаксации при срыве симметрии бюджет расширен до MaxRedirects.
                 // При заданном перемещении последняя касательная даёт старт
                 // корректору. Для ориентации дуги и поиска событий она ненадёжна.
                 if (arc || events != null || !commit)
