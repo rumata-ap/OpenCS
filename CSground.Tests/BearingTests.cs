@@ -10,6 +10,29 @@ public class BearingTests
     BearingLine Row() => Assert.Single(BearingReview.Check(study));
 
     [Fact]
+    public void Water_EquivalentResultantAtOffsetPreservesContactAndFriction()
+    {
+        var (s, _, c, l) = Example();
+        c.OffsetX = .05;
+        c.Uplift = Inclusion.Separate;
+        l.WaterPressure = 10;
+        var separate = Calculate(s).Check!;
+        Assert.Equal(40, separate.UpliftForce);
+        Assert.Equal(260, separate.Vertical);
+        Assert.Equal(70, separate.MomentY);
+        Assert.Equal(12.5, separate.Minimum);
+        Assert.Equal(104, separate.Friction);
+
+        c.Uplift = Inclusion.Included;
+        Assert.Contains("WaterData", Calculate(s).Gaps);
+        Assert.Null(Calculate(s).Check);
+        l.WaterPressure = null;
+        l.N = 260;
+        l.My = 2; // При переносе центрального противодавления к точке задания 40 × 0,05.
+        Assert.Equal(separate with { UpliftForce = 0 }, Calculate(s).Check);
+    }
+
+    [Fact]
     public void RevokingConfirmationNotifiesBoundTables()
     {
         var row=new BearingLoad { Complete=Answer.Yes };

@@ -42,6 +42,64 @@ public class Sp22Tests
             (_, _) => bore, [], options);
     }
 
+    [Theory]
+    // Обводнённые толщины от DL до FL, от FL до слабого слоя и в первом метре под ним.
+    [InlineData(null, 0, 0, 0)]
+    [InlineData(1.5, 1.5, .5, 1)]
+    [InlineData(0d, 0, .5, 1)]
+    [InlineData(-.25, 0, .25, 1)]
+    [InlineData(-.5, 0, 0, 1)]
+    [InlineData(-.75, 0, 0, .75)]
+    [InlineData(-2d, 0, 0, 0)]
+    public void Water_SeparatesNaturalUnloadingAndDesignResistance(double? wl, double upper, double middle, double lower)
+    {
+        var top = Soil(2, 0);
+        top.Props["RoII"] = 18;
+        var weak = Soil(-.5, -40);
+        weak.Props["RoII"] = 22;
+        weak.Props["CII"] = 5;
+        var bore = new VirtualBorehole { ZTop = 2, Wl = wl, Layers = [Soil(2, -.5), weak],
+            NaturalColumn = new() { ZTop = 2, Wl = wl, Layers = [top, Soil(0, -40)] } };
+        var column = new Sp22Column(bore, 0, 2, 2, new());
+        double removed = 36 - 9.81 * upper;
+        double over = 40 - 9.81 * upper;
+        double cover = 10 - 9.81 * middle;
+        double below = 21 - 9.81 * (middle + Math.Max(0, lower - .5));
+        var r = column.Check(new(), new(), 2, 1, 100, 100, 100, 100, false);
+        Assert.Equal(below, r.GammaBelow, 8);
+        Assert.Equal(over / 2, r.GammaAbove, 8);
+        Assert.Equal(1.4 * (.51 * 2 * below + 3.06 * over + 5.66 * 7.5), r.R, 8);
+
+        var rows = column.Settle(2, 100, _ => 100, _ => 1);
+        var roof = Assert.Single(rows, row => row.Z == .5);
+        Assert.Equal(removed, roof.SigmaY, 8);
+        Assert.Equal(removed + cover, roof.SigmaG, 8);
+        foreach (double? side in new double?[] { null, 15 })
+        {
+            var check = new Sp22Column(bore, 0, 2, 2, new() { SideGamma = side });
+            var row = Assert.Single(check.CheckWeakLayers(new(), new(), [new() { Id = 1, GroundTypeIdx = 1 }],
+                rows, 2, 2, 400, _ => 100, default).Rows);
+            Assert.Equal(100 + cover, row.SigmaZ, 8);
+            double above = (side * 2 ?? over) + cover;
+            Assert.Equal(1.4 * (.51 * 2 * (22 - 9.81 * lower) + 3.06 * above + 5.66 * 5), row.Rz!.Value, 8);
+        }
+    }
+
+    [Theory]
+    [InlineData(9)]
+    [InlineData(9.81)]
+    public void Water_InvalidSubmergedLayerCannotBeMaskedByAdjacentSoil(double gamma)
+    {
+        var thin = Soil(-.25, -.3);
+        thin.Props["RoII"] = gamma;
+        var bore = new VirtualBorehole { ZTop = 2, Wl = -.27, Layers = [Soil(2, -.25), thin, Soil(-.3, -40)] };
+        var column = new Sp22Column(bore, 0, 2, 2, new());
+        var error = Assert.Throws<GroundInputException>(() => column.Check(new(), new(), 2, 1, 100, 100, 100, 100, false));
+        Assert.Same(thin, error.FailedLayer);
+        Assert.Equal("RoII", error.FailedProperty);
+        Assert.Throws<GroundInputException>(() => column.Settle(2, 100, _ => 100, _ => 1));
+    }
+
     [Fact]
     public void WeakLayer_SideWeightCannotUseNegativeEmbedment()
     {

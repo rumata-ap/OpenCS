@@ -163,7 +163,7 @@ public sealed class Sp22Column(VirtualBorehole bore, double fl, double dl, doubl
             var l = Layer(top);
             double end = Math.Max(bottom, l.AbsBot);
             double value = Read(l, key);
-            if (value < 0 || key == "RoII" && value == 0) throw Invalid(l, key);
+            if (value < 0 || key == "RoII" && value <= (bore.Wl > end ? Water : 0)) throw Invalid(l, key);
             sum += value * (top - end);
             top = end;
         }

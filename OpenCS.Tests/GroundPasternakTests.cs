@@ -672,6 +672,16 @@ public class GroundPasternakTests
         Assert.Equal(15, plan.Volume, 8);
         Assert.Equal(12*q + 6*second, plan.Force, 8);
         Assert.All(plan.Cells, c => Assert.Equal(c.Center.X > 0 ? 2 : 1, c.Layers.Length));
+        // Нижняя засыпка от +0,25 до +1 м на 12 м², верхняя до +2 м на 6 м².
+        foreach (var (wl, wetVolume) in new (double?, double)[]
+            { (null, 0), (-1, 0), (0, 0), (.5, 3), (1, 9), (1.5, 12), (3, 15) })
+        {
+            b.Bores[0].Wl = wl;
+            var schedule = GroundCalculationService.PreviewBackfill(b, 1, opts);
+            Assert.Equal(wetVolume, schedule.Cells.Sum(c => c.Area * c.Layers.Sum(l => l.Wet)), 8);
+            Assert.Equal(282 - 9.81 * wetVolume, schedule.Force, 8);
+        }
+        b.Bores[0].Wl = 1.5;
         var outside = GroundCalculationService.PreviewBackfill(b, 1, opts with { PitMargin = .5 });
         Assert.Equal(7, outside.OutsideArea, 8);
         foreach (var bad in new[] { opts with { BackfillKpa = 0 }, opts with { UniformKpa = 10 } })
