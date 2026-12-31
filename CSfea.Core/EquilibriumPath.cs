@@ -49,8 +49,9 @@ internal readonly record struct PathStep(NewtonStatus Status, double Size, doubl
 internal sealed class EquilibriumPath
 {
     private readonly IPathModel model;
-    private readonly int n, control;
-    private readonly bool arc;
+    private readonly int n;
+    private int control;
+    private bool arc;
     private readonly double[] units, forceUnits, load, u, forces, trialU;
     private readonly double[] x, trial, chord, predictor, rhs, solution, backup, residual, scale;
     private readonly int[] free;
@@ -85,12 +86,9 @@ internal sealed class EquilibriumPath
         double[] forceUnits, int control, bool arc, int direction = 1)
     {
         this.model = model;
-        this.arc = arc;
-        this.control = control;
         n = referenceLoad.Length;
         var k = model.Tangent;
         if (k.Rows != n || k.Cols != n || coordinateUnits.Length != n + 1 || forceUnits.Length != n ||
-            control < 0 || control >= n || direction is not (1 or -1) ||
             coordinateUnits.Any(InvalidUnit) || forceUnits.Any(InvalidUnit) ||
             !referenceLoad.All(double.IsFinite) || referenceLoad.All(v => v == 0))
             throw new ArgumentException();
@@ -106,7 +104,7 @@ internal sealed class EquilibriumPath
         x = new double[m];
         trial = new double[m];
         chord = new double[m];
-        chord[control] = direction;
+        SetControl(control, arc, direction);
         predictor = new double[m];
         rhs = new double[m];
         solution = new double[m];
@@ -129,6 +127,19 @@ internal sealed class EquilibriumPath
         ptr[m] = rows.Length;
         free.CopyTo(rows, ptr[n]);
         border = new(m, m, ptr, rows, new double[rows.Length]);
+    }
+
+    /// <summary>Сменить управление в принятой точке без изменения истории и масштабов.
+    /// Индекс относится к свободным координатам. Для дуги знак задаёт ориентацию
+    /// первого прогноза, далее её задаёт принятая хорда.</summary>
+    internal void SetControl(int coordinate, bool arc, int direction = 1)
+    {
+        if (coordinate < 0 || coordinate >= n) throw new ArgumentOutOfRangeException(nameof(coordinate));
+        if (direction is not (1 or -1)) throw new ArgumentOutOfRangeException(nameof(direction));
+        control = coordinate;
+        this.arc = arc;
+        Array.Clear(chord);
+        chord[control] = direction;
     }
 
     /// <summary>Развернуть ориентацию без изменения принятой истории.</summary>

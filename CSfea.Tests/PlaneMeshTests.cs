@@ -287,6 +287,47 @@ public class PlaneMeshTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void SwitchControlAfterFailedPlasticStep()
+    {
+        var law = new DruckerPrager(30000,.23,.47,.1,1).Subdivide(4);
+        var mesh = RingWith(law,4,8);
+        var path = mesh.CreatePath(0,false,.004,.55,10);
+        for (int i = 0; i < 10; i++)
+            Assert.Equal(NewtonStatus.Converged,path.Advance(.08,.08,maxCuts:0).Status);
+        var history = mesh.States.ToArray();
+        Assert.True(history[0].Plastic.Trace > 0);
+        var start = path.Normalized.ToArray();
+        var pressure = mesh.Factor;
+        const int end = 2*8*5+1;
+        double before = mesh.Displacements[end];
+        Assert.Equal(NewtonStatus.IterationLimit,path.Advance(.08,.08,maxCuts:0,maxIterations:1).Status);
+        Assert.Throws<ArgumentOutOfRangeException>(() => mesh.PathCoordinate(end-1));
+        int index = mesh.PathCoordinate(end);
+        path.SetControl(index,false);
+        Assert.Equal(start,path.Normalized.ToArray());
+        Assert.Equal(history,mesh.States.ToArray());
+        Assert.Equal(pressure,mesh.Factor);
+        Assert.Equal(10,mesh.Steps);
+        Assert.Equal(NewtonStatus.Converged,path.Advance(.03,.03,maxCuts:0).Status);
+        Assert.Equal(before+.03*.004,mesh.Displacements[end],14);
+        Assert.True(mesh.States[0].Plastic.Trace > history[0].Plastic.Trace);
+
+        start = path.Normalized.ToArray();
+        path.SetControl(index,true,-1);
+        Assert.Throws<ArgumentOutOfRangeException>(() => path.SetControl(0,false,0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => path.SetControl(start.Length-1,false));
+        Assert.Equal(NewtonStatus.Converged,path.Advance(.05,.05,maxCuts:0).Status);
+        var delta = path.Normalized.ToArray().Zip(start,(a,b) => a-b).ToArray();
+        Assert.True(delta[index] < 0);
+        Assert.Equal(.05,Math.Sqrt(delta.Sum(x => x*x)),11);
+        double u = mesh.Displacements[0];
+        path.SetControl(mesh.PathCoordinate(0),false,-1);
+        Assert.Equal(NewtonStatus.Converged,path.Advance(.02,.02,maxCuts:0).Status);
+        Assert.Equal(u-.02*.004,mesh.Displacements[0],14);
+        Assert.Equal(13,mesh.Steps);
+    }
+
+    [Fact]
     public void RingPath()
     {
         var law = new DruckerPrager(30000,.23,.47,.1,1).Subdivide(4);

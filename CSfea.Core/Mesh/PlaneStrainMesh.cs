@@ -370,6 +370,13 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
         Steps++;
     }
 
+    /// <summary>Перевести полную степень свободы в индекс для EquilibriumPath.SetControl.</summary>
+    internal int PathCoordinate(int control)
+    {
+        int index = Array.BinarySearch(free, control);
+        return index >= 0 ? index : throw new ArgumentOutOfRangeException(nameof(control));
+    }
+
     /// <summary>Передать новую сетку одному пути. Управляющая степень в полной нумерации.
     /// Неподвижные опоры, пропорциональные силы, без автоматического поиска событий.
     /// При areaWeighted квадрат нормы перемещений усредняется по площади с диагональными весами.</summary>
@@ -378,8 +385,7 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
     {
         if (pathOwned || Steps != 0) throw new InvalidOperationException();
         if (prescribed.Any(x => x != 0)) throw new NotSupportedException();
-        int index = Array.IndexOf(free,control);
-        if (index < 0) throw new ArgumentOutOfRangeException(nameof(control));
+        int index = PathCoordinate(control);
         var units = Enumerable.Repeat(displacementUnit,free.Length+1).ToArray();
         if (areaWeighted)
         {
