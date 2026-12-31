@@ -477,6 +477,33 @@ public partial class EquilibriumPathTests
     }
 
     [Fact]
+    public void ArcChecksRoundedChordBeforeCommit()
+    {
+        var model = new Scalar();
+        var path = new EquilibriumPath(model, [1], [1,1], [1], 0, false);
+        Assert.Equal(NewtonStatus.Converged, path.Advance(1,1).Status);
+        path.SetControl(0,true);
+        // В вершине прогноз горизонтален. Прибавление к единице
+        // искажает десятичный шаг, а меньший шаг исчезает целиком.
+        foreach (double h in new[] { 1e-9, 1e-20 })
+        {
+            var step = path.Advance(h,h,maxCuts:0);
+            Assert.Equal(NewtonStatus.SearchFailed, step.Status);
+            Assert.Equal(0, step.ConstraintError);
+            Assert.Equal(0, step.PredictorConstraintError);
+            Assert.Equal(Math.Abs((1+h)-1-h)/h, step.ChordError);
+            Assert.Equal(1, model.Commits);
+            Assert.Equal(1, path.U[0]);
+        }
+        double exact = Math.ScaleB(1,-30);
+        var accepted = path.Advance(exact,exact,maxCuts:0);
+        Assert.Equal(NewtonStatus.Converged, accepted.Status);
+        Assert.Equal(0, accepted.ChordError);
+        Assert.Equal(1+exact, path.U[0]);
+        Assert.Equal(2, model.Commits);
+    }
+
+    [Fact]
     public void ArcPassesThroughParabolaVertex()
     {
         var path = new EquilibriumPath(new Scalar(), [1], [1,1], [1], 0, true);

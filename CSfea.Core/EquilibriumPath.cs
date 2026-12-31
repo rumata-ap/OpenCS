@@ -41,11 +41,14 @@ internal readonly record struct LoadTurn(double Size, double[] U, double Lambda,
 
 /// <summary>Итог шага. PredictorForceError и PredictorConstraintError — невязки
 /// до первой поправки последней попытки, NaN при отсутствии оценки прогноза.
-/// При сходимости за одну итерацию принят сам прогноз.</summary>
+/// При сходимости за одну итерацию принят сам прогноз. Для дуги ConstraintError
+/// измеряется на локальном приращении, ChordError — после сложения с базой
+/// при выходе корректора по допуску. Без такой проверки ChordError равна NaN.</summary>
 internal readonly record struct PathStep(NewtonStatus Status, double Size, double NextSize,
     int Cuts, int Iterations, double ForceError, double ConstraintError, double DirectionCosine,
     bool AtYield = false, int Probes = 0, bool ApproximatePredictor = false,
-    double PredictorForceError = double.NaN, double PredictorConstraintError = double.NaN);
+    double PredictorForceError = double.NaN, double PredictorConstraintError = double.NaN,
+    double ChordError = double.NaN);
 
 /// <summary>Пропорциональная нагрузка λP. Начало в принятом равновесии (0,0).
 /// Размер шага безразмерный. У дуги начальное направление задаёт знак
@@ -57,7 +60,7 @@ internal sealed class EquilibriumPath
     private int control;
     private bool arc;
     private readonly double[] units, forceUnits, load, u, forces, trialU;
-    private readonly double[] x, trial, chord, predictor, rhs, solution, backup, residual, scale;
+    private readonly double[] x, trial, increment, chord, predictor, rhs, solution, backup, residual, scale;
     private readonly int[] free;
     private readonly CscMatrix border;
     private readonly SparseLuSolver lu = new();
@@ -108,6 +111,7 @@ internal sealed class EquilibriumPath
         int m = n + 1;
         x = new double[m];
         trial = new double[m];
+        increment = new double[m];
         chord = new double[m];
         SetControl(control, arc, direction);
         predictor = new double[m];
@@ -293,7 +297,9 @@ internal sealed class EquilibriumPath
         bool approximate = false;
         iterations = 0;
         predictorForceError = predictorConstraintError = double.NaN;
+        double chordError = double.NaN;
         size = requested;
+        if (arc) Array.Clear(increment);
         x.CopyTo(trial, 0);
         if (!double.IsFinite(Evaluate(true)) || forceError >= (commit ? tolerance : 1e-10))
             return Result(NewtonStatus.InvalidResidual, 0, double.NaN);
@@ -336,18 +342,26 @@ internal sealed class EquilibriumPath
         for (int cuts = 0; ; )
         {
             probes++;
+            chordError = double.NaN;
+            var unknown = arc ? increment : trial;
             for (int i = 0; i <= n; i++)
-                trial[i] = x[i] + size * predictor[i];
-            var status = NewtonStep.Run(trial, free, backup, evaluate, solve, tolerance,
+                unknown[i] = arc ? size * predictor[i] : x[i] + size * predictor[i];
+            var status = NewtonStep.Run(unknown, free, backup, evaluate, solve, tolerance,
                 maxIterations, true, 12, record);
             double cosine = double.NaN;
             if (status == NewtonStatus.Converged)
             {
                 for (int i = 0; i <= n; i++) residual[i] = trial[i] - x[i];
                 double norm = Norm(residual);
-                for (int i = 0; i <= n; i++) residual[i] /= norm;
-                cosine = Dense.Dot(residual, predictor) / (arc ? 1 : length);
-                if (double.IsFinite(cosine) && (!arc || cosine >= .8))
+                // Ориентацию задаёт реализованная хорда. Малая локальная
+                // невязка не гарантирует представимость шага на текущей базе.
+                if (arc) chordError = Math.Abs(norm-size)/size;
+                if (norm > 0)
+                {
+                    for (int i = 0; i <= n; i++) residual[i] /= norm;
+                    cosine = Dense.Dot(residual, predictor) / (arc ? 1 : length);
+                }
+                if (double.IsFinite(cosine) && (!arc || cosine >= .8 && chordError < tolerance))
                 {
                     if (events != null)
                     {
@@ -383,7 +397,7 @@ internal sealed class EquilibriumPath
                 iterations <= 4 && cuts == 0 ? 1.25 : 1;
             return new(status, size, Math.Min(size * factor, maximum), cuts, iterations,
                 forceError, constraintError, cosine, atYield, probes, approximate,
-                predictorForceError, predictorConstraintError);
+                predictorForceError, predictorConstraintError, chordError);
         }
     }
 
@@ -482,6 +496,10 @@ internal sealed class EquilibriumPath
     private double Evaluate(bool tangent)
     {
         forceError = constraintError = double.NaN;
+        // Уравнение сферы и его производная используют одну локальную
+        // переменную. Силы всегда собираются на полных координатах.
+        if (arc)
+            for (int i = 0; i <= n; i++) trial[i] = x[i] + increment[i];
         for (int i = 0; i < n; i++)
         {
             trialU[i] = trial[i] * units[i];
@@ -496,8 +514,7 @@ internal sealed class EquilibriumPath
             rhs[i] = (lambda * load[i] - forces[i]) / forceUnits[i];
             forceError = Math.Max(forceError, Math.Abs(rhs[i]));
         }
-        for (int i = 0; i <= n; i++) residual[i] = trial[i] - x[i];
-        double distance = arc ? Norm(residual) : chord[control] * residual[control];
+        double distance = arc ? Norm(increment) : chord[control] * (trial[control] - x[control]);
         rhs[n] = size - distance;
         constraintError = Math.Abs(rhs[n]) / size;
         if (tangent)
@@ -505,7 +522,7 @@ internal sealed class EquilibriumPath
             if (!CopyTangent()) return double.NaN;
             if (arc && distance > 0)
             {
-                for (int i = 0; i <= n; i++) residual[i] /= distance;
+                for (int i = 0; i <= n; i++) residual[i] = increment[i] / distance;
                 SetRow(residual);
             }
             else SetRow(chord);
