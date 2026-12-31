@@ -6,6 +6,59 @@ namespace CSfea.Tests;
 
 public partial class EquilibriumPathTests
 {
+    // При x>0 уравнение y+3 clamp(y,-x,x)=0 имеет единственный корень y=0.
+    // Две внешние касательные предсказывают попеременно y=±3x.
+    private sealed class SwitchingPoint : IPathModel
+    {
+        public CscMatrix Tangent { get; } = new(2, 2, [0,2,3], [0,1,1], [1,3,1]);
+        public int Commits;
+        public void Commit(double lambda) => Commits++;
+
+        private bool Select(double x, double y)
+        {
+            double slope = y >= x ? 3 : y <= -x ? -3 : 0;
+            bool changed = Tangent.Values[1] != slope;
+            Tangent.Values[1] = slope;
+            Tangent.Values[2] = slope == 0 ? 4 : 1;
+            return changed;
+        }
+
+        public bool Redirect(ReadOnlySpan<double> direction) => Select(direction[0], direction[1]);
+
+        public bool Trial(ReadOnlySpan<double> u, Span<double> forces, bool tangent)
+        {
+            if (u[0] < 0) return false;
+            forces[0] = u[0];
+            forces[1] = u[1] + 3 * Math.Clamp(u[1], -u[0], u[0]);
+            if (tangent) Select(u[0], u[1]);
+            return true;
+        }
+    }
+
+    [Fact]
+    public void CyclingPredictorRequiresConvergedDisplacementCorrection()
+    {
+        var model = new SwitchingPoint();
+        EquilibriumPath Create(bool arc) => new(model,[1,0],[1,1,1],[1,1],0,arc);
+        var arc = Create(true).Advance(1,1);
+        Assert.Equal(NewtonStatus.SearchFailed, arc.Status);
+        Assert.False(arc.ApproximatePredictor);
+        var path = Create(false);
+        var failed = path.Advance(1,1,maxCuts:0,maxIterations:1);
+        Assert.True(failed.ApproximatePredictor);
+        Assert.Equal(NewtonStatus.IterationLimit, failed.Status);
+        Assert.Equal(0, model.Commits);
+        Assert.Equal(0, path.Lambda);
+        Assert.Equal(new double[2], path.U.ToArray());
+
+        var step = path.Advance(1,1,maxCuts:0);
+        Assert.True(step.ApproximatePredictor);
+        Assert.Equal(NewtonStatus.Converged, step.Status);
+        Assert.Equal(1, model.Commits);
+        Assert.Equal(1, path.Lambda);
+        Assert.Equal(new double[] { 1, 0 }, path.U.ToArray());
+    }
+
     // Два стержня, свободная вершина (x,w), w вниз. Длины в мм, силы в Н.
     private sealed class Truss : ISmoothPathModel
     {

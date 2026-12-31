@@ -41,7 +41,7 @@ internal readonly record struct LoadTurn(double Size, double[] U, double Lambda,
 
 internal readonly record struct PathStep(NewtonStatus Status, double Size, double NextSize,
     int Cuts, int Iterations, double ForceError, double ConstraintError, double DirectionCosine,
-    bool AtYield = false, int Probes = 0);
+    bool AtYield = false, int Probes = 0, bool ApproximatePredictor = false);
 
 /// <summary>Пропорциональная нагрузка λP. Начало в принятом равновесии (0,0).
 /// Размер шага безразмерный. У дуги начальное направление задаёт знак
@@ -274,6 +274,7 @@ internal sealed class EquilibriumPath
             throw new ArgumentOutOfRangeException();
         int probes = 0;
         bool atYield = false;
+        bool approximate = false;
         iterations = 0;
         size = requested;
         x.CopyTo(trial, 0);
@@ -295,7 +296,17 @@ internal sealed class EquilibriumPath
             for (int i = 0; i < n; i++) trialU[i] = predictor[i] * units[i];
             try { if (!model.Redirect(trialU)) break; }
             catch (InvalidOperationException) { return Result(NewtonStatus.InvalidResidual,0,double.NaN); }
-            if (pass >= 7 || !CopyTangent())
+            if (pass >= 7)
+            {
+                // Наборы могут циклически сменяться независимо от размера шага.
+                // При заданном перемещении последняя касательная даёт старт
+                // корректору. Для ориентации дуги и поиска событий она ненадёжна.
+                if (arc || events != null || !commit)
+                    return Result(NewtonStatus.SearchFailed, 0, double.NaN);
+                approximate = true;
+                break;
+            }
+            if (!CopyTangent())
                 return Result(NewtonStatus.SearchFailed, 0, double.NaN);
         }
 
@@ -354,7 +365,7 @@ internal sealed class EquilibriumPath
             double factor = status != NewtonStatus.Converged || iterations >= 7 || (arc && cosine < .92) ? .5 :
                 iterations <= 4 && cuts == 0 ? 1.25 : 1;
             return new(status, size, Math.Min(size * factor, maximum), cuts, iterations,
-                forceError, constraintError, cosine, atYield, probes);
+                forceError, constraintError, cosine, atYield, probes, approximate);
         }
     }
 
