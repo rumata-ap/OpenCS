@@ -56,9 +56,11 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
     public double SolveSeconds => (double)solveTicks / Stopwatch.Frequency;
 
     /// <summary>Однородная сетка Q4, T6 или T15. Порядок узлов треугольника см. <see cref="PlaneTriangle"/>.
-    /// Проекция объёма доступна только на Q4. Две степени свободы на узел. Ключи prescribed — закреплённые степени, значения при множителе 1.</summary>
+    /// Проекция объёма доступна только на Q4. Составная квадратура только для треугольников,
+    /// на каждую исходную точку идут три угловые и одна центральная копии.
+    /// Две степени свободы на узел. Ключи prescribed — закреплённые степени, значения при множителе 1.</summary>
     public PlaneStrainMesh(IMaterial3D<T> material, (double X, double Y)[] nodes, int[][] cells,
-        double[] load, IReadOnlyDictionary<int,double> prescribed, bool projectVolume = false, int threads = -1)
+        double[] load, IReadOnlyDictionary<int,double> prescribed, bool projectVolume = false, int threads = -1, bool compositeTriangles = false)
     {
         ArgumentNullException.ThrowIfNull(material);
         if (projectVolume && material is not VonMises) throw new NotSupportedException();
@@ -90,7 +92,8 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
         linearResidual = new double[m];
         backup = new double[m];
         width = 2*cells[0].Length;
-        points = width switch { 8 => 4, 12 => 3, 30 => 12, _ => throw new ArgumentException(nameof(cells)) };
+        if (width == 8 && compositeTriangles) throw new NotSupportedException();
+        points = width == 8 ? 4 : PlaneTriangle.PointCount(width/2,compositeTriangles);
         if (width != 8 && projectVolume) throw new NotSupportedException();
         states = new T[checked(points*count)];
         Array.Fill(states, material.Initial);
@@ -110,7 +113,7 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
             int[] cell = cells[e];
             if (2*cell.Length != width || cell.Any(i => (uint)i >= nodes.Length)) throw new ArgumentException(nameof(cells));
             var coordinates = Array.ConvertAll(cell, i => nodes[i]);
-            elements[e] = width == 8 ? new PlaneQ4(coordinates) : new PlaneTriangle(coordinates);
+            elements[e] = width == 8 ? new PlaneQ4(coordinates) : new PlaneTriangle(coordinates,compositeTriangles);
             var map = dofs[e] = cell.SelectMany(i => new[] {2*i, 2*i+1}).ToArray();
             foreach (int i in map)
                 foreach (int j in map)

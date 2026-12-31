@@ -8,6 +8,10 @@ internal sealed class TriangleRule
     internal readonly int Degree;
     internal readonly (int A, int B, int C)[] Nodes;
     internal readonly (double X, double Y, double W)[] Points;
+    private readonly (double X, double Y, double W)[] composite;
+
+    internal (double X, double Y, double W)[] Quadrature(bool subdivide)
+        => subdivide ? composite : Points;
 
     private TriangleRule(int p)
     {
@@ -32,6 +36,16 @@ internal sealed class TriangleRule
             Orbit(.6365024991213986,.3103524510337844,.08285107561837358);
         }
         Points = points.ToArray();
+        // Четыре подобных треугольника. Центральный получен поворотом на π.
+        composite = new (double,double,double)[4*Points.Length];
+        int iPoint = 0;
+        foreach (var (x,y,w) in Points)
+        {
+            composite[iPoint++] = (x/2,y/2,w/4);
+            composite[iPoint++] = ((1+x)/2,y/2,w/4);
+            composite[iPoint++] = (x/2,(1+y)/2,w/4);
+            composite[iPoint++] = ((1-x)/2,(1-y)/2,w/4);
+        }
     }
 
     // Производная произведения без деления на множитель, который может быть нулём.

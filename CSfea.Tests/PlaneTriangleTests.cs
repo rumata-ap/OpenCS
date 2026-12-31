@@ -17,7 +17,7 @@ public class PlaneTriangleTests
         for (int i = 0; i < nodes.Length; i++)
         for (int j = 0; j < nodes.Length; j++)
             Assert.Equal(i == j ? 1 : 0,r.Shape(i,nodes[j].x,nodes[j].y).N);
-        foreach (var (x,y,w) in r.Points.Append((.17,.33,1d)).Append((.4,.6,1d)))
+        foreach (var (x,y,w) in r.Points.Concat(r.Quadrature(true)).Append((.17,.33,1d)).Append((.4,.6,1d)))
         {
             Assert.True(w > 0 && x > 0 && y > 0 && x+y <= 1);
             for (int a = 0; a <= p; a++)
@@ -39,10 +39,11 @@ public class PlaneTriangleTests
             }
         }
         static double F(int n) => n == 0 ? 1 : n*F(n-1);
+        foreach (var points in new[]{r.Points,r.Quadrature(true)})
         for (int a = 0; a <= 2*p-2; a++)
         for (int b = 0; b <= 2*p-2-a; b++)
             Assert.Equal(F(a)*F(b)/F(a+b+2),
-                r.Points.Sum(q => q.W*Math.Pow(q.X,a)*Math.Pow(q.Y,b)),14);
+                points.Sum(q => q.W*Math.Pow(q.X,a)*Math.Pow(q.Y,b)),14);
         for (int i = 0; i <= p; i++)
         {
             Assert.Equal(r.Shape(i,.37,0).N,r.Shape(p-i,.63,0).N,13);
@@ -122,7 +123,7 @@ public class PlaneTriangleTests
 
     // n × nt макроячеек, диагональ от (0,0) к (1,1). Геометрия P1, P2 либо узлы на окружностях.
     static PlaneStrainMesh<T> Ring<T>(IMaterial3D<T> law, int p, int n, int nt, int geometry,
-        int threads, out double[] radii, Action<double[]>? capture = null) where T : unmanaged
+        int threads, out double[] radii, Action<double[]>? capture = null, bool composite = false) where T : unmanaged
     {
         int stride = 4*n+1;
         var nodes = new (double X,double Y)[stride*(4*nt+1)];
@@ -180,7 +181,7 @@ public class PlaneTriangleTests
             {
                 var cell = rule.Nodes.Select(t=>j*stride+i+t.B*b+t.C*c).ToArray();
                 cells.Add(cell);
-                foreach (var q in rule.Points)
+                foreach (var q in rule.Quadrature(composite))
                 {
                     double x = 0, y = 0;
                     for (int k = 0; k < cell.Length; k++)
@@ -196,7 +197,31 @@ public class PlaneTriangleTests
         }
         radii = rs.ToArray();
         capture?.Invoke(load);
-        return new(law,nodes,cells.ToArray(),load,bc,threads:threads);
+        return new(law,nodes,cells.ToArray(),load,bc,threads:threads,compositeTriangles:composite);
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(4)]
+    public void CompositeFront(int p)
+    {
+        var law = new DruckerPrager(30000,.23,.47,.1,1).Subdivide(4);
+        var mesh = Ring(law,p,4,8,2,4,out var radii,composite:true);
+        Assert.Equal(4*8*2*48,mesh.States.Length);
+        Assert.Equal(radii.Length,mesh.States.Length);
+        Assert.True(mesh.Advance(.55,16,maxCuts:4,directional:true));
+        Assert.Equal(.55,mesh.Factor);
+        Assert.InRange(Math.Abs(mesh.Displacements[0]/.00371841992532-1),0,.001);
+        for (int i = 0; i < radii.Length; i++)
+        {
+            double trace = mesh.States[i].Plastic.Trace;
+            var s = mesh.Stresses[i];
+            double f = s.Q+.47*s.P-1;
+            Assert.True(f <= 1e-10);
+            // На этой сетке точки по обе стороны эталонного фронта из опыта 54
+            // разделены зазором. На произвольной сетке такого свойства нет.
+            Assert.Equal(radii[i] < 121.639144913,trace > 1e-14);
+        }
     }
 
     [Theory]

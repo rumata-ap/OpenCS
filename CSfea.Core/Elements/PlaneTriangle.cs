@@ -11,14 +11,18 @@ public sealed class PlaneTriangle : PlaneElement
         6 => TriangleRule.P2, 15 => TriangleRule.P4, _ => throw new ArgumentException(nameof(count))
     };
 
-    public PlaneTriangle(ReadOnlySpan<(double X,double Y)> nodes)
-        : base(2*nodes.Length,Rule(nodes.Length).Points.Length)
+    internal static int PointCount(int nodes, bool composite) => Rule(nodes).Quadrature(composite).Length;
+
+    /// <summary>Составная квадратура даёт 12 или 48 независимых точек без добавления узлов.</summary>
+    public PlaneTriangle(ReadOnlySpan<(double X,double Y)> nodes, bool composite = false)
+        : base(2*nodes.Length,PointCount(nodes.Length,composite))
     {
         var rule = Rule(nodes.Length);
+        var points = rule.Quadrature(composite);
         CheckMapping(rule,nodes);
         for (int q = 0; q < weights.Length; q++)
         {
-            var (x,y,w) = rule.Points[q];
+            var (x,y,w) = points[q];
             var (xx,xy,yx,yy) = Jacobian(rule,nodes,x,y);
             double det = xx*yy-xy*yx;
             if (!(det > 0 && double.IsFinite(det))) throw new ArgumentException(nameof(nodes));
