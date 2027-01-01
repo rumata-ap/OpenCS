@@ -350,13 +350,48 @@ public sealed class EquilibriumPath
     /// epsilon в метрике дуги. Каждая маска должна быть отдельным снимком истории.</summary>
     internal PathStep ProbeBoundary(double radius, double[]? secant = null,
         Func<byte[]>? activity = null, double epsilon = 1e-9, double[]? shift = null)
+        => BoundaryStep(false, radius, secant, activity, epsilon, shift);
+
+    /// <summary>Один шаг с выбранным стартом. При отказе база и ориентация сохраняются.
+    /// После первого шага можно использовать принятую хорду в качестве секущей.</summary>
+    internal PathStep AdvanceBoundary(double radius, double[] secant, Func<byte[]>? activity = null,
+        double epsilon = 1e-9, double[]? shift = null)
+        => BoundaryStep(true, radius, secant, activity, epsilon, shift);
+
+    /// <summary>Продолжение по секущей с повтором в обе стороны заданной моды.
+    /// Приоритет задаёт вызывающий код. Принимаем первый успех на той же сфере.</summary>
+    internal PathStep ContinueBoundary(double radius, double[] secant, double[] mode, out int attempt)
+    {
+        if (mode.Length != n || !mode.All(double.IsFinite)) throw new ArgumentException(nameof(mode));
+        attempt = 1;
+        var step = AdvanceBoundary(radius, secant);
+        if (step.Status == NewtonStatus.Converged) return step;
+        attempt = 2;
+        step = AdvanceBoundary(radius, secant, shift: mode);
+        if (step.Status == NewtonStatus.Converged) return step;
+        attempt = 3;
+        return AdvanceBoundary(radius, secant, shift: Array.ConvertAll(mode, v => -v));
+    }
+
+    /// <summary>Ориентация дуги в физических координатах вместе с опорой.
+    /// После принятия шага это нормированная хорда, до первого шага — ось управления.</summary>
+    internal double[] BoundaryChord()
+    {
+        if (!arc || boundary == null) throw new InvalidOperationException();
+        var result = new double[n + 1];
+        for (int j = 0; j <= n; j++) result[j] = chord[j] * units[j];
+        return result;
+    }
+
+    private PathStep BoundaryStep(bool commit, double radius, double[]? secant,
+        Func<byte[]>? activity, double epsilon, double[]? shift)
     {
         if (!arc || boundary == null) throw new InvalidOperationException();
         if (secant != null && secant.Length != n + 1) throw new ArgumentException(nameof(secant));
         if (shift != null && (shift.Length != n || !shift.All(double.IsFinite)))
             throw new ArgumentException(nameof(shift));
         if (!(epsilon > 0 && double.IsFinite(epsilon))) throw new ArgumentOutOfRangeException(nameof(epsilon));
-        return Step(radius, radius, 0, 30, 1e-9, false, shift: shift,
+        return Step(radius, radius, 0, 30, 1e-9, commit, shift: shift,
             start: new(secant, activity, epsilon));
     }
 

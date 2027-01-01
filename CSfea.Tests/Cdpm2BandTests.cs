@@ -651,4 +651,64 @@ public class Cdpm2BandTests(ITestOutputHelper output)
                 mesh.TrialStates.ToArray().Select(p => p.History.Tension.Omega).ToArray());
         }
     }
+
+    [Theory]
+    [InlineData(false, 46, 4, 57.366355)]
+    [InlineData(true, 50, 4, 57.357088)]
+    [InlineData(true, 50, 2, 57.291094)]
+    [InlineData(false, 0, 4, 44.322757)]
+    [InlineData(true, 0, 4, 44.294380)]
+    [InlineData(false, 0, 1, 41.471758)]
+    public void ContinueAfterActivityCycle(bool cmod, int index, int divisor, double expectedForce)
+    {
+        const double delta = .000125;
+        bool quarterFailure = index == 0;
+        double dx = quarterFailure ? 10 : 2.5;
+        double radius = delta / divisor;
+        var xs = new List<double>();
+        var (mesh, bc, left, right) = Panel(dx, 5, new Band(dx, 5, !quarterFailure), cmod, xs);
+        var shift = new double[mesh.Displacements.Length];
+        for (int d = 0; d < shift.Length; d += 2) if (!bc.ContainsKey(d)) shift[d] = .1;
+        for (int i = 1; i <= (quarterFailure ? 480 : index); i++)
+            if (!mesh.Advance(i * (quarterFailure ? delta / 4 : delta), retrySecant: true,
+                retryChord: true, chordPerturbation: shift, maxCuts: 8, forceScale: 60)) break;
+        Assert.Equal(quarterFailure ? (cmod ? .01458447265625 : .014203125) : index * delta, mesh.Factor, 13);
+        var secant = mesh.BoundarySecant();
+        var path = mesh.CreateBoundaryArc(1, 1, 60, areaWeighted: true);
+        var mode = new double[path.U.Length];
+        for (int d = 0; d < shift.Length; d += 2)
+            if (shift[d] != 0) mode[mesh.PathCoordinate(d)] = .1 * Math.Sign(xs[d/2] - 30);
+
+        var states = mesh.States.ToArray();
+        var u = mesh.Displacements.ToArray();
+        var orientation = path.BoundaryChord();
+        foreach (double epsilon in new[] { 1e-10, 1e-9, 1e-8, radius * 1e-4 })
+        {
+            var cycle = path.AdvanceBoundary(radius, secant, () => Activity(mesh), epsilon);
+            Assert.Equal(NewtonStatus.SearchFailed, cycle.Status);
+            Assert.Equal(quarterFailure ? 5 : 3, cycle.RedirectPeriod);
+            Assert.Equal(0, cycle.Probes);
+        }
+        Assert.NotEqual(NewtonStatus.Converged, path.ContinueBoundary(radius, secant, new double[mode.Length], out _).Status);
+        Assert.True(mesh.States.SequenceEqual(states));
+        Assert.True(mesh.Displacements.SequenceEqual(u));
+        Assert.Equal(orientation, path.BoundaryChord());
+
+        for (int h = 1; h <= 16; h++)
+        {
+            double opening = mesh.Displacements[right] - mesh.Displacements[left];
+            var step = path.ContinueBoundary(radius, secant, mode, out int attempt);
+            CheckProbe(step);
+            Assert.Equal(radius, step.Size);
+            Assert.Equal(0, step.Cuts);
+            Assert.Equal(path.Lambda, mesh.BoundaryFactor);
+            Assert.True(mesh.Displacements[right] - mesh.Displacements[left] > opening);
+            int expected = h == 1 ? (quarterFailure && divisor > 1 ? 3 : 2)
+                : h == 2 && index == 50 && divisor == 2 ? 2 : 1;
+            Assert.Equal(expected, attempt);
+            secant = path.BoundaryChord();
+        }
+        double force = bc.Where(z => z.Value == 1).Sum(z => mesh.InternalForces[z.Key]);
+        Assert.InRange(Math.Abs(force - expectedForce), 0, 1e-5);
+    }
 }
