@@ -28,3 +28,12 @@ public interface IMaterial3D<TState> where TState : unmanaged
     /// </summary>
     MaterialTrial<TState> Evaluate(in Strain6 strain, in TState state, Span<double> tangent = default);
 }
+
+/// <summary>Материал с геометрической регуляризацией полосы локализации по геометрии плоского элемента.</summary>
+public interface ILocalizedMaterial3D<TState> : IMaterial3D<TState> where TState : unmanaged
+{
+    /// <summary>Проба точки с переданной геометрией элемента <paramref name="band"/> для вычисления
+    /// характеристической длины полосы локализации.</summary>
+    MaterialTrial<TState> Evaluate(in Strain6 strain, in TState state, in ElementBand band,
+        Span<double> tangent = default);
+}

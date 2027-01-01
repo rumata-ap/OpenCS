@@ -280,8 +280,9 @@ public sealed class Cdpm2Plasticity
             return new(Status.InvalidInput, state);
         var trial = elastic.Stress(strain - state.Plastic);
         double f = Yield(trial, state.Kp);
+        double h0 = Hardening(state.Kp).Qh2;
         if (!double.IsFinite(f)) return new(Status.Overflow, state);
-        if (f <= Tolerance) return new(Status.Success, state, trial, Branch.Elastic);
+        if (f <= (h0 > 10 ? Tolerance * h0 * h0 : Tolerance)) return new(Status.Success, state, trial, Branch.Elastic);
 
         var dev = trial.Deviator;
         double rho = Math.Sqrt(dev.NormSquared);
@@ -304,7 +305,9 @@ public sealed class Cdpm2Plasticity
             double cross = (v * gd - d * gv) * elastic.K / fc / Math.Sqrt(gv * gv + gd * gd);
             bool forward = axis ? v * gv > 0 && d * Math.Abs(gv) <= Math.Abs(v) * gd
                                 : v * gv + d * gd > 0;
-            return (Surface(p, r, radius, a, h), cross, kp, forward);
+            double sf = Surface(p, r, radius, a, h);
+            if (h > 10) sf /= h * h;
+            return (sf, cross, kp, forward);
         }
 
         Cdpm2Result Finish(double p, double r, double kp)
@@ -386,7 +389,8 @@ public sealed class Cdpm2Plasticity
                 }
 
                 // Численный якобиан локальной системы 2×2 с поиском длины шага.
-                const double step = 1e-8;
+                double scaleStep = Math.Max(Math.Abs(p), r);
+                double step = scaleStep > 10 ? 1e-8 * scaleStep : 1e-8;
                 double dp = p < pt || (p == pt && pt >= 0) ? -step : step;
                 var u = Residual(p + dp, r);
                 var w = Residual(p, r - step);

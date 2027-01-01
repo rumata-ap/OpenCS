@@ -7,6 +7,7 @@ public abstract class PlaneElement
 {
     private protected readonly double[] gradients, weights, flux;
     private protected double area;
+    private protected ElementBand band;
     private readonly int width;
     private protected double[]? volumeCorrection;
 
@@ -94,6 +95,7 @@ public abstract class PlaneElement
         k.Clear();
         Span<double> full = stackalloc double[36];
         Span<double> d = full[..9];
+        var localized = material as ILocalizedMaterial3D<T>;
         for (int q = 0; q < weights.Length; q++)
         {
             var g = gradients.AsSpan(width * q, width);
@@ -108,7 +110,9 @@ public abstract class PlaneElement
             {
                 double z = Correction(q,u);
                 var response = active.IsEmpty
-                    ? material.Evaluate(new(xx+z,yy+z,z,gamma),accepted[q],k.IsEmpty ? default : full)
+                    ? (localized != null
+                        ? localized.Evaluate(new(xx+z,yy+z,z,gamma),accepted[q],band,k.IsEmpty ? default : full)
+                        : material.Evaluate(new(xx+z,yy+z,z,gamma),accepted[q],k.IsEmpty ? default : full))
                     : ((IRestartMaterial<T>)material).Restart(accepted[q],active[q],full);
                 if (response.Status != Status.Success) { failed = q; return response.Status; }
                 trial[q] = response.State;
@@ -118,7 +122,9 @@ public abstract class PlaneElement
                 continue;
             }
             var r = active.IsEmpty
-                ? PlaneStrain.Evaluate(material, accepted[q], xx, yy, gamma, k.IsEmpty ? default : d)
+                ? (localized != null
+                    ? PlaneStrain.Evaluate(localized, accepted[q], band, xx, yy, gamma, k.IsEmpty ? default : d)
+                    : PlaneStrain.Evaluate(material, accepted[q], xx, yy, gamma, k.IsEmpty ? default : d))
                 : PlaneStrain.Restart((IRestartMaterial<T>)material,accepted[q],active[q],d);
             if (r.Status != Status.Success) { failed = q; return r.Status; }
             trial[q] = r.State;

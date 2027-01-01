@@ -52,7 +52,7 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
     /// <summary>Принятая цель Advance. При управлении раскрытием это разность перемещений в мм.</summary>
     public double Factor { get; private set; }
     /// <summary>Принятый множитель предписанных перемещений.</summary>
-    public double BoundaryFactor => opening == null ? Factor : u[moving[0]];
+    public double BoundaryFactor => opening == null ? Factor : u[moving[0]] / prescribed[moving[0]];
     /// <summary>Число принятых шагов.</summary>
     public int Steps { get; private set; }
     /// <summary>Временное представление принятых перемещений (2n, мм). Для снимка до следующего шага применять <c>ToArray()</c>.</summary>
@@ -73,7 +73,10 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
     internal double[] BoundarySecant()
     {
         if (previous == null || moving.Length == 0 || pathOwned) throw new InvalidOperationException();
-        return free.Append(moving[0]).Select(d => u[d] - previous[d]).ToArray();
+        var result = new double[free.Length + 1];
+        for (int i = 0; i < free.Length; i++) result[i] = u[free[i]] - previous[free[i]];
+        result[free.Length] = (u[moving[0]] - previous[moving[0]]) / prescribed[moving[0]];
+        return result;
     }
     /// <summary>Временное представление принятых напряжений точек интегрирования (МПа, индекс <c>e · числоТочекЭлемента + q</c>).</summary>
     public ReadOnlySpan<Stress6> Stresses => stresses;
@@ -102,7 +105,7 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
     /// на каждую исходную точку идут три угловые (A, B, C) и одна центральная копии.
     /// Две степени свободы на узел. Ключи <paramref name="prescribed"/> — закреплённые степени, значения при множителе 1.
     /// При заданном <paramref name="opening"/> цель Advance равна u[Right] − u[Left] двух свободных
-    /// координат. Допустимы только нулевые нагрузки и предписания 0 или 1 с общей неизвестной амплитудой.</summary>
+    /// координат. Допустимы только нулевые внешние узловые нагрузки и пропорциональные ненулевые предписания с общей неизвестной амплитудой.</summary>
     public PlaneStrainMesh(IMaterial3D<T> material, (double X, double Y)[] nodes, int[][] cells,
         double[] load, IReadOnlyDictionary<int,double> prescribed, bool projectVolume = false, int threads = -1, bool compositeTriangles = false,
         bool bBar = false, (int Left, int Right)? opening = null)
@@ -134,10 +137,10 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
         this.opening = opening;
         unknown = free;
         var column = index;
-        moving = prescribed.Where(pair => pair.Value == 1).Select(pair => pair.Key).ToArray();
+        moving = prescribed.Where(pair => pair.Value != 0).Select(pair => pair.Key).ToArray();
         if (opening is { } gap)
         {
-            if (moving.Length == 0 || prescribed.Values.Any(x => x != 0 && x != 1) || load.Any(x => x != 0))
+            if (moving.Length == 0 || load.Any(x => x != 0))
                 throw new NotSupportedException();
             if ((uint)gap.Left >= n || (uint)gap.Right >= n || gap.Left == gap.Right ||
                 index[gap.Left] < 0 || index[gap.Right] < 0) throw new ArgumentException(nameof(opening));
@@ -215,7 +218,7 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
             for (int j = 0; j < width; j++)
             {
                 int col = column[dofs[e][j]];
-                bool support = boundaryColumn != null && prescribed[dofs[e][j]] == 1;
+                bool support = boundaryColumn != null && prescribed[dofs[e][j]] != 0;
                 if (col < 0 && !support) continue;
                 for (int i = 0; i < width; i++)
                 {
@@ -249,8 +252,13 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
         for (int i = 0; i < width*width; i++)
         {
             int p = slots[width*width*e+i];
-            if (p >= 0) matrix.Values[p] += k[i];
-            else if (p < -1) boundaryColumn![-2-p] += k[i];
+            if (p >= 0)
+            {
+                double weight = opening != null && prescribed[map[i % width]] != 0
+                    ? prescribed[map[i % width]] / prescribed[moving[0]] : 1;
+                matrix.Values[p] += k[i] * weight;
+            }
+            else if (p < -1) boundaryColumn![-2-p] += k[i] * prescribed[map[i % width]];
         }
     }
 
@@ -293,7 +301,8 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
         if (opening is { } gap)
         {
             candidate[gap.Right] = candidate[gap.Left] + target;
-            foreach (int d in moving) candidate[d] = candidate[moving[0]];
+            double scaleMove = candidate[moving[0]] / prescribed[moving[0]];
+            foreach (int d in moving) candidate[d] = prescribed[d] * scaleMove;
         }
         if (!Assemble(tangent)) return double.PositiveInfinity;
         for (int i = 0; i < free.Length; i++)
@@ -537,7 +546,7 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
         double forceUnit, int direction = 1, bool areaWeighted = false)
     {
         if (pathOwned) throw new InvalidOperationException();
-        if (moving.Length == 0 || prescribed.Any(x => x != 0 && x != 1) || load.Any(x => x != 0))
+        if (moving.Length == 0 || load.Any(x => x != 0))
             throw new NotSupportedException();
         var units = PathUnits(displacementUnit, boundaryUnit, areaWeighted, true);
         if (direction is not (1 or -1)) throw new ArgumentOutOfRangeException(nameof(direction));
@@ -583,7 +592,7 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
         public double[] BoundaryColumn => Mesh.boundaryColumn!;
         public void SetBoundary(double value)
         {
-            foreach (int d in Mesh.moving) Mesh.candidate[d] = value;
+            foreach (int d in Mesh.moving) Mesh.candidate[d] = Mesh.prescribed[d] * value;
         }
     }
 
@@ -631,7 +640,7 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
                 atBase &= point[i] == mesh.u[d];
             }
             if (atBase && mesh.boundaryColumn != null)
-                atBase = mesh.candidate[mesh.moving[0]] == mesh.BoundaryFactor;
+                atBase = mesh.candidate[mesh.moving[0]] == mesh.prescribed[mesh.moving[0]] * mesh.BoundaryFactor;
             mesh.restarting = atBase;
             if (atBase)
             {

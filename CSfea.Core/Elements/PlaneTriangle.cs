@@ -32,6 +32,7 @@ public sealed class PlaneTriangle : PlaneElement
             double det = xx*yy-xy*yx;
             if (!(det > 0 && double.IsFinite(det))) throw new ArgumentException(nameof(nodes));
             weights[q] = det*w;
+            area += weights[q];
             for (int i = 0; i < nodes.Length; i++)
             {
                 var (_,dx,dy) = rule.Shape(i,x,y);
@@ -40,6 +41,7 @@ public sealed class PlaneTriangle : PlaneElement
                 gradients[k+1] = (xx*dy-xy*dx)/det;
             }
         }
+        band = ElementBand.FromTriangle(nodes[0], nodes[rule.Degree], nodes[^1], area, 1.0 / rule.Degree);
         if (bBar)
         {
             if (nodes.Length != 15) throw new NotSupportedException();

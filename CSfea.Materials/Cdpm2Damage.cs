@@ -107,7 +107,7 @@ public sealed class Cdpm2Damage
         return (p, Math.Min(1, negative / s.NormSquared));
     }
 
-    private Cdpm2Softening Advance(Cdpm2Softening old, double eq, double dp, double invXs, bool tension)
+    private Cdpm2Softening Advance(Cdpm2Softening old, double eq, double dp, double invXs, bool tension, double efVal)
     {
         if (eq <= old.K) return old;
         double e0 = model.PeakStrain;
@@ -122,7 +122,7 @@ public sealed class Cdpm2Damage
         {
             double w = (lo + hi) / 2;
             double inelastic = k1 + w * k2;
-            double u = inelastic / ef;
+            double u = inelastic / efVal;
             double strength = !tension ? Math.Exp(-inelastic / efc)
                 : u <= .15 ? 1 - .7 * u / .15 : .3 * Math.Max(0, 1 - u) / .85;
             if ((1 - w) * eq > e0 * strength) lo = w;
@@ -163,7 +163,7 @@ public sealed class Cdpm2Damage
 
     // Неявная производная (1−ω)κ = ε₀ S(κ₁+ωκ₂) на активном участке.
     private double OmegaDerivative(Cdpm2Softening old, Cdpm2Softening next, double de,
-        double increment, double derivative, double invXs, double dinv, bool tension, double dLogH = 0)
+        double increment, double derivative, double invXs, double dinv, bool tension, double efVal, double dLogH = 0)
     {
         double omega = next.Omega;
         if (omega <= old.Omega || omega == 1) return 0;
@@ -172,7 +172,7 @@ public sealed class Cdpm2Damage
         double dk2 = de * invXs + delta * dinv;
         double opening = next.K1 + omega * next.K2;
         double slope = model.PeakStrain * (!tension ? -Math.Exp(-opening / efc) / efc
-            : opening <= .15 * ef ? -.7 / (.15 * ef) : -.3 / (.85 * ef));
+            : opening <= .15 * efVal ? -.7 / (.15 * efVal) : -.3 / (.85 * efVal));
         return ((1 - omega) * de - slope * (dk1 + omega * dk2 + opening * dLogH)) / (next.K + slope * next.K2);
     }
 
@@ -181,13 +181,18 @@ public sealed class Cdpm2Damage
     /// На нуле выбрана сторона сжатия, при равенстве максимуму — разгрузка.
     /// При отказе история и буфер сохраняются.</summary>
     public Cdpm2DamageResult Evaluate(Strain6 strain, Cdpm2DamageState state, Span<double> tangent = default)
-        => Evaluate(strain, state, tangent, default);
+        => EvaluateWithEf(strain, state, ef, tangent, default);
 
     /// <summary>Проба с учётом изменения длины полосы. Компоненты dLogH равны
     /// (∂h/∂εⱼ)/h для текущей длины конструктора, сдвиги инженерные.
     /// При зафиксированной нормали использовать обычную перегрузку.</summary>
     public Cdpm2DamageResult Evaluate(Strain6 strain, Cdpm2DamageState state, Span<double> tangent, Strain6 dLogH)
+        => EvaluateWithEf(strain, state, ef, tangent, dLogH);
+
+    internal Cdpm2DamageResult EvaluateWithEf(Strain6 strain, Cdpm2DamageState state, double efVal,
+        Span<double> tangent, Strain6 dLogH)
     {
+        if (!(efVal > 0 && double.IsFinite(efVal))) return new(Status.InvalidInput, state);
         if (!tangent.IsEmpty && tangent.Length != 36) throw new ArgumentException(nameof(tangent));
         if (!state.Tension.Valid || !state.Compression.Valid || !(state.Alpha is >= 0 and <= 1) ||
             !(state.Equivalent >= 0 && state.Equivalent <= state.Tension.K &&
@@ -214,8 +219,8 @@ public sealed class Cdpm2Damage
         double betaOverXs = alpha == 0 || den == 0 ? 0 :
             model.TensileStrength * model.Hardening(x.State.Kp).Qh2 / den *
             Math.Sqrt((2.0 / 3) / (1 + 2 * model.Dilation * model.Dilation));
-        var t = Advance(state.Tension, eq, dp * invXs, invXs, true);
-        var c = Advance(state.Compression, eqC, dp * alpha * betaOverXs, invXs, false);
+        var t = Advance(state.Tension, eq, dp * invXs, invXs, true, efVal);
+        var c = Advance(state.Compression, eqC, dp * alpha * betaOverXs, invXs, false, efVal);
         double Component(int i) => (1 - t.Omega) * p[i] + (1 - c.Omega) * (s[i] - p[i]);
         Stress6 nominal = new(Component(0), Component(1), Component(2), Component(3), Component(4), Component(5));
         if (!nominal.IsFinite || !t.Valid || !c.Valid || !double.IsFinite(eq + eqC))
@@ -239,9 +244,9 @@ public sealed class Cdpm2Damage
                 double dden = drho - (s.P < 0 ? Math.Sqrt(6) * (ductility - 1) * ds.P : 0);
                 double dinv = den == 0 ? 0 : (drho - invXs * dden) / den;
                 double dbeta = den == 0 ? 0 : betaOverXs * (model.HardeningSlope(x.State.Kp) * columns[j].Kp / h - dden / den);
-                double dt = OmegaDerivative(state.Tension, t, de, dp * invXs, ddp * invXs + dp * dinv, invXs, dinv, true, dLogH[j]);
+                double dt = OmegaDerivative(state.Tension, t, de, dp * invXs, ddp * invXs + dp * dinv, invXs, dinv, true, efVal, dLogH[j]);
                 double dc = OmegaDerivative(state.Compression, c, dec, dp * alpha * betaOverXs,
-                    (ddp * alpha + dp * da) * betaOverXs + dp * alpha * dbeta, invXs, dinv, false);
+                    (ddp * alpha + dp * da) * betaOverXs + dp * alpha * dbeta, invXs, dinv, false, efVal);
                 for (int i = 0; i < 6; i++)
                 {
                     double value = (1 - t.Omega) * positive[i] + (1 - c.Omega) * (ds[i] - positive[i])

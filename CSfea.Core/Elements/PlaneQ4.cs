@@ -57,6 +57,7 @@ public sealed class PlaneQ4 : PlaneElement
             flux[2*i] = (next.Y-prev.Y)/2;
             flux[2*i+1] = (prev.X-next.X)/2;
         }
+        band = ElementBand.FromQuad(nodes[0], nodes[1], nodes[2], nodes[3], area);
     }
 
     /// <summary>Давление внутрь тела по ориентированному ребру (материал слева).</summary>
