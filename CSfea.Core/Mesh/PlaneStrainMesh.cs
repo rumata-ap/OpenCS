@@ -20,6 +20,9 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
     private readonly int width, points;
     private readonly int[][] dofs, colors;
     private readonly int[] free, slots, failures;
+    private readonly int[] unknown;
+    private readonly (int Left, int Right)? opening;
+    private readonly int[] moving = [];
     private readonly Status[] statuses;
     private readonly double[] load, prescribed, residual, backup;
     private readonly CscMatrix matrix;
@@ -45,8 +48,10 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
     private long assemblyTicks, solveTicks, factorTicks;
     private readonly List<PlaneAttempt> attempts = new();
 
-    /// <summary>Текущий принятый множитель нагрузки и предписанных перемещений.</summary>
+    /// <summary>Принятая цель Advance. При управлении раскрытием это разность перемещений в мм.</summary>
     public double Factor { get; private set; }
+    /// <summary>Принятый множитель предписанных перемещений.</summary>
+    public double BoundaryFactor => opening == null ? Factor : u[moving[0]];
     /// <summary>Число принятых шагов.</summary>
     public int Steps { get; private set; }
     /// <summary>Временное представление принятых перемещений (2n, мм). Для снимка до следующего шага применять <c>ToArray()</c>.</summary>
@@ -81,10 +86,12 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
     /// исследовалась на задачах локализации, требует отдельной проверки сходимости/устойчивости).
     /// <paramref name="compositeTriangles"/> — составная квадратура только для треугольников (12/48 точек вместо 3/12):
     /// на каждую исходную точку идут три угловые (A, B, C) и одна центральная копии.
-    /// Две степени свободы на узел. Ключи <paramref name="prescribed"/> — закреплённые степени, значения при множителе 1.</summary>
+    /// Две степени свободы на узел. Ключи <paramref name="prescribed"/> — закреплённые степени, значения при множителе 1.
+    /// При заданном <paramref name="opening"/> цель Advance равна u[Right] − u[Left] двух свободных
+    /// координат. Допустимы только нулевые нагрузки и предписания 0 или 1 с общей неизвестной амплитудой.</summary>
     public PlaneStrainMesh(IMaterial3D<T> material, (double X, double Y)[] nodes, int[][] cells,
         double[] load, IReadOnlyDictionary<int,double> prescribed, bool projectVolume = false, int threads = -1, bool compositeTriangles = false,
-        bool bBar = false)
+        bool bBar = false, (int Left, int Right)? opening = null)
     {
         ArgumentNullException.ThrowIfNull(material);
         ArgumentNullException.ThrowIfNull(nodes);
@@ -110,6 +117,24 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
         var index = new int[n];
         Array.Fill(index, -1);
         for (int i = 0; i < m; i++) index[free[i]] = i;
+        this.opening = opening;
+        unknown = free;
+        var column = index;
+        if (opening is { } gap)
+        {
+            moving = prescribed.Where(pair => pair.Value == 1).Select(pair => pair.Key).ToArray();
+            if (moving.Length == 0 || prescribed.Values.Any(x => x != 0 && x != 1) || load.Any(x => x != 0))
+                throw new NotSupportedException();
+            if ((uint)gap.Left >= n || (uint)gap.Right >= n || gap.Left == gap.Right ||
+                index[gap.Left] < 0 || index[gap.Right] < 0) throw new ArgumentException(nameof(opening));
+            // Строки равновесия сохраняем. В столбцах δuR = δuL, место R занимает
+            // общая поправка подвижных опор. Даже упругая система требует полной LU.
+            unknown = (int[])free.Clone();
+            unknown[index[gap.Right]] = moving[0];
+            column = (int[])index.Clone();
+            column[gap.Right] = index[gap.Left];
+            foreach (int d in moving) column[d] = index[gap.Right];
+        }
         u = new double[n];
         candidate = new double[n];
         forces = new double[n];
@@ -146,7 +171,7 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
             var map = dofs[e] = cell.SelectMany(i => new[] {2*i, 2*i+1}).ToArray();
             foreach (int i in map)
                 foreach (int j in map)
-                    if (index[i] >= 0 && index[j] >= 0) pattern.Add(index[i],index[j],1);
+                    if (index[i] >= 0 && column[j] >= 0) pattern.Add(index[i],column[j],1);
             int color = 0;
             while (cell.Any(i => used[i].Contains(color))) color++;
             if (color == groups.Count) groups.Add(new());
@@ -160,7 +185,7 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
         for (int e = 0; e < count; e++)
             for (int j = 0; j < width; j++)
             {
-                int col = index[dofs[e][j]];
+                int col = column[dofs[e][j]];
                 if (col < 0) continue;
                 for (int i = 0; i < width; i++)
                 {
@@ -172,7 +197,7 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
                 }
             }
         // Только для заведомо симметричной линеаризации. Неизвестный закон идёт через полную LU.
-        if (m > 0 && material is VonMises or IsotropicElasticity)
+        if (opening == null && m > 0 && material is VonMises or IsotropicElasticity)
         {
             // На малых системах создание выделенных потоков дороже самой факторизации.
             int workers = threads == -1 ? Environment.ProcessorCount : threads;
@@ -230,6 +255,11 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
 
     private double Evaluate(bool tangent)
     {
+        if (opening is { } gap)
+        {
+            candidate[gap.Right] = candidate[gap.Left] + target;
+            foreach (int d in moving) candidate[d] = candidate[moving[0]];
+        }
         if (!Assemble(tangent)) return double.PositiveInfinity;
         for (int i = 0; i < free.Length; i++)
         {
@@ -364,9 +394,9 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
                 candidate[i] = prescribed[i]*end;
                 if (!double.IsFinite(candidate[i])) throw new ArgumentOutOfRangeException(nameof(factor));
             }
-            for (int i = 0; i < free.Length; i++)
+            for (int i = 0; i < unknown.Length; i++)
             {
-                int d = free[i];
+                int d = unknown[i];
                 candidate[d] = u[d];
                 residual[i] = end*load[d];
             }
@@ -374,8 +404,8 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
             if (!double.IsFinite(scale)) throw new ArgumentOutOfRangeException(nameof(factor));
             restarting = directional && Steps > 0;
             if (restarting) Array.Clear(active ??= new bool[states.Length]);
-            var result = NewtonStep.Run(candidate, free, backup, Evaluate, Solve, tolerance,
-                maxIterations, true, searches, Record, workResidual: material is VonMises ? residual : null);
+            var result = NewtonStep.Run(candidate, unknown, backup, Evaluate, Solve, tolerance,
+                maxIterations, true, searches, Record, workResidual: opening == null && material is VonMises ? residual : null);
             restarting = false;
             attempts.Add(new(end, depth, result, iterations, norm, failed, status));
             // На изломе начальная касательная со стороны разгрузки может дать
@@ -385,8 +415,8 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
                 Factor != 0 && end != Factor &&
                 end/Factor is > 1 and <= 2)
             {
-                foreach (int d in free) candidate[d] = u[d]*(end/Factor);
-                result = NewtonStep.Run(candidate,free,backup,Evaluate,Solve,tolerance,
+                foreach (int d in unknown) candidate[d] = u[d]*(end/Factor);
+                result = NewtonStep.Run(candidate,unknown,backup,Evaluate,Solve,tolerance,
                     maxIterations,true,searches,Record);
                 attempts.Add(new(end,depth,result,iterations,norm,failed,status));
             }
@@ -403,12 +433,12 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
 
                 void Retry(int sign)
                 {
-                    foreach (int d in free)
+                    foreach (int d in unknown)
                     {
                         candidate[d] = u[d] + (u[d] - previous[d]) * ratio;
                         if (sign != 0) candidate[d] += sign * chordPerturbation![d] * (end - Factor);
                     }
-                    result = NewtonStep.Run(candidate, free, backup, Evaluate, Solve, tolerance,
+                    result = NewtonStep.Run(candidate, unknown, backup, Evaluate, Solve, tolerance,
                         maxIterations, true, searches, Record);
                     attempts.Add(new(end, depth, result, iterations, norm, failed, status));
                 }

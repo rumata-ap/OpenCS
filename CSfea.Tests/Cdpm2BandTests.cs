@@ -142,7 +142,7 @@ public class Cdpm2BandTests(ITestOutputHelper output)
         Assert.Equal(0, d[3], 8);
     }
 
-    private static (PlaneStrainMesh<Point>, Dictionary<int, double>) Panel(double dx, double dy, Band law)
+    private static (PlaneStrainMesh<Point>, Dictionary<int, double>, int, int) Panel(double dx, double dy, Band law, bool cmod = false)
     {
         var nodes = new List<(double X, double Y)>();
         var ids = new Dictionary<(double, double), int>();
@@ -163,14 +163,15 @@ public class Cdpm2BandTests(ITestOutputHelper output)
                 if (y >= 20 || x < 20 || x >= 40)
                     cells.Add([Node(x, y), Node(x + dx, y), Node(x + dx, y + dy), Node(x, y + dy)]);
         var mesh = new PlaneStrainMesh<Point>(law, nodes.ToArray(), cells.ToArray(),
-            new double[2 * nodes.Count], bc, threads: 2);
-        return (mesh, bc);
+            new double[2 * nodes.Count], bc, threads: 2,
+            opening: cmod ? (2 * ids[(20, 0)], 2 * ids[(40, 0)]) : null);
+        return (mesh, bc, 2 * ids[(20, 0)], 2 * ids[(40, 0)]);
     }
 
     [Fact]
     public void RejectedSearchPreservesBaseForChord()
     {
-        var (mesh, bc) = Panel(10, 20, new Band(10, 20, differentiate: false));
+        var (mesh, bc, _, _) = Panel(10, 20, new Band(10, 20, differentiate: false));
         for (int i = 1; i <= 36; i++)
             Assert.True(mesh.Advance(i * .000125, retrySecant: true, retryChord: true, maxCuts: 0, forceScale: 60));
         var u = mesh.Displacements.ToArray();
@@ -195,31 +196,82 @@ public class Cdpm2BandTests(ITestOutputHelper output)
                 Assert.Equal(states[i], mesh.States[i] with { History = states[i].History });
     }
 
-    [Theory]
-    [InlineData(20, 10)]
-    [InlineData(20, 10, true)]
-    [InlineData(10, 20)]
-    [InlineData(10, 20, true)]
-    [InlineData(10, 5)]
-    [InlineData(10, 5, true)]
-    [InlineData(5, 10)]
-    [InlineData(5, 10, true)]
-    [InlineData(5, 2.5)]
-    [InlineData(5, 2.5, true)]
-    [InlineData(2.5, 5)]
-    [InlineData(2.5, 5, true)]
-    public void NotchedPanel(double dx, double dy, bool mean = false)
+    [Fact]
+    public void OpeningReplaysBoundaryPathAndRollsBack()
     {
-        var (mesh, bc) = Panel(dx, dy, new Band(dx, dy, mean));
+        var (direct, _, left, right) = Panel(20, 10, new Band(20, 10));
+        var (inverse, _, _, _) = Panel(20, 10, new Band(20, 10), true);
+        Assert.Throws<NotSupportedException>(() => inverse.CreatePath(left, false, 1, 1, 60));
+        for (int i = 1; i <= 80; i++)
+        {
+            Assert.True(direct.Advance(i * .000125, maxCuts: 0, forceScale: 60));
+            double gap = direct.Displacements[right] - direct.Displacements[left];
+            if (i == 60)
+            {
+                var u = inverse.Displacements.ToArray();
+                var f = inverse.InternalForces.ToArray();
+                var states = inverse.States.ToArray();
+                var stresses = inverse.Stresses.ToArray();
+                double before = inverse.Factor;
+                Assert.False(inverse.Advance(gap, maxIterations: 1, maxCuts: 0, forceScale: 60));
+                Assert.Equal(NewtonStatus.IterationLimit, inverse.Attempts[^1].Result);
+                Assert.Equal(before, inverse.Factor);
+                Assert.Equal(i - 1, inverse.Steps);
+                Assert.True(inverse.Displacements.SequenceEqual(u));
+                Assert.True(inverse.InternalForces.SequenceEqual(f));
+                Assert.True(inverse.States.SequenceEqual(states));
+                Assert.True(inverse.Stresses.SequenceEqual(stresses));
+            }
+            Assert.True(inverse.Advance(gap, maxCuts: 0, forceScale: 60));
+            Assert.InRange(Math.Abs(inverse.BoundaryFactor - direct.Factor), 0, 1e-10);
+            for (int d = 0; d < direct.Displacements.Length; d++)
+            {
+                Assert.InRange(Math.Abs(inverse.Displacements[d] - direct.Displacements[d]), 0, 1e-10);
+                Assert.InRange(Math.Abs(inverse.InternalForces[d] - direct.InternalForces[d]), 0, 2e-6);
+            }
+            for (int q = 0; q < direct.States.Length; q++)
+                Assert.InRange(Math.Abs(inverse.States[q].History.Tension.Omega -
+                    direct.States[q].History.Tension.Omega), 0, 1e-7);
+        }
+    }
+
+    [Theory]
+    [InlineData(20, 10, false, false)]
+    [InlineData(20, 10, true, false)]
+    [InlineData(10, 20, false, false)]
+    [InlineData(10, 20, true, false)]
+    [InlineData(10, 5, false, false)]
+    [InlineData(10, 5, true, false)]
+    [InlineData(5, 10, false, false)]
+    [InlineData(5, 10, true, false)]
+    [InlineData(5, 2.5, false, false)]
+    [InlineData(5, 2.5, true, false)]
+    [InlineData(2.5, 5, false, false)]
+    [InlineData(2.5, 5, true, false)]
+    [InlineData(20, 10, false, true)]
+    [InlineData(20, 10, true, true)]
+    [InlineData(10, 20, false, true)]
+    [InlineData(10, 20, true, true)]
+    [InlineData(10, 5, false, true)]
+    [InlineData(10, 5, true, true)]
+    [InlineData(5, 10, false, true)]
+    [InlineData(5, 10, true, true)]
+    [InlineData(5, 2.5, false, true)]
+    [InlineData(5, 2.5, true, true)]
+    [InlineData(2.5, 5, false, true)]
+    [InlineData(2.5, 5, true, true)]
+    public void NotchedPanel(double dx, double dy, bool mean, bool cmod)
+    {
+        var (mesh, bc, left, right) = Panel(dx, dy, new Band(dx, dy, mean), cmod);
         output.WriteLine($"mean={mean}");
         double peak = 0, at = 0, last = 0, work = 0;
         // Сдвиг старта по X нарушает зеркальную симметрию, закрепления не меняются.
         var shift = new double[mesh.Displacements.Length];
-        for (int d = 0; d < shift.Length; d += 2) shift[d] = .1;
+        for (int d = 0; d < shift.Length; d += 2) if (!bc.ContainsKey(d)) shift[d] = .1;
         double Reaction() => bc.Where(pair => pair.Value == 1).Sum(pair => mesh.InternalForces[pair.Key]);
         bool Step(double target, int depth)
         {
-            double start = mesh.Factor;
+            double start = mesh.Factor, oldU = mesh.BoundaryFactor;
             int before = mesh.Attempts.Count;
             bool ok = mesh.Advance(target, retrySecant: true, retryChord: true, chordPerturbation: shift,
                 maxCuts: 0, forceScale: 60);
@@ -233,8 +285,16 @@ public class Cdpm2BandTests(ITestOutputHelper output)
                 return depth < 8 && Step(mid, depth + 1) && Step(target, depth + 1);
             }
             double reaction = Reaction();
-            if (reaction > peak) (peak, at) = (reaction, mesh.Factor);
-            work += .5 * (target - start) * (reaction + last);
+            double gap = mesh.Displacements[right] - mesh.Displacements[left];
+            if (cmod) Assert.InRange(Math.Abs(gap - target), 0, 1e-14);
+            foreach (var (d, value) in bc)
+                Assert.Equal(value * mesh.BoundaryFactor, mesh.Displacements[d]);
+            Assert.True(mesh.Attempts[^1].Residual < 1e-9);
+            double balance = reaction + bc.Where(b => b.Value == 0 && b.Key % 2 == 0).Sum(b => mesh.InternalForces[b.Key]);
+            Assert.InRange(Math.Abs(balance), 0, 2e-6);
+            output.WriteLine(FormattableString.Invariant($"ROW {cmod} {dx} {dy} {mean} {mesh.BoundaryFactor:R} {gap:R} {reaction:R} {mesh.Attempts[^1].Residual:R} {balance:R} {(cmod ? gap - target : mesh.BoundaryFactor - target):R}"));
+            if (reaction > peak) (peak, at) = (reaction, mesh.BoundaryFactor);
+            work += .5 * (mesh.BoundaryFactor - oldU) * (reaction + last);
             last = reaction;
             return true;
         }
@@ -245,7 +305,7 @@ public class Cdpm2BandTests(ITestOutputHelper output)
             var points = mesh.States.ToArray();
             double max = points.Max(p => p.History.Tension.Omega);
             int count = points.Count(p => p.History.Tension.Omega > .5);
-            if (i == 36)
+            if (!cmod && i == 36)
             {
                 Assert.InRange(force, 49, 52);
                 Assert.InRange(work, .114, .121);
@@ -255,21 +315,21 @@ public class Cdpm2BandTests(ITestOutputHelper output)
                     .Sum(b => mesh.InternalForces[b.Key])), 0, 2e-6);
             }
             if (i == 36 || i == 37 || i % 20 == 0 || i <= 2)
-                output.WriteLine($"{dx}x{dy} u={mesh.Factor:G5} F={force:G7} W={work:G7} max={max:G6} A50={count * dx * dy / 4} peak={peak:G7}@{at}");
+                output.WriteLine($"{dx}x{dy} u={mesh.BoundaryFactor:G5} F={force:G7} W={work:G7} max={max:G6} A50={count * dx * dy / 4} peak={peak:G7}@{at}");
         }
-        output.WriteLine($"END mean={mean} steps={mesh.Steps} attempts={mesh.Attempts.Count} {dx}x{dy} u={mesh.Factor} F={last} W={work} peak={peak}@{at}");
+        output.WriteLine($"END mean={mean} steps={mesh.Steps} attempts={mesh.Attempts.Count} {dx}x{dy} cmod={cmod} u={mesh.BoundaryFactor} F={last} W={work} peak={peak}@{at}");
         Assert.True(mesh.LuSolves > 0);
         Assert.Equal(.02, mesh.Factor);
         Assert.Equal(mesh.Steps, mesh.Attempts.Count(a => a.Result == NewtonStatus.Converged));
         Assert.InRange(peak, 56, 59);
         Assert.True(last < peak);
-        if (!mean && dx > dy && dx != 10)
+        if (!cmod && !mean && dx > dy && dx != 10)
         {
             var damaged = mesh.States.ToArray().Count(p => p.History.Tension.Omega > .5);
             Assert.Equal(dx == 20 ? 400 : 200, damaged * dx * dy / 4);
             Assert.InRange(last, dx == 20 ? 16 : 35, dx == 20 ? 18 : 37);
         }
-        if (!mean && dx > dy)
+        if (!cmod && !mean && dx > dy)
         {
             Assert.True(mesh.Factor >= .01);
             Assert.InRange(peak, 57, 59);
