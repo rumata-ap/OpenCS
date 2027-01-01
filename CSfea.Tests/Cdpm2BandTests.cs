@@ -845,4 +845,40 @@ public class Cdpm2BandTests(ITestOutputHelper output)
             Math.Abs(full[far].States[i].History.Tension.Omega - reference[i].History.Tension.Omega));
         Assert.Equal(138, point / 4);
     }
+
+    [Theory]
+    [InlineData(false, 81, 82)]
+    [InlineData(true, 0, 0)]
+    public void U46DamageOnsetDependsOnPrefix(bool coarse, int first459, int first458)
+    {
+        var (mesh, _, _, _, path, secant, modes) = CycleBase(false, 46);
+        const double radius = .000125 / 32;
+        // Одна координата дуги в единицах Δ/32. Крупный префикс заканчивается до роста ωt.
+        int prefix = coarse ? 48 : 0;
+        for (int i = 0; i < prefix; i += 4)
+        {
+            var (hits, pick) = Alternatives(mesh, path, secant, modes, 4 * radius);
+            secant = Accept(mesh, path, secant, 4 * radius, modes[pick], hits[pick]);
+        }
+
+        foreach (int ip in new[] { 458, 459, 558, 559 })
+            Assert.Equal(0d, mesh.States[ip].History.Tension.Omega);
+
+        for (int i = prefix + 1; i <= 88; i++)
+        {
+            // На обоих путях сначала пробуем хорду, затем моды в порядке CycleBase.
+            var step = path.AdvanceBoundary(radius, secant);
+            foreach (var shift in modes.Values)
+            {
+                if (step.Status == NewtonStatus.Converged) break;
+                if (shift != null) step = path.AdvanceBoundary(radius, secant, shift: shift);
+            }
+            CheckProbe(step);
+            secant = path.BoundaryChord();
+            Assert.Equal(i >= 53, mesh.States[558].History.Tension.Omega > 0);
+            Assert.Equal(i >= 53, mesh.States[559].History.Tension.Omega > 0);
+            Assert.Equal(first459 > 0 && i >= first459, mesh.States[459].History.Tension.Omega > 0);
+            Assert.Equal(first458 > 0 && i >= first458, mesh.States[458].History.Tension.Omega > 0);
+        }
+    }
 }
