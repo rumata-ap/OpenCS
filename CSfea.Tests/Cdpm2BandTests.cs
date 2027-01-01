@@ -142,7 +142,7 @@ public class Cdpm2BandTests(ITestOutputHelper output)
         Assert.Equal(0, d[3], 8);
     }
 
-    private static (PlaneStrainMesh<Point>, Dictionary<int, double>, int, int) Panel(double dx, double dy, Band law, bool cmod = false)
+    private static (PlaneStrainMesh<Point>, Dictionary<int, double>, int, int) Panel(double dx, double dy, Band law, bool cmod = false, List<double>? xs = null)
     {
         var nodes = new List<(double X, double Y)>();
         var ids = new Dictionary<(double, double), int>();
@@ -153,6 +153,7 @@ public class Cdpm2BandTests(ITestOutputHelper output)
             if (ids.TryGetValue((x, y), out int id)) return id;
             id = nodes.Count;
             nodes.Add((x, y));
+            xs?.Add(x);
             ids.Add((x, y), id);
             if (x == 0 || x == 60) bc.Add(2 * id, x / 60);
             if (x == 0 && y == 0) bc.Add(2 * id + 1, 0);
@@ -465,5 +466,90 @@ public class Cdpm2BandTests(ITestOutputHelper output)
                 Assert.Equal(g * cells.Length, ratio, 12);
             }
         }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void BoundaryArcFromAcceptedPanel(bool cmod)
+    {
+        var (mesh, bc, left, right) = Panel(20, 10, new Band(20, 10), cmod);
+        var (direct, _, _, _) = Panel(20, 10, new Band(20, 10));
+        for (int i = 1; i <= 40; i++)
+        {
+            Assert.True(direct.Advance(i * .000125, forceScale: 60));
+            double gap = direct.Displacements[right] - direct.Displacements[left];
+            Assert.True(mesh.Advance(cmod ? gap : direct.Factor, forceScale: 60));
+        }
+        var u = mesh.Displacements.ToArray();
+        var f = mesh.InternalForces.ToArray();
+        var states = mesh.States.ToArray();
+        var stresses = mesh.Stresses.ToArray();
+        var path = mesh.CreateBoundaryArc(1, 1, 60, areaWeighted: true);
+        Assert.Equal(direct.Factor, path.Lambda, 10);
+        Assert.Throws<InvalidOperationException>(() => mesh.Advance(.006));
+        Assert.Throws<InvalidOperationException>(() => mesh.CreateBoundaryArc(1, 1, 60));
+        var rejected = path.Advance(.000125, .000125, 0, 1, 1e-9);
+        Assert.Equal(NewtonStatus.IterationLimit, rejected.Status);
+        Assert.Equal(40, mesh.Steps);
+        Assert.True(mesh.Displacements.SequenceEqual(u));
+        Assert.True(mesh.InternalForces.SequenceEqual(f));
+        Assert.True(mesh.States.SequenceEqual(states));
+        Assert.True(mesh.Stresses.SequenceEqual(stresses));
+        double peak = 0;
+        for (int i = 0; i < 145; i++)
+        {
+            var step = path.Advance(.000125, .000125, 8, 30, 1e-9);
+            Assert.Equal(NewtonStatus.Converged, step.Status);
+            Assert.Equal(path.Lambda, mesh.BoundaryFactor);
+            Assert.True(direct.Advance(path.Lambda, forceScale: 60));
+            foreach (var (d, value) in bc) Assert.Equal(value * path.Lambda, mesh.Displacements[d]);
+            double force = bc.Where(z => z.Value == 1).Sum(z => mesh.InternalForces[z.Key]);
+            peak = Math.Max(peak, force);
+            for (int d = 0; d < u.Length; d++)
+            {
+                Assert.InRange(Math.Abs(mesh.Displacements[d] - direct.Displacements[d]), 0, 1e-9);
+                Assert.InRange(Math.Abs(mesh.InternalForces[d] - direct.InternalForces[d]), 0, 2e-5);
+            }
+        }
+        Assert.InRange(peak, 57, 58);
+        Assert.True(mesh.Displacements[right] - mesh.Displacements[left] > .02);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void BoundaryArcAfterQuarterStepFailure(bool cmod)
+    {
+        const double delta = .000125 / 4;
+        var xs = new List<double>();
+        var (mesh, bc, left, right) = Panel(10, 5, new Band(10, 5), cmod, xs);
+        var shift = new double[mesh.Displacements.Length];
+        for (int d = 0; d < shift.Length; d += 2) if (!bc.ContainsKey(d)) shift[d] = .1;
+        for (int i = 1; i <= 480; i++)
+            if (!mesh.Advance(i * delta, retrySecant: true, retryChord: true, chordPerturbation: shift,
+                maxCuts: 8, forceScale: 60)) break;
+        Assert.Equal(NewtonStatus.SearchFailed, mesh.Attempts[^1].Result);
+        Assert.Equal(cmod ? .01458447265625 : .014203125, mesh.Factor, 13);
+        var states = mesh.States.ToArray();
+        var u = mesh.Displacements.ToArray();
+        var path = mesh.CreateBoundaryArc(1, 1, 60, areaWeighted: true);
+        var failed = path.Advance(delta, delta, 8, 30, 1e-9);
+        Assert.Equal(NewtonStatus.SearchFailed, failed.Status);
+        Assert.True(mesh.Displacements.SequenceEqual(u));
+        Assert.True(mesh.States.SequenceEqual(states));
+
+        // Два диагностических старта, без автоматического выбора ветви.
+        var symmetric = new double[path.U.Length];
+        for (int d = 0; d < shift.Length; d += 2)
+            if (!bc.ContainsKey(d)) symmetric[mesh.PathCoordinate(d)] = -.1 * Math.Sign(xs[d/2] - 30);
+        var step = cmod ? path.AdvanceShifted(delta, symmetric, 60, 1e-9)
+                        : path.Advance(4 * delta, 4 * delta, 0, 60, 1e-9);
+        output.WriteLine($"{step}");
+        Assert.Equal(NewtonStatus.Converged, step.Status);
+        double force = bc.Where(z => z.Value == 1).Sum(z => mesh.InternalForces[z.Key]);
+        Assert.InRange(force, 45, 45.2);
+        Assert.True(mesh.BoundaryFactor > u[bc.First(z => z.Value == 1).Key]);
+        Assert.True(mesh.Displacements[right] - mesh.Displacements[left] > u[right] - u[left]);
     }
 }

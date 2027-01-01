@@ -25,7 +25,8 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
     private readonly int[] moving = [];
     private readonly Status[] statuses;
     private readonly double[] load, prescribed, residual, backup;
-    private readonly CscMatrix matrix;
+    private CscMatrix matrix;
+    private double[]? boundaryColumn;
     private readonly SupernodalCholeskySolver? chol;
     private SparseLuSolver? lu;
     private readonly double[] correction, work, linearResidual;
@@ -120,9 +121,9 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
         this.opening = opening;
         unknown = free;
         var column = index;
+        moving = prescribed.Where(pair => pair.Value == 1).Select(pair => pair.Key).ToArray();
         if (opening is { } gap)
         {
-            moving = prescribed.Where(pair => pair.Value == 1).Select(pair => pair.Key).ToArray();
             if (moving.Length == 0 || prescribed.Values.Any(x => x != 0 && x != 1) || load.Any(x => x != 0))
                 throw new NotSupportedException();
             if ((uint)gap.Left >= n || (uint)gap.Right >= n || gap.Left == gap.Right ||
@@ -158,7 +159,6 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
         statuses = new Status[count];
         elements = new PlaneElement[count];
         dofs = new int[count][];
-        var pattern = new CooMatrix(m,m,checked(width*width*count));
         var groups = new List<List<int>>();
         var used = new HashSet<int>[nodes.Length];
         for (int i = 0; i < nodes.Length; i++) used[i] = new();
@@ -168,10 +168,7 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
             if (cell == null || 2*cell.Length != width || cell.Any(i => (uint)i >= nodes.Length)) throw new ArgumentException(nameof(cells));
             var coordinates = Array.ConvertAll(cell, i => nodes[i]);
             elements[e] = width == 8 ? new PlaneQ4(coordinates) : new PlaneTriangle(coordinates,compositeTriangles,bBar);
-            var map = dofs[e] = cell.SelectMany(i => new[] {2*i, 2*i+1}).ToArray();
-            foreach (int i in map)
-                foreach (int j in map)
-                    if (index[i] >= 0 && column[j] >= 0) pattern.Add(index[i],column[j],1);
+            dofs[e] = cell.SelectMany(i => new[] {2*i, 2*i+1}).ToArray();
             int color = 0;
             while (cell.Any(i => used[i].Contains(color))) color++;
             if (color == groups.Count) groups.Add(new());
@@ -179,23 +176,8 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
             foreach (int i in cell) used[i].Add(color);
         }
         colors = groups.Select(g => g.ToArray()).ToArray();
-        matrix = pattern.ToCsc();
         slots = new int[checked(count*width*width)];
-        Array.Fill(slots, -1);
-        for (int e = 0; e < count; e++)
-            for (int j = 0; j < width; j++)
-            {
-                int col = column[dofs[e][j]];
-                if (col < 0) continue;
-                for (int i = 0; i < width; i++)
-                {
-                    int row = index[dofs[e][i]];
-                    if (row < 0) continue;
-                    int p = matrix.ColPtr[col];
-                    while (matrix.RowIdx[p] != row) p++;
-                    slots[width*width*e+width*i+j] = p;
-                }
-            }
+        matrix = BuildMatrix(index, column);
         // Только для заведомо симметричной линеаризации. Неизвестный закон идёт через полную LU.
         if (opening == null && m > 0 && material is VonMises or IsotropicElasticity)
         {
@@ -204,6 +186,40 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
             chol = new() { MaxDegreeOfParallelism = m <= 2048 ? 1 : workers };
             chol.AnalyzePattern(matrix);
         }
+    }
+
+    private CscMatrix BuildMatrix(int[] index, int[] column)
+    {
+        int count = elements.Length, m = free.Length;
+        var pattern = new CooMatrix(m,m,checked(width*width*count));
+        foreach (var map in dofs)
+            foreach (int i in map)
+                foreach (int j in map)
+                    if (index[i] >= 0 && column[j] >= 0) pattern.Add(index[i],column[j],1);
+        var result = pattern.ToCsc();
+        Array.Fill(slots, -1);
+        for (int e = 0; e < count; e++)
+            for (int j = 0; j < width; j++)
+            {
+                int col = column[dofs[e][j]];
+                bool support = boundaryColumn != null && prescribed[dofs[e][j]] == 1;
+                if (col < 0 && !support) continue;
+                for (int i = 0; i < width; i++)
+                {
+                    int row = index[dofs[e][i]];
+                    if (row < 0) continue;
+                    if (support)
+                    {
+                        // −1 пропускаем, −2−row адресует столбец общей опоры.
+                        slots[width*width*e+width*i+j] = -2-row;
+                        continue;
+                    }
+                    int p = result.ColPtr[col];
+                    while (result.RowIdx[p] != row) p++;
+                    slots[width*width*e+width*i+j] = p;
+                }
+            }
+        return result;
     }
 
     private void AssembleElement(int e)
@@ -221,6 +237,7 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
         {
             int p = slots[width*width*e+i];
             if (p >= 0) matrix.Values[p] += k[i];
+            else if (p < -1) boundaryColumn![-2-p] += k[i];
         }
     }
 
@@ -232,7 +249,12 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
         Assemblies++;
         withTangent = tangent;
         Array.Clear(trialForces);
-        if (tangent) { Tangents++; Array.Clear(matrix.Values); }
+        if (tangent)
+        {
+            Tangents++;
+            Array.Clear(matrix.Values);
+            if (boundaryColumn != null) Array.Clear(boundaryColumn);
+        }
         // Внутри цвета нет общих узлов. Порядок сложения не зависит от числа потоков.
         foreach (var group in colors)
         {
@@ -291,7 +313,7 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
     private int Redirect(ReadOnlySpan<double> direction)
     {
         var law = (IRestartMaterial<T>)material;
-        // На неподвижных опорах компоненты направления нулевые.
+        // На неподвижных опорах нули, на подвижных направление задаёт BoundaryModel.
         for (int i = 0; i < free.Length; i++) candidate[free[i]] = direction[i];
         int changed = 0;
         Span<double> v = stackalloc double[width];
@@ -488,6 +510,41 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
         if (pathOwned || Steps != 0) throw new InvalidOperationException();
         if (prescribed.Any(x => x != 0)) throw new NotSupportedException();
         int index = PathCoordinate(control);
+        var units = PathUnits(displacementUnit, loadUnit, areaWeighted, arc);
+        var path = new EquilibriumPath(new PathModel(this),free.Select(i => load[i]).ToArray(),
+            units,Enumerable.Repeat(forceUnit,free.Length).ToArray(),index,arc,direction);
+        pathOwned = true;
+        return path;
+    }
+
+    /// <summary>Продолжить от принятой базы по сфере. λ — общее смещение опор 1, остальные
+    /// закрепления нулевые, внешних узловых сил нет. При переходе с раскрытия связь снимается,
+    /// Factor становится смещением опор. Дальше сеткой владеет только путь.</summary>
+    public EquilibriumPath CreateBoundaryArc(double displacementUnit, double boundaryUnit,
+        double forceUnit, int direction = 1, bool areaWeighted = false)
+    {
+        if (pathOwned) throw new InvalidOperationException();
+        if (moving.Length == 0 || prescribed.Any(x => x != 0 && x != 1) || load.Any(x => x != 0))
+            throw new NotSupportedException();
+        var units = PathUnits(displacementUnit, boundaryUnit, areaWeighted, true);
+        if (direction is not (1 or -1)) throw new ArgumentOutOfRangeException(nameof(direction));
+        if (units.Any(x => !double.IsFinite(x) || x <= 0) || !double.IsFinite(forceUnit) || forceUnit <= 0)
+            throw new ArgumentException();
+        var index = new int[u.Length];
+        Array.Fill(index, -1);
+        for (int i = 0; i < free.Length; i++) index[free[i]] = i;
+        boundaryColumn = new double[free.Length];
+        matrix = BuildMatrix(index, index);
+        var path = new EquilibriumPath(new BoundaryModel(this), new double[free.Length], units,
+            Enumerable.Repeat(forceUnit, free.Length).ToArray(), free.Length, true, direction);
+        Factor = BoundaryFactor;
+        path.StartAt(free.Select(d => u[d]).ToArray(), Factor);
+        pathOwned = true;
+        return path;
+    }
+
+    private double[] PathUnits(double displacementUnit, double loadUnit, bool areaWeighted, bool arc)
+    {
         var units = Enumerable.Repeat(displacementUnit,free.Length+1).ToArray();
         if (areaWeighted)
         {
@@ -505,14 +562,21 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
                 units[i] /= Math.Sqrt(weights[free[i]/2]/total);
         }
         units[^1] = loadUnit;
-        var path = new EquilibriumPath(new PathModel(this),free.Select(i => load[i]).ToArray(),
-            units,Enumerable.Repeat(forceUnit,free.Length).ToArray(),index,arc,direction);
-        pathOwned = true;
-        return path;
+        return units;
     }
 
-    private sealed class PathModel(PlaneStrainMesh<T> mesh) : IPathModel
+    private sealed class BoundaryModel(PlaneStrainMesh<T> owner) : PathModel(owner), IBoundaryPathModel
     {
+        public double[] BoundaryColumn => Mesh.boundaryColumn!;
+        public void SetBoundary(double value)
+        {
+            foreach (int d in Mesh.moving) Mesh.candidate[d] = value;
+        }
+    }
+
+    private class PathModel(PlaneStrainMesh<T> mesh) : IPathModel
+    {
+        protected PlaneStrainMesh<T> Mesh => mesh;
         private ulong[]? history;
         private int words, historyCount, changed, period;
 
@@ -553,6 +617,8 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
                 mesh.candidate[d] = point[i];
                 atBase &= point[i] == mesh.u[d];
             }
+            if (atBase && mesh.boundaryColumn != null)
+                atBase = mesh.candidate[mesh.moving[0]] == mesh.BoundaryFactor;
             mesh.restarting = atBase;
             if (atBase)
             {

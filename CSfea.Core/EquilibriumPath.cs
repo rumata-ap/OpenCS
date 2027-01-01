@@ -21,6 +21,13 @@ internal interface IPathModel
     int RedirectPeriod => 0;
 }
 
+/// <summary>Параметр пути задаёт перемещение опор. Последний столбец равен ∂Fвнутр/∂λ.</summary>
+internal interface IBoundaryPathModel : IPathModel
+{
+    double[] BoundaryColumn { get; }
+    void SetBoundary(double value);
+}
+
 /// <summary>Модель гарантирует гладкость ветви на исследуемом участке.
 /// Для истории с переключением ветвей такой гарантии в общем случае нет.</summary>
 internal interface ISmoothPathModel : IPathModel { }
@@ -69,7 +76,9 @@ public readonly record struct PathStep(NewtonStatus Status, double Size, double 
     double DirectionError = double.NaN);
 
 /// <summary>Продолжение пути при пропорциональной нагрузке <c>λP</c> (управление перемещением либо сферическая дуга).
-/// Создаётся для сетки через <see cref="PlaneStrainMesh{T}.CreatePath"/>. Начало в принятом равновесии <c>(0, 0)</c>.
+/// Для сил <see cref="PlaneStrainMesh{T}.CreatePath"/> стартует из нуля.
+/// Для подвижных опор <see cref="PlaneStrainMesh{T}.CreateBoundaryArc"/> стартует из принятого
+/// равновесия, вместо −P используется сумма столбцов касательной по подвижным опорам.
 /// Размер шага безразмерный. У дуги начальное направление задаёт знак приращения выбранной координаты,
 /// затем ориентацию задаёт предыдущая реализованная хорда.
 /// В отличие от допредельного <see cref="PlaneStrainMesh{T}.Advance"/> (лимит 8 переоценок без отслеживания циклов),
@@ -83,6 +92,7 @@ public sealed class EquilibriumPath
 
     private readonly IPathModel model;
     private readonly int n;
+    private readonly IBoundaryPathModel? boundary;
     private int control;
     private bool arc;
     private readonly double[] units, forceUnits, load, u, forces, trialU;
@@ -100,7 +110,7 @@ public sealed class EquilibriumPath
     /// <summary>Принятые свободные перемещения в физических единицах (действительны до следующего успешного шага).</summary>
     public ReadOnlySpan<double> U => u;
     internal ReadOnlySpan<double> Normalized => x;
-    /// <summary>Текущий принятый множитель нагрузки <c>λ</c>.</summary>
+    /// <summary>Принятая амплитуда нагрузки или смещение опор <c>λ</c>.</summary>
     public double Lambda => x[n] * units[n];
     internal int Assemblies { get; private set; }
     internal int Factorizations { get; private set; }
@@ -123,11 +133,12 @@ public sealed class EquilibriumPath
         double[] forceUnits, int control, bool arc, int direction = 1)
     {
         this.model = model;
+        boundary = model as IBoundaryPathModel;
         n = referenceLoad.Length;
         var k = model.Tangent;
         if (k.Rows != n || k.Cols != n || coordinateUnits.Length != n + 1 || forceUnits.Length != n ||
             coordinateUnits.Any(InvalidUnit) || forceUnits.Any(InvalidUnit) ||
-            !referenceLoad.All(double.IsFinite) || referenceLoad.All(v => v == 0))
+            !referenceLoad.All(double.IsFinite) || (boundary == null && referenceLoad.All(v => v == 0)))
             throw new ArgumentException();
         static bool InvalidUnit(double v) => !(v > 0 && double.IsFinite(v));
 
@@ -167,12 +178,20 @@ public sealed class EquilibriumPath
         border = new(m, m, ptr, rows, new double[rows.Length]);
     }
 
+    internal void StartAt(ReadOnlySpan<double> point, double lambda)
+    {
+        point.CopyTo(u);
+        for (int i = 0; i < n; i++) x[i] = u[i] / units[i];
+        x[n] = lambda / units[n];
+    }
+
     /// <summary>Сменить управление в принятой точке без изменения истории и масштабов.
     /// Индекс <paramref name="coordinate"/> относится к свободным координатам (для сетки — через <see cref="PlaneStrainMesh{T}.PathCoordinate"/>).
+    /// Для дуги с подвижными опорами индекс U.Length задаёт общее перемещение опор.
     /// Для дуги знак задаёт ориентацию первого прогноза, далее её задаёт принятая хорда.</summary>
     public void SetControl(int coordinate, bool arc, int direction = 1)
     {
-        if (coordinate < 0 || coordinate >= n) throw new ArgumentOutOfRangeException(nameof(coordinate));
+        if (coordinate < 0 || coordinate >= n + (boundary != null && arc ? 1 : 0)) throw new ArgumentOutOfRangeException(nameof(coordinate));
         if (direction is not (1 or -1)) throw new ArgumentOutOfRangeException(nameof(direction));
         control = coordinate;
         this.arc = arc;
@@ -315,8 +334,17 @@ public sealed class EquilibriumPath
         return new(TurnStatus.RefinementLimit,64);
     }
 
+    /// <summary>Диагностика развилки с той же базы. Сдвиг свободных перемещений на единицу
+    /// радиуса в физических единицах. Ориентацию проверяем по исходному прогнозу.</summary>
+    internal PathStep AdvanceShifted(double radius, double[] shift, int maxIterations, double tolerance)
+    {
+        if (!arc || boundary == null) throw new InvalidOperationException();
+        if (shift.Length != n || !shift.All(double.IsFinite)) throw new ArgumentException(nameof(shift));
+        return Step(radius, radius, 0, maxIterations, tolerance, true, shift: shift);
+    }
+
     private PathStep Step(double requested, double maximum, int maxCuts,
-        int maxIterations, double tolerance, bool commit, IYieldPathModel? events = null)
+        int maxIterations, double tolerance, bool commit, IYieldPathModel? events = null, double[]? shift = null)
     {
         if (!(requested > 0 && requested <= maximum && double.IsFinite(maximum)) ||
             maxCuts < 0 || maxIterations < 1 || !(tolerance > 0 && tolerance < 1))
@@ -349,7 +377,11 @@ public sealed class EquilibriumPath
             for (int i = 0; i <= n; i++) predictor[i] = arc ? solution[i] / length : solution[i];
             for (int i = 0; i < n; i++) trialU[i] = predictor[i] * units[i];
             bool redirected;
-            try { redirected = model.Redirect(trialU); }
+            try
+            {
+                boundary?.SetBoundary(predictor[n] * units[n]);
+                redirected = model.Redirect(trialU);
+            }
             catch (InvalidOperationException) { return Result(NewtonStatus.InvalidResidual,0,double.NaN); }
             if (!redirected)
             {
@@ -391,6 +423,13 @@ public sealed class EquilibriumPath
             var unknown = arc ? increment : trial;
             for (int i = 0; i <= n; i++)
                 unknown[i] = arc ? size * predictor[i] : x[i] + size * predictor[i];
+            if (shift != null)
+            {
+                for (int j = 0; j < n; j++) increment[j] += size * shift[j] / units[j];
+                double radius = Norm(increment);
+                if (!(radius > 0 && double.IsFinite(radius))) throw new ArgumentException(nameof(shift));
+                for (int j = 0; j <= n; j++) increment[j] *= size / radius;
+            }
             var status = NewtonStep.Run(unknown, free, backup, evaluate, solve, tolerance,
                 maxIterations, true, 12, record);
             double cosine = double.NaN;
@@ -462,7 +501,7 @@ public sealed class EquilibriumPath
         double max = 0;
         for (int i = 0; i < n; i++)
         {
-            double value = Math.Abs((residual[i] - load[i] * dl) / forceUnits[i]);
+            double value = Math.Abs((residual[i] + Column(i) * dl) / forceUnits[i]);
             if (!double.IsFinite(value)) return double.NaN;
             if (value > max) max = value;
         }
@@ -575,7 +614,9 @@ public sealed class EquilibriumPath
         }
         double lambda = trial[n] * units[n];
         Assemblies++;
-        if (!double.IsFinite(lambda) || !model.Trial(trialU, forces, tangent)) return double.NaN;
+        if (!double.IsFinite(lambda)) return double.NaN;
+        boundary?.SetBoundary(lambda);
+        if (!model.Trial(trialU, forces, tangent)) return double.NaN;
         forceError = 0;
         for (int i = 0; i < n; i++)
         {
@@ -598,6 +639,8 @@ public sealed class EquilibriumPath
         return Math.Max(forceError, constraintError);
     }
 
+    private double Column(int i) => boundary == null ? -load[i] : boundary.BoundaryColumn[i];
+
     private bool CopyTangent()
     {
         var k = model.Tangent;
@@ -608,7 +651,7 @@ public sealed class EquilibriumPath
                 border.Values[p+j] = k.Values[p] * units[j] / forceUnits[k.RowIdx[p]];
                 if (!double.IsFinite(border.Values[p+j])) return false;
             }
-            border.Values[border.ColPtr[n]+j] = -load[j] * units[n] / forceUnits[j];
+            border.Values[border.ColPtr[n]+j] = Column(j) * units[n] / forceUnits[j];
             if (!double.IsFinite(border.Values[border.ColPtr[n]+j])) return false;
         }
         return true;

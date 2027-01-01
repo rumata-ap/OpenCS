@@ -856,4 +856,49 @@ public class PlaneMeshTests(ITestOutputHelper output)
             Assert.InRange(Math.Abs(oedo.Stresses[q].Q - qExpected), 0, 1e-10);
         }
     }
+
+    private sealed class FoldLaw : IMaterial3D<double>
+    {
+        public double Initial => 0;
+
+        public MaterialTrial<double> Evaluate(in Strain6 e, in double state, Span<double> tangent = default)
+        {
+            if (!tangent.IsEmpty)
+            {
+                tangent.Clear();
+                tangent[0] = 2;
+                tangent[1] = tangent[6] = -1;
+                tangent[7] = 1 - 2 * e.Yy;
+                tangent[21] = 1;
+            }
+            return new(Status.Success, Stress: new(2 * e.Xx - e.Yy, e.Yy * (1 - e.Yy) - e.Xx, 0, e.Xy), State: e.Yy);
+        }
+    }
+
+    [Fact]
+    public void BoundaryArcPassesFold()
+    {
+        // Единичный квадрат с двумя свободными вертикальными перемещениями сверху.
+        // Из σyy = 0 следует u = v(1−v). После v = 1/2 опора идёт назад.
+        var mesh = new PlaneStrainMesh<double>(new FoldLaw(),
+            [(0,0),(1,0),(1,1),(0,1)], [[0,1,2,3]], new double[8],
+            new Dictionary<int,double> { [0]=0, [1]=0, [2]=1, [3]=0, [4]=1, [6]=0 });
+        var path = mesh.CreateBoundaryArc(1, 1, 1);
+        double v = 0, peak = 0;
+        for (int i = 0; i < 25; i++)
+        {
+            var step = path.Advance(.05, .05);
+            Assert.Equal(NewtonStatus.Converged, step.Status);
+            Assert.Equal(0, step.Cuts);
+            Assert.True(mesh.Displacements[5] > v);
+            v = mesh.Displacements[5];
+            Assert.Equal(v, mesh.Displacements[7], 9);
+            Assert.Equal(v * (1 - v), path.Lambda, 9);
+            Assert.Equal(path.Lambda, mesh.Displacements[2]);
+            Assert.Equal(path.Lambda, mesh.Displacements[4]);
+            peak = Math.Max(peak, path.Lambda);
+        }
+        Assert.InRange(peak, .249, .25);
+        Assert.True(path.Lambda < .2);
+    }
 }
