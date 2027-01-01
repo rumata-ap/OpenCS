@@ -34,6 +34,8 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
     private bool restarting;
     private bool pathOwned;
     private bool[]? active;
+    private double previousFactor;
+    private double[]? previous;
     private double[] u, candidate, forces, trialForces;
     private T[] states, trial;
     private Stress6[] stresses, trialStresses;
@@ -328,15 +330,23 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
     /// Масштаб <paramref name="forceScale"/> (Н) задаёт нижнюю границу знаменателя относительной невязки.
     /// <paramref name="retrySecant"/> разрешает второй старт по секущей из начала координат при
     /// отказе поиска на первой итерации — только для монотонного пропорционального пути.
+    /// <paramref name="retryChord"/> разрешает после отказа поиска повтор с экстраполяцией
+    /// последней принятой хорды в том же направлении. Включать с начала пути.
+    /// <paramref name="chordPerturbation"/> задаёт необязательное возмущение наклона хорды
+    /// на единицу множителя (по полной нумерации). Если поиск по хорде не удался,
+    /// пробуем оба знака до первого успеха. Меняются только стартовые свободные координаты.
     /// <paramref name="directional"/> согласует ветви первой поправки через <see cref="IRestartMaterial{T}"/>
     /// при неподвижных опорах: рассчитан строго на допредельный монотонный путь (до 8 переоценок без отслеживания циклов;
     /// при несогласовании шаг откатывается и делится). Для предельных точек, срыва симметрии, циклических смен активного набора
     /// и не-циклической релаксации до 48 проходов использовать <see cref="CreatePath"/> (<see cref="EquilibriumPath"/>).</summary>
     public bool Advance(double factor, int steps = 1, double tolerance = 1e-9, int maxIterations = 30,
         int searches = 15, int maxCuts = 6, double forceScale = 1, bool retrySecant = false,
-        bool directional = false)
+        bool directional = false, bool retryChord = false, double[]? chordPerturbation = null)
     {
         if (pathOwned) throw new InvalidOperationException();
+        if (chordPerturbation != null && (!retryChord || chordPerturbation.Length != u.Length ||
+            !Array.TrueForAll(chordPerturbation, double.IsFinite)))
+            throw new ArgumentException(nameof(chordPerturbation));
         if (directional && (material is not IRestartMaterial<T> || prescribed.Any(x => x != 0)))
             throw new NotSupportedException();
         if (!double.IsFinite(factor) || steps < 1 || maxCuts is < 0 or > 30 ||
@@ -380,11 +390,40 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
                     maxIterations,true,searches,Record);
                 attempts.Add(new(end,depth,result,iterations,norm,failed,status));
             }
+            if (retryChord && result == NewtonStatus.SearchFailed && searches > 0 &&
+                previous != null && Factor != previousFactor)
+            {
+                double ratio = (end - Factor) / (Factor - previousFactor);
+                if (ratio is > 0 and <= 2)
+                {
+                    Retry(0);
+                    if (chordPerturbation != null && result == NewtonStatus.SearchFailed) Retry(1);
+                    if (chordPerturbation != null && result == NewtonStatus.SearchFailed) Retry(-1);
+                }
+
+                void Retry(int sign)
+                {
+                    foreach (int d in free)
+                    {
+                        candidate[d] = u[d] + (u[d] - previous[d]) * ratio;
+                        if (sign != 0) candidate[d] += sign * chordPerturbation![d] * (end - Factor);
+                    }
+                    result = NewtonStep.Run(candidate, free, backup, Evaluate, Solve, tolerance,
+                        maxIterations, true, searches, Record);
+                    attempts.Add(new(end, depth, result, iterations, norm, failed, status));
+                }
+            }
             if (result != NewtonStatus.Converged)
             {
                 double mid = Factor + (end-Factor)*.5;
                 return depth < maxCuts && mid != end && mid != Factor && Try(mid, depth+1) && Try(end, depth+1);
             }
+            if (retryChord)
+            {
+                previousFactor = Factor;
+                u.CopyTo(previous ??= new double[u.Length], 0);
+            }
+            else previous = null;
             Commit(end);
             return true;
         }

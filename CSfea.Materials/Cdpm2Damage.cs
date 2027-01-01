@@ -163,7 +163,7 @@ public sealed class Cdpm2Damage
 
     // Неявная производная (1−ω)κ = ε₀ S(κ₁+ωκ₂) на активном участке.
     private double OmegaDerivative(Cdpm2Softening old, Cdpm2Softening next, double de,
-        double increment, double derivative, double invXs, double dinv, bool tension)
+        double increment, double derivative, double invXs, double dinv, bool tension, double dLogH = 0)
     {
         double omega = next.Omega;
         if (omega <= old.Omega || omega == 1) return 0;
@@ -173,7 +173,7 @@ public sealed class Cdpm2Damage
         double opening = next.K1 + omega * next.K2;
         double slope = model.PeakStrain * (!tension ? -Math.Exp(-opening / efc) / efc
             : opening <= .15 * ef ? -.7 / (.15 * ef) : -.3 / (.85 * ef));
-        return ((1 - omega) * de - slope * (dk1 + omega * dk2)) / (next.K + slope * next.K2);
+        return ((1 - omega) * de - slope * (dk1 + omega * dk2 + opening * dLogH)) / (next.K + slope * next.K2);
     }
 
     /// <summary>Проба по полной деформации. Касательная номинального напряжения в МПа,
@@ -181,6 +181,12 @@ public sealed class Cdpm2Damage
     /// На нуле выбрана сторона сжатия, при равенстве максимуму — разгрузка.
     /// При отказе история и буфер сохраняются.</summary>
     public Cdpm2DamageResult Evaluate(Strain6 strain, Cdpm2DamageState state, Span<double> tangent = default)
+        => Evaluate(strain, state, tangent, default);
+
+    /// <summary>Проба с учётом изменения длины полосы. Компоненты dLogH равны
+    /// (∂h/∂εⱼ)/h для текущей длины конструктора, сдвиги инженерные.
+    /// При зафиксированной нормали использовать обычную перегрузку.</summary>
+    public Cdpm2DamageResult Evaluate(Strain6 strain, Cdpm2DamageState state, Span<double> tangent, Strain6 dLogH)
     {
         if (!tangent.IsEmpty && tangent.Length != 36) throw new ArgumentException(nameof(tangent));
         if (!state.Tension.Valid || !state.Compression.Valid || !(state.Alpha is >= 0 and <= 1) ||
@@ -233,7 +239,7 @@ public sealed class Cdpm2Damage
                 double dden = drho - (s.P < 0 ? Math.Sqrt(6) * (ductility - 1) * ds.P : 0);
                 double dinv = den == 0 ? 0 : (drho - invXs * dden) / den;
                 double dbeta = den == 0 ? 0 : betaOverXs * (model.HardeningSlope(x.State.Kp) * columns[j].Kp / h - dden / den);
-                double dt = OmegaDerivative(state.Tension, t, de, dp * invXs, ddp * invXs + dp * dinv, invXs, dinv, true);
+                double dt = OmegaDerivative(state.Tension, t, de, dp * invXs, ddp * invXs + dp * dinv, invXs, dinv, true, dLogH[j]);
                 double dc = OmegaDerivative(state.Compression, c, dec, dp * alpha * betaOverXs,
                     (ddp * alpha + dp * da) * betaOverXs + dp * alpha * dbeta, invXs, dinv, false);
                 for (int i = 0; i < 6; i++)
