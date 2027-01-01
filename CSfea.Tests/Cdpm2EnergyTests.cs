@@ -7,9 +7,9 @@ public class Cdpm2EnergyTests(Xunit.Abstractions.ITestOutputHelper output)
     private static readonly Strain6 Tension = new(.0003, 0, 0);
     private static readonly Strain6 Compression = new(-.00332400035121988, .0021741002985368975, .0021741002985368975);
 
-    private sealed class Path(double nu = .2)
+    private sealed class Path(double nu = .2, double h = 100)
     {
-        public readonly Cdpm2Damage Material = new(new(30000, nu, 30, 3), .1, 100, .0001);
+        public readonly Cdpm2Damage Material = new(new(30000, nu, 30, 3), .1, h, .0001);
         public readonly IsotropicElasticity Elastic = new(30000, nu);
         public Strain6 Total;
         public Cdpm2DamageResult Point;
@@ -186,14 +186,17 @@ public class Cdpm2EnergyTests(Xunit.Abstractions.ITestOutputHelper output)
         else Assert.InRange(error, 0, 1e-9);
     }
 
-    [Fact]
-    public void CompressionBeyondPeak()
+    [Theory]
+    [InlineData(25, .2015988383)]
+    [InlineData(50, .3963257722)]
+    [InlineData(100, .7097415469)]
+    public void CompressionBeyondPeak(double h, double tension)
     {
         // Задаём Δκp и восстанавливаем полную деформацию по одноосному потоку.
         double previous = 0, change = 0;
         foreach (int n in new[] { 16, 64, 256 })
         {
-            var path = new Path();
+            var path = new Path(h: h);
             path.Go(Compression);
             double initial = path.Work;
             var plastic = path.Residual;
@@ -218,7 +221,7 @@ public class Cdpm2EnergyTests(Xunit.Abstractions.ITestOutputHelper output)
                 Assert.Equal(.044871211758, increment, 9);
                 Assert.Equal(-26.7929438844, path.Point.Nominal.Xx, 7);
                 Assert.Equal(.1157444263, path.State.Compression.Omega, 8);
-                Assert.Equal(.7097415469, path.State.Tension.Omega, 8);
+                Assert.Equal(tension, path.State.Tension.Omega, 8);
             }
             change = Math.Abs(increment - previous);
             previous = increment;
