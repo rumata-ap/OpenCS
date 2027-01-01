@@ -18,9 +18,12 @@ public readonly record struct Cdpm2State(Strain6 Plastic, double Kp);
 public readonly record struct Cdpm2Result(Status Status, Cdpm2State State,
     Stress6 Effective = default, Branch Branch = Branch.None);
 
+/// <summary>Столбец производной эффективного отклика и пробной истории.</summary>
+public readonly record struct Cdpm2Derivative(Stress6 Effective, Strain6 Plastic, double Kp);
+
 /// <summary>Grassl и др., arXiv:1307.6998v1, §2.2. МПа, растяжение положительно.
 /// На вершине по умолчанию используется закон OOFEM. Обратный Эйлер
-/// с возможностью дробления, без касательной и расчёта повреждений.</summary>
+/// с возможностью дробления, без расчёта повреждений.</summary>
 public sealed class Cdpm2Plasticity
 {
     private readonly IsotropicElasticity elastic;
@@ -69,6 +72,11 @@ public sealed class Cdpm2Plasticity
                      : (1, 1 - hp * u);
     }
 
+    private static Stress6 Square(Stress6 n) => new(n.Xx * n.Xx + n.Xy * n.Xy + n.Xz * n.Xz,
+            n.Yy * n.Yy + n.Xy * n.Xy + n.Yz * n.Yz, n.Zz * n.Zz + n.Yz * n.Yz + n.Xz * n.Xz,
+            n.Xy * (n.Xx + n.Yy) + n.Xz * n.Yz, n.Yz * (n.Yy + n.Zz) + n.Xy * n.Xz,
+            n.Xz * (n.Xx + n.Zz) + n.Xy * n.Yz);
+
     private static double CosTheta(Stress6 dev, double rho)
     {
         if (rho == 0) return 1;
@@ -81,7 +89,16 @@ public sealed class Cdpm2Plasticity
             - s.Xx * s.Yz * s.Yz - s.Yy * s.Xz * s.Xz - s.Zz * s.Xy * s.Xy;
         double triple = 3 * Root6 * j3;
         // На меридиане acos усиливает ошибку округления определителя.
-        if (triple <= -1 + 4e-15) return .5;
+        // У сжимающего меридиана 1+cos(3θ) = 3 ‖dev(n²)+n/√6‖².
+        // Суммируем квадраты малых компонент вместо вычитания близких чисел.
+        if (triple < -.99)
+        {
+            var a = Square(s).Deviator;
+            double Component(int i) => a[i] + s[i] / Root6;
+            Stress6 delta = new(Component(0), Component(1), Component(2), Component(3), Component(4), Component(5));
+            double half = Math.Sqrt(1.5 * delta.NormSquared);
+            return half < 1e-14 ? .5 : Math.Cos((Math.PI - 2 * Math.Asin(half)) / 3);
+        }
         if (triple >= 1 - 4e-15) return 1;
         return Math.Cos(Math.Acos(triple) / 3);
     }
@@ -326,18 +343,24 @@ public sealed class Cdpm2Plasticity
                     if (peak < pt && Residual(peak, 0, true).F >= 0) outside = peak;
                 }
             }
+            // После достижения допуска уточняем давление до машинной точности,
+            // сохраняя последний допустимый корень со стороны f ≤ 0 для OOFEM.
+            Cdpm2Result best = default;
             for (int i = 0; i < 80; i++)
             {
                 double mid = (outside + inside) / 2;
+                if (mid == inside || mid == outside) break;
                 var point = Residual(mid, 0, true);
                 if (Math.Abs(point.F) <= Tolerance && (!oofem || point.F <= 0))
                 {
-                    if (point.Forward) return Finish(mid, 0, point.Kp);
-                    break;
+                    if (!point.Forward) break;
+                    best = Finish(mid, 0, point.Kp);
+                    if (point.F == 0) break;
                 }
                 if (point.F > 0) outside = mid;
                 else inside = mid;
             }
+            if (best.Status != Status.Uninitialized) return best;
         }
         if (rt == 0) return new(Status.InvalidReturn, state);
         var first = Smooth(pt, rt);
@@ -351,11 +374,16 @@ public sealed class Cdpm2Plasticity
 
         Cdpm2Result Smooth(double p, double r)
         {
+            Cdpm2Result best = new(Status.InvalidReturn, state);
             for (int i = 0; i < 50 && r > 0; i++)
             {
                 var x = Residual(p, r);
                 double norm = Math.Max(Math.Abs(x.F), Math.Abs(x.Cross));
-                if (norm <= Tolerance && x.Forward) return Finish(p, r, x.Kp);
+                if (norm <= Tolerance && x.Forward)
+                {
+                    best = Finish(p, r, x.Kp);
+                    if (norm <= 1e-15) break;
+                }
 
                 // Численный якобиан локальной системы 2×2 с поиском длины шага.
                 const double step = 1e-8;
@@ -381,7 +409,113 @@ public sealed class Cdpm2Plasticity
                 }
                 if (!accepted) break;
             }
-            return new(Status.InvalidReturn, state);
+            return best;
         }
+    }
+
+    internal static double Dot(Stress6 a, Stress6 b) =>
+        a.Xx * b.Xx + a.Yy * b.Yy + a.Zz * b.Zz + 2 * (a.Xy * b.Xy + a.Yz * b.Yz + a.Xz * b.Xz);
+
+    // cos(3θ) = √6 tr(n³). На меридиане сжатия симметричный выбор dc=0.
+    private static double AngleDerivative(Stress6 n, Stress6 ds, double rho, double c)
+    {
+        if (c == .5 || c == 1) return 0;
+        var square = Square(n);
+        return Root6 * (Dot(square, ds) - Dot(square, n) * Dot(n, ds)) / (rho * (4 * c * c - 1));
+    }
+
+    private double RadiusSlope(double c)
+    {
+        double a = 1 - eccentricity * eccentricity, b = 2 * eccentricity - 1;
+        double z = Math.Sqrt(4 * a * c * c + eccentricity * (5 * eccentricity - 4));
+        return (8 * a * c - Radius(c) * (2 * a + b * 4 * a * c / z)) / (2 * a * c + b * z);
+    }
+
+    internal double HardeningSlope(double k) => k >= 1 ? hp : 0;
+
+    // Дифференциал положительного корня (37) через его квадратное уравнение.
+    internal double EquivalentDerivative(Stress6 s, Stress6 ds, double eq, double rho, double drho)
+    {
+        double c = CosTheta(s.Deviator, rho);
+        double dc = rho == 0 ? 0 : AngleDerivative(s.Deviator.ScaleAndShift(1 / rho, 0), ds.Deviator, rho, c);
+        double b = .5 * m0 * (s.P + rho * Radius(c) / Root6) / fc;
+        double db = .5 * m0 * (ds.P + (drho * Radius(c) + rho * RadiusSlope(c) * dc) / Root6) / fc;
+        double root = eq / PeakStrain - b;
+        return root == 0 ? 0 : (eq * db + PeakStrain * 1.5 * rho * drho / (fc * fc)) / root;
+    }
+
+    /// <summary>Один шаг и шесть столбцов по полной деформации xx, yy, zz, γxy, γyz, γxz.
+    /// На границе текучести выбирается упругая сторона, при cosθ=1/2 принято dcosθ=0.</summary>
+    public Cdpm2Result Evaluate(Strain6 strain, Cdpm2State state, Span<Cdpm2Derivative> columns)
+    {
+        if (columns.Length != 6) throw new ArgumentException(nameof(columns));
+        var x = Evaluate(strain, state);
+        if (x.Status != Status.Success) return x;
+        if (x.Branch == Branch.Elastic)
+        {
+            for (int j = 0; j < 6; j++) columns[j] = new(elastic.Stress(Strain6.Unit(j)), default, 0);
+            return x;
+        }
+
+        bool axis = x.Branch == Branch.Apex;
+        var trial = elastic.Stress(strain - state.Plastic);
+        double rho = Math.Sqrt(trial.Deviator.NormSquared);
+        var n = rho == 0 ? default : trial.Deviator.ScaleAndShift(1 / rho, 0);
+        double p = x.Effective.P / fc, r = axis ? 0 : Math.Sqrt(x.Effective.Deviator.NormSquared) / fc;
+        double v = (trial.P - p * fc) / elastic.K, d = (rho - r * fc) / (2 * elastic.G);
+        double c = CosTheta(trial.Deviator, rho), radius = Radius(c);
+        double k = x.State.Kp, u = 1 - k;
+        var (a, h) = Hardening(k);
+        var (gv, gd) = Flow(p, r, a, h);
+        double y = p + r / Root6, w = (1 - a) * y * y + 3 * r / Root6;
+        double ag = 3 * t * h + m0 / 2, z = 3 * h + m0 / 2;
+        double inv = 3 * Math.Log(ag * (df + 1) / ((2 * df - 1) * z)) / (h * (1 + t));
+        double xh = Ductility(p);
+        double slope = p <= -1.0 / 3 ? (xh - ah) / ch : -(xh - dh) * (ah - bh) / ((bh - dh) * ch);
+        double weight = axis && vertexLaw == Cdpm2VertexLaw.Oofem ? 1.0 / 9 : 1.0 / 3;
+
+        // Дифференцируем f и ненормированный остаток потока в найденном корне.
+        // На вершине второе уравнение заменено на r=0.
+        (double F, double G, double K) Linear(double dp, double dr, double dpt, double drt, double dc)
+        {
+            double dv = (dpt - dp) * fc / elastic.K, dd = (drt - dr) * fc / (2 * elastic.G);
+            double dk = (k - state.Kp) * ((weight * v * dv + d * dd) / (weight * v * v + d * d)
+                - slope * dp / xh + (axis ? 0 : 2 * dc / c));
+            double da = k >= 1 ? 0 : (3 * (1 - q0) * u * u - hp * (3 * u * u - 1)) * dk;
+            double dh2 = HardeningSlope(k) * dk;
+            double dy = dp + dr / Root6, dw = 2 * (1 - a) * y * dy - da * y * y + 3 * dr / Root6;
+            double f = 2 * w * dw + (2 * a * h * da + a * a * dh2) * (m0 * (p + radius * r / Root6) - h)
+                + a * a * h * (m0 * (dp + (radius * dr + r * RadiusSlope(c) * dc) / Root6) - dh2);
+            if (axis) return (f, dr, dk);
+            double dinv = (9 * (t / ag - 1 / z) / (1 + t) - inv) * dh2 / h;
+            double part = 4 * ((dw * y + w * dy) * (1 - a) - w * y * da);
+            double dgv = part + (gv - 4 * w * (1 - a) * y) * (2 * da / a + 3 * t * dh2 / ag
+                + (dp - t * dh2 / 3) * inv + (p - t * h / 3) * dinv);
+            double dgd = (part + 6 * dw + 2 * a * da * m0) / Root6;
+            return (f, dv * gd + v * dgd - dd * gv - d * dgv, dk);
+        }
+
+        var l = Linear(1, 0, 0, 0, 0);
+        var b = Linear(0, 1, 0, 0, 0);
+        double det = l.F * b.G - b.F * l.G;
+        if (det == 0 || !double.IsFinite(det)) return new(Status.NoTangent, state);
+        Span<Cdpm2Derivative> result = stackalloc Cdpm2Derivative[6];
+        for (int j = 0; j < 6; j++)
+        {
+            var e = Strain6.Unit(j);
+            var dt = elastic.Stress(e);
+            double drho = Dot(n, dt.Deviator);
+            var rhs = Linear(0, 0, dt.P / fc, drho / fc, axis ? 0 : AngleDerivative(n, dt.Deviator, rho, c));
+            double dp = (b.F * rhs.G - b.G * rhs.F) / det, dr = (l.G * rhs.F - l.F * rhs.G) / det;
+            double dk = rhs.K + l.K * dp + b.K * dr;
+            double scale = axis ? 0 : r * fc / rho;
+            double Component(int i) => scale * dt.Deviator[i] + n[i] * (fc * dr - scale * drho) + (i < 3 ? fc * dp : 0);
+            Stress6 ds = new(Component(0), Component(1), Component(2), Component(3), Component(4), Component(5));
+            var plastic = e - elastic.Strain(ds);
+            if (!ds.IsFinite || !plastic.IsFinite || !double.IsFinite(dk)) return new(Status.NoTangent, state);
+            result[j] = new(ds, plastic, dk);
+        }
+        result.CopyTo(columns);
+        return x;
     }
 }

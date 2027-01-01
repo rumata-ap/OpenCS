@@ -24,7 +24,7 @@ public readonly record struct Cdpm2DamageState(Cdpm2State Plasticity, double Equ
 public readonly record struct Cdpm2DamageResult(Status Status, Cdpm2DamageState State,
     Stress6 Effective = default, Stress6 Nominal = default);
 
-/// <summary>CDPM2, Grassl и др. (2013), §2.3. Один шаг без скоростных эффектов и касательной.
+/// <summary>CDPM2, Grassl и др. (2013), §2.3. Один шаг без скоростных эффектов.
 /// При смене знака нагружения задавать отдельную точку разгрузки до нуля.</summary>
 public sealed class Cdpm2Damage
 {
@@ -54,9 +54,14 @@ public sealed class Cdpm2Damage
     /// <summary>Положительная часть (1) и доля сжатия (46). Вращения Якоби
     /// не требуют деления на разность кратных главных напряжений.</summary>
     public static (Stress6 Positive, double Alpha) Split(Stress6 s)
+        => Split(s, stackalloc double[9], stackalloc double[9]);
+
+    private static (Stress6 Positive, double Alpha) Split(Stress6 s, Span<double> a, Span<double> v)
     {
-        Span<double> a = stackalloc double[] { s.Xx, s.Xy, s.Xz, s.Xy, s.Yy, s.Yz, s.Xz, s.Yz, s.Zz };
-        Span<double> v = stackalloc double[] { 1, 0, 0, 0, 1, 0, 0, 0, 1 };
+        ReadOnlySpan<double> initial = [s.Xx, s.Xy, s.Xz, s.Xy, s.Yy, s.Yz, s.Xz, s.Yz, s.Zz];
+        initial.CopyTo(a);
+        v.Clear();
+        v[0] = v[4] = v[8] = 1;
         double norm = Math.Sqrt(s.NormSquared);
         if (norm == 0) return default;
         for (int sweep = 0; sweep < 12; sweep++)
@@ -126,17 +131,68 @@ public sealed class Cdpm2Damage
         return new(eq, k1, k2, Math.Max(old.Omega, hi));
     }
 
-    /// <summary>Проба по полной деформации. Обе истории обновляются после пластического возврата.</summary>
-    public Cdpm2DamageResult Evaluate(Strain6 strain, Cdpm2DamageState state)
+
+    // Разделённые разности функции max(λ,0) в главных осях.
+    // При совпадающих знаках разность собственных значений не нужна.
+    private static Stress6 PositiveDerivative(Stress6 ds, ReadOnlySpan<double> a, ReadOnlySpan<double> v)
     {
+        if (a[0] > 0 && a[4] > 0 && a[8] > 0) return ds;
+        if (a[0] <= 0 && a[4] <= 0 && a[8] <= 0) return default;
+        Span<double> m = stackalloc double[9];
+        m.Clear();
+        for (int i = 0; i < 3; i++)
+        {
+            double x = v[i], y = v[i + 3], z = v[i + 6], l = a[4 * i];
+            double u = ds.Xx * x + ds.Xy * y + ds.Xz * z, w = ds.Xy * x + ds.Yy * y + ds.Yz * z, t = ds.Xz * x + ds.Yz * y + ds.Zz * z;
+            for (int j = 0; j < 3; j++)
+            {
+                double r = a[4 * j];
+                if (l <= 0 && r <= 0) continue;
+                double b = u * v[j] + w * v[j + 3] + t * v[j + 6];
+                if (l < 0 || r < 0) b *= (Math.Max(l, 0) - Math.Max(r, 0)) / (l - r);
+                for (int k = 0; k < 9; k += 3)
+                {
+                    m[k] += v[k + i] * b * v[j];
+                    m[k + 1] += v[k + i] * b * v[j + 3];
+                    m[k + 2] += v[k + i] * b * v[j + 6];
+                }
+            }
+        }
+        return new(m[0], m[4], m[8], m[1], m[5], m[2]);
+    }
+
+    // Неявная производная (1−ω)κ = ε₀ S(κ₁+ωκ₂) на активном участке.
+    private double OmegaDerivative(Cdpm2Softening old, Cdpm2Softening next, double de,
+        double increment, double derivative, double invXs, double dinv, bool tension)
+    {
+        double omega = next.Omega;
+        if (omega <= old.Omega || omega == 1) return 0;
+        double delta = next.K - old.K, cut = Math.Max(0, model.PeakStrain - old.K);
+        double dk1 = derivative * (1 - cut / delta) + increment * cut * de / (delta * delta);
+        double dk2 = de * invXs + delta * dinv;
+        double opening = next.K1 + omega * next.K2;
+        double slope = model.PeakStrain * (!tension ? -Math.Exp(-opening / efc) / efc
+            : opening <= .15 * ef ? -.7 / (.15 * ef) : -.3 / (.85 * ef));
+        return ((1 - omega) * de - slope * (dk1 + omega * dk2)) / (next.K + slope * next.K2);
+    }
+
+    /// <summary>Проба по полной деформации. Касательная номинального напряжения в МПа,
+    /// 36 значений по строкам xx, yy, zz, xy, yz, xz, сдвиги деформаций инженерные.
+    /// На нуле выбрана сторона сжатия, при равенстве максимуму — разгрузка.
+    /// При отказе история и буфер сохраняются.</summary>
+    public Cdpm2DamageResult Evaluate(Strain6 strain, Cdpm2DamageState state, Span<double> tangent = default)
+    {
+        if (!tangent.IsEmpty && tangent.Length != 36) throw new ArgumentException(nameof(tangent));
         if (!state.Tension.Valid || !state.Compression.Valid || !(state.Alpha is >= 0 and <= 1) ||
             !(state.Equivalent >= 0 && state.Equivalent <= state.Tension.K &&
               double.IsFinite(state.EquivalentC) && state.EquivalentC <= state.Compression.K))
             return new(Status.InvalidInput, state);
-        var x = model.Evaluate(strain, state.Plasticity);
+        Span<Cdpm2Derivative> columns = stackalloc Cdpm2Derivative[tangent.IsEmpty ? 0 : 6];
+        var x = tangent.IsEmpty ? model.Evaluate(strain, state.Plasticity) : model.Evaluate(strain, state.Plasticity, columns);
         if (x.Status != Status.Success) return new(x.Status, state);
         var s = x.Effective;
-        var (p, alpha) = Split(s);
+        Span<double> a = stackalloc double[9], v = stackalloc double[9];
+        var (p, alpha) = Split(s, a, v);
         // При пропорциональной разгрузке до нуля (46) имеет предел со стороны
         // предыдущего шага. Иначе повторное сжатие удвоило бы историю (47).
         if (s == default) alpha = state.Alpha;
@@ -158,6 +214,38 @@ public sealed class Cdpm2Damage
         Stress6 nominal = new(Component(0), Component(1), Component(2), Component(3), Component(4), Component(5));
         if (!nominal.IsFinite || !t.Valid || !c.Valid || !double.IsFinite(eq + eqC))
             return new(Status.Overflow, state);
+        if (!tangent.IsEmpty)
+        {
+            Span<double> matrix = stackalloc double[36];
+            double h = model.Hardening(x.State.Kp).Qh2;
+            for (int j = 0; j < 6; j++)
+            {
+                var ds = columns[j].Effective;
+                var positive = PositiveDerivative(ds, a, v);
+                double da = alpha == 0 || alpha == 1 ? 0 :
+                    2 * ((1 - alpha) * Cdpm2Plasticity.Dot(s, ds) - Cdpm2Plasticity.Dot(p, ds)) / s.NormSquared;
+                double drho = rho == 0 ? 0 : Cdpm2Plasticity.Dot(s.Deviator, ds.Deviator) / rho;
+                double de = model.EquivalentDerivative(s, ds, eq, rho, drho);
+                double dec = alpha * de + da * (eq - state.Equivalent);
+                var dd = columns[j].Plastic;
+                double ddp = dp == 0 ? 0 : (d.Xx * dd.Xx + d.Yy * dd.Yy + d.Zz * dd.Zz
+                    + shearWeight * (d.Xy * dd.Xy + d.Yz * dd.Yz + d.Xz * dd.Xz)) / dp;
+                double dden = drho - (s.P < 0 ? Math.Sqrt(6) * (ductility - 1) * ds.P : 0);
+                double dinv = den == 0 ? 0 : (drho - invXs * dden) / den;
+                double dbeta = den == 0 ? 0 : betaOverXs * (model.HardeningSlope(x.State.Kp) * columns[j].Kp / h - dden / den);
+                double dt = OmegaDerivative(state.Tension, t, de, dp * invXs, ddp * invXs + dp * dinv, invXs, dinv, true);
+                double dc = OmegaDerivative(state.Compression, c, dec, dp * alpha * betaOverXs,
+                    (ddp * alpha + dp * da) * betaOverXs + dp * alpha * dbeta, invXs, dinv, false);
+                for (int i = 0; i < 6; i++)
+                {
+                    double value = (1 - t.Omega) * positive[i] + (1 - c.Omega) * (ds[i] - positive[i])
+                        - dt * p[i] - dc * (s[i] - p[i]);
+                    if (!double.IsFinite(value)) return new(Status.NoTangent, state);
+                    matrix[6 * i + j] = value;
+                }
+            }
+            matrix.CopyTo(tangent);
+        }
         return new(Status.Success, new(x.State, eq, eqC, t, c, alpha), s, nominal);
     }
 }
