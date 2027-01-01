@@ -732,6 +732,44 @@ public class Cdpm2BandTests(ITestOutputHelper output)
         return (mesh, bc, left, right, path, secant, modes);
     }
 
+    private readonly record struct Candidate(PathStep Step, Point[] States, double[] U);
+
+    private static (Dictionary<string, Candidate> Hits, string Pick) Alternatives(
+        PlaneStrainMesh<Point> mesh, EquilibriumPath path, double[] secant,
+        Dictionary<string, double[]?> modes, double radius)
+    {
+        var states = mesh.States.ToArray();
+        var u = mesh.Displacements.ToArray();
+        var chord = path.BoundaryChord();
+        var hits = new Dictionary<string, Candidate>();
+        foreach (var (name, shift) in modes)
+        {
+            var step = path.ProbeBoundary(radius, secant, shift: shift);
+            Assert.True(mesh.States.SequenceEqual(states));
+            Assert.True(mesh.Displacements.SequenceEqual(u));
+            Assert.Equal(chord, path.BoundaryChord());
+            if (step.Status != NewtonStatus.Converged) continue;
+            CheckProbe(step);
+            hits.Add(name, new(step, mesh.TrialStates.ToArray(), mesh.TrialDisplacements.ToArray()));
+        }
+
+        // Сравниваем с несмещённой секущей. При точном равенстве приоритет у первого старта.
+        Assert.NotEmpty(hits);
+        string pick = hits.Keys.MaxBy(key => hits[key].Step.DirectionCosine)!;
+        return (hits, pick);
+    }
+
+    private static double[] Accept(PlaneStrainMesh<Point> mesh, EquilibriumPath path,
+        double[] secant, double radius, double[]? shift, Candidate best)
+    {
+        // Последняя проба могла дать другое решение. Повторяем только выбранный старт.
+        var accepted = path.AdvanceBoundary(radius, secant, shift: shift);
+        Assert.Equal(best.Step, accepted);
+        Assert.True(mesh.States.SequenceEqual(best.States));
+        Assert.True(mesh.Displacements.SequenceEqual(best.U));
+        return path.BoundaryChord();
+    }
+
     [Theory]
     [InlineData(false, 0, 1, 8, 43.36399)]
     [InlineData(true, 0, 1, 8, 43.33233)]
@@ -743,24 +781,7 @@ public class Cdpm2BandTests(ITestOutputHelper output)
         double radius = .000125 / divisor;
         for (int h = 1; h <= count; h++)
         {
-            var states = mesh.States.ToArray();
-            var u = mesh.Displacements.ToArray();
-            var chord = path.BoundaryChord();
-            var hits = new Dictionary<string, (PathStep Step, Point[] States, double[] U)>();
-            foreach (var (name, shift) in modes)
-            {
-                var step = path.ProbeBoundary(radius, secant, shift: shift);
-                Assert.True(mesh.States.SequenceEqual(states));
-                Assert.True(mesh.Displacements.SequenceEqual(u));
-                Assert.Equal(chord, path.BoundaryChord());
-                if (step.Status != NewtonStatus.Converged) continue;
-                CheckProbe(step);
-                hits.Add(name, (step, mesh.TrialStates.ToArray(), mesh.TrialDisplacements.ToArray()));
-            }
-
-            // Сравниваем с несмещённой секущей. При точном равенстве приоритет у первого старта.
-            Assert.NotEmpty(hits);
-            string pick = hits.Keys.MaxBy(key => hits[key].Step.DirectionCosine)!;
+            var (hits, pick) = Alternatives(mesh, path, secant, modes, radius);
             var best = hits[pick];
             double Gap(string a, string b) => hits[a].States.Zip(hits[b].States,
                 (x, y) => Math.Abs(x.History.Tension.Omega - y.History.Tension.Omega)).Max();
@@ -778,14 +799,50 @@ public class Cdpm2BandTests(ITestOutputHelper output)
                 Assert.True(best.Step.DirectionCosine > hits["0"].Step.DirectionCosine + 1e-7);
             }
 
-            // Последняя проба могла дать другое решение. Повторяем только выбранный старт.
-            var accepted = path.AdvanceBoundary(radius, secant, shift: modes[pick]);
-            Assert.Equal(best.Step, accepted);
-            Assert.True(mesh.States.SequenceEqual(best.States));
-            Assert.True(mesh.Displacements.SequenceEqual(best.U));
-            secant = path.BoundaryChord();
+            secant = Accept(mesh, path, secant, radius, modes[pick], best);
         }
         double force = bc.Where(z => z.Value == 1).Sum(z => mesh.InternalForces[z.Key]);
         Assert.InRange(Math.Abs(force - expectedForce), 0, 1e-5);
+    }
+
+    [Theory]
+    [InlineData(8, 13, false)]
+    [InlineData(16, 26, true)]
+    [InlineData(8, 20, true)]
+    public void FullStepAgainstTwoHalves(int divisor, int count, bool cosineMatches)
+    {
+        var (mesh, _, _, _, path, secant, modes) = CycleBase(false, 46);
+        double radius = .000125 / divisor;
+        void AdvanceBest(double r)
+        {
+            var (hits, pick) = Alternatives(mesh, path, secant, modes, r);
+            secant = Accept(mesh, path, secant, r, modes[pick], hits[pick]);
+        }
+
+        for (int i = 1; i < count; i++) AdvanceBest(radius);
+        // Полную пробу не фиксируем. Две половины начинаются с той же принятой истории.
+        var (full, smooth) = Alternatives(mesh, path, secant, modes, radius);
+        AdvanceBest(radius / 2);
+        AdvanceBest(radius / 2);
+        var reference = mesh.States.ToArray();
+        double Gap(string key, Func<Cdpm2DamageState, double> field) =>
+            full[key].States.Zip(reference, (a, b) => Math.Abs(field(a.History) - field(b.History))).Max();
+        double Damage(string key) => Gap(key, a => a.Tension.Omega);
+
+        string nearest = full.Keys.MinBy(Damage)!;
+        Assert.InRange(Damage(nearest), 2e-7, 1.3e-6);
+        Assert.Equal(cosineMatches, Damage(smooth) < 1.3e-6);
+        Assert.True(Gap(nearest, a => a.Plasticity.Kp) < 3e-4);
+        Assert.True(Gap(nearest, a => a.Tension.K) < 3e-10);
+        Assert.True(Gap(nearest, a => a.Plasticity.Plastic.Xx) < 6e-10);
+        Assert.All(full.Keys, key => Assert.Equal(0d, Gap(key, a => a.Compression.Omega)));
+
+        // Наиболее заметное расхождение альтернативы локализовано в верхнем ряду Q4.
+        string far = full.Keys.MaxBy(Damage)!;
+        Assert.InRange(Damage(far), 8e-5, .002);
+        Assert.True(Gap(far, a => a.Plasticity.Kp) > .008);
+        int point = Enumerable.Range(0, reference.Length).MaxBy(i =>
+            Math.Abs(full[far].States[i].History.Tension.Omega - reference[i].History.Tension.Omega));
+        Assert.Equal(138, point / 4);
     }
 }
