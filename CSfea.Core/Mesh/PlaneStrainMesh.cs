@@ -62,6 +62,19 @@ public sealed class PlaneStrainMesh<T> where T : unmanaged
     public ReadOnlySpan<double> InternalForces => forces;
     /// <summary>Временное представление принятых состояний точек интегрирования с индексом <c>e · числоТочекЭлемента + q</c>.</summary>
     public ReadOnlySpan<T> States => states;
+
+    // Только для диагностики последней пробы без Commit.
+    internal ReadOnlySpan<T> TrialStates => trial;
+    internal ReadOnlySpan<double> TrialForces => trialForces;
+    internal ReadOnlySpan<double> TrialDisplacements => candidate;
+
+    /// <summary>Физическая хорда последнего принятого подшага Advance с retryChord.
+    /// Последняя компонента — приращение опоры, в том числе при управлении раскрытием.</summary>
+    internal double[] BoundarySecant()
+    {
+        if (previous == null || moving.Length == 0 || pathOwned) throw new InvalidOperationException();
+        return free.Append(moving[0]).Select(d => u[d] - previous[d]).ToArray();
+    }
     /// <summary>Временное представление принятых напряжений точек интегрирования (МПа, индекс <c>e · числоТочекЭлемента + q</c>).</summary>
     public ReadOnlySpan<Stress6> Stresses => stresses;
     /// <summary>Журнал попыток методов <see cref="Advance"/> (включая отброшенные пробы при делении шага).</summary>

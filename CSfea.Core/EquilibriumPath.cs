@@ -343,8 +343,26 @@ public sealed class EquilibriumPath
         return Step(radius, radius, 0, maxIterations, tolerance, true, shift: shift);
     }
 
+    private sealed record BoundaryStart(double[]? Secant, Func<byte[]>? Activity, double Epsilon);
+
+    /// <summary>Диагностика старта дуги без фиксации результата. Секущая задаётся в физических
+    /// координатах вместе с опорой. При заданной маске согласуем стороны по пробам на расстоянии
+    /// epsilon в метрике дуги. Каждая маска должна быть отдельным снимком истории.</summary>
+    internal PathStep ProbeBoundary(double radius, double[]? secant = null,
+        Func<byte[]>? activity = null, double epsilon = 1e-9, double[]? shift = null)
+    {
+        if (!arc || boundary == null) throw new InvalidOperationException();
+        if (secant != null && secant.Length != n + 1) throw new ArgumentException(nameof(secant));
+        if (shift != null && (shift.Length != n || !shift.All(double.IsFinite)))
+            throw new ArgumentException(nameof(shift));
+        if (!(epsilon > 0 && double.IsFinite(epsilon))) throw new ArgumentOutOfRangeException(nameof(epsilon));
+        return Step(radius, radius, 0, 30, 1e-9, false, shift: shift,
+            start: new(secant, activity, epsilon));
+    }
+
     private PathStep Step(double requested, double maximum, int maxCuts,
-        int maxIterations, double tolerance, bool commit, IYieldPathModel? events = null, double[]? shift = null)
+        int maxIterations, double tolerance, bool commit, IYieldPathModel? events = null, double[]? shift = null,
+        BoundaryStart? start = null)
     {
         if (!(requested > 0 && requested <= maximum && double.IsFinite(maximum)) ||
             maxCuts < 0 || maxIterations < 1 || !(tolerance > 0 && tolerance < 1))
@@ -360,21 +378,56 @@ public sealed class EquilibriumPath
         size = requested;
         if (arc) Array.Clear(increment);
         x.CopyTo(trial, 0);
-        if (!double.IsFinite(Evaluate(true)) || forceError >= (commit ? tolerance : 1e-10))
+        if (!double.IsFinite(Evaluate(true)) || forceError >= (commit || start != null ? tolerance : 1e-10))
             return Result(NewtonStatus.InvalidResidual, 0, double.NaN);
 
         // [K −P ; cᵀ] t = [0 ; 1]. Даже в простой складке K может быть вырождена.
         Array.Clear(rhs);
         rhs[n] = 1;
         double length;
+        var secant = start?.Secant;
+        List<byte[]>? masks = start?.Activity == null ? null : new();
         for (int pass = 0; ; pass++)
         {
-            try { Solve(SystemKind.Predictor); }
-            catch (InvalidOperationException) { return Result(NewtonStatus.LinearFailure, 0, double.NaN); }
+            if (pass == 0 && secant != null)
+            {
+                for (int j = 0; j <= n; j++) solution[j] = secant[j] / units[j];
+                if (!(Dense.Dot(solution, chord) > 0)) throw new ArgumentException(nameof(secant));
+            }
+            else
+            {
+                try { Solve(SystemKind.Predictor); }
+                catch (InvalidOperationException) { return Result(NewtonStatus.LinearFailure, 0, double.NaN); }
+            }
             length = Norm(solution);
             if (!(length > 0 && double.IsFinite(length)))
                 return Result(NewtonStatus.LinearFailure, 0, double.NaN);
             for (int i = 0; i <= n; i++) predictor[i] = arc ? solution[i] / length : solution[i];
+            if (masks != null)
+            {
+                double epsilon = start!.Epsilon;
+                // Не меняем правую часть и строку ориентации при пересборке K и каймы.
+                for (int j = 0; j < n; j++) trialU[j] = (x[j] + epsilon * predictor[j]) * units[j];
+                boundary!.SetBoundary((x[n] + epsilon * predictor[n]) * units[n]);
+                Assemblies++;
+                if (!model.Trial(trialU, forces, true) || !CopyTangent())
+                    return Result(NewtonStatus.InvalidResidual, 0, double.NaN);
+                var mask = start.Activity!();
+                int prior = masks.FindLastIndex(m => m.AsSpan().SequenceEqual(mask));
+                directionError = DirectionResidual(length);
+                if (prior >= 0 && prior == pass - 1) break;
+                redirects++;
+                // При конечном epsilon повтор маски не означает точного повтора матрицы.
+                if (prior >= 0 || redirects >= MaxRedirects)
+                {
+                    if (prior >= 0) redirectPeriod = pass - prior;
+                    redirectChanged = masks[^1].Zip(mask).Count(pair => pair.First != pair.Second);
+                    return Result(NewtonStatus.SearchFailed, 0, double.NaN);
+                }
+                masks.Add(mask);
+                continue;
+            }
+            if (secant != null) break;
             for (int i = 0; i < n; i++) trialU[i] = predictor[i] * units[i];
             bool redirected;
             try

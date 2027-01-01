@@ -533,6 +533,7 @@ public class Cdpm2BandTests(ITestOutputHelper output)
         Assert.Equal(cmod ? .01458447265625 : .014203125, mesh.Factor, 13);
         var states = mesh.States.ToArray();
         var u = mesh.Displacements.ToArray();
+        var secant = mesh.BoundarySecant();
         var path = mesh.CreateBoundaryArc(1, 1, 60, areaWeighted: true);
         var failed = path.Advance(delta, delta, 8, 30, 1e-9);
         Assert.Equal(NewtonStatus.SearchFailed, failed.Status);
@@ -543,6 +544,26 @@ public class Cdpm2BandTests(ITestOutputHelper output)
         var symmetric = new double[path.U.Length];
         for (int d = 0; d < shift.Length; d += 2)
             if (!bc.ContainsKey(d)) symmetric[mesh.PathCoordinate(d)] = -.1 * Math.Sign(xs[d/2] - 30);
+        foreach (double radius in new[] { delta, delta / 2, delta / 4 })
+        {
+            foreach (var seed in new double[]?[] { null, secant })
+            {
+                var cycle = path.ProbeBoundary(radius, seed, () => Activity(mesh));
+                Assert.Equal(NewtonStatus.SearchFailed, cycle.Status);
+                Assert.Equal(5, cycle.RedirectPeriod);
+                Assert.Equal(6, cycle.Redirects);
+                Assert.Equal(0, cycle.Probes);
+                Assert.True(cycle.DirectionError > 1);
+            }
+            Assert.NotEqual(NewtonStatus.Converged, path.ProbeBoundary(radius, secant).Status);
+            var probe = path.ProbeBoundary(radius, secant, shift: symmetric);
+            CheckProbe(probe);
+            Assert.True(probe.DirectionCosine > .999);
+            Assert.True(mesh.TrialDisplacements[right] - mesh.TrialDisplacements[left] > u[right] - u[left]);
+            Assert.True(mesh.Displacements.SequenceEqual(u));
+            Assert.True(mesh.States.SequenceEqual(states));
+        }
+
         var step = cmod ? path.AdvanceShifted(delta, symmetric, 60, 1e-9)
                         : path.Advance(4 * delta, 4 * delta, 0, 60, 1e-9);
         output.WriteLine($"{step}");
@@ -551,5 +572,83 @@ public class Cdpm2BandTests(ITestOutputHelper output)
         Assert.InRange(force, 45, 45.2);
         Assert.True(mesh.BoundaryFactor > u[bc.First(z => z.Value == 1).Key]);
         Assert.True(mesh.Displacements[right] - mesh.Displacements[left] > u[right] - u[left]);
+    }
+    private static byte[] Activity(PlaneStrainMesh<Point> mesh)
+    {
+        var mask = new byte[mesh.States.Length];
+        for (int i = 0; i < mask.Length; i++)
+        {
+            var a = mesh.States[i].History;
+            var b = mesh.TrialStates[i].History;
+            mask[i] = (byte)((b.Plasticity.Kp > a.Plasticity.Kp ? 1 : 0) |
+                (b.Tension.K > a.Tension.K ? 2 : 0) | (b.Compression.K > a.Compression.K ? 4 : 0) |
+                (b.Tension.Omega > a.Tension.Omega ? 8 : 0) | (b.Compression.Omega > a.Compression.Omega ? 16 : 0));
+        }
+        return mask;
+    }
+
+    private static void CheckProbe(PathStep step)
+    {
+        Assert.Equal(NewtonStatus.Converged, step.Status);
+        Assert.True(step.ForceError < 1e-9 && step.ConstraintError < 1e-9 && step.ChordError < 1e-9);
+        Assert.True(step.DirectionCosine >= .8);
+    }
+
+    [Theory]
+    [InlineData(10, false, 51)]
+    [InlineData(10, true, 45)]
+    [InlineData(10, true, 46)]
+    [InlineData(2.5, false, 43)]
+    [InlineData(2.5, true, 48)]
+    public void OneSidedBoundaryPredictor(double dx, bool cmod, int index)
+    {
+        const double delta = .000125;
+        var xs = new List<double>();
+        var (mesh, bc, _, _) = Panel(dx, 5, new Band(dx, 5, dx == 2.5), cmod, xs);
+        var shift = new double[mesh.Displacements.Length];
+        for (int d = 0; d < shift.Length; d += 2) if (!bc.ContainsKey(d)) shift[d] = .1;
+        for (int i = 1; i <= index; i++)
+            Assert.True(mesh.Advance(i * delta, retrySecant: true, retryChord: true,
+                chordPerturbation: shift, maxCuts: 8, forceScale: 60));
+        var states = mesh.States.ToArray();
+        var u = mesh.Displacements.ToArray();
+        var secant = mesh.BoundarySecant();
+        var path = mesh.CreateBoundaryArc(1, 1, 60, areaWeighted: true);
+        double previousError = double.PositiveInfinity;
+        foreach (double radius in new[] { delta, delta / 2, delta / 4 })
+        {
+            var standard = path.ProbeBoundary(radius);
+            var chord = path.ProbeBoundary(radius, secant);
+            var side = path.ProbeBoundary(radius, activity: () => Activity(mesh));
+            CheckProbe(standard);
+            CheckProbe(chord);
+            CheckProbe(side);
+            Assert.Equal(index == 48 ? 2 : 1, side.Redirects);
+            Assert.True(side.DirectionError < 5e-5);
+            Assert.True(side.PredictorForceError < Math.Min(standard.PredictorForceError, chord.PredictorForceError));
+            Assert.True(side.PredictorForceError < .4 * previousError);
+            previousError = side.PredictorForceError;
+        }
+        CheckProbe(path.ProbeBoundary(delta / 256, activity: () => Activity(mesh)));
+        if (index == 48)
+        {
+            // Даже после согласования стороны два старта на одной сфере дают разные поля.
+            var plus = Branch(.5);
+            var minus = Branch(-.5);
+            Assert.True(Math.Abs(plus.F - minus.F) > .001);
+            Assert.True(plus.W.Zip(minus.W, (a, b) => Math.Abs(a - b)).Max() > .01);
+        }
+        Assert.True(mesh.States.SequenceEqual(states));
+        Assert.True(mesh.Displacements.SequenceEqual(u));
+
+        (double F, double[] W) Branch(double sign)
+        {
+            var symmetric = new double[path.U.Length];
+            for (int d = 0; d < shift.Length; d += 2)
+                if (shift[d] != 0) symmetric[mesh.PathCoordinate(d)] = sign * Math.Sign(xs[d/2] - 30);
+            CheckProbe(path.ProbeBoundary(delta, activity: () => Activity(mesh), shift: symmetric));
+            return (bc.Where(z => z.Value == 1).Sum(z => mesh.TrialForces[z.Key]),
+                mesh.TrialStates.ToArray().Select(p => p.History.Tension.Omega).ToArray());
+        }
     }
 }
