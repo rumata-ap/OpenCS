@@ -663,21 +663,9 @@ public class Cdpm2BandTests(ITestOutputHelper output)
     {
         const double delta = .000125;
         bool quarterFailure = index == 0;
-        double dx = quarterFailure ? 10 : 2.5;
         double radius = delta / divisor;
-        var xs = new List<double>();
-        var (mesh, bc, left, right) = Panel(dx, 5, new Band(dx, 5, !quarterFailure), cmod, xs);
-        var shift = new double[mesh.Displacements.Length];
-        for (int d = 0; d < shift.Length; d += 2) if (!bc.ContainsKey(d)) shift[d] = .1;
-        for (int i = 1; i <= (quarterFailure ? 480 : index); i++)
-            if (!mesh.Advance(i * (quarterFailure ? delta / 4 : delta), retrySecant: true,
-                retryChord: true, chordPerturbation: shift, maxCuts: 8, forceScale: 60)) break;
-        Assert.Equal(quarterFailure ? (cmod ? .01458447265625 : .014203125) : index * delta, mesh.Factor, 13);
-        var secant = mesh.BoundarySecant();
-        var path = mesh.CreateBoundaryArc(1, 1, 60, areaWeighted: true);
-        var mode = new double[path.U.Length];
-        for (int d = 0; d < shift.Length; d += 2)
-            if (shift[d] != 0) mode[mesh.PathCoordinate(d)] = .1 * Math.Sign(xs[d/2] - 30);
+        var (mesh, bc, left, right, path, secant, modes) = CycleBase(cmod, index);
+        var mode = modes["S+"]!;
 
         var states = mesh.States.ToArray();
         var u = mesh.Displacements.ToArray();
@@ -706,6 +694,95 @@ public class Cdpm2BandTests(ITestOutputHelper output)
             int expected = h == 1 ? (quarterFailure && divisor > 1 ? 3 : 2)
                 : h == 2 && index == 50 && divisor == 2 ? 2 : 1;
             Assert.Equal(expected, attempt);
+            secant = path.BoundaryChord();
+        }
+        double force = bc.Where(z => z.Value == 1).Sum(z => mesh.InternalForces[z.Key]);
+        Assert.InRange(Math.Abs(force - expectedForce), 0, 1e-5);
+    }
+
+    private static (PlaneStrainMesh<Point>, Dictionary<int, double>, int, int,
+        EquilibriumPath, double[], Dictionary<string, double[]?>) CycleBase(bool cmod, int index)
+    {
+        const double delta = .000125;
+        bool quarterFailure = index == 0;
+        double dx = quarterFailure ? 10 : 2.5;
+        var xs = new List<double>();
+        var (mesh, bc, left, right) = Panel(dx, 5, new Band(dx, 5, !quarterFailure), cmod, xs);
+        var shift = new double[mesh.Displacements.Length];
+        for (int d = 0; d < shift.Length; d += 2) if (!bc.ContainsKey(d)) shift[d] = .1;
+        for (int i = 1; i <= (quarterFailure ? 480 : index); i++)
+            if (!mesh.Advance(i * (quarterFailure ? delta / 4 : delta), retrySecant: true,
+                retryChord: true, chordPerturbation: shift, maxCuts: 8, forceScale: 60)) break;
+        Assert.Equal(quarterFailure ? (cmod ? .01458447265625 : .014203125) : index * delta, mesh.Factor, 13);
+        var secant = mesh.BoundarySecant();
+        var path = mesh.CreateBoundaryArc(1, 1, 60, areaWeighted: true);
+        var modes = new Dictionary<string, double[]?> { ["0"] = null };
+        foreach (string name in new[] { "S+", "S-", "L+", "L-", "T+", "T-" })
+        {
+            var mode = new double[path.U.Length];
+            for (int d = 0; d < shift.Length; d += 2)
+            {
+                if (shift[d] == 0) continue;
+                double x = xs[d / 2] - 30;
+                double shape = name[0] switch { 'S' => Math.Sign(x), 'L' => x / 30, _ => 1 };
+                mode[mesh.PathCoordinate(d)] = (name[1] == '+' ? .1 : -.1) * shape;
+            }
+            modes.Add(name, mode);
+        }
+        return (mesh, bc, left, right, path, secant, modes);
+    }
+
+    [Theory]
+    [InlineData(false, 0, 1, 8, 43.36399)]
+    [InlineData(true, 0, 1, 8, 43.33233)]
+    [InlineData(false, 46, 8, 13, 57.158706)]
+    [InlineData(true, 50, 1, 8, 57.28467)]
+    public void CompareBeforeCommit(bool cmod, int index, int divisor, int count, double expectedForce)
+    {
+        var (mesh, bc, _, _, path, secant, modes) = CycleBase(cmod, index);
+        double radius = .000125 / divisor;
+        for (int h = 1; h <= count; h++)
+        {
+            var states = mesh.States.ToArray();
+            var u = mesh.Displacements.ToArray();
+            var chord = path.BoundaryChord();
+            var hits = new Dictionary<string, (PathStep Step, Point[] States, double[] U)>();
+            foreach (var (name, shift) in modes)
+            {
+                var step = path.ProbeBoundary(radius, secant, shift: shift);
+                Assert.True(mesh.States.SequenceEqual(states));
+                Assert.True(mesh.Displacements.SequenceEqual(u));
+                Assert.Equal(chord, path.BoundaryChord());
+                if (step.Status != NewtonStatus.Converged) continue;
+                CheckProbe(step);
+                hits.Add(name, (step, mesh.TrialStates.ToArray(), mesh.TrialDisplacements.ToArray()));
+            }
+
+            // Сравниваем с несмещённой секущей. При точном равенстве приоритет у первого старта.
+            Assert.NotEmpty(hits);
+            string pick = hits.Keys.MaxBy(key => hits[key].Step.DirectionCosine)!;
+            var best = hits[pick];
+            double Gap(string a, string b) => hits[a].States.Zip(hits[b].States,
+                (x, y) => Math.Abs(x.History.Tension.Omega - y.History.Tension.Omega)).Max();
+            if (index == 0 && h == 1)
+            {
+                Assert.Equal("L-", pick);
+                Assert.InRange(Gap("S+", pick), .004, .005);
+            }
+            if (index == 50 && h == 1) Assert.True(Gap("S+", "S-") < 1e-9);
+            if (index == 46 && h == 13)
+            {
+                Assert.Equal(7, hits.Count);
+                Assert.InRange(Gap("S+", "S-"), 8e-5, 1e-4);
+                Assert.True(Gap(pick, "S-") < 1e-7);
+                Assert.True(best.Step.DirectionCosine > hits["0"].Step.DirectionCosine + 1e-7);
+            }
+
+            // Последняя проба могла дать другое решение. Повторяем только выбранный старт.
+            var accepted = path.AdvanceBoundary(radius, secant, shift: modes[pick]);
+            Assert.Equal(best.Step, accepted);
+            Assert.True(mesh.States.SequenceEqual(best.States));
+            Assert.True(mesh.Displacements.SequenceEqual(best.U));
             secant = path.BoundaryChord();
         }
         double force = bc.Where(z => z.Value == 1).Sum(z => mesh.InternalForces[z.Key]);
